@@ -1,6 +1,6 @@
 # Roadmap: Process layout overlay (walking distance against ideal pathways)
 
-Status: **Agreed direction (owner, 30 Nov 2026); three decisions made; the scale and the decisions the data should drive are still open. Not built.** The site map itself (and any coordinates, scale or measured distances) is the company's layout and is **kept out of this public repository**; this document is generic.
+Status: **UNDER INVESTIGATION. Do not build the in-application mapper.** On 30 Nov 2026 the owner questioned whether a site mapper belongs in the application at all. Assessment: walking distance is mostly a one-time improvement study, not production data. Options: (A) a one-off study outside the platform, (B) record a from-zone and to-zone on forms people already fill in, with a small table of distances between areas measured once from the map, (C) the full mapper described below (not recommended unless walking studies become routine). No option is chosen yet. The decisions below are kept for the case where C is ever wanted. The site map itself (and any coordinates, scale or measured distances) is the company's layout and is **kept out of this public repository**; this document is generic.
 
 ## Goal
 
