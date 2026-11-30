@@ -1,0 +1,2 @@
+# Tests that fail today, and why. regress.sh reports these as KNOWN-FAIL and does not count them as new failures.
+# Format: name  reason (fix-list number in docs/FIX-LIST.md). Remove a line when its test passes.

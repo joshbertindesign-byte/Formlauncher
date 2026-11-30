@@ -1,0 +1,738 @@
+{
+  "_about": "The regression tests in nine categories. A test belongs to EVERY category whose features it really exercises (many-to-many), so closely linked features cross over; `tests` below lists each test's categories. `python3 select-tests.py check` fails if a test is in no category or names an unknown category. `smoke` lists the few tests that stand in for a category when it is touched only indirectly. `touches` maps each kernel file to categories: `primary` runs every test linked to that category, `ripple` runs only its smoke tests. `wide` files (the foundations) run the core category and the smoke tests of every category. A kernel file not listed here is treated as wide. Where a measured map exists (test-map.json, built from coverage), the tests it says run the changed file are added too.",
+  "categories": {
+    "core": {
+      "about": "Data storage, entries, the tamper chain, purge, the data folder, the clocks, sync handling",
+      "smoke": [
+        "l74",
+        "l100",
+        "l183"
+      ]
+    },
+    "definitions": {
+      "about": "The library: publishing, drafts, versions, retiring, packs, the Test pack, updates and releases",
+      "smoke": [
+        "l42",
+        "l66",
+        "l150"
+      ]
+    },
+    "forms": {
+      "about": "Running forms: fields, sub-forms, formulas, lookups, sources, validation, drafts, what a save does",
+      "smoke": [
+        "l54",
+        "l110",
+        "l121"
+      ]
+    },
+    "editor": {
+      "about": "The editor: the map, the form and structure editors, Find, field settings, retiring from the editor",
+      "smoke": [
+        "l44",
+        "l79",
+        "l88"
+      ]
+    },
+    "launcher": {
+      "about": "Terminal screens: the launcher home, sign-in at a terminal, kiosk and admin views, the keyboard, touch layout, full screen, day and night",
+      "smoke": [
+        "l60",
+        "l67",
+        "l152"
+      ]
+    },
+    "admin": {
+      "about": "Admin: people and roles, sites, groups, terminals, retiring terminals and sites, packs install, stress test, simulated terminals, the Email and Clock cards",
+      "smoke": [
+        "l59",
+        "l131",
+        "l182"
+      ]
+    },
+    "alerts": {
+      "about": "Due duties, responsibility centers, escalation ladders, alerts, the email groundwork",
+      "smoke": [
+        "l85",
+        "l93",
+        "l185"
+      ]
+    },
+    "media": {
+      "about": "The media library, files, signatures and photos, media names and sandboxing",
+      "smoke": [
+        "l62",
+        "l92"
+      ]
+    },
+    "reports": {
+      "about": "Records, visuals, charts, the trace tree and dashboards",
+      "smoke": [
+        "l86",
+        "l143"
+      ]
+    }
+  },
+  "always": [
+    "unit"
+  ],
+  "touches": {
+    "fp-admin.js": {
+      "primary": [
+        "admin"
+      ],
+      "ripple": [
+        "definitions",
+        "reports",
+        "alerts",
+        "media"
+      ]
+    },
+    "fp-clock.js": {
+      "primary": [
+        "core"
+      ],
+      "ripple": [
+        "admin"
+      ]
+    },
+    "fp-controls.js": {
+      "primary": [
+        "forms"
+      ],
+      "ripple": [
+        "launcher",
+        "editor"
+      ]
+    },
+    "fp-defs.js": {
+      "primary": [
+        "definitions",
+        "editor"
+      ],
+      "ripple": [
+        "forms",
+        "launcher",
+        "admin"
+      ]
+    },
+    "fp-due.js": {
+      "primary": [
+        "alerts"
+      ],
+      "ripple": [
+        "admin",
+        "launcher"
+      ]
+    },
+    "fp-editor.js": {
+      "primary": [
+        "editor"
+      ],
+      "ripple": [
+        "definitions"
+      ]
+    },
+    "fp-email.js": {
+      "primary": [
+        "alerts"
+      ],
+      "ripple": [
+        "admin"
+      ]
+    },
+    "fp-fonts.js": {
+      "primary": [],
+      "ripple": [
+        "launcher",
+        "editor"
+      ]
+    },
+    "fp-icons.js": {
+      "primary": [],
+      "ripple": [
+        "launcher",
+        "editor",
+        "admin"
+      ]
+    },
+    "fp-theme.js": {
+      "primary": [
+        "launcher"
+      ],
+      "ripple": [
+        "editor",
+        "admin"
+      ]
+    },
+    "fp-form-editor.js": {
+      "primary": [
+        "editor"
+      ],
+      "ripple": [
+        "forms",
+        "definitions"
+      ]
+    },
+    "fp-forms.js": {
+      "primary": [
+        "forms"
+      ],
+      "ripple": [
+        "launcher",
+        "editor",
+        "reports"
+      ]
+    },
+    "fp-formula.js": {
+      "primary": [
+        "forms"
+      ],
+      "ripple": []
+    },
+    "fp-formula-tests.js": {
+      "primary": [],
+      "ripple": []
+    },
+    "fp-lookup.js": {
+      "primary": [
+        "forms"
+      ],
+      "ripple": []
+    },
+    "fp-lookup-tests.js": {
+      "primary": [],
+      "ripple": []
+    },
+    "fp-help.js": {
+      "primary": [],
+      "ripple": [
+        "editor"
+      ]
+    },
+    "fp-identity.js": {
+      "primary": [
+        "core",
+        "admin"
+      ],
+      "ripple": [
+        "launcher"
+      ]
+    },
+    "fp-keyboard.js": {
+      "primary": [
+        "launcher"
+      ],
+      "ripple": [
+        "forms"
+      ],
+      "tests": [
+        "l67",
+        "l188",
+        "l189"
+      ]
+    },
+    "fp-kinds.js": {
+      "primary": [
+        "definitions",
+        "launcher"
+      ],
+      "ripple": [
+        "editor"
+      ]
+    },
+    "fp-launcher.js": {
+      "primary": [
+        "launcher"
+      ],
+      "ripple": [
+        "alerts",
+        "definitions",
+        "admin"
+      ]
+    },
+    "fp-map.js": {
+      "primary": [
+        "editor"
+      ],
+      "ripple": []
+    },
+    "fp-media.js": {
+      "primary": [
+        "media"
+      ],
+      "ripple": [
+        "forms",
+        "definitions"
+      ]
+    },
+    "fp-sites.js": {
+      "primary": [
+        "admin"
+      ],
+      "ripple": [
+        "launcher",
+        "core"
+      ]
+    },
+    "fp-sources.js": {
+      "primary": [
+        "forms"
+      ],
+      "ripple": [
+        "launcher",
+        "reports"
+      ]
+    },
+    "fp-stress.js": {
+      "primary": [
+        "admin"
+      ],
+      "ripple": []
+    },
+    "fp-updates.js": {
+      "primary": [
+        "definitions",
+        "admin"
+      ],
+      "ripple": []
+    },
+    "fp-users.js": {
+      "primary": [
+        "admin",
+        "core"
+      ],
+      "ripple": [
+        "launcher"
+      ]
+    },
+    "fp-visuals.js": {
+      "primary": [
+        "reports"
+      ],
+      "ripple": [
+        "launcher",
+        "forms"
+      ]
+    }
+  },
+  "wide": [
+    "fp-core.js",
+    "fp-entry.js",
+    "fp-current.js",
+    "fp-config.js",
+    "fp-session.js",
+    "launcher.html",
+    "editor.html",
+    "boot.js",
+    "kernel-test.html",
+    "shell-launcher.html",
+    "shell-editor.html"
+  ],
+  "prefixes": {
+    "dev/packs/": {
+      "primary": [
+        "definitions"
+      ],
+      "ripple": [
+        "launcher"
+      ]
+    },
+    "dev/tests/dummies/": "full",
+    "dev/tests/regress.sh": "full",
+    "dev/tests/fake3.js": "full",
+    "dev/tests/categories.json": {
+      "primary": [],
+      "ripple": [
+        "core",
+        "definitions",
+        "forms",
+        "editor",
+        "launcher",
+        "admin",
+        "alerts",
+        "media",
+        "reports"
+      ]
+    },
+    "dev/tests/select-tests.py": {
+      "primary": [],
+      "ripple": [
+        "core",
+        "definitions",
+        "forms",
+        "editor",
+        "launcher",
+        "admin",
+        "alerts",
+        "media",
+        "reports"
+      ]
+    },
+    "dev/tools/": {
+      "primary": [],
+      "ripple": []
+    },
+    "dev/shots/": {
+      "primary": [],
+      "ripple": []
+    }
+  },
+  "tests": {
+    "l42": [
+      "definitions",
+      "editor"
+    ],
+    "l43": [
+      "definitions",
+      "forms"
+    ],
+    "l44": [
+      "editor"
+    ],
+    "l51": [
+      "editor"
+    ],
+    "l54": [
+      "forms",
+      "launcher"
+    ],
+    "l56": [
+      "editor",
+      "forms"
+    ],
+    "l57": [
+      "forms",
+      "launcher"
+    ],
+    "l58": [
+      "forms",
+      "admin"
+    ],
+    "l59": [
+      "admin",
+      "editor"
+    ],
+    "l60": [
+      "launcher",
+      "admin",
+      "forms"
+    ],
+    "l61": [
+      "definitions",
+      "launcher"
+    ],
+    "l62": [
+      "media",
+      "forms"
+    ],
+    "l63": [
+      "editor"
+    ],
+    "l64": [
+      "core",
+      "admin",
+      "launcher"
+    ],
+    "l64b": [
+      "core",
+      "launcher"
+    ],
+    "l65": [
+      "core",
+      "admin",
+      "forms"
+    ],
+    "l66": [
+      "definitions",
+      "admin"
+    ],
+    "l67": [
+      "launcher",
+      "forms"
+    ],
+    "l68": [
+      "launcher",
+      "forms"
+    ],
+    "l69": [
+      "definitions",
+      "admin"
+    ],
+    "l70": [
+      "forms",
+      "launcher"
+    ],
+    "l71": [
+      "core",
+      "media",
+      "launcher"
+    ],
+    "l72": [
+      "launcher",
+      "admin",
+      "core"
+    ],
+    "l73": [
+      "definitions",
+      "launcher"
+    ],
+    "l74": [
+      "core",
+      "admin"
+    ],
+    "l75": [
+      "forms",
+      "definitions"
+    ],
+    "l76": [
+      "launcher",
+      "admin"
+    ],
+    "l77": [
+      "forms",
+      "reports"
+    ],
+    "l78": [
+      "launcher",
+      "admin"
+    ],
+    "l79": [
+      "editor",
+      "admin"
+    ],
+    "l80": [
+      "definitions",
+      "admin"
+    ],
+    "l81": [
+      "admin",
+      "launcher"
+    ],
+    "l82": [
+      "admin",
+      "core",
+      "forms"
+    ],
+    "l83": [
+      "core"
+    ],
+    "l84": [
+      "editor",
+      "core"
+    ],
+    "l85": [
+      "alerts",
+      "admin",
+      "launcher"
+    ],
+    "l86": [
+      "reports",
+      "forms"
+    ],
+    "l87": [
+      "forms",
+      "editor"
+    ],
+    "l88": [
+      "editor",
+      "forms"
+    ],
+    "l89": [
+      "definitions",
+      "forms",
+      "editor"
+    ],
+    "l90": [
+      "forms",
+      "launcher"
+    ],
+    "l91": [
+      "launcher",
+      "forms",
+      "alerts"
+    ],
+    "l92": [
+      "media",
+      "admin",
+      "forms"
+    ],
+    "l93": [
+      "alerts",
+      "admin",
+      "launcher"
+    ],
+    "l100": [
+      "core",
+      "forms"
+    ],
+    "l110": [
+      "forms",
+      "core"
+    ],
+    "l111": [
+      "forms"
+    ],
+    "l112": [
+      "forms",
+      "core",
+      "media"
+    ],
+    "l120": [
+      "definitions",
+      "editor"
+    ],
+    "l121": [
+      "forms",
+      "editor"
+    ],
+    "l130": [
+      "definitions",
+      "media",
+      "admin"
+    ],
+    "l131": [
+      "admin",
+      "core"
+    ],
+    "l132": [
+      "definitions",
+      "admin"
+    ],
+    "l133": [
+      "definitions",
+      "launcher"
+    ],
+    "l134": [
+      "media",
+      "core"
+    ],
+    "l140": [
+      "editor",
+      "forms"
+    ],
+    "l141": [
+      "alerts",
+      "forms"
+    ],
+    "l142": [
+      "alerts",
+      "launcher"
+    ],
+    "l143": [
+      "reports",
+      "forms"
+    ],
+    "l150": [
+      "definitions",
+      "admin",
+      "launcher"
+    ],
+    "l151": [
+      "definitions",
+      "core"
+    ],
+    "l152": [
+      "launcher",
+      "definitions"
+    ],
+    "l160": [
+      "launcher",
+      "editor"
+    ],
+    "l170": [
+      "definitions",
+      "core"
+    ],
+    "l171": [
+      "definitions",
+      "core"
+    ],
+    "l172": [
+      "definitions",
+      "core"
+    ],
+    "l173": [
+      "editor",
+      "definitions"
+    ],
+    "l174": [
+      "editor",
+      "definitions"
+    ],
+    "l175": [
+      "editor",
+      "definitions"
+    ],
+    "l176": [
+      "editor",
+      "definitions"
+    ],
+    "l177": [
+      "editor",
+      "definitions"
+    ],
+    "l178": [
+      "launcher",
+      "definitions"
+    ],
+    "l179": [
+      "admin",
+      "definitions"
+    ],
+    "l180": [
+      "admin",
+      "core"
+    ],
+    "l181": [
+      "admin",
+      "core"
+    ],
+    "l182": [
+      "admin",
+      "launcher",
+      "core"
+    ],
+    "l183": [
+      "core",
+      "launcher",
+      "admin"
+    ],
+    "l184": [
+      "launcher",
+      "admin"
+    ],
+    "l185": [
+      "alerts",
+      "admin",
+      "core"
+    ],
+    "l186": [
+      "alerts",
+      "core"
+    ],
+    "l187": [
+      "admin",
+      "alerts"
+    ],
+    "l188": [
+      "launcher",
+      "forms"
+    ],
+    "l189": [
+      "launcher",
+      "forms"
+    ],
+    "l190": [
+      "core"
+    ],
+    "l191": [
+      "core",
+      "forms"
+    ],
+    "l192": [
+      "admin",
+      "core",
+      "alerts"
+    ]
+  }
+}
