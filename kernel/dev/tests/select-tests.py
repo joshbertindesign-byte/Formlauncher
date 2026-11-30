@@ -25,6 +25,7 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))   # the repository
 CATS = json.load(open(os.path.join(HERE, 'categories.json')))
 MAP_PATH = os.path.join(HERE, 'test-map.json')
 MEASURED = json.load(open(MAP_PATH)) if os.path.exists(MAP_PATH) else None
+WIDE_SHARE = 0.5   # a file run by more than this share of the measured tests is treated as a foundation file
 
 
 def discovered():
@@ -122,7 +123,13 @@ def decide(changed):
         elif base in CATS['touches']:
             t = CATS['touches'][base]
             measured = MEASURED.get('files', {}).get(base) if MEASURED else None
-            if measured:
+            if measured and MEASURED.get('tests') and len(measured) > WIDE_SHARE * MEASURED['tests']:
+                # Nearly every test runs it (the keyboard, sign-in, the core): naming all of them is a full run in disguise.
+                # Treat it as a foundation file, plus the tests listed for it by hand.
+                extra.update(t.get('tests', []))
+                ripple.update(CATS['categories'].keys())
+                reasons.append(f'{base}: run by {len(measured)} of {MEASURED["tests"]} measured tests, so treated as a foundation file: a smoke test of every category' + (' + ' + ', '.join(t.get('tests', [])) + ' (listed by hand)' if t.get('tests') else ''))
+            elif measured:
                 # Evidence beats a guess: the tests that really run this file, the tests listed for it by hand, and a smoke test of each ripple category.
                 extra.update(measured)
                 extra.update(t.get('tests', []))

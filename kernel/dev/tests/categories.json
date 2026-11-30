@@ -224,6 +224,11 @@
       ],
       "ripple": [
         "forms"
+      ],
+      "tests": [
+        "l67",
+        "l188",
+        "l189"
       ]
     },
     "fp-kinds.js": {
@@ -335,8 +340,34 @@
     "dev/tests/dummies/": "full",
     "dev/tests/regress.sh": "full",
     "dev/tests/fake3.js": "full",
-    "dev/tests/categories.json": "full",
-    "dev/tests/select-tests.py": "full",
+    "dev/tests/categories.json": {
+      "primary": [],
+      "ripple": [
+        "core",
+        "definitions",
+        "forms",
+        "editor",
+        "launcher",
+        "admin",
+        "alerts",
+        "media",
+        "reports"
+      ]
+    },
+    "dev/tests/select-tests.py": {
+      "primary": [],
+      "ripple": [
+        "core",
+        "definitions",
+        "forms",
+        "editor",
+        "launcher",
+        "admin",
+        "alerts",
+        "media",
+        "reports"
+      ]
+    },
     "dev/tools/": {
       "primary": [],
       "ripple": []
