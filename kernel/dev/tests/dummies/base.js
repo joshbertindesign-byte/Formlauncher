@@ -7,6 +7,7 @@ const FAKE = fs.readFileSync(SP + 'fake3.js', 'utf8').match(/const FAKE = `([\s\
   .replace("window.__memkv = {", "window.__kvDump = () => Array.from(mem.entries()).map(([k, v]) => [k, v === window.__root ? '__ROOT__' : v]); window.__memkv = {");
 module.exports = async function start(opts = {}) {
   const b = await chromium.launch();
+  if (process.env.FP_COVERAGE === '1') require('./coverage.js')(b);   // measured coverage: off unless asked (see coverage.js)
   const p = await b.newPage({ viewport: { width: 1366, height: 860 }, deviceScaleFactor: opts.scale || 1 });
   const go = p.goto.bind(p); p.goto = (u, o) => go(here(u), o);
   // The form editor's outline is in tabs (0.58): a row asked for by its key is looked for on each tab in turn.
