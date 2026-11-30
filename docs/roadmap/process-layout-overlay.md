@@ -1,6 +1,6 @@
 # Roadmap: Process layout overlay (walking distance against ideal pathways)
 
-Status: **Proposed (direction from the owner, 30 Nov 2026; details open).** The site map itself (and any coordinates, scale or measured distances) is the company's layout and is **kept out of this public repository**; this document is generic.
+Status: **Agreed direction (owner, 30 Nov 2026); three decisions made; the scale and the decisions the data should drive are still open. Not built.** The site map itself (and any coordinates, scale or measured distances) is the company's layout and is **kept out of this public repository**; this document is generic.
 
 ## Goal
 
@@ -46,10 +46,14 @@ Every actual path is drawn over the plan; long, tangled or repeated paths show w
 4. **The spaghetti visual and the actual-against-ideal numbers.**
 5. Later: zone-to-zone moves from existing forms; zone check-ins on deployed terminals; a data-file path for automatic tracking.
 
-## Open questions for the owner
+## Decisions (owner, 30 Nov 2026)
 
-1. **Who or what is measured:** people walking (operators, QC), racks and material moving (carts, forklifts), or both?
-2. **How are paths captured first:** an observer's walk study with taps (recommended), operators checking in at zones on terminals once they exist, or automatic tracking?
-3. **The scale:** one real distance on the map, such as the length of a line or a bay.
-4. **What "ideal" means:** the shortest route along the aisles, an intended route drawn by the process owner, or both?
-5. **What decisions will the data drive** (moving a staging area, changing where racks are built), so the numbers shown are the ones that matter.
+1. **Measured: people walking** (operators, QC) to start. Material and cart moves are a later, separate measure.
+2. **Capture: an observer's walk study with taps** on a tablet or laptop, from day one. Zone check-ins on terminals come once terminals are deployed.
+3. **"Ideal" is the shortest route along the aisles**, worked out from the walkable aisles drawn on the map. (A separately drawn intended route is not part of the first build.)
+
+## Open questions left
+
+- **The scale:** one real distance on the map (the length of a line or a bay, in feet or metres). Needed to turn map units into distance; it is entered in the layout, so building does not wait for it.
+- **What decisions will the data drive** (moving a staging area, changing where racks are built), so the numbers shown are the ones that matter.
+- Where the map file lives: uploaded by the owner into the platform's media library on the host (not in this repository).
