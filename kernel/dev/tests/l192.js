@@ -45,7 +45,8 @@ const start = require('./dummies/base.js');
   });
   await openSpeed();
   const rows = await p.$$eval('.fpa-clock tr[data-terminal]', l => l.map(x => ({ id: x.dataset.terminal, off: x.dataset.off === '1', t: x.innerText.replace(/\s+/g, ' ') })));
-  expect('four terminals: probes and junk are not rows', rows.length === 4 && rows.every(r => !/probe/.test(r.id)), rows);
+  // the three written above and this editor are rows; probes and junk are not (a freshly built seed may add its own terminals, such as T01)
+  expect('probes and junk are not rows', ['T05', 'T06', 'T07'].every(id => rows.some(r => r.id === id)) && rows.some(r => r.id.startsWith('EDITOR-')) && rows.every(r => !/probe/.test(r.id) && r.id !== 'T08'), rows);
   expect('the far-off one is first and flagged', rows[0] && rows[0].id === 'T05' && rows[0].off && /4 min fast/.test(rows[0].t) && /more than a minute off/.test(rows[0].t), rows[0]);
   expect('45 s is shown but not flagged', rows.some(r => r.id === 'T06' && !r.off && /45 s slow/.test(r.t) && !/more than a minute/.test(r.t)), rows);
   expect('a terminal that is right is not flagged', rows.some(r => r.id === 'T07' && !r.off && /right/.test(r.t)), rows);
