@@ -1,9 +1,14 @@
-# The full regression (kernel/dev/tests/regress.sh): the real platform pages in headless Chromium against a fake data folder.
-# It builds its own seeds, so it needs no SharePoint and no stored data. About 50 minutes.
+# The regression (kernel/dev/tests/regress.sh): the real platform pages in headless Chromium against a fake data folder.
+# It builds its own seeds, so it needs no SharePoint and no stored data.
 #
-# It runs on every push to a branch, on pull requests, and by hand (Actions > Regression > Run workflow).
-# GitHub emails whoever pushed (and shows a notification in the GitHub mobile app) when it fails; nothing else is needed.
-# Results: the run's Summary page lists every test; the full logs are in the "regression-results" download.
+# What runs (kernel/dev/tests/select-tests.py, categories.json):
+#   - On a push or pull request: only the tests linked to what changed (about 5 to 20 minutes, mostly building the seeds).
+#     A test belongs to every category it really exercises, so linked features cross over; a change to a foundation file
+#     runs the core tests and a smoke test of every category.
+#   - By hand (Actions > Regression > Run workflow): scope "full" runs every test (about 40 minutes; use it before a live change),
+#     "categories" runs the categories you name (e.g. launcher,forms), "tests" runs the tests you name (e.g. l188 l189).
+# A selected run says so in its summary: it is NOT a full regression. A full run is never cancelled by a push.
+# GitHub emails whoever pushed when a run fails. Results: the run's Summary page; full logs in the "regression-results" download.
 name: Regression
 
 on:
@@ -13,13 +18,23 @@ on:
   pull_request:
     paths: ['kernel/**']
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 'What to run: auto (what changed), full (everything), categories, or tests'
+        type: choice
+        default: full
+        options: [auto, full, categories, tests]
+      value:
+        description: 'For categories: names, e.g. launcher,forms. For tests: names, e.g. l188 l189'
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: regression-${{ github.ref }}
-  cancel-in-progress: true
+  group: regression-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' && inputs.scope == 'full') && 'full' || 'auto' }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.scope == 'full') }}
 
 jobs:
   regress:
@@ -27,22 +42,73 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
+      - name: Choose the tests
+        id: pick
+        working-directory: kernel/dev/tests
+        env:
+          EVENT: ${{ github.event_name }}
+          SCOPE: ${{ inputs.scope }}
+          VALUE: ${{ inputs.value }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+        run: |
+          python3 select-tests.py check
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$SCOPE" = "full" ]; then
+            python3 select-tests.py full > ../../../pick.txt
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "tests=" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$SCOPE" = "categories" ]; then
+            python3 select-tests.py categories "$VALUE" > ../../../pick.txt
+            echo "mode=selected" >> "$GITHUB_OUTPUT"
+            echo "tests=$(python3 select-tests.py categories "$VALUE" --names)" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$SCOPE" = "tests" ]; then
+            python3 select-tests.py tests "$VALUE" > ../../../pick.txt
+            echo "mode=selected" >> "$GITHUB_OUTPUT"
+            echo "tests=$(python3 select-tests.py tests "$VALUE" --names)" >> "$GITHUB_OUTPUT"
+          else
+            if [ "$EVENT" = "pull_request" ]; then FROM="$BASE"; else FROM="$BEFORE"; fi
+            if [ -z "$FROM" ] || [ "$FROM" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$FROM^{commit}" 2>/dev/null; then FROM="$HEAD~1"; fi
+            python3 select-tests.py diff "$FROM" "$HEAD" > ../../../pick.txt
+            echo "mode=selected" >> "$GITHUB_OUTPUT"
+            echo "tests=$(python3 select-tests.py diff "$FROM" "$HEAD" --names)" >> "$GITHUB_OUTPUT"
+          fi
+          cat ../../../pick.txt
+          {
+            echo "## Which tests"
+            echo
+            if grep -q '^FULL RUN' ../../../pick.txt; then echo "**Full regression: every test runs.**"; else echo "**This is a selected run, NOT a full regression.** Only the tests linked to what changed run."; fi
+            echo
+            echo '```'
+            cat ../../../pick.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install Playwright and Chromium
+        if: steps.pick.outputs.mode == 'full' || steps.pick.outputs.tests != ''
         run: |
           npm install --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
 
-      - name: Run the regression
+      - name: Run the tests
+        if: steps.pick.outputs.mode == 'full' || steps.pick.outputs.tests != ''
         working-directory: kernel/dev/tests
         env:
           TZ: America/Chicago
-        run: ./regress.sh
+          TESTS: ${{ steps.pick.outputs.tests }}
+        run: ./regress.sh $TESTS
+
+      - name: Nothing to run
+        if: steps.pick.outputs.mode != 'full' && steps.pick.outputs.tests == ''
+        run: echo "No test is linked to the files that changed, so nothing was run." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Show what failed
         if: failure()
@@ -58,7 +124,7 @@ jobs:
         working-directory: kernel/dev/tests
         run: |
           {
-            echo "## Regression"
+            echo "## Result"
             echo
             echo "$(tail -1 out/results.txt 2>/dev/null)"
             echo

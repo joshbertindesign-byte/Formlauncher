@@ -21,6 +21,15 @@ Results go to `kernel/dev/tests/out/results.txt`; each test's full output is `ou
 
 A test counts as failed if it crashes, times out, prints `pageerror`, or prints a non-empty `errs : [...]`.
 
+## Which tests run: categories and selection
+
+The ~90 regression tests are linked to **nine categories** (`kernel/dev/tests/categories.json`): **core** (storage, entries, the chain, purge, the data folder, clocks), **definitions** (publishing, versions, retiring, packs, updates), **forms** (running forms, fields, formulas, sources), **editor** (the map and the form and structure editors), **launcher** (terminal screens, sign-in, keyboard, full screen, day and night), **admin** (people, sites, groups, terminals, packs, the Email and Clock cards), **alerts** (due duties, centers, ladders, email), **media** and **reports**.
+
+- **A test belongs to every category it really exercises** (many to many), so closely linked features cross over; it is never forced into one. `python3 kernel/dev/tests/select-tests.py check` fails if a test is in no category, so a new test must be added to `categories.json` when it is written.
+- **`select-tests.py`** chooses what to run from what changed: `files <paths>`, `diff <base> <head>`, `categories a,b`, `tests l54,l57` or `full`; `--names` prints just the test names for `regress.sh $(...)`. A changed kernel file runs the tests linked to its categories (`touches`) and a smoke test of each category it only touches indirectly; a foundation file (`wide`: core, entries, current values, config, session, the html pages) runs the core tests and a smoke test of every category; a file not listed is treated as a foundation file; a change to the test harness itself, or to `categories.json`, `select-tests.py`, `regress.sh` or the test fake, runs everything. When a **measured map** exists (`test-map.json`: which kernel files each test really executes, built from coverage), a changed file runs the tests the map lists for it, in place of the category guess, so cross-overs are found by evidence.
+- **On GitHub** a push or pull request runs only the selected tests, and says so in its summary ("a selected run, NOT a full regression"). **Actions > Regression > Run workflow** offers `full` (everything; before a live change), `categories` (e.g. `launcher,forms`), `tests` (e.g. `l188 l189`) or `auto`. A full run is never cancelled by a later push.
+- **Policy (owner, 25 Nov 2026): while the platform is not live, selected runs are enough.** The owner says before any live change; then the full regression is run and must pass before the zip goes out. Every zip sent for testing says which tests were run.
+
 ## How it works
 
 - **Fake folder.** `dummies/base.js` (used by almost every test) opens the page with `fake3.js` injected: an in-memory
@@ -60,7 +69,7 @@ A test counts as failed if it crashes, times out, prints `pageerror`, or prints 
 - `dev/tools/build-package.js <out dir>` builds the end-user package with the platform's own installer and opens the result from disk; it is the
   last step of a release (`node dev/tools/build-package.js ../dist`). `l151` tests the update path (an installed 0.60.0 folder updated by this kernel's zip).
 - Last full run (0.66.0, on GitHub Actions, commit 768243b): every step passed, including the whole suite from freshly built seeds. Release B also adds a touch-target audit (`dev/shots/shots.js`: no interactive element under 48 px on the operator screens). Two test fixes on the way: `l60` waits for Save to enable, and the sign-in watcher no longer reopens a form after a sign-in made on the page itself.
-- **The regression runs on GitHub** (`.github/workflows/regression.yml`) on every push and pull request that touches `kernel/`, and by hand from the Actions tab; GitHub emails whoever pushed if it fails. Running it in a cloud session is unreliable (the container restarts about every 45 minutes, killing a 40 minute run).
+- **The regression runs on GitHub** (`.github/workflows/regression.yml`) on every push and pull request that touches `kernel/` (selected tests; see above), and by hand from the Actions tab; GitHub emails whoever pushed if it fails. Running it in a cloud session is unreliable (the container restarts about every 45 minutes, killing a 40 minute run).
 
 ## Screenshots, colours and night mode
 
