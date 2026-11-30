@@ -5,12 +5,15 @@
 #   dev/tests/regress.sh                 everything (about 25 minutes)
 #   dev/tests/regress.sh l92 l93         only those tests (seeds are made first if missing)
 #   dev/tests/regress.sh --fresh         throw the made seeds away and build them again
+#   dev/tests/regress.sh --coverage ...  also measure which kernel functions each test runs and build test-map.json (slower)
 #
 # Result: out/results.txt. Exit 1 only if a test fails that is not listed in known-failing.txt.
 cd "$(dirname "$0")"; export TZ=America/Chicago
-FRESH=0; ONLY=()
-for a in "$@"; do if [ "$a" = "--fresh" ]; then FRESH=1; else ONLY+=("$a"); fi; done
+FRESH=0; ONLY=(); COVERAGE=0
+for a in "$@"; do if [ "$a" = "--fresh" ]; then FRESH=1; elif [ "$a" = "--coverage" ]; then COVERAGE=1; else ONLY+=("$a"); fi; done
 T="$PWD"; mkdir -p out; : > out/results.txt
+# --coverage: measure which kernel functions each test runs (out/cov/<test>.json), then build test-map.json (see docs/TESTING.md).
+if [ $COVERAGE = 1 ]; then export FP_COVERAGE=1; rm -rf out/cov; mkdir -p out/cov; fi
 ./prepare-data.sh || exit 2
 if [ $FRESH = 1 ]; then rm -f dummies/snap*.json pilot2/snap*.json out/*.json dummies/.seed-clock; fi
 
@@ -58,4 +61,5 @@ for f in $(ls l[0-9]*.js | sort -V); do
   [ "$n" -ge 42 ] && wanted "$t" && run "$t" . node "$f"
 done
 echo; note "$(grep -c '^PASS' out/results.txt) passed, $(grep -c '^KNOWN-FAIL' out/results.txt) known failing, $(grep -c '^FAIL' out/results.txt) failed"
+if [ $COVERAGE = 1 ]; then python3 select-tests.py build-map || echo "the measured map could not be built (see above); the run's result is not affected"; fi
 exit $UNEXPECTED

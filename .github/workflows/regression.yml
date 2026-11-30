@@ -7,16 +7,20 @@
 #     runs the core tests and a smoke test of every category.
 #   - By hand (Actions > Regression > Run workflow): scope "full" runs every test (about 40 minutes; use it before a live change),
 #     "categories" runs the categories you name (e.g. launcher,forms), "tests" runs the tests you name (e.g. l188 l189).
+# A full run (by hand, and every night at 03:17 UTC) also measures which kernel functions each test really runs (regress.sh --coverage)
+# and publishes the result as test-map.json on the branch ci-test-map; selected runs fetch that file first, so they choose by evidence.
 # A selected run says so in its summary: it is NOT a full regression. A full run is never cancelled by a push.
 # GitHub emails whoever pushed when a run fails. Results: the run's Summary page; full logs in the "regression-results" download.
 name: Regression
 
 on:
   push:
-    branches: ['**']
+    branches: ['**', '!ci-test-map']   # the branch that only holds test-map.json never starts a run
     paths: ['kernel/**', '.github/workflows/regression.yml']
   pull_request:
     paths: ['kernel/**']
+  schedule:
+    - cron: '17 3 * * *'   # nightly: scope full, with coverage, then the measured map is published
   workflow_dispatch:
     inputs:
       scope:
@@ -33,13 +37,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: regression-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' && inputs.scope == 'full') && 'full' || 'auto' }}
-  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.scope == 'full') }}
+  group: regression-${{ github.ref }}-${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scope == 'full')) && 'full' || 'auto' }}
+  cancel-in-progress: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scope == 'full')) }}
 
 jobs:
   regress:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    outputs:
+      coverage: ${{ steps.pick.outputs.coverage }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,10 +66,19 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.sha }}
         run: |
+          # The latest measured map (which kernel files each test really runs), if one has been published. Errors are ignored.
+          if git fetch -q origin ci-test-map 2>/dev/null && git show FETCH_HEAD:test-map.json > "$RUNNER_TEMP/test-map.json" 2>/dev/null && python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$RUNNER_TEMP/test-map.json"; then
+            cp "$RUNNER_TEMP/test-map.json" test-map.json
+            echo "Using the measured map from branch ci-test-map."
+          else
+            echo "No measured map yet (branch ci-test-map); selecting by the declared categories."
+          fi
           python3 select-tests.py check
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$SCOPE" = "full" ]; then
+          echo "coverage=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "schedule" ] || { [ "$EVENT" = "workflow_dispatch" ] && [ "$SCOPE" = "full" ]; }; then
             python3 select-tests.py full > ../../../pick.txt
             echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "coverage=true" >> "$GITHUB_OUTPUT"
             echo "tests=" >> "$GITHUB_OUTPUT"
           elif [ "$EVENT" = "workflow_dispatch" ] && [ "$SCOPE" = "categories" ]; then
             python3 select-tests.py categories "$VALUE" > ../../../pick.txt
@@ -104,7 +119,11 @@ jobs:
         env:
           TZ: America/Chicago
           TESTS: ${{ steps.pick.outputs.tests }}
-        run: ./regress.sh $TESTS
+          COVERAGE: ${{ steps.pick.outputs.coverage }}
+        run: |
+          FLAG=""
+          if [ "$COVERAGE" = "true" ]; then FLAG="--coverage"; fi
+          ./regress.sh $FLAG $TESTS
 
       - name: Nothing to run
         if: steps.pick.outputs.mode != 'full' && steps.pick.outputs.tests == ''
@@ -142,3 +161,43 @@ jobs:
             kernel/dev/tests/out/*.txt
             kernel/dev/tests/out/*.log
           retention-days: 14
+
+      - name: Keep the measured map
+        if: always() && steps.pick.outputs.coverage == 'true' && hashFiles('kernel/dev/tests/test-map.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-map
+          path: kernel/dev/tests/test-map.json
+          retention-days: 7
+
+  # Publishes the measured map. Only this job may write to the repository, and only to the branch ci-test-map (one file,
+  # test-map.json, at its root). A push of only that file does not match this workflow's `paths` (kernel/**, the workflow file)
+  # and the branch is also excluded under `branches`, and a push made with the job token never starts a workflow, so it cannot
+  # start another regression. A failure here never fails the run.
+  publish-map:
+    needs: regress
+    if: needs.regress.result == 'success' && needs.regress.outputs.coverage == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: test-map
+          path: map
+      - name: Publish test-map.json to ci-test-map
+        continue-on-error: true
+        run: |
+          python3 -c "import json; d=json.load(open('map/test-map.json')); print(d['tests'], 'tests measured,', len(d['files']), 'files')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan ci-test-map-new
+          git rm -rfq . 
+          cp map/test-map.json test-map.json
+          git add test-map.json
+          git commit -qm "Measured test map from run ${GITHUB_RUN_ID} (${GITHUB_SHA})"
+          git push --force origin HEAD:refs/heads/ci-test-map
+          echo "Published the measured map to branch ci-test-map." | tee -a "$GITHUB_STEP_SUMMARY"

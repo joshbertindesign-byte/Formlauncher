@@ -11,11 +11,14 @@
 Options: --names  print only the test names, space separated (for `regress.sh $(...)`)
          --json   print the whole decision as JSON (default: a readable summary)
 
+  select-tests.py build-map                       measured map: out/cov/*.json (from `regress.sh --coverage`) minus cov-baseline.json -> test-map.json
+  select-tests.py map-report                      per kernel file how many tests really run it; tests without data; tests whose categories disagree with the map
+
 A test belongs to every category it really exercises (categories.json, `tests`), so closely linked features cross over.
 When test-map.json exists (measured: which kernel files each test actually runs; built by `build-map`), the tests it lists
 for a changed file are added to the declared ones. When in doubt the answer is more tests, never fewer.
 """
-import json, os, re, subprocess, sys
+import datetime, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))   # the repository
@@ -148,6 +151,120 @@ def decide(changed):
     return {'full': False, 'categories': cats, 'tests': sorted(tests, key=lambda n: (int(re.match(r'l(\d+)', n).group(1)), n)), 'reasons': reasons}
 
 
+COV_DIR = os.path.join(HERE, 'out', 'cov')
+BASELINE_PATH = os.path.join(HERE, 'cov-baseline.json')
+NAMED_TOLERANCE, ANON_TOLERANCE = 80, 3
+
+
+def is_anon(name):
+    return re.match(r'^\(anonymous@\d+\)$', name) is not None
+
+
+def beyond_baseline(funcs, base):
+    """The functions of one file that the baseline (loading and idling) did not run.
+    Rule: a function is in the baseline if it has the same name and starts within 80 lines of a baseline function of that name
+    (lines drift as the kernel is edited, names rarely change); an anonymous function (named by its line) only if a baseline
+    anonymous function starts within 3 lines of it. Anything else is real work done by the test."""
+    named, anon = {}, []
+    for f in base:
+        if is_anon(f['name']):
+            anon.append(f['line'])
+        else:
+            named.setdefault(f['name'], []).append(f['line'])
+    out = []
+    for f in funcs:
+        if is_anon(f['name']):
+            if any(abs(f['line'] - l) <= ANON_TOLERANCE for l in anon):
+                continue
+        elif any(abs(f['line'] - l) <= NAMED_TOLERANCE for l in named.get(f['name'], [])):
+            continue
+        out.append(f)
+    return out
+
+
+def test_key(n):
+    return (int(re.match(r'l(\d+)', n).group(1)), n)
+
+
+def cov_tests():
+    """{ test: { file: [functions] } } for every lNN test that has coverage data."""
+    found = set(discovered())
+    out = {}
+    if os.path.isdir(COV_DIR):
+        for fn in sorted(os.listdir(COV_DIR)):
+            m = re.match(r'^(l\d+[a-z]?)\.json$', fn)
+            if m and m.group(1) in found:
+                try:
+                    out[m.group(1)] = json.load(open(os.path.join(COV_DIR, fn)))['files']
+                except (ValueError, KeyError):
+                    print(f'warning: {fn} is not readable, skipped', file=sys.stderr)
+    return out
+
+
+def build_map():
+    if not os.path.exists(BASELINE_PATH):
+        print('no cov-baseline.json (run `node cov-baseline.js` in kernel/dev/tests first)')
+        return 2
+    base = json.load(open(BASELINE_PATH))['files']
+    data = cov_tests()
+    if not data:
+        print('no coverage data in out/cov (run regress.sh --coverage first)')
+        return 2
+    files = {}
+    for t, per_file in data.items():
+        for f, funcs in per_file.items():
+            if beyond_baseline(funcs, base.get(f, [])):
+                files.setdefault(f, []).append(t)
+    sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True)
+    res = {'built': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+           'commit': sha.stdout.strip() if sha.returncode == 0 else None,
+           'tests': len(data),
+           'measured': sorted(data, key=test_key),
+           'files': {f: sorted(ts, key=test_key) for f, ts in sorted(files.items())}}
+    json.dump(res, open(MAP_PATH, 'w'), indent=1)
+    print(f'test-map.json: {len(data)} test(s) measured, {len(files)} kernel file(s) mapped')
+    return 0
+
+
+def map_report():
+    if not MEASURED:
+        print('no test-map.json (run `regress.sh --coverage`, or `select-tests.py build-map`)')
+        return 2
+    found = discovered()
+    files = MEASURED.get('files', {})
+    measured = MEASURED.get('measured') or sorted({t for ts in files.values() for t in ts}, key=test_key)
+    print(f"Measured map built {MEASURED.get('built')} at commit {str(MEASURED.get('commit'))[:9]}: {MEASURED.get('tests')} of {len(found)} tests measured")
+    print('\nTests per kernel file (beyond loading the page):')
+    for f in sorted(files, key=lambda f: (-len(files[f]), f)):
+        print(f'  {len(files[f]):4d}  {f}')
+    kdir = os.path.join(ROOT, 'kernel')
+    for f in sorted(x for x in os.listdir(kdir) if x.startswith('fp-') and x.endswith('.js')):
+        if f not in files:
+            print(f'  {0:4d}  {f}')
+    missing = [t for t in found if t not in measured]
+    print('\nTests with no coverage data: ' + (', '.join(sorted(missing, key=test_key)) if missing else 'none'))
+    primary = {}
+    for f, v in CATS['touches'].items():
+        for c in v.get('primary', []):
+            primary.setdefault(c, set()).add(f)
+    print('\nDisagreements with categories.json (only for measured tests):')
+    n = 0
+    for t in measured:
+        mine = {f for f, ts in files.items() if t in ts}
+        for c in CATS['tests'].get(t, []):
+            if c in primary and not (mine & primary[c]):
+                print(f'  {t}: declared in {c}, but the map says it never runs any file of {c} ({", ".join(sorted(primary[c]))})')
+                n += 1
+        touched = {c for c, fl in primary.items() if mine & fl}
+        extra = sorted(touched - set(CATS['tests'].get(t, [])))
+        if extra:
+            print(f'  {t}: the map says it runs files of {", ".join(extra)}, which it is not declared in')
+            n += 1
+    if not n:
+        print('  none')
+    return 0
+
+
 def changed_between(a, b):
     out = subprocess.run(['git', 'diff', '--name-only', a, b], cwd=ROOT, capture_output=True, text=True)
     if out.returncode != 0:
@@ -183,6 +300,10 @@ def main():
             return 1
         print(f'ok: {len(discovered())} tests, each in at least one of {len(CATS["categories"])} categories')
         return 0
+    if cmd == 'build-map':
+        return build_map()
+    if cmd == 'map-report':
+        return map_report()
     if cmd == 'full':
         res = {'full': True, 'categories': sorted(CATS['categories']), 'tests': discovered(), 'reasons': ['everything was asked for']}
     elif cmd == 'categories':
