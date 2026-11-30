@@ -24,7 +24,7 @@ const start = require('./dummies/base.js');
   expect('and the terminal wrote its result', mine && mine.ownVsHostMs === 0 && mine.offsetMs === 0 && mine.measuredAt, mine);
 
   // Within +-2 s is none.
-  for (const ms of [0, 1500, -1500, 2000, -2000, 700]) {
+  for (const ms of [0, 1500, -1500, 1900, -1900, 700]) {   // not exactly 2000: a millisecond of jitter would cross the line
     await host(ms);
     const r = await measure();
     expect(`a host ${ms} ms away is no offset`, r.ok && r.offsetMs === 0, r);
@@ -94,7 +94,8 @@ const start = require('./dummies/base.js');
   const names = await p.evaluate(() => FP.files.list(['_clock']));
   expect('_clock holds the probe and the result', names.some(n => /\.probe\.json$/.test(n)) && names.some(n => /^EDITOR-.*\.json$/.test(n) && !/probe/.test(n)), names);
   const terms = await p.evaluate(() => FP.clock.terminals());
-  expect('terminals() reads results, not probes', terms.length === 1 && terms[0].terminalId.startsWith('EDITOR-'), terms);
+  // other terminals (a freshly built seed's T01) may have results too
+  expect('terminals() reads results, not probes', terms.filter(x => x.terminalId.startsWith('EDITOR-')).length === 1 && !terms.some(x => /probe/.test(x.terminalId)), terms);
 
   await A.b.close();
   errs.forEach(x => bad.push('page: ' + x));

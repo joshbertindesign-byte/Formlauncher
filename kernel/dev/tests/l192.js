@@ -27,8 +27,9 @@ const start = require('./dummies/base.js');
   expect('the Clock card is in Admin > Speed', t && /Clock: every terminal follows the host/.test(t), t);
   expect('it says on', /\bOn\b/.test(t) && /Turn it off for this folder/.test(t), t);
   expect('this PC is right', /This PC .*right \(within 2 s\)/.test(t), t);
-  expect('it lists this terminal (its own result)', (await p.$$('.fpa-clock tr[data-terminal]')).length === 1, t);
-  expect('nothing is flagged', (await p.$$('.fpa-clock tr[data-off]')).length === 0, t);
+  // a freshly built seed may hold other terminals' results too: look at this one
+  expect('it lists this terminal (its own result)', (await p.$$eval('.fpa-clock tr[data-terminal]', l => l.filter(x => x.dataset.terminal.startsWith('EDITOR-')).length)) === 1, t);
+  expect('nothing is flagged', (await p.$$eval('.fpa-clock tr[data-off]', l => l.filter(x => x.dataset.off === '1' && x.dataset.terminal.startsWith('EDITOR-')).length)) === 0, t);
   const hsw = await p.$eval('.fpa-clock-switch', x => x.getBoundingClientRect().height);
   expect('the switch is a 48 px target', hsw >= 47.5, hsw);
   expect('no alert yet', (await clockAlerts()).length === 0, await clockAlerts());
