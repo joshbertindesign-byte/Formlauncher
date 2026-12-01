@@ -328,25 +328,46 @@ function Unregister-FpRackLoggerStartup {
 
 # ======================= Excel =======================
 $script:FpExcelError = ''
+$script:FpExcelFallback = $false
+if (-not ('FP.Win' -as [type])) {
+    Add-Type -Namespace FP -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
+}
+function Get-FpExcel { try { return [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') } catch { return $null } }
 function Open-FpWorkbook {
-    # Opens a workbook THROUGH EXCEL (not through the Windows shell). A file on a share reached by IP address would otherwise open
-    # in Protected View - read-only, and invisible to the logger. Starts Excel if it isn't running. Returns the Excel application, or $null
-    # (the reason is then in $script:FpExcelError). Excel is slow to start and answers "busy" while it loads, so the open is retried.
-    # A blank Book1 that Excel makes on its own at start-up is closed once the real workbook is open (only if nobody has touched it).
+    # Opens a workbook THROUGH EXCEL's automation (not the Windows shell): a file on a share reached by IP address would otherwise open in
+    # Protected View - read-only, and invisible to the logger. Starts Excel if it isn't running. Returns the Excel application, or $null
+    # (then $script:FpExcelError says why, and $script:FpExcelFallback is $true if the file was opened the normal way instead).
+    # A freshly started Excel doesn't register for automation until its window has been in front, so it is brought forward while we wait.
+    # The open is retried while Excel loads. An untouched blank Book1 that Excel makes at start-up is closed once the real workbook is open.
     param([string]$Path, [int]$WaitSeconds = 40)
-    $script:FpExcelError = ''
-    $xl = $null
-    try { $xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') } catch { }
+    $script:FpExcelError = ''; $script:FpExcelFallback = $false
+    if (-not (Test-Path -LiteralPath $Path)) { $script:FpExcelError = "the workbook isn't there: $Path"; return $null }
+    $xl = Get-FpExcel
     if (-not $xl) {
-        try { Start-Process -FilePath 'excel.exe' } catch { $script:FpExcelError = "couldn't start Excel: $($_.Exception.Message)"; return $null }
-        $until = (Get-Date).AddSeconds($WaitSeconds)
+        if (-not (Get-Process EXCEL -ErrorAction SilentlyContinue)) {
+            try { Start-Process -FilePath 'excel.exe' } catch { $script:FpExcelError = "couldn't start Excel: $($_.Exception.Message)"; return $null }
+        }
+        $until = (Get-Date).AddSeconds($WaitSeconds); $n = 0
         while (-not $xl -and (Get-Date) -lt $until) {
-            Start-Sleep -Milliseconds 700
-            try { $xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') } catch { }
+            Start-Sleep -Milliseconds 700; $n++
+            $xl = Get-FpExcel
+            if (-not $xl -and ($n % 3) -eq 0) {
+                # wake it: restore and bring its window forward
+                $px = Get-Process EXCEL -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+                if ($px) { [void][FP.Win]::ShowWindow($px.MainWindowHandle, 9); [void][FP.Win]::SetForegroundWindow($px.MainWindowHandle) }
+            }
         }
     }
-    if (-not $xl) { $script:FpExcelError = "Excel didn't become ready within $WaitSeconds seconds"; return $null }
-    if (-not (Test-Path -LiteralPath $Path)) { $script:FpExcelError = "the workbook isn't there: $Path"; return $null }
+    if (-not $xl) {
+        $px = Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -First 1
+        $why = if ($px -and -not $px.Path) { "an Excel is running but this window can't see it (it was probably started with 'Run as administrator': close it and open Excel normally)" }
+               elseif ($px) { "Excel is running but isn't accepting commands (it hasn't registered for automation)" }
+               else { "Excel didn't start or didn't become ready within $WaitSeconds seconds" }
+        # last resort: open the file the normal way so the person at least gets the right workbook (it may open in Protected View: press Enable Editing)
+        try { Start-Process -FilePath $Path; $script:FpExcelFallback = $true; $why += ". The workbook was opened the normal way instead; if a yellow Protected View bar shows, press Enable Editing" } catch { }
+        $script:FpExcelError = $why
+        return $null
+    }
     $opened = $false
     for ($try = 1; $try -le 8 -and -not $opened; $try++) {
         try {
