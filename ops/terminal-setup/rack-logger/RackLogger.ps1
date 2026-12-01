@@ -1180,20 +1180,25 @@ if ($Setup) {
             if ($attempt -ge 2) { try { Bring-Forward $h; Start-Sleep -Milliseconds 1500 } catch { } }
             $g = $erp.FindFirst($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataGrid)))
             if (-not $g) { $diag += "    no list (grid) visible to Windows accessibility in this window"; continue }
-            $rows = @{}
+            $rows = @{}; $cols = @{}
             foreach ($c in $g.FindAll($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataItem)))) {
-                if ($c.Current.Name -match '^(Serial Nr|Description|Article Number) (Row \d+)') {
-                    $p = $null
-                    if ($c.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) {
-                        if (-not $rows.ContainsKey($matches[2])) { $rows[$matches[2]] = @{} }
-                        $rows[$matches[2]][$matches[1]] = ([string]$p.Current.Value).Trim()
+                if ($c.Current.Name -match '^(.+?)\s+Row (\d+)') {
+                    $colName = $matches[1].Trim(); $rowKey = "Row $($matches[2])"
+                    $cols[$colName] = $true
+                    if ($colName -eq 'Serial Nr' -or $colName -eq 'Description') {
+                        $p = $null
+                        if ($c.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) {
+                            if (-not $rows.ContainsKey($rowKey)) { $rows[$rowKey] = @{} }
+                            $rows[$rowKey][$colName] = ([string]$p.Current.Value).Trim()
+                        }
                     }
                 }
             }
-            # the Warehouses list has the same columns as a rack list, but its rows have no article number
-            $withArticle = @($rows.Values | Where-Object { $_['Article Number'] }).Count
-            $diag += "    a list with $($rows.Count) readable row(s), $withArticle of them with an article number"
-            if ($rows.Count -gt 0 -and $withArticle -eq 0) {
+            $diag += "    a list with $($rows.Count) readable row(s); columns: $(($cols.Keys | Sort-Object) -join ', ')"
+            # The Warehouses list and a rack list look alike (the ERP even fills the Article Number column on both), so tell them apart by
+            # their columns: a rack list has Entrance Time and Articlename, the Warehouses list does not.
+            $isWarehouses = $cols.ContainsKey('Serial Nr') -and $cols.ContainsKey('Description') -and -not $cols.ContainsKey('Entrance Time') -and -not $cols.ContainsKey('Articlename')
+            if ($rows.Count -gt 0 -and $isWarehouses) {
                 $list = @($rows.Values | Where-Object { $_['Serial Nr'] } | ForEach-Object { [pscustomobject]@{ ID = $_['Serial Nr']; Name = $_['Description'] } } | Sort-Object Name)
                 break
             }
