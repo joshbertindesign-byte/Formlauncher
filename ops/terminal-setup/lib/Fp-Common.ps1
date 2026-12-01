@@ -439,8 +439,12 @@ function Measure-FpClockOffset {
 function Get-FpClockNote {
     # For a rack the ERP stamped with $ErpTime (the ERP's own local time). Only a LIVE rack (seen within seconds of entering) says anything
     # about the ERP's clock: its entrance time should be a few seconds before "now". Returns the numbers and a plain-words flag (empty = fine).
-    param([datetime]$ErpTime, [bool]$Live)
+    param([datetime]$ErpTime, [bool]$Live, [int]$PrecisionSec = 1)
+    # $PrecisionSec: how fine the ERP's own time is (1 when it shows seconds, 60 when it only shows the minute). A minute-only time is up to
+    # 60 s behind the real moment, so the normal band is wider; the one-minute threshold applies beyond that band.
     $off = $script:FpClock.OffsetSec
+    $lowest = -($PrecisionSec + 15) - 60      # normal lag (rounding + up to ~15 s until we look) plus the one-minute threshold
+    $highest = 60
     $o = [ordered]@{ PcClockOffsetSec = $(if ($null -ne $off) { $off } else { '' }); ErpVsPcSec = ''; ErpVsHostSec = ''; Live = $Live; ClockFlag = '' }
     $flags = @()
     if ($null -ne $off -and [Math]::Abs($off) -gt 60) { $flags += "this PC's clock is $off s from the host" }
@@ -450,8 +454,8 @@ function Get-FpClockNote {
         if ($null -ne $off) {
             $vsHost = [Math]::Round(($ErpTime - (Get-Date).AddSeconds(-$off)).TotalSeconds)
             $o.ErpVsHostSec = $vsHost
-            if ($vsHost -lt -60 -or $vsHost -gt 60) { $flags += "the ERP's time is $vsHost s from the host's" }
-        } elseif ($vsPc -lt -60 -or $vsPc -gt 60) { $flags += "the ERP's time is $vsPc s from this PC's (host time unknown)" }
+            if ($vsHost -lt $lowest -or $vsHost -gt $highest) { $flags += "the ERP's time is $vsHost s from the host's" }
+        } elseif ($vsPc -lt $lowest -or $vsPc -gt $highest) { $flags += "the ERP's time is $vsPc s from this PC's (host time unknown)" }
     }
     $o.ClockFlag = $flags -join '; '
     return $o

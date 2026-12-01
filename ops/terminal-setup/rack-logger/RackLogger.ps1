@@ -539,7 +539,8 @@ function Add-HistoryRow($rk, [bool]$Live = $false) {
     $us = [Globalization.CultureInfo]::GetCultureInfo('en-US'); $t = [datetime]::MinValue
     $ok = [datetime]::TryParse([string]$rk.Entrance, $us, [Globalization.DateTimeStyles]::None, [ref]$t)
     $iso = if ($ok) { $t.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
-    $ck = Get-FpClockNote $(if ($ok) { $t } else { [datetime]::MinValue }) $Live
+    $prec = if ([string]$rk.Entrance -match '\d{1,2}:\d{2}:\d{2}') { 1 } else { 60 }     # does the ERP's time show seconds, or only the minute?
+    $ck = Get-FpClockNote $(if ($ok) { $t } else { [datetime]::MinValue }) $Live $prec
     if ($ck.ClockFlag) { Write-HealthOnce 'clock-rack' 'Clock differs from host' "Rack $($rk.Serial): $($ck.ClockFlag). Times on the ERP are recorded as the ERP gave them." 60 }
     Add-FpCsvRow $HistoryRel ([pscustomobject]@{
         Schema = 2; Pc = $env:COMPUTERNAME; WarehouseId = $WarehouseId; WarehouseName = $WarehouseToOpen
