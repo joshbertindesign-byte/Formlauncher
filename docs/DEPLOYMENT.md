@@ -28,5 +28,5 @@ Documents written before this decision (the Spec and Guide PDFs, `docs/FIX-LIST.
 
 ## Status of the wording
 
-- Updated for this decision: `README.md`, `docs/HOW-IT-WORKS.md`, `kernel/dev/tools/PACKAGE-README.txt` (the "READ ME FIRST" in the package, from the next package build), `CLAUDE.md`, the Spec and Guide as editable docs.
+- Updated for this decision: `README.md`, `docs/HOW-IT-WORKS.md`, `kernel/dev/tools/SHARE-README.txt` (the "READ ME FIRST" in the package), `CLAUDE.md`, the Spec and Guide as editable docs.
 - Left as written on purpose, because they describe what the code does and not where the folder is: the code comments in `kernel/fp-core.js` (they say "a OneDrive-synced folder today, possibly a mapped drive later"; reword in the next release) and the sync-delay handling (retry on a busy or changed file), which is still correct and harmless on a share.

@@ -368,7 +368,7 @@
           const state = await FP.folder.restore();
           if (state === 'none') {
             render('Connect the data folder',
-              'Choose the platform data folder in the synced SharePoint library. This is needed once per device.',
+              'Choose the shared data folder (the mapped drive of the host PC share). This is needed once per device.',
               [button('Choose data folder', async () => { await FP.folder.connect(); next(); })]);
             return;
           }
@@ -451,5 +451,5 @@
   };
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-identity'] = '0.72.0';
+  (window.FP.modules = window.FP.modules || {})['fp-identity'] = '0.72.1';
 })();

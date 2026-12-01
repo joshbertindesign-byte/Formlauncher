@@ -11,7 +11,7 @@ scripts, the bridge kits and the documentation. Unzip it and you have the share.
       share. (Or share the unzipped FormShare folder itself. Do not add another folder level.)
    3. Set up each terminal: open the folder  terminal-setup  and read its README.md. It walks you through connecting the PC to
       the share and running Setup-Terminal.ps1.
-   4. On a terminal, open launch.html in Edge and choose the share as the data folder (see "READ ME FIRST - PLATFORM.txt").
+   4. On a terminal, open launch.html in Edge and choose the share as the data folder (it asks once per terminal; give the terminal an ID and a site, then create the first admin).
    5. On the host, set up the nightly backup: host-tools\backup\README.md.
 
   WHAT IS IN HERE
@@ -37,3 +37,19 @@ scripts, the bridge kits and the documentation. Unzip it and you have the share.
    SHARE-VERSION.json says what changed.
 
   SHARE-VERSION.json   says which platform release and which build of the share this is.
+
+TRYING IT OUT: THE TEST PACK
+ packs/Test pack.json is a complete example with made-up data: profiles, lines, needs, shifts, runs, hour checks,
+ racks, partial racks, the needs board, trace and production report, two terminal groups, four responsibility
+ centers with an escalation ladder, and two instruction files in the media library.
+ 1. Use a TEST folder only (Admin > Test folder marks one; it lets the pack add six test people).
+ 2. In the editor open Admin > Packs, choose "Test pack.json" and install. Installing again changes nothing.
+ 3. Test people (PIN): Sam Supervisor 135790, Quinn Quality 975310, Mo Manager 579135, Olive Operator 246802,
+    Omar Operator 357913, Pat Packer 468024. Terminal T01 is the line terminal, T02 the QC office.
+ Never install the Test pack on a folder with real data or real people.
+
+TROUBLESHOOTING
+ - A red "Problem found" bar at the top: a file could not be read (a copy still being written, or the folder is not reachable). Wait and reload; check the host PC is on and the drive is connected.
+ - "The data folder is not there any more": the host or the drive is off, or the folder moved. Reconnect it, or choose the folder again.
+ - "This browser cannot unzip files": use Microsoft Edge.
+ - Never edit the files in runtime/ by hand. Updates replace them.

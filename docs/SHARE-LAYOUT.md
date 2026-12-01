@@ -6,8 +6,7 @@ The shared folder on the host PC is the whole deployment. One zip, `FormPlatform
 
 | Path | What | Source in the repository |
 |---|---|---|
-| `READ ME FIRST.txt` | Start here: install, update, what is where | `kernel/dev/tools/SHARE-README.txt` |
-| `READ ME FIRST - PLATFORM.txt` | Platform install and Test pack notes | `kernel/dev/tools/PACKAGE-README.txt` |
+| `READ ME FIRST.txt` | Start here: install, update, what is where, Test pack, troubleshooting | `kernel/dev/tools/SHARE-README.txt` |
 | `launch.html`, `runtime/` | The platform, one folder per release | built by `build-package.js` into `dist/<ver>/` |
 | `updates/kernel-X.Y.Z.zip` | The same release as an update file | `dist/kernel-<ver>.zip` |
 | `packs/` | Test pack (test folders only) | `dist/<ver>/packs/` |

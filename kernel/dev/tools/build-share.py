@@ -42,7 +42,6 @@ add_file('launch.html', os.path.join(PKG, 'launch.html'))
 add_tree('runtime/', os.path.join(PKG, 'runtime'))
 add_tree('packs/', os.path.join(PKG, 'packs'))
 add_file('updates/kernel-%s.zip' % V, KZIP)
-add_file('READ ME FIRST - PLATFORM.txt', os.path.join(PKG, 'READ ME FIRST.txt'))
 add_file('READ ME FIRST.txt', os.path.join(REPO, 'kernel/dev/tools/SHARE-README.txt'))
 # the terminal set-up kit (PowerShell), the host's scripts, the bridge kits, documents and samples
 bad = lambda rel: rel.startswith('registered/') or rel.endswith('.cred') or rel == '.gitignore' or re.search(r'RackLogger_config_.*\.json$', rel)
