@@ -1,0 +1,35 @@
+CONNECT THIS PC TO THE SHARED FOLDER
+====================================
+
+1. Make sure this whole folder is on this PC and fully downloaded (see below).
+2. Double-click  Connect-Share.cmd   (a normal double-click; NOT "Run as administrator").
+3. When it asks, type the share account's PASSWORD. Nothing shows while you type.
+   Press Enter. The password is not stored in this folder; Windows keeps it for you.
+4. When it says the write test is OK, answer y to run Setup-Terminal.ps1.
+
+It is safe to run again. It skips what is already done.
+
+If Windows says "Windows protected your PC" (SmartScreen) or "Do you want to open
+this file?": choose More info, then Run anyway. This is your own script, not signed.
+
+IF THIS FOLDER CAME FROM ONEDRIVE
+---------------------------------
+Make sure the files are really on this PC, not "online only": right-click the
+folder, choose "Always keep on this device", and wait for the green ticks. If you
+downloaded a zip from the web, right-click it, Extract All, and run it from the
+extracted folder, not from inside the zip.
+
+WHAT IS IN THIS FOLDER
+----------------------
+ Connect-Share.cmd   the thing you double-click
+ Connect-Share.ps1   what it runs
+ connect.json        where the host is: its IP address, the share name, the share account
+                     name. NOT the password. It is private to your network; do not post it.
+ READ-ME-FIRST.txt   this note
+
+IF IT STOPS
+-----------
+It says in plain words which step failed. The usual causes (wrong password, a
+read-only share permission, an old saved login) are in SHARE-ACCESS.md in the
+terminal-setup folder under "Troubleshooting". What it did is also noted in
+%LOCALAPPDATA%\FormPlatform\connect.log

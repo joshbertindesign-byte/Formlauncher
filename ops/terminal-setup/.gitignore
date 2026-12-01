@@ -1,6 +1,8 @@
 # Per-PC records hold PC names and network addresses - never commit them.
 registered/
 terminal-data/
+terminal-connect/
+connect.json
 *.cred
 *.pending
 terminal.json

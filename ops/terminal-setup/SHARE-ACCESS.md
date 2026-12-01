@@ -42,6 +42,8 @@ Use an **elevated** PowerShell window (right-click Start > Terminal (Admin); the
 
 ## Part 2: connect a terminal
 
+**Easiest:** run the connect pack (`README.md`, "Connecting a PC to the shared folder"): made once on the host by `Make-ConnectPack.ps1`, then one double-click on each terminal does steps 1-3 below and asks for the password. The manual steps follow, and are the fallback when the pack can't be used.
+
 All in a **normal** PowerShell window (not admin), signed in as the Windows user that the floor scripts run as. Drive mappings and saved logins belong to one Windows user.
 
 1. **Can it reach the host?**

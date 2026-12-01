@@ -34,6 +34,7 @@ Every start-up file carries a banner at the top saying it must stay on the local
 |---|---|---|---|
 | `Setup-Terminal.ps1` | Run once on each PC: finds the share, checks it can be read and written, points the PC at it, puts the start-up stub on the PC's drive, records what the PC is, asks what it does, sets up each job | Share | **Draft 0.2, not yet run on a real PC** |
 | `lib\Fp-Common.ps1` | Shared helpers: where the share is, "is the share up?" (never freezes a script), the outbox, settings with a local copy, heartbeat, log copy, start-up registration | Share | **Written 1 Dec 2026, untested** |
+| `Make-ConnectPack.ps1` + `connect-pack\` | **Run once on the host.** Makes the *connect pack* (`<share>\terminal-connect\`): a folder a terminal runs with one double-click to connect itself to the share and start Setup. Holds the host IP, share name and share account name, **never the password** (each terminal asks once). See "Connecting a PC" below | Host, then each terminal runs the pack from the share, its OneDrive backup, or a USB stick | **Written 1 Dec 2026, untested** |
 | `LOCAL-DRIVE-ONLY\` | The start-up stub (`FpStart.vbs`, `FpStart.ps1`) and its `READ-ME-FIRST.txt` | **This PC's own drive** (copied by Setup) | **Written 1 Dec 2026, untested** |
 | `rack-logger\` | The rack logger and the Goal Tracker launcher. See `rack-logger\README.md` | Share | Logging on one floor PC since 30 Nov 2026 **from Documents**. The move to the share is **untested** |
 | `scan-station\` | The scan station role: exports the profile scanner's database and files to the platform. Findings, the export contract and open questions. The verified export script still has to be copied in | Share (its scheduled-task start-up item will go in `LOCAL-DRIVE-ONLY\`) | **Documented, script not in the repo yet** |
@@ -49,9 +50,30 @@ Every start-up file carries a banner at the top saying it must stay on the local
 2. The data folder is created next to it by Setup: `\\<host IP>\<share>\terminal-data\`. **Never copy over `terminal-data\`**: it holds the live records. To update the scripts, copy over `terminal-setup\` only.
 3. To update a script later, replace it in `terminal-setup\` on the share. A running logger keeps running the version it started with; it picks up the new one the next time it restarts (`-Stop`, then the watchdog restarts it within 5 minutes, or restart the PC). If a change touches `LOCAL-DRIVE-ONLY\`, run `Setup-Terminal.ps1 -RecordOnly` on each PC again.
 
+## Connecting a PC to the shared folder (the connect pack)
+
+The scripts live on the share, so a PC has to reach the share before it can run them. The connect pack does that in one double-click.
+
+**On the host, once** (normal PowerShell window; then again only if the host's IP, the share or the account changes):
+```powershell
+powershell -ExecutionPolicy Bypass -File "<terminal-setup folder>\Make-ConnectPack.ps1"
+```
+It lists the host's IP addresses and shares, asks which to use and for the share account's name, and writes `<share>\terminal-connect\`. That folder sits **outside** `terminal-setup\`, so unzipping new scripts never touches it, and the host's existing backup of the shared folder carries it to OneDrive.
+
+**On each terminal:** get the `terminal-connect` folder (from the share, from the OneDrive copy of the backup, or on a USB stick; if from OneDrive, set the folder to "Always keep on this device" first) and double-click **`Connect-Share.cmd`**. Do not "Run as administrator". It:
+1. checks the host answers on port 445;
+2. asks for the share account's password (hidden; Windows saves it for this user, **it is not kept in the pack**);
+3. offers a drive letter (optional; the scripts use the full path);
+4. proves the PC can **write** to the share;
+5. checks `terminal-setup\` is there and offers to run `Setup-Terminal.ps1`.
+
+It is safe to run again: it skips what is already done. It says in plain words which step failed, and notes what it did in `%LOCALAPPDATA%\FormPlatform\connect.log`. Windows may show a SmartScreen warning the first time (the files are your own and unsigned): More info, Run anyway.
+
+What the pack exposes: the host's IP, the share name and the account name (not the password). That is internal to your network, but anyone who can open the OneDrive backup can read them, so keep that sharing private. Why no password in the pack: it would hand the account that can write your data folder to anyone who can open the pack (`SHARE-ACCESS.md`).
+
 ## Setting up a PC (admin)
 
-1. **Connect the PC to the shared folder first**, by hand for now: `SHARE-ACCESS.md`, Part 2. The ERP floor PC is on a different subnet from the host but can reach it **by IP address** (not by name).
+1. **Connect the PC to the shared folder first**: run the connect pack above (or, by hand, `SHARE-ACCESS.md`, Part 2). The ERP floor PC is on a different subnet from the host but can reach it **by IP address** (not by name).
 2. On the PC, open a **normal** PowerShell window (not "Run as administrator") and type, with the real path:
    ```powershell
    powershell -ExecutionPolicy Bypass -File "\\<host IP>\<share>\terminal-setup\Setup-Terminal.ps1"

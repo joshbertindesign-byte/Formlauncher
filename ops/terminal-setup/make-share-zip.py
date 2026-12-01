@@ -12,7 +12,7 @@ out_dir = os.path.join(here, '_build'); os.makedirs(out_dir, exist_ok=True)
 out = os.path.join(out_dir, 'terminal-setup-share.zip')
 SKIP_DIRS = {'_build', 'registered', 'terminal-data'}
 SKIP_FILES = {'.gitignore', 'make-share-zip.py'}
-TEXT = ('.ps1', '.vbs', '.txt', '.md', '.json')
+TEXT = ('.ps1', '.vbs', '.cmd', '.txt', '.md', '.json')
 try:
     rev = subprocess.check_output(['git', '-C', here, 'rev-parse', '--short', 'HEAD'], text=True).strip()
 except Exception:
