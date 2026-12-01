@@ -15,7 +15,7 @@ Puts each new rack's serial number into the Goal Tracker workbook the moment the
 | File | Where it goes on the PC |
 |---|---|
 | `RackLogger.ps1` | Documents (the setup script copies it) |
-| `OpenGoalTracker.ps1` + `.vbs` | Next to the workbook. The pinned taskbar icon points at the `.vbs`: it focuses the open workbook, or opens it on the Entry tab |
+| `OpenGoalTracker.ps1` + `.vbs` | Next to the workbook. The pinned taskbar icon points at the `.vbs`: it brings the open workbook forward **maximized**, or opens it maximized on the Entry tab. The logger also opens it maximized at login if Excel isn't running (1 Dec 2026, **untested**) |
 
 The workbook itself is **not** in the repository (it holds plant data).
 

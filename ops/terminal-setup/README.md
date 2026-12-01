@@ -13,18 +13,22 @@ Production data and plant-specific names stay out of this folder (see `CLAUDE.md
 | `scan-station/` | The scan station role: exports the profile scanner's database and files to the platform. Findings, the export contract (what the script writes, what the converter must read) and open questions. The verified export script still has to be copied in | **Documented, script not in the repo yet** |
 | `tools/ErpMap.ps1` | Read-only: writes down what the ERP's main window shows to Windows accessibility (used to teach the logger to log in and open lists) | Used |
 | `tools/TabTest.ps1` | Read-only (presses Refresh only): checks whether a list can be read while its tab is behind another tab | Used, 1 Dec 2026 |
+| `SHARE-ACCESS.md` | Connecting a PC to the shared folder: preparing the host (share account, permissions, fixed IP), connecting a terminal, proving hidden scripts reach the share at login, and every error met on the way | ERP floor PC connected, 1 Dec 2026 |
 | `FINDINGS.md` | What was learned about the ERP, its rack tags (the QR code and barcode scans), printing and the floor workflow, including what did not work | Kept up to date |
 | `docs/roadmap/terminal-setup.md` | The plan: terminal self-registration, rack logger next steps, text alerts, email, badges, site map | Agreed direction, not built |
 
 ## Setting up a PC (admin)
 
-1. Copy this whole folder onto the shared drive (or a USB stick for a PC that can't reach the share, such as the ERP floor PC, which is on a different network from the share's host).
-2. On the PC, open a **normal** PowerShell window (not "Run as administrator") and type:
+1. **Connect the PC to the shared folder first**, by hand for now: `SHARE-ACCESS.md`, Part 2. The ERP floor PC is on a different subnet from the host but can reach it **by IP address** (not by name).
+2. Copy this whole folder onto the shared drive (or a USB stick, for a PC that can't reach the share).
+3. On the PC, open a **normal** PowerShell window (not "Run as administrator") and type:
    `powershell -ExecutionPolicy Bypass -File "<where the folder is>\Setup-Terminal.ps1"`
-3. Answer the questions. For a rack logger PC it walks you through the ERP login, picking the warehouses, and installing.
-4. If it says the record was saved to Documents instead, copy that file into the `registered` folder on the shared drive.
+4. Answer the questions. For a rack logger PC it walks you through the ERP login, picking the warehouses, and installing.
+5. If it says the record was saved to Documents instead, copy that file into the `registered` folder on the shared drive.
 
-To refresh a PC's record without changing anything: add `-RecordOnly` to the line in step 2.
+To refresh a PC's record without changing anything: add `-RecordOnly` to the line in step 3.
+
+The open setup work (fixed host address, moving scripts out of OneDrive, launchers, automating the share connection) is listed in `docs/roadmap/terminal-setup.md`, section 1b.
 
 ## Rules every script here follows
 
@@ -33,3 +37,4 @@ To refresh a PC's record without changing anything: add `-RecordOnly` to the lin
 - **Passwords** are stored with Windows encryption for that user on that PC (`Export-Clixml`), never in a script, the repository or the shared drive.
 - **Clicks only when the PC is idle** (2 seconds without keyboard or mouse use), and the mouse is put back afterwards.
 - **Anything that removes data keeps a copy and a record** (who, when, why) and can be undone.
+- **Reach the share by its full path** (`\\<host IP>\<share>\...`), never a drive letter, and **wait for the network** at start (`SHARE-ACCESS.md`).

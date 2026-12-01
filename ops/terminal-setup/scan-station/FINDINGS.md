@@ -50,4 +50,4 @@ The overlay seen in the scanning software is **calculated on demand** from three
 
 ## Network
 
-- The scan station is on the **same network as the host PC** that holds the platform's shared folder (owner, 25 Nov 2026), unlike the ERP floor PC (`../FINDINGS.md`).
+- The scan station is on the **same network as the host PC** that holds the platform's shared folder (owner, 25 Nov 2026). The ERP floor PC is on another subnet but reaches the share by IP address (`../FINDINGS.md`, `../SHARE-ACCESS.md`).

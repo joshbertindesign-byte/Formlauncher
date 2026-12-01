@@ -1,6 +1,6 @@
 # OpenGoalTracker.ps1 - started (hidden) by OpenGoalTracker.vbs. Keep both files next to Goal_Tracker_Picker.xlsx.
-# If the Goal Tracker's Excel window is already open, restores it, brings it to the front and switches to the Entry tab.
-# Otherwise opens the file and switches to the Entry tab once it has loaded.
+# If the Goal Tracker's Excel window is already open, maximizes it, brings it to the front and switches to the Entry tab.
+# Otherwise opens the file maximized and switches to the Entry tab once it has loaded.
 
 $name  = 'Goal_Tracker_Picker'
 $sheet = 'Entry'
@@ -84,16 +84,20 @@ function Set-OpenOnEntry {
 $win = Find-Window
 if ($win) {
     $h = [IntPtr]$win.Current.NativeWindowHandle
-    if ([GT.W]::IsIconic($h)) { [GT.W]::ShowWindow($h, 9) | Out-Null }   # restore if minimized
+    [GT.W]::ShowWindow($h, 3) | Out-Null                                  # 3 = maximize (also un-minimizes)
     [GT.W]::SetForegroundWindow($h) | Out-Null
     if (-not (Show-EntryTab)) { Use-Keys $win }
 } elseif (Test-Path $path) {
     try { Set-OpenOnEntry } catch { Log "Couldn't set the opening tab: $($_.Exception.Message)" }
-    Start-Process $path
+    Start-Process $path -WindowStyle Maximized
     # Wait (up to 30 seconds) for the window to appear.
     $w = $null
     for ($i = 0; $i -lt 60 -and -not $w; $i++) { Start-Sleep -Milliseconds 500; $w = Find-Window }
     if ($w) {
+        # Excel started from this hidden script can come up minimized: maximize it and bring it forward explicitly.
+        $h = [IntPtr]$w.Current.NativeWindowHandle
+        [GT.W]::ShowWindow($h, 3) | Out-Null
+        [GT.W]::SetForegroundWindow($h) | Out-Null
         Start-Sleep -Seconds 1                                  # let it finish loading
         $done = $false
         for ($i = 0; $i -lt 6 -and -not $done; $i++) { $done = Show-EntryTab; if (-not $done) { Start-Sleep -Milliseconds 500 } }

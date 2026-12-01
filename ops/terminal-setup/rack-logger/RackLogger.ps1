@@ -524,7 +524,13 @@ function Open-WorkbookIfNeeded {
     if (Get-Process EXCEL -ErrorAction SilentlyContinue) { return }
     if (Test-Path $WorkbookPath) {
         Write-Host "$(Stamp) Excel isn't running - opening $WorkbookPath"
-        Start-Process $WorkbookPath
+        Start-Process $WorkbookPath -WindowStyle Maximized
+        # Excel started from this hidden script can come up minimized: wait (up to 30 s) for its window and maximize it.
+        for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            $xlWin = Get-Process EXCEL -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+            if ($xlWin) { [RL.W32v6]::ShowWindow($xlWin.MainWindowHandle, 3) | Out-Null; break }   # 3 = maximize
+        }
     } else {
         Write-Host "$(Stamp) Excel isn't running and $WorkbookPath doesn't exist - open the Goal Tracker workbook yourself (or fix $WorkbookPath at the top of this script)."
     }

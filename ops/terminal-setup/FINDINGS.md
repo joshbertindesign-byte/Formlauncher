@@ -44,4 +44,14 @@ The rack gets its serial when it **enters** the warehouse, and no screen the ope
 
 ## Network
 
-- The ERP floor PC must be on a different network from the PC hosting the platform's shared folder, so the share can't be mapped on it. Anything the floor PC produces for the platform has to cross that gap another way (planned: see the roadmap).
+- The ERP floor PC must stay on its own network (subnet), different from the PC hosting the platform's shared folder. It was first assumed this meant the share couldn't be mapped on it. **Tested 1 Dec 2026: the two subnets are routed and file sharing (port 445) gets through.** The floor PC maps the share by the host's **IP address**; the host's **name** can't be looked up from the floor PC's network. Setup and every error met: `SHARE-ACCESS.md`.
+- Because the floor PC depends on the host's IP address, the host needs a fixed address (a router reservation). Until IT sets one, it is set by hand on the host.
+- Both the floor PC and the current host are on **Wi-Fi**. A wired host is more reliable (`docs/DEPLOYMENT.md`).
+
+## Windows file sharing details that bit us (1 Dec 2026)
+
+- A share open to **Everyone** still asks for a login: "Everyone" means any account the host knows, and the floor PC's own user is unknown to the host. Terminals log in as one standard-user account made on the host.
+- The share permission and the folder (NTFS) permission are separate gates and the stricter wins. Sharing a folder defaults to **Everyone: Read**, so writes fail until the account gets **Change** on the share as well as **Modify** on the folder.
+- An admin account in a normal PowerShell window gets "Access is denied" making accounts. The window must be elevated.
+- A `.ps1` in the Startup folder doesn't run (Windows opens it in Notepad). Startup items here are `.vbs` launchers or shortcuts to them.
+- Excel opened by a hidden script (`Start-Process` from a `-WindowStyle Hidden` PowerShell) can come up minimized. The launchers now maximize its window explicitly.

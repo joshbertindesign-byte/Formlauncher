@@ -12,7 +12,7 @@
        (for the rack logger: save the ERP login, pick the warehouses, install).
     4. Writes the record to  registered\<PC name>.json  next to this script, and adds a line to
        registered\<PC name>.history.jsonl  so every re-setup is kept. If that folder can't be reached
-       (for example the ERP floor PC, which is on a different network), the record goes to Documents
+       (for example a PC not yet connected to the share), the record goes to Documents
        and the admin copies it across.
 
   Run it from a NORMAL (not Administrator) PowerShell window:
