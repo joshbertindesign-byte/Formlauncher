@@ -1,24 +1,28 @@
 # Roadmap: Goals, the uniform schedule sheet, the schedule display, and the schedule builder later
 
-Status: **Direction agreed (owner, 1 Dec 2026); details open. Nothing is built.** Generic: no company names, part numbers or plant geometry.
+Status: **Direction agreed and refined (owner, 1 Dec 2026): needs carry the quantity and the separate goal is retired. Details open. Nothing is built.** Generic: no company names, part numbers or plant geometry.
 
 ## What exists today
 
 - The **Goal Tracker workbook** (a stop-gap) counts racks against goals that supervisors type on a Goals tab. Each goal has a **start date; the newest start date overrides the older ones.**
-- **A goal is racks per week** (owner, 1 Dec 2026).
+- **A goal is a rack count, first per line, then per profile and colour** (owner, 1 Dec 2026). **The owner wants to retire the separate goal**: see the decisions below.
 - The **schedule is a hand-typed spreadsheet with severe data inconsistency** (spellings, formats, missing values).
 - The platform already has most of the pieces from the production pilot: a **`needs` structure** (kind: orders; fields line, profile, part, customer, colour, racks), the forms **needs**, **change need** and **needs board**, a **line board**, the **start-shift** form (who is on a line), duties and alerts for **late responsibilities**, and the part table (profiles).
 
 ## The plan
 
-### 1. Goals in the platform (replaces the Goals tab)
-- A **goals form** for supervisors: what the goal is for (a need, a line, a profile: to confirm), the **racks per week**, and a **start date**. An entry never overwrites an older one; **the goal in force on a date is the one with the latest start date on or before it** (the platform keeps changes as entries and reads "as of" a date, so the rule is natural).
-- A **racks board**: racks made this week (from the ERP feed, `docs/roadmap/erp-rack-feed.md`) against the goal in force, per line once the line is known (`docs/roadmap/rack-line-assignment.md`).
+### 1. Needs carry the quantity; the separate goal is retired (decided 1 Dec 2026)
+- A **need** is a quantity of racks of a profile and colour for a week. It is **theoretically based on a customer order, but it is something someone schedules by hand with orders in mind**: the platform does not link it to order records.
+- A need may carry a **suggested line**. **Otherwise the supervisors dictate the assignment on Monday, when the lines go live.**
+- **A need can be split across lines** (a share of its racks to each). The line **queue need not be in order**.
+- **The week starts on Monday.** **The plant manager fills in the schedule once a week and sometimes edits it mid-week** (an edit is a new entry on the same need, so the history shows what changed and when).
+- There is **no separate goals form or start-date override**: progress is racks made against the **need** (and, summed, against the week). The Goal Tracker's start-date rule goes away with the goal.
+- A **racks board**: racks made this week (from the ERP feed, `docs/roadmap/erp-rack-feed.md`) against each need, per line once the line is known (`docs/roadmap/rack-line-assignment.md`).
 
 ### 2. The stopgap: one uniform schedule sheet
 The schedule builder will eventually be built into the platform. Until then a **single standard Excel sheet** replaces the free-form spreadsheets, so the data is clean when it arrives:
-- **One template, locked headers, one row per need** (week start, line, profile, colour, racks per week, order in the line's queue, a note). **Drop-down lists** for line, profile and colour, **generated from the platform's own tables** so the lists never drift; dates and quantities validated in the sheet.
-- **Import into the platform** (Admin > Schedule import): the browser reads the `.xlsx` itself (it is a zip of XML; the platform already unzips files in the browser, no library) or a CSV, **checks every row** and reports each problem in plain words (unknown colour, line not recognised, quantity not a number) before anything is saved; good rows become needs and goals as entries, with history. A newer start date overrides an older one.
+- **One template, locked headers, one row per need** (a stable **need ID**, week start (a Monday), profile, colour, **racks**, an optional **suggested line**, a note). **Re-importing the same sheet updates a need by its ID instead of duplicating it**, so the plant manager's mid-week edits arrive as changes with their history. **Drop-down lists** for line, profile and colour, **generated from the platform's own tables** so the lists never drift; dates and quantities validated in the sheet.
+- **Import into the platform** (Admin > Schedule import): the browser reads the `.xlsx` itself (it is a zip of XML; the platform already unzips files in the browser, no library) or a CSV, **checks every row** and reports each problem in plain words (unknown colour, line not recognised, quantity not a number) before anything is saved; good rows become needs as entries, with history. The **assignment of a need to lines** (and the split of its racks) is done by the supervisors in the platform on Monday, on the needs board.
 - A person (or a script, later, through the shared converter, `docs/roadmap/bridge-kits.md`) puts the file in front of the platform; **no one retypes it**.
 - **To confirm:** the columns, and whether the Office PC can reach the shared folder.
 
@@ -27,7 +31,7 @@ A read-only wall display of the shared plant status. It shows, **in this order o
 1. **Active needs.**
 2. **What each need is assigned to** (its line), if assigned.
 3. **Progress to the goal** (racks made this week against the weekly goal).
-4. **The next goal in line for each production line** (the next need in that line's queue).
+4. **The next need for each production line.** The queue need not be in order, so "next" needs a rule (open question 2); **when a line has none the display says "No next need"** (owner).
 5. **Who is on each line**, according to the terminal (the start-shift and sign-in records).
 6. **Profile details** (the part table: pieces per rack, length, weight and so on) for what is running.
 7. **Responsibilities that are late** (missed duties and open alerts, from the existing due and alert layers).
@@ -45,10 +49,10 @@ Office: the schedule sheet (then the schedule builder), then needs and goals in 
 3. **The week:** which day does it start, and does a week's goal carry over if it isn't met?
 4. **The sheet's columns,** and what the Office needs in it. Who fills it, how often, and from what (the ERP, orders, a planner's judgement)?
 5. **The Office PC:** can it reach the shared folder, or should the sheet be imported from Admin by someone?
-6. **The display:** the layout (one screen or several panels), how many lines at once, what "next goal in line" shows when a line has none, and whether a person sees it signed in or not.
+6. **The display:** the layout (one screen or several panels), how many lines at once, and whether a person sees it signed in or not.
 
 ## Build order (proposed)
-1. **The uniform sheet template and the import** (validation, plain error report), then needs and goals as entries.
-2. **The goals form and the racks board** (needs the rack feed).
+1. **The uniform sheet template and the import** (validation, plain error report, update by need ID), then needs as entries.
+2. **The needs board with assignment and split on Monday, and the racks board** (needs the rack feed).
 3. **The wall display mode,** then the schedule display itself from the parts above.
 4. **The schedule builder** in the platform, if it is to live there.

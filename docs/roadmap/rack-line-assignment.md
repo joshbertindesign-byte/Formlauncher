@@ -28,6 +28,8 @@ Racks reach the platform from the ERP (`docs/roadmap/erp-rack-feed.md`): serial,
 
 **When the schedule builder exists** (`docs/roadmap/schedule-and-goals.md`), the **planned run** for each line (what profile and colour it is scheduled to make, and when) is another, better source than a table: it supplies the capability and the intended assignment with no one maintaining a separate list, which strengthens options A, C and D.
 
+**The needs themselves are a source too** (owner, 1 Dec 2026): each Monday the supervisors assign the week's needs to lines (a need may carry a suggested line and may be split across lines). That says which lines are expected to make which profile and colour this week, which narrows the candidates for a rack with no table to keep, and strengthens options A, C and D.
+
 Ideas to **combine** are likely better than any one: for example D + C with A as the confirmation for the ambiguous cases, and B if the ERP allows it.
 
 ## How to decide with data, not opinion
