@@ -21,7 +21,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 function Say([string]$m, [string]$c = 'Gray') { Write-Host $m -ForegroundColor $c }
-function Fail([string]$m) { Say "`nSTOPPED: $m" 'Red'; Say "Nothing on the share was changed by this step." 'Red'; exit 1 }
+$script:Touched = $false      # becomes $true only once the share is being changed
+function Fail([string]$m) {
+    Say "`nSTOPPED: $m" 'Red'
+    if ($script:Touched) { Say "The share may be partly updated." 'Red' } else { Say "Nothing on the share was changed." 'Red' }
+    exit 1
+}
 
 if (-not (Test-Path -LiteralPath $ShareRoot)) { Fail "The shared folder $ShareRoot isn't on this PC. Run this on the host." }
 $dest = Join-Path $ShareRoot 'terminal-setup'
@@ -76,6 +81,7 @@ try {
     }
 
     # ---- 5. replace (mirror: removes files that are no longer in the zip) ----
+    $script:Touched = $true
     & robocopy.exe $src $dest /MIR /R:2 /W:2 /NFL /NDL /NJH /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { Fail "Copying to $dest failed (robocopy code $LASTEXITCODE). The share may be half-updated: run this again, and if it keeps failing restore from $BackupDir." }
 
