@@ -88,7 +88,8 @@ $CredFile        = Join-Path (Get-FpLocalDir 'secrets') 'RackLogger_erp.cred'   
 $LogFile         = Join-Path (Get-FpLocalDir 'logs') 'RackLogger_log.txt'       # copied to the share every 5 minutes (logs\<PC>\)
 
 # THE SHARE (data folder). Lines go through the local outbox when the share can't be reached.
-$HistoryRel      = "rack-logger\history_$Pc.csv"     # every logged rack (one file per PC). A reader ignores a repeated serial.
+$HistoryRel      = "rack-logger\rack-history_$Pc.csv" # every logged rack, schema 2 (one file per PC). A reader ignores a repeated serial.
+$HistoryLegacy   = "rack-logger\history_$Pc.csv"      # the older 6-column file, only ever copied here by -Migrate and never written to
 $HealthRel       = 'rack-logger\health.csv'          # things worth a look: Finished Goods racks never seen in Production, restarts, Excel trouble
 $PurgeLogFile    = Join-FpData 'rack-logger\purges.csv'     # audit trail: every purged row (all its values) and every restore
 $BackupDir       = Join-FpData 'rack-logger\backups'        # a full copy of the workbook is saved here before each purge/restore
@@ -368,6 +369,7 @@ function Read-Racks($screen) {
             Entrance = $rec['Entrance Time']
             User     = $(if ($userKey) { $rec[$userKey] } else { '' })
             Columns  = ($rec.Keys -join ', ')
+            Raw      = ($rec | ConvertTo-Json -Compress)    # every cell the ERP list showed for this rack, so nothing is lost if the platform needs another column later
         })
     }
     return ,$racks
@@ -526,7 +528,16 @@ function Sync-Excel {
 
 # ---------- History CSV (on the share; waits in the local outbox if the share is down or someone has the file open in Excel) ----------
 function Add-HistoryRow($rk) {
-    Add-FpCsvRow $HistoryRel ([pscustomobject]@{ Serial = $rk.Serial; Article = $rk.Article; Name = $rk.Name; Entrance = $rk.Entrance; User = $rk.User; LoggedAt = $rk.LoggedAt })
+    # Schema 2: enough for the platform to build an entry from any terminal later without asking the ERP again.
+    # Times: the ERP's own text AND an ISO form (the ERP text is en-US, local time, no zone). Everything else the ERP list showed is in Raw.
+    $us = [Globalization.CultureInfo]::GetCultureInfo('en-US'); $t = [datetime]::MinValue
+    $iso = if ([datetime]::TryParse([string]$rk.Entrance, $us, [Globalization.DateTimeStyles]::None, [ref]$t)) { $t.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
+    Add-FpCsvRow $HistoryRel ([pscustomobject]@{
+        Schema = 2; Pc = $env:COMPUTERNAME; WarehouseId = $WarehouseId; WarehouseName = $WarehouseToOpen
+        Serial = $rk.Serial; Article = $rk.Article; ArticleName = $rk.Name
+        EntranceText = $rk.Entrance; EntranceIso = $iso
+        ErpUser = $rk.User; LoggedAt = $rk.LoggedAt; LoggedAtIso = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+        Raw = $rk.Raw })
 }
 $script:OutboxWarned = $false
 function Sync-Csv {
@@ -1325,7 +1336,7 @@ if ($Migrate) {
     if ((Test-Path $oldCfg) -and -not $cfg) {
         try { if (Save-FpPcSettings 'rack-logger' (Get-Content $oldCfg -Raw | ConvertFrom-Json)) { Write-Host "  this PC's settings : copied" } else { Write-Host "  this PC's settings : couldn't be saved to the share" -ForegroundColor Yellow } } catch { Write-Host "  this PC's settings : $($_.Exception.Message)" -ForegroundColor Yellow }
     } elseif ($cfg) { Write-Host "  this PC's settings : already at the new place - left alone" }
-    Copy-Once (Join-Path $old 'RackLogger_history.csv') (Join-FpData $HistoryRel) 'rack history'
+    Copy-Once (Join-Path $old 'RackLogger_history.csv') (Join-FpData $HistoryLegacy) 'rack history (older 6-column file, kept as it was)'
     Copy-Once (Join-Path $old 'RackLogger_purges.csv')  $PurgeLogFile              'purge audit trail'
     Copy-Once (Join-Path $old 'RackLogger_health.csv')  $HealthFile                'health log'
     $oldBk = Join-Path $old 'RackLogger_backups'

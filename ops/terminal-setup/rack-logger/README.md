@@ -18,7 +18,7 @@ Puts each new rack's serial number into the Goal Tracker workbook the moment the
 |---|---|---|
 | The script, the Goal Tracker launcher | Share: `terminal-setup\rack-logger\` | Edit once on the share. Takes effect the next time the logger restarts |
 | Start-up stub (`FpStart.vbs`, `FpStart.ps1`), the login shortcut, the 5-minute watchdog | **This PC's own drive** (`%LOCALAPPDATA%\FormPlatform\startup\`) | Master copy in `../LOCAL-DRIVE-ONLY/`. **Must not run from the share.** Setup puts it there |
-| Every rack logged: `history_<PC>.csv` | Share: `terminal-data\rack-logger\` | One file per PC. Columns as before (Serial, Article, Name, Entrance, User, LoggedAt). **A reader ignores a repeated serial** |
+| Every rack logged: `rack-history_<PC>.csv` | Share: `terminal-data\rack-logger\` | One file per PC, **schema 2**: `Schema, Pc, WarehouseId, WarehouseName, Serial, Article, ArticleName, EntranceText, EntranceIso, ErpUser, LoggedAt, LoggedAtIso, Raw`. `Raw` is every cell the ERP list showed for that rack (JSON), so a column the platform wants later is already there. Times are the PC's local time with no zone (the ERP's own text is kept beside the ISO form). **A reader ignores a repeated serial.** The older 6-column `history_<PC>.csv` is only ever copied across by `-Migrate` and never written to: a reader reads both |
 | Health log `health.csv`, purge audit trail `purges.csv`, workbook copies from before each purge `backups\` | Share: `terminal-data\rack-logger\` | Purge and restore need the share (below) |
 | Heartbeat `heartbeat_<PC>.json` | Share: `terminal-data\rack-logger\` | Written every minute: `status` (`ok` or `error`), when, racks known, racks waiting for Excel, files waiting in the outbox. The host (or the platform later) can see the logger is alive |
 | This PC's settings `config\<PC>\rack-logger.json` | Share: `terminal-data\` | Made by `-Setup`. A copy is kept on the PC and used if the share is down at start |
@@ -90,7 +90,7 @@ Put the command you want where `-Status` is:
 1. Make sure the share works from that PC (`../SHARE-ACCESS.md`) and that `terminal-setup\` is on the share.
 2. Close the Goal Tracker in Excel (so the copy has the latest rows). Stop the old logger: `powershell -ExecutionPolicy Bypass -File "<Documents>\RackLogger.ps1" -Stop`.
 3. Run `Setup-Terminal.ps1` from the share and answer the questions; choose the rack logger role and say yes to copying the old files. Or run the new script's `-Migrate`, then `-Install`.
-4. Open the Goal Tracker from the taskbar icon (re-point it as above). Check `-Status`, and that a new rack lands in the workbook **and** in `history_<PC>.csv` on the share.
+4. Open the Goal Tracker from the taskbar icon (re-point it as above). Check `-Status`, and that a new rack lands in the workbook **and** in `rack-history_<PC>.csv` on the share.
 5. Only when that works for a full shift: delete the old files in Documents and the old OneDrive copy of the workbook by hand.
 
 ## Known limits

@@ -16,7 +16,7 @@ Only two kinds of thing stay on a PC, and the reason for each is below.
 |---|---|---|---|
 | **Scripts** | **The share**, `terminal-setup\` (this folder). Run from there. | One copy to keep right | `Setup-Terminal.ps1`, `rack-logger\RackLogger.ps1`, `rack-logger\OpenGoalTracker.ps1`, `lib\Fp-Common.ps1`, `tools\` |
 | **Start-up items** | **This PC's own drive**, `%LOCALAPPDATA%\FormPlatform\startup\`. Master copy is in `LOCAL-DRIVE-ONLY\` here. | Windows starts them by itself at login, before the network is necessarily up. If they sat on the share and the share was slow or down, nothing would start. | `FpStart.vbs`, `FpStart.ps1` (and the Windows start-up shortcut and the 5-minute watchdog task that point at them) |
-| **Data and records** | **The share**, `terminal-data\` (a separate folder, so replacing the scripts never touches data) | The host holds the one live copy, and it's backed up | `rack-logger\history_<PC>.csv`, `rack-logger\purges.csv`, `rack-logger\health.csv`, `rack-logger\backups\`, `rack-logger\heartbeat_<PC>.json`, `goal-tracker\Goal_Tracker_Picker.xlsx`, `config\<PC>\rack-logger.json`, `registered\<PC>.json`, `logs\<PC>\` |
+| **Data and records** | **The share**, `terminal-data\` (a separate folder, so replacing the scripts never touches data) | The host holds the one live copy, and it's backed up | `rack-logger\rack-history_<PC>.csv`, `rack-logger\purges.csv`, `rack-logger\health.csv`, `rack-logger\backups\`, `rack-logger\heartbeat_<PC>.json`, `goal-tracker\Goal_Tracker_Picker.xlsx`, `config\<PC>\rack-logger.json`, `registered\<PC>.json`, `logs\<PC>\` |
 | **Secrets** | **This PC only**, `%LOCALAPPDATA%\FormPlatform\secrets\` | Windows encrypts them for one user on one PC; another PC can't open them. Never on the share. | The ERP login (`RackLogger_erp.cred`) |
 | **Working state** | **This PC only**, `%LOCALAPPDATA%\FormPlatform\` (`state\`, `outbox\`, `cache\`, `logs\`) | Per-PC and rebuilt if lost, or it is what carries a PC through a share outage | Racks already seen, the log, the **outbox**, this PC's pointer to the share (`terminal.json`), a last-known-good copy of its settings and of the scripts |
 
@@ -85,6 +85,6 @@ Written on a Linux machine with no Windows, no ERP and no Excel, so **none of it
 
 1. Running a script from `\\<IP>\<share>\...` with `-ExecutionPolicy Bypass` (a group policy can override Bypass; then the scripts won't start, and the fallback is the local last-known-good copy).
 2. The start-up stub waiting for the network at login, then starting the logger, from both the Startup shortcut and the watchdog task.
-3. The outbox: pull the network cable, let a few racks log, put it back, and check every rack appears in `history_<PC>.csv` once.
+3. The outbox: pull the network cable, let a few racks log, put it back, and check every rack appears in `rack-history_<PC>.csv` once.
 4. Excel opening the Goal Tracker from the share **not** in Protected View (it is opened through Excel, not through Windows, to avoid that; if IT's settings still force Protected View, ask IT to trust the share).
 5. Migration from Documents (`-Migrate`).
