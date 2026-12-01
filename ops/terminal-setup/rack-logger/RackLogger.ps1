@@ -1166,29 +1166,45 @@ if ($Setup) {
     if (-not (Test-ShareUp)) { Write-Host "The shared folder can't be reached from this PC, and -Setup saves this PC's settings there. Fix the connection first (see SHARE-ACCESS.md), then run -Setup again." -ForegroundColor Yellow; exit 1 }
     Write-Host "Rack logger setup for this PC ($env:COMPUTERNAME). Settings are saved on the shared folder (config\$env:COMPUTERNAME\rack-logger.json), with a copy on this PC."
     # Read the Warehouses list (ID + name) from whichever ERP copy has it showing.
-    $list = @()
-    foreach ($erp in (Get-ErpWindows)) {
-        $g = $erp.FindFirst($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataGrid)))
-        if (-not $g) { continue }
-        $rows = @{}
-        foreach ($c in $g.FindAll($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataItem)))) {
-            if ($c.Current.Name -match '^(Serial Nr|Description|Article Number) (Row \d+)') {
-                $p = $null
-                if ($c.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) {
-                    if (-not $rows.ContainsKey($matches[2])) { $rows[$matches[2]] = @{} }
-                    $rows[$matches[2]][$matches[1]] = ([string]$p.Current.Value).Trim()
+    # The ERP only answers Windows accessibility once it has just been in front, and this window has been in front instead: so from the
+    # second try on, bring each ERP window forward for a moment, read, then hand the keyboard back to this window.
+    $list = @(); $diag = @()
+    $consoleFg = [RL.W32v6]::GetForegroundWindow()
+    for ($attempt = 1; $attempt -le 5 -and $list.Count -eq 0; $attempt++) {
+        $diag = @("attempt ${attempt}:")
+        $wins = @(Get-ErpWindows)
+        $diag += "  $($wins.Count) ERP window(s) found"
+        foreach ($erp in $wins) {
+            $h = [IntPtr]$erp.Current.NativeWindowHandle
+            $diag += "  window '$($erp.Current.Name)' (process $($erp.Current.ProcessId), minimized: $([RL.W32v6]::IsIconic($h)))"
+            if ($attempt -ge 2) { try { Bring-Forward $h; Start-Sleep -Milliseconds 1500 } catch { } }
+            $g = $erp.FindFirst($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataGrid)))
+            if (-not $g) { $diag += "    no list (grid) visible to Windows accessibility in this window"; continue }
+            $rows = @{}
+            foreach ($c in $g.FindAll($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataItem)))) {
+                if ($c.Current.Name -match '^(Serial Nr|Description|Article Number) (Row \d+)') {
+                    $p = $null
+                    if ($c.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) {
+                        if (-not $rows.ContainsKey($matches[2])) { $rows[$matches[2]] = @{} }
+                        $rows[$matches[2]][$matches[1]] = ([string]$p.Current.Value).Trim()
+                    }
                 }
             }
+            # the Warehouses list has the same columns as a rack list, but its rows have no article number
+            $withArticle = @($rows.Values | Where-Object { $_['Article Number'] }).Count
+            $diag += "    a list with $($rows.Count) readable row(s), $withArticle of them with an article number"
+            if ($rows.Count -gt 0 -and $withArticle -eq 0) {
+                $list = @($rows.Values | Where-Object { $_['Serial Nr'] } | ForEach-Object { [pscustomobject]@{ ID = $_['Serial Nr']; Name = $_['Description'] } } | Sort-Object Name)
+                break
+            }
         }
-        # the Warehouses list has the same columns as a rack list, but its rows have no article number
-        $withArticle = @($rows.Values | Where-Object { $_['Article Number'] }).Count
-        if ($rows.Count -gt 0 -and $withArticle -eq 0) {
-            $list = @($rows.Values | Where-Object { $_['Serial Nr'] } | ForEach-Object { [pscustomobject]@{ ID = $_['Serial Nr']; Name = $_['Description'] } } | Sort-Object Name)
-            break
-        }
+        if ($list.Count -eq 0 -and $attempt -lt 5) { Write-Host "  Looking for the Warehouses list (try $attempt of 5)..."; Start-Sleep -Seconds 2 }
     }
+    if ($consoleFg -ne [IntPtr]::Zero) { [RL.W32v6]::SetForegroundWindow($consoleFg) | Out-Null }   # keyboard back to this window
     if ($list.Count -eq 0) {
-        Write-Host "Couldn't read the Warehouses list. In your normal ERP open Warehouse Management, put the Warehouses tab in front, click once inside the list, then run -Setup again." -ForegroundColor Yellow
+        Write-Host "Couldn't read the Warehouses list. What it saw (send this to whoever maintains the scripts):" -ForegroundColor Yellow
+        $diag | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+        Write-Host "Check: the NORMAL ERP window is open (not minimized), Warehouse Management is open, the Warehouses tab is in front, and you clicked once inside the list. Then run -Setup again." -ForegroundColor Yellow
         exit 1
     }
     $list | Format-Table ID, Name -AutoSize | Out-String -Width 160 | Write-Host
