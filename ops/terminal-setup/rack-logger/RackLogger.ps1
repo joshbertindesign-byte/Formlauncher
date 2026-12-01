@@ -1,38 +1,49 @@
 <#
   RackLogger.ps1 - logs new rack serial numbers from ProvenSys ERP into Excel.
 
-  First run  .\RackLogger.ps1 -Setup  on each PC: it reads the ERP's Warehouses list and saves which warehouse is
+  RUNS FROM THE SHARED FOLDER. Nothing is copied to the PC except the small start-up stub (../LOCAL-DRIVE-ONLY/).
+  Where things go (full table: ../README.md, "What lives where"):
+    - history, purge audit trail, health log, workbook copies, this PC's settings, heartbeat -> the SHARE (data folder).
+      If the share can't be reached, lines wait in a local outbox and are sent when it is back; nothing is lost.
+    - the encrypted ERP login, the "already seen" lists and the log -> THIS PC only (%LOCALAPPDATA%\FormPlatform\).
+  Run Setup-Terminal.ps1 once on each PC first: it tells this script where the share is.
+
+  First run  -Setup  on each PC: it reads the ERP's Warehouses list and saves which warehouse is
   Production (and optionally Finished Goods) for that PC. No plant-specific names or IDs are kept in this script.
   The logger keeps its own hidden copy of the ERP (the "watcher") with the Production list open as the tab in front. The script marks that copy "[RACK WATCHER - leave open]", moves it
   off-screen (no taskbar button), and puts it back when the logger stops.
 
   How it works:
-    1. Presses Refresh on the watcher's Production list every 5 seconds (every 2 seconds for a
+    1. Presses Refresh on the watcher's Production list every 10 seconds (every 3 seconds for a
        while after a "Label" print job) through Windows accessibility - no mouse, nothing on screen.
     2. Adds each new rack to the next empty row of Goal_Tracker_Picker > Entry (Serial#, Profile#, Color, Time,
-       ERP Article) and to a history CSV. Profile# and Color come from the ERP tables on the Lists tab.
+       ERP Article) and to the history CSV on the share. Profile# and Color come from the ERP tables on the Lists tab.
 
-  Commands (run in a NORMAL, not Administrator, PowerShell window, from the Documents folder):
-      .\RackLogger.ps1 -Install       start automatically at Windows login (hidden), and start it now
-      .\RackLogger.ps1 -Uninstall     stop starting automatically
-      .\RackLogger.ps1 -Stop          stop the running logger (it puts the watcher window back)
-      .\RackLogger.ps1 -Status        show the last lines of the log
-      .\RackLogger.ps1 -ShowWatcher   bring the watcher ERP copy back on screen (e.g. after a crash)
-      .\RackLogger.ps1 -SetErpLogin   save the ERP login (encrypted) so the watcher copy can be restarted automatically
-      .\RackLogger.ps1 -TestRestart   open, log in and set up a NEW watcher copy right now (to test the auto-restart)
-      .\RackLogger.ps1 -Test          one refresh + read, logs nothing
-      .\RackLogger.ps1 -Backfill "11/30/2026 2:00 PM"   add every rack on the list that entered since then and isn't on Entry yet
-      .\RackLogger.ps1 -Purge "100001,100002"                         remove those racks from Entry (asks for a reason, keeps an audit copy)
-      .\RackLogger.ps1 -Purge "11/30/2026 6:00 PM to 12/1/2026 6:00 AM" remove every row whose Time falls in that range
-      .\RackLogger.ps1 -Restore "20261201-071500"   put back everything from that purge (or give serial numbers)
-      .\RackLogger.ps1 -PurgeLog      list every purge and restore so far
-      .\RackLogger.ps1 -FixColors     fill in blank Profile#/Color on rows that have an ERP Article (e.g. after adding a color code)
-      .\RackLogger.ps1 -Setup         pick this PC's Production / Finished Goods warehouses (by ID) from the ERP's Warehouses list
-      .\RackLogger.ps1 -Health        show the health log (Finished Goods racks never seen in Production, restarts, Excel trouble)
-      .\RackLogger.ps1                run in this window (Ctrl+C to stop)
+  Commands (run in a NORMAL, not Administrator, PowerShell window). From the shared folder, with its path in $rl:
+      $rl = "<tools folder>\rack-logger\RackLogger.ps1"
+      powershell -ExecutionPolicy Bypass -File $rl -Status
+  Each command below is added after that, e.g.  ... -File $rl -Setup
+      -Setup         pick this PC's Production / Finished Goods warehouses (by ID), the ERP program, the printer, the workbook location
+      -SetErpLogin   save the ERP login (encrypted, on this PC only) so the watcher copy can be restarted automatically
+      -Install       start automatically at Windows login (hidden) and every 5 minutes if stopped, and start it now
+      -Uninstall     stop starting automatically
+      -Stop          stop the running logger (it puts the watcher window back)
+      -Status        show the last lines of the log
+      -Health        show the health log (Finished Goods racks never seen in Production, restarts, Excel trouble)
+      -ShowWatcher   bring the watcher ERP copy back on screen (e.g. after a crash)
+      -TestRestart   open, log in and set up a NEW watcher copy right now (to test the auto-restart)
+      -Test          one refresh + read, logs nothing
+      -Backfill "11/30/2026 2:00 PM"   add every rack on the list that entered since then and isn't on Entry yet
+      -Purge "100001,100002"                          remove those racks from Entry (asks for a reason, keeps an audit copy)
+      -Purge "11/30/2026 6:00 PM to 12/1/2026 6:00 AM" remove every row whose Time falls in that range
+      -Restore "20261201-071500"   put back everything from that purge (or give serial numbers)
+      -PurgeLog      list every purge and restore so far
+      -FixColors     fill in blank Profile#/Color on rows that have an ERP Article (e.g. after adding a color code)
+      -Migrate       one time, on a PC that ran the older Documents-based logger: copy its files to where they live now (copies only; deletes nothing)
+      (no command)   run in this window (Ctrl+C to stop)
 #>
 param([switch]$Test, [switch]$Install, [switch]$Uninstall, [switch]$Stop, [switch]$Status, [switch]$ShowWatcher, [string]$Backfill, [switch]$SetErpLogin, [switch]$TestRestart,
-      [string]$Purge, [string]$Restore, [string]$Reason, [switch]$PurgeLog, [switch]$FixColors, [switch]$Setup, [switch]$Health)
+      [string]$Purge, [string]$Restore, [string]$Reason, [switch]$PurgeLog, [switch]$FixColors, [switch]$Setup, [switch]$Health, [switch]$Migrate)
 
 # ======================= Settings =======================
 $PrinterName     = ''                       # label printer to watch for print jobs ('' = the first Zebra printer found; -Setup can set it)
@@ -52,45 +63,53 @@ $WarehouseId     = ''                       # ERP's Warehouses list, found by it
 $AutoRestart     = $true                    # relaunch + log in + open the list if the watcher copy crashes or freezes
 $RestartAfterSec = 60                       # watcher gone / frozen this long before restarting it
 $HideWatcher     = $true                    # move the watcher ERP copy off-screen and off the taskbar while running
-$Docs            = [Environment]::GetFolderPath('MyDocuments')
 $WorkbookName    = 'Goal_Tracker_Picker'    # workbook to write into (name starts with this)
-$WorkbookPath    = Join-Path $Docs 'Goal_Tracker_Picker.xlsx'   # opened at startup if Excel isn't running
 $SheetName       = 'Entry'                  # rows 11-2010: A Serial#, B Profile#, C Color, I Time, K ERP Article
 $SheetPassword   = ''                       # Entry sheet protection password (blank = none). Must match the workbook.
 $FirstRow        = 11
 $LastRow         = 2010
-$StateFile       = Join-Path $Docs 'RackLogger_seen.txt'
-$HistoryCsv      = Join-Path $Docs 'RackLogger_history.csv'   # every logged rack is also added here
-$LogFile         = Join-Path $Docs 'RackLogger_log.txt'
-$LastGoodFile    = Join-Path $Docs 'RackLogger_lastgood.txt'   # when the list was last read successfully
-$CredFile        = Join-Path $Docs 'RackLogger_erp.cred'       # ERP login, encrypted for this Windows user on this PC
-$StopFile        = Join-Path $Docs 'RackLogger.stop'
-$PurgeLogFile    = Join-Path $Docs 'RackLogger_purges.csv'     # audit trail: every purged row (all its values) and every restore
-$BackupDir       = Join-Path $Docs 'RackLogger_backups'        # a full copy of the workbook is saved here before each purge/restore
-$PauseFile       = Join-Path $Docs 'RackLogger.pause'          # while this exists the logger holds new rows instead of writing them
-$StartupLink     = Join-Path ([Environment]::GetFolderPath('Startup')) 'RackLogger.lnk'
-$LauncherVbs     = Join-Path (Split-Path $PSCommandPath) 'RackLoggerStart.vbs'   # starts the logger with no window
 $TaskName        = 'RackLogger watchdog'
-$HealthFile      = Join-Path $Docs 'RackLogger_health.csv'     # things worth a look: Finished Goods racks never seen in Production, restarts, Excel trouble
 $FgCheckMinutes  = 20                       # how often to compare Finished Goods against what Production logged
-$FgBaselineFile  = Join-Path $Docs 'RackLogger_fg_baseline.txt'   # racks already in Finished Goods at the first check (never flagged)
-$FgReportedFile  = Join-Path $Docs 'RackLogger_fg_reported.txt'   # racks already written to the health log (flagged once only)
+
+# ---- Where things go. See ../README.md "What lives where".  (Fp-Common.ps1 is on the share, next to this folder.)
+. (Join-Path $PSScriptRoot '..\lib\Fp-Common.ps1')
+try { $Fp = Get-FpTerminal } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow; exit 1 }
+$Pc = $env:COMPUTERNAME
+
+# THIS PC ONLY (local drive): secrets, what the logger has already seen, its log. Safe to lose except the ERP login.
+$StateDir        = Get-FpLocalDir 'state'
+$StateFile       = Join-Path $StateDir 'RackLogger_seen.txt'
+$LastGoodFile    = Join-Path $StateDir 'RackLogger_lastgood.txt'   # when the list was last read successfully
+$FgBaselineFile  = Join-Path $StateDir 'RackLogger_fg_baseline.txt'   # racks already in Finished Goods at the first check (never flagged)
+$FgReportedFile  = Join-Path $StateDir 'RackLogger_fg_reported.txt'   # racks already written to the health log (flagged once only)
+$StopFile        = Join-Path $StateDir 'RackLogger.stop'
+$PauseFile       = Join-Path $StateDir 'RackLogger.pause'          # while this exists the logger holds new rows instead of writing them
+$CredFile        = Join-Path (Get-FpLocalDir 'secrets') 'RackLogger_erp.cred'   # ERP login, encrypted for this Windows user on this PC (never on the share)
+$LogFile         = Join-Path (Get-FpLocalDir 'logs') 'RackLogger_log.txt'       # copied to the share every 5 minutes (logs\<PC>\)
+
+# THE SHARE (data folder). Lines go through the local outbox when the share can't be reached.
+$HistoryRel      = "rack-logger\history_$Pc.csv"     # every logged rack (one file per PC). A reader ignores a repeated serial.
+$HealthRel       = 'rack-logger\health.csv'          # things worth a look: Finished Goods racks never seen in Production, restarts, Excel trouble
+$PurgeLogFile    = Join-FpData 'rack-logger\purges.csv'     # audit trail: every purged row (all its values) and every restore
+$BackupDir       = Join-FpData 'rack-logger\backups'        # a full copy of the workbook is saved here before each purge/restore
+$HealthFile      = Join-FpData $HealthRel
 # ========================================================
 
-# ---- Per-terminal settings, written by  .\RackLogger.ps1 -Setup  (one file per PC, so terminals sharing a Documents folder don't clash)
-$ConfigFile = Join-Path $Docs "RackLogger_config_$($env:COMPUTERNAME).json"
+# ---- Per-terminal settings, written by -Setup: on the share (config\<PC>\rack-logger.json), with a copy on this PC for when the share is down
 $WatchName  = $WarehouseToOpen              # the Production list's tab is titled like this (e.g. "<warehouse name> - <company>")
 $FgId = ''; $FgName = ''; $DoomedOn = $false
-if (Test-Path $ConfigFile) {
+$cfg = $null
+try { $cfg = Get-FpPcSettings 'rack-logger' } catch { Write-Host "Couldn't read this PC's settings ($($_.Exception.Message))." }
+if ($cfg) {
     try {
-        $cfg = Get-Content $ConfigFile -Raw | ConvertFrom-Json
         if ($cfg.ProductionId)   { $WarehouseId = [string]$cfg.ProductionId; $WarehouseToOpen = [string]$cfg.ProductionName; $WatchName = $WarehouseToOpen; $WatchScreen = "$WatchName*" }
         if ($cfg.FinishedGoodsId) { $FgId = [string]$cfg.FinishedGoodsId; $FgName = [string]$cfg.FinishedGoodsName }
         $DoomedOn = [bool]$cfg.CheckDoomed
         if ($cfg.ErpExe)      { $ErpExe = [string]$cfg.ErpExe }
         if ($cfg.PrinterName) { $PrinterName = [string]$cfg.PrinterName }
-    } catch { Write-Host "Couldn't read $ConfigFile ($($_.Exception.Message)) - using the defaults at the top of the script." }
+    } catch { Write-Host "This PC's settings look damaged ($($_.Exception.Message)) - run -Setup again." }
 }
+$WorkbookPath = Get-FpWorkbookPath $cfg     # opened at startup if Excel isn't running (on the share unless -Setup chose another place)
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 
@@ -206,9 +225,9 @@ function Get-GridInBackground([IntPtr]$tab) {
 function Write-Health($kind, $serial, $article, $detail) {
     Write-Host "$(Stamp) [health] $kind $serial $detail"
     try {
-        [pscustomobject]@{ When = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); PC = $env:COMPUTERNAME; Kind = $kind; Serial = $serial; Article = $article; Detail = $detail } |
-            Export-Csv $HealthFile -Append -NoTypeInformation -ErrorAction Stop
-    } catch { }   # open in Excel - the line is still in the log file
+        # to the share; if it can't be reached (or the file is open in Excel) the line waits in the local outbox
+        Add-FpCsvRow $HealthRel ([pscustomobject]@{ When = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); PC = $env:COMPUTERNAME; Kind = $kind; Serial = $serial; Article = $article; Detail = $detail })
+    } catch { }   # the line is still in the log file
 }
 $script:HealthLast = @{}
 function Write-HealthOnce($key, $kind, $detail, [int]$everyMin = 240) {
@@ -228,7 +247,7 @@ function Find-LabelPrinter {
     if ($p) { return $p.Name } else { return '' }
 }
 function Assert-Setup {
-    if (-not $WarehouseId) { Write-Host "This PC isn't set up yet. Run:  .\RackLogger.ps1 -Setup" -ForegroundColor Yellow; exit 1 }
+    if (-not $WarehouseId) { Write-Host "This PC's rack logger isn't set up yet (no warehouse chosen). Run it with -Setup." -ForegroundColor Yellow; exit 1 }
 }
 
 [RL.W32v6]::SetProcessDPIAware() | Out-Null    # same pixel units for UI Automation and the mouse, whatever the display scaling
@@ -427,6 +446,7 @@ $script:PurgedSeen = [datetime]::MinValue
 function Get-PurgedSerials {
     # Serial numbers that are currently purged (purged and not restored since). The logger never re-adds these.
     try {
+        if (-not (Test-ShareUp)) { return ,$script:PurgedSet }   # share not reachable: keep using the last copy of the list
         if (-not (Test-Path $PurgeLogFile)) { $script:PurgedSet.Clear(); return ,$script:PurgedSet }
         $stamp = (Get-Item $PurgeLogFile).LastWriteTimeUtc
         if ($stamp -ne $script:PurgedSeen) {
@@ -504,27 +524,31 @@ function Sync-Excel {
     }
 }
 
-# ---------- History CSV (queued too, in case someone has it open in Excel) ----------
-$script:PendingCsv = New-Object System.Collections.ArrayList
-$script:CsvWarned  = $false
+# ---------- History CSV (on the share; waits in the local outbox if the share is down or someone has the file open in Excel) ----------
+function Add-HistoryRow($rk) {
+    Add-FpCsvRow $HistoryRel ([pscustomobject]@{ Serial = $rk.Serial; Article = $rk.Article; Name = $rk.Name; Entrance = $rk.Entrance; User = $rk.User; LoggedAt = $rk.LoggedAt })
+}
+$script:OutboxWarned = $false
 function Sync-Csv {
-    if ($script:PendingCsv.Count -eq 0) { return }
-    try {
-        $script:PendingCsv | Select-Object Serial, Article, Name, Entrance, User, LoggedAt |
-            Export-Csv $HistoryCsv -Append -NoTypeInformation -ErrorAction Stop
-        $script:PendingCsv.Clear()
-        if ($script:CsvWarned) { Write-Host "$(Stamp) History CSV is writable again - caught up."; $script:CsvWarned = $false }
-    } catch {
-        if (-not $script:CsvWarned) { Write-Host "  $(Stamp) Can't write the history CSV (is it open in Excel?). Will keep retrying."; $script:CsvWarned = $true }
-    }
+    # Send whatever is waiting in the outbox (history and health lines) to the share.
+    if (-not (Test-FpOutboxWaiting)) { if ($script:OutboxWarned) { Write-Host "$(Stamp) The shared folder has caught up - everything waiting was sent."; $script:OutboxWarned = $false }; return }
+    if (Send-FpOutbox) { if ($script:OutboxWarned) { Write-Host "$(Stamp) The shared folder has caught up - everything waiting was sent."; $script:OutboxWarned = $false } }
+    elseif (-not $script:OutboxWarned) { Write-Host "  $(Stamp) Can't reach the shared folder (or the file is open in Excel). Rack lines are kept on this PC and will be sent when it's back."; $script:OutboxWarned = $true }
 }
 
 function Open-WorkbookIfNeeded {
     # Only at startup: if Excel isn't running at all, open the workbook so it's ready.
+    # Opened through Excel itself, not the Windows shell: a file on a share reached by IP address would otherwise open in
+    # Protected View, where the logger can't write to it.
     if (Get-Process EXCEL -ErrorAction SilentlyContinue) { return }
+    if ($WorkbookPath -like '\\*' -and -not (Test-ShareUp)) {
+        Write-Host "$(Stamp) Excel isn't running and the shared folder can't be reached, so the Goal Tracker can't be opened yet. Racks are still logged to the history file; open the Goal Tracker from the taskbar icon once the share is back (it will catch up)."
+        return
+    }
     if (Test-Path $WorkbookPath) {
         Write-Host "$(Stamp) Excel isn't running - opening $WorkbookPath"
-        Start-Process $WorkbookPath -WindowStyle Maximized
+        $xl = Open-FpWorkbook -Path $WorkbookPath -WaitSeconds 45
+        if (-not $xl) { Write-Host "$(Stamp) Couldn't open the Goal Tracker through Excel - open it yourself from the taskbar icon."; return }
         # Excel started from this hidden script can come up minimized: wait (up to 30 s) for its window and maximize it.
         for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
@@ -532,7 +556,7 @@ function Open-WorkbookIfNeeded {
             if ($xlWin) { [RL.W32v6]::ShowWindow($xlWin.MainWindowHandle, 3) | Out-Null; break }   # 3 = maximize
         }
     } else {
-        Write-Host "$(Stamp) Excel isn't running and $WorkbookPath doesn't exist - open the Goal Tracker workbook yourself (or fix $WorkbookPath at the top of this script)."
+        Write-Host "$(Stamp) Excel isn't running and $WorkbookPath doesn't exist - copy the Goal Tracker template there (see rack-logger/README.md), or run -Setup to choose where it is."
     }
 }
 
@@ -635,7 +659,7 @@ function Restart-Watcher {
     # The new copy shows on screen for ~30 seconds while this happens; clicks only happen after 2 seconds of no keyboard/mouse use.
     if (-not $ErpExe) { $script:ErpExe = Find-ErpExe; $ErpExe = $script:ErpExe }
     if (-not $ErpExe -or -not (Test-Path $ErpExe)) { Note 'noexe' "Don't know where the ERP program is (open the ERP once, or run -Setup) - can't restart the watcher."; return $false }
-    if (-not (Test-Path $CredFile)) { Note 'nocred' "No ERP login saved - run  .\RackLogger.ps1 -SetErpLogin  so the watcher can be restarted automatically."; return $false }
+    if (-not (Test-Path $CredFile)) { Note 'nocred' "No ERP login saved - run  -SetErpLogin  so the watcher can be restarted automatically."; return $false }
     try { $cred = Import-Clixml $CredFile } catch { Note 'badcred' "Couldn't read the saved ERP login - run -SetErpLogin again."; return $false }
     Write-Host "$(Stamp) Restarting the watcher copy of the ERP..."
     $prevFg = [RL.W32v6]::GetForegroundWindow()
@@ -837,7 +861,7 @@ function Invoke-FgCheck {
     $mh = [IntPtr]$erp.Current.NativeWindowHandle
     $fgTab = Get-MdiChild $mh $FgName
     if ($fgTab -eq [IntPtr]::Zero) {
-        Write-HealthOnce 'fg-missing' 'Finished Goods check skipped' "The '$FgName' list isn't open in the watcher copy. It's opened automatically when the watcher restarts - to do it now run  .\RackLogger.ps1 -TestRestart"
+        Write-HealthOnce 'fg-missing' 'Finished Goods check skipped' "The '$FgName' list isn't open in the watcher copy. It's opened automatically when the watcher restarts - to do it now run  -TestRestart"
         return
     }
     $prodTab = Get-MdiChild $mh $WatchName
@@ -893,16 +917,17 @@ function Invoke-FgCheck {
 }
 
 # ----------------------- Commands -----------------------
-$launchArgs = '-NoProfile -WindowStyle Hidden -File "' + $PSCommandPath + '"'
-
 if ($Install) {
     Assert-Setup
     # If a logger is already running (maybe an older version), stop it first so the new one actually starts.
+    # An older logger watched a stop file in Documents; a current one watches the one in this PC's state folder. Ask both.
+    $oldStop = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RackLogger.stop'
     $m = $null
     if ([System.Threading.Mutex]::TryOpenExisting('Local\RackLogger', [ref]$m)) {
         $m.Dispose()
         Write-Host "Stopping the logger that's already running..."
         New-Item -ItemType File -Path $StopFile -Force | Out-Null
+        try { New-Item -ItemType File -Path $oldStop -Force | Out-Null } catch { }
         $until = (Get-Date).AddSeconds(30)
         while ((Get-Date) -lt $until) {
             Start-Sleep -Milliseconds 500
@@ -910,45 +935,23 @@ if ($Install) {
             if (-not [System.Threading.Mutex]::TryOpenExisting('Local\RackLogger', [ref]$m)) { break }
             $m.Dispose()
         }
-        if (Test-Path $StopFile) { Remove-Item $StopFile -Force -ErrorAction SilentlyContinue }
+        foreach ($f in $StopFile, $oldStop) { if (Test-Path $f) { Remove-Item $f -Force -ErrorAction SilentlyContinue } }
     }
-    # Tiny launcher so starting the logger never flashes a window.
-    $vbs = 'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -WindowStyle Hidden -File ""' + $PSCommandPath + '""", 0, False'
-    Set-Content -Path $LauncherVbs -Value $vbs -Encoding ASCII
-    # Start at Windows login...
-    $sh = New-Object -ComObject WScript.Shell
-    $lnk = $sh.CreateShortcut($StartupLink)
-    $lnk.TargetPath = (Join-Path ([Environment]::SystemDirectory) 'wscript.exe'); $lnk.Arguments = '"' + $LauncherVbs + '"'
-    $lnk.Description = 'Rack logger for ProvenSys ERP'; $lnk.Save()
-    # ...and a watchdog: every 5 minutes, start it if it isn't running (an extra start just exits).
-    try {
-        $action    = New-ScheduledTaskAction -Execute (Join-Path ([Environment]::SystemDirectory) 'wscript.exe') -Argument ('"' + $LauncherVbs + '"')
-        $every5    = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
-        $atLogon   = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
-        Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $every5, $atLogon -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
-        Write-Host "Watchdog set: Windows checks every 5 minutes and restarts the logger if it stopped."
-    } catch {
-        Write-Host "Couldn't create the watchdog task: $($_.Exception.Message)"
-        Write-Host "The logger still starts at login; send this message to get the watchdog fixed."
-    }
-    Write-Host "Installed: the logger starts (hidden) at every Windows login."
-    Start-Process explorer.exe "`"$LauncherVbs`""     # start it now, through Explorer so it runs non-elevated
-    Write-Host "Started it now as well. Check on it with:  .\RackLogger.ps1 -Status"
+    # The start-up items must be on THIS PC's own drive (../LOCAL-DRIVE-ONLY/). Setup-Terminal.ps1 puts them there; refresh them now.
+    try { $dst = Install-FpStartupFiles $Fp.ToolsDir; Write-Host "Start-up files are on this PC: $dst" } catch { Write-Host "Couldn't copy the start-up files: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
+    Write-Host (Register-FpRackLoggerStartup)
+    $stub = Join-Path (Get-FpLocalDir 'startup') 'FpStart.vbs'
+    Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'wscript.exe') -ArgumentList ('"' + $stub + '" rack-logger -WaitSeconds 120')   # start it now
+    Write-Host "Installed. It's starting now (it runs from the shared folder). Check on it with:  -Status"
     exit 0
 }
 if ($Uninstall) {
-    if (Test-Path $StartupLink) { Remove-Item $StartupLink -Force; Write-Host "Removed from Windows startup." } else { Write-Host "It wasn't set to start at login." }
-    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-        Write-Host "Removed the watchdog."
-    }
-    Write-Host "(If it's running right now, stop it with:  .\RackLogger.ps1 -Stop)"
+    (Unregister-FpRackLoggerStartup) | ForEach-Object { Write-Host $_ }
+    Write-Host "(If it's running right now, stop it with:  -Stop)"
     exit 0
 }
 if ($SetErpLogin) {
-    Write-Host "ERP login for the RACK WATCHER copy (saved encrypted; only this Windows user on this PC can read it)."
+    Write-Host "ERP login for the RACK WATCHER copy (saved encrypted on THIS PC only - it can't be read by another PC or user, and is never put on the share)."
     $u = Read-Host 'ERP username'
     $pw = Read-Host 'ERP password' -AsSecureString
     if (-not $u) { Write-Host "No username entered - nothing saved."; exit 1 }
@@ -971,11 +974,13 @@ if ($TestRestart) {
 if ($Stop) {
     New-Item -ItemType File -Path $StopFile -Force | Out-Null
     Write-Host "Stop requested - the logger will stop within a second or two and put the watcher window back."
-    Write-Host "Note: if the watchdog is installed it will start the logger again within 5 minutes. To stop it for good:  .\RackLogger.ps1 -Uninstall"
+    Write-Host "Note: if the watchdog is installed it will start the logger again within 5 minutes. To stop it for good:  -Uninstall"
     exit 0
 }
 if ($Status) {
-    if (Test-Path $LogFile) { Get-Content $LogFile -Tail 25 } else { Write-Host "No log yet." }
+    if (Test-Path $LogFile) { Get-Content $LogFile -Tail 25 } else { Write-Host "No log yet on this PC ($LogFile)." }
+    if (-not (Test-ShareUp)) { Write-Host "(The shared folder can't be reached from this PC right now.)" -ForegroundColor Yellow }
+    elseif (Test-FpOutboxWaiting) { Write-Host "(Some rack lines are waiting on this PC to be sent to the shared folder.)" -ForegroundColor Yellow }
     exit 0
 }
 if ($ShowWatcher) {
@@ -1057,13 +1062,15 @@ function Save-Backup($wb, $id, $what) {
 function Write-Audit($records, $id) {
     try { $records | Export-Csv $PurgeLogFile -Append -NoTypeInformation -ErrorAction Stop }
     catch {
-        $alt = Join-Path $Docs "RackLogger_purges_$id.csv"
+        $alt = Join-Path $StateDir "RackLogger_purges_$id.csv"
         $records | Export-Csv $alt -NoTypeInformation
-        Write-Host "!! Couldn't add to $PurgeLogFile (open somewhere?). The audit lines were saved to $alt instead - paste them into RackLogger_purges.csv later." -ForegroundColor Yellow
+        Write-Host "!! Couldn't add to $PurgeLogFile (open somewhere, or the shared folder dropped?). The audit lines were saved on this PC in $alt instead - paste them into purges.csv on the share later." -ForegroundColor Yellow
     }
 }
 
 if ($Health) {
+    if (-not (Test-ShareUp)) { Write-Host "The shared folder can't be reached from this PC right now, so the health log can't be read." -ForegroundColor Yellow; exit 1 }
+    if (Test-FpOutboxWaiting) { Write-Host "Note: some health lines are still waiting on this PC to be sent." -ForegroundColor Yellow }
     if (-not (Test-Path $HealthFile)) { Write-Host "Nothing in the health log yet."; exit 0 }
     Import-Csv $HealthFile | Select-Object -Last 30 | Format-Table When, Kind, Serial, Article, Detail -AutoSize -Wrap | Out-String -Width 220 | Write-Host
     Write-Host "Full log: $HealthFile"
@@ -1071,7 +1078,8 @@ if ($Health) {
 }
 
 if ($Setup) {
-    Write-Host "Rack logger setup for this PC ($env:COMPUTERNAME). Settings go in $ConfigFile"
+    if (-not (Test-ShareUp)) { Write-Host "The shared folder can't be reached from this PC, and -Setup saves this PC's settings there. Fix the connection first (see SHARE-ACCESS.md), then run -Setup again." -ForegroundColor Yellow; exit 1 }
+    Write-Host "Rack logger setup for this PC ($env:COMPUTERNAME). Settings are saved on the shared folder (config\$env:COMPUTERNAME\rack-logger.json), with a copy on this PC."
     # Read the Warehouses list (ID + name) from whichever ERP copy has it showing.
     $list = @()
     foreach ($erp in (Get-ErpWindows)) {
@@ -1127,20 +1135,27 @@ if ($Setup) {
     Write-Host "Printers on this PC: $((Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join '; ')"
     $pr = (Read-Host "Label printer to watch for print jobs [Enter = $(if ($prnNow) { $prnNow } else { 'none' })]").Trim()
     $prn = if ($pr) { $pr } else { $prnNow }
-    [pscustomobject]@{
+    $defWb = Get-FpWorkbookPath $null
+    Write-Host "The Goal Tracker workbook lives on the shared folder by default, so it's the same file wherever it's opened: $defWb"
+    Write-Host "(Excel can only have it open on one PC at a time. A path on this PC's own drive also works, but then the workbook isn't backed up with the shared folder.)"
+    $wbIn = (Read-Host "Goal Tracker workbook [Enter = $(if ($cfg -and $cfg.WorkbookPath) { $cfg.WorkbookPath } else { $defWb })]").Trim().Trim('"')
+    $wbPath = if ($wbIn) { $wbIn } elseif ($cfg -and $cfg.WorkbookPath) { [string]$cfg.WorkbookPath } else { '' }   # '' = the default on the share
+    $saved = Save-FpPcSettings 'rack-logger' ([pscustomobject]@{
         PC = $env:COMPUTERNAME; SavedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); SavedBy = $env:USERNAME
         ProductionId = $prod.ID; ProductionName = $prod.Name
         FinishedGoodsId = $(if ($fg) { $fg.ID } else { '' }); FinishedGoodsName = $(if ($fg) { $fg.Name } else { '' })
         CheckDoomed = [bool]$doom
-        ErpExe = $exe; PrinterName = $prn
-    } | ConvertTo-Json | Set-Content $ConfigFile -Encoding UTF8
+        ErpExe = $exe; PrinterName = $prn; WorkbookPath = $wbPath
+    })
+    if (-not $saved) { Write-Host "Couldn't save the settings to the shared folder - nothing was saved. Run -Setup again." -ForegroundColor Red; exit 1 }
     Write-Host "`nSaved. Production: $($prod.Name) ($($prod.ID))   Finished Goods: $(if ($fg) { "$($fg.Name) ($($fg.ID))" } else { 'none' })   Doomed check: $(if ($doom) { 'on (starts working once the Doomed reader is added)' } else { 'off' })"
-    Write-Host "Next:  .\RackLogger.ps1 -Install    (restarts the logger with these settings)"
-    if ($fg) { Write-Host "Then:  .\RackLogger.ps1 -TestRestart   (rebuilds the watcher copy with the Finished Goods list open too - or it happens at the next restart)" }
+    Write-Host "Next:  -Install    (restarts the logger with these settings)"
+    if ($fg) { Write-Host "Then:  -TestRestart   (rebuilds the watcher copy with the Finished Goods list open too - or it happens at the next restart)" }
     exit 0
 }
 
 if ($PurgeLog) {
+    if (-not (Test-ShareUp)) { Write-Host "The shared folder can't be reached from this PC right now." -ForegroundColor Yellow; exit 1 }
     if (-not (Test-Path $PurgeLogFile)) { Write-Host "No purges yet."; exit 0 }
     Import-Csv $PurgeLogFile | Group-Object PurgeId | ForEach-Object {
         $f = $_.Group[0]
@@ -1155,6 +1170,7 @@ if ($Purge -or $Restore) {
     $id = (Get-Date).ToString('yyyyMMdd-HHmmss')
     $who = "$env:USERNAME on $env:COMPUTERNAME"
     try {
+        if (-not (Test-ShareUp)) { throw "The shared folder can't be reached. A purge or restore keeps its audit record and a workbook copy there, so it can't run until the share is back." }
         $g = Open-GoalSheet; $wb = $g.Wb; $ws = $g.Ws
         $all = Get-EntryRows $ws
         $kept = New-Object System.Collections.ArrayList
@@ -1204,7 +1220,7 @@ if ($Purge -or $Restore) {
             try { $wb.Save() } catch { Write-Host "Couldn't save the workbook automatically - press Ctrl+S in Excel." -ForegroundColor Yellow }
             Write-Host "Purged $($hit.Count) row(s); the rows below moved up to close the gap. Purge ID: $id"
             Write-Host "Audit record: $PurgeLogFile   Workbook copy from before: $bk"
-            Write-Host "The logger won't add these racks again. To undo:  .\RackLogger.ps1 -Restore $id"
+            Write-Host "The logger won't add these racks again. To undo:  -Restore $id"
         }
         else {
             # --- restore: a purge ID, or serial numbers ---
@@ -1280,6 +1296,47 @@ if ($FixColors) {
     exit 0
 }
 
+if ($Migrate) {
+    # Older versions kept everything in Documents. This COPIES it to where it lives now. Nothing in Documents is changed or
+    # deleted, and nothing already at the destination is overwritten (so it is safe to run twice).
+    $old = [Environment]::GetFolderPath('MyDocuments')
+    if (-not (Test-Path (Join-Path $old 'RackLogger.ps1')) -and -not (Test-Path (Join-Path $old "RackLogger_config_$Pc.json")) -and -not (Test-Path (Join-Path $old 'RackLogger_history.csv'))) {
+        Write-Host "Nothing to migrate: no older rack logger files in $old."; exit 0
+    }
+    $m = $null
+    if ([System.Threading.Mutex]::TryOpenExisting('Local\RackLogger', [ref]$m)) { $m.Dispose(); Write-Host "A rack logger is running. Stop it first with -Stop (the older one may take a few seconds), then run -Migrate again." -ForegroundColor Yellow; exit 1 }
+    if (-not (Test-ShareUp)) { Write-Host "The shared folder can't be reached from this PC, so there is nowhere to copy to yet. See SHARE-ACCESS.md." -ForegroundColor Yellow; exit 1 }
+    if (Get-Process EXCEL -ErrorAction SilentlyContinue) { Write-Host "Excel is running. Save and close the Goal Tracker first, so the copy has the latest rows (press Ctrl+C now to stop, or Enter to carry on)." -ForegroundColor Yellow; [void](Read-Host) }
+    function Copy-Once($from, $to, $label) {
+        if (-not (Test-Path -LiteralPath $from)) { return }
+        if (Test-Path -LiteralPath $to) { Write-Host "  $label : already at the new place - left alone (compare by hand if you need to merge)"; return }
+        $d = Split-Path $to; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        Copy-Item -LiteralPath $from -Destination $to
+        Write-Host "  $label : copied"
+    }
+    Write-Host "`nTo this PC's local drive ($(Get-FpLocalRoot)):"
+    Copy-Once (Join-Path $old 'RackLogger_erp.cred')          $CredFile       'ERP login (encrypted for this Windows user, so it still opens)'
+    Copy-Once (Join-Path $old 'RackLogger_seen.txt')          $StateFile      'racks already seen'
+    Copy-Once (Join-Path $old 'RackLogger_lastgood.txt')      $LastGoodFile   'last good read'
+    Copy-Once (Join-Path $old 'RackLogger_fg_baseline.txt')   $FgBaselineFile 'Finished Goods baseline'
+    Copy-Once (Join-Path $old 'RackLogger_fg_reported.txt')   $FgReportedFile 'Finished Goods already reported'
+    Write-Host "`nTo the shared folder ($($Fp.DataDir)):"
+    $oldCfg = Join-Path $old "RackLogger_config_$Pc.json"
+    if ((Test-Path $oldCfg) -and -not $cfg) {
+        try { if (Save-FpPcSettings 'rack-logger' (Get-Content $oldCfg -Raw | ConvertFrom-Json)) { Write-Host "  this PC's settings : copied" } else { Write-Host "  this PC's settings : couldn't be saved to the share" -ForegroundColor Yellow } } catch { Write-Host "  this PC's settings : $($_.Exception.Message)" -ForegroundColor Yellow }
+    } elseif ($cfg) { Write-Host "  this PC's settings : already at the new place - left alone" }
+    Copy-Once (Join-Path $old 'RackLogger_history.csv') (Join-FpData $HistoryRel) 'rack history'
+    Copy-Once (Join-Path $old 'RackLogger_purges.csv')  $PurgeLogFile              'purge audit trail'
+    Copy-Once (Join-Path $old 'RackLogger_health.csv')  $HealthFile                'health log'
+    $oldBk = Join-Path $old 'RackLogger_backups'
+    if (Test-Path $oldBk) { foreach ($f in (Get-ChildItem $oldBk -File)) { Copy-Once $f.FullName (Join-Path $BackupDir $f.Name) "workbook copy $($f.Name)" } }
+    Copy-Once (Join-Path $old 'Goal_Tracker_Picker.xlsx') $WorkbookPath 'Goal Tracker workbook'
+    Write-Host "`nDone. Nothing in $old was changed or removed."
+    Write-Host "Next: -Install (points the start-up at the shared folder and starts the logger). Then open the Goal Tracker from the taskbar icon so Excel uses the copy on the shared folder, not the old one."
+    Write-Host "When you are happy it works, the old files in $old can be deleted by hand: RackLogger*.ps1/.vbs/.csv/.txt/.cred/.json, the RackLogger_backups folder, and the old OneDrive copy of the workbook."
+    exit 0
+}
+
 if ($Test) {
     Assert-Setup
     $HideWatcher = $false
@@ -1315,7 +1372,7 @@ if ($Backfill) {
     if ($pick.Count -gt 0) {
         if (Write-ExcelOnce $pick) {
             foreach ($rk in $pick) { Add-Content $StateFile $rk.Serial }
-            $pick | Select-Object Serial, Article, Name, Entrance, User, LoggedAt | Export-Csv $HistoryCsv -Append -NoTypeInformation -ErrorAction SilentlyContinue
+            foreach ($rk in $pick) { try { Add-HistoryRow $rk } catch { } }
             Write-Host "Done."
         } else { Write-Host "Couldn't reach Excel - open the Goal Tracker and run this again." }
     }
@@ -1330,7 +1387,10 @@ $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\RackLogger', [ref]$created)
 if (-not $created) { Write-Host "The rack logger is already running."; exit 0 }
 
+Rotate-FpLog $LogFile
 Start-Transcript -Path $LogFile -Append | Out-Null
+Write-Host "$(Stamp) Rack logger starting on $Pc, running from $PSScriptRoot"
+Write-Host "$(Stamp) Settings from $script:FpSettingsSource. Data folder on the share: $($Fp.DataDir) ($(if (Test-ShareUp) { 'reachable' } else { 'NOT reachable right now - lines will wait on this PC until it is' }))"
 if (Test-Path $StopFile) { Remove-Item $StopFile -Force }
 if ((New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole('Administrators')) {
     Write-Host "$(Stamp) WARNING: running as Administrator - Excel probably can't be reached. Start it from a normal window or with -Install."
@@ -1375,11 +1435,12 @@ try {
         $recent = [datetime]::TryParse([string]$rk.Entrance, $us, [Globalization.DateTimeStyles]::None, [ref]$t) -and $t -ge $cutoff
         if (-not $recent -and $seen.Add($rk.Serial)) { Add-Content $StateFile $rk.Serial }
     }
-    Write-Host "$(Stamp) Watching '$WatchName' (ID $WarehouseId). $($seen.Count) racks already known. Stop with:  .\RackLogger.ps1 -Stop"
+    Write-Host "$(Stamp) Watching '$WatchName' (ID $WarehouseId). $($seen.Count) racks already known. Stop with:  -Stop"
     if ($FgId) { Write-Host "$(Stamp) Finished Goods check: '$FgName' (ID $FgId) every $FgCheckMinutes minutes." } else { Write-Host "$(Stamp) No Finished Goods warehouse set up (run -Setup to add one)." }
 
     $prevJobs   = @{}
     $lastBeat   = Get-Date
+    $script:LastOutboxTry = Get-Date
     $watchUntil = $null
     $nextCheck  = Get-Date
     $lastCheck  = [datetime]::MinValue
@@ -1414,7 +1475,7 @@ try {
                     $rk | Add-Member -NotePropertyName LoggedAt -NotePropertyValue ((Get-Date).ToString('M/d/yyyy h:mm:ss tt')) -Force
                     [void]$seen.Add($rk.Serial); Add-Content $StateFile $rk.Serial
                     [void]$script:Pending.Add($rk)
-                    [void]$script:PendingCsv.Add($rk)
+                    try { Add-HistoryRow $rk } catch { Write-Host "  $(Stamp) Couldn't queue rack $($rk.Serial) for the history file: $($_.Exception.Message)" }
                     Write-Host "$(Stamp) Logged rack $($rk.Serial)  $($rk.Article)"
                 }
                 Sync-Csv
@@ -1434,7 +1495,11 @@ try {
 
         # 4. Retry Excel every 10 seconds if anything is waiting.
         if ($script:Pending.Count -gt 0 -and ((Get-Date) - $script:LastExcelTry).TotalSeconds -ge 10) { Sync-Excel; Sync-Csv }
-        elseif ($script:PendingCsv.Count -gt 0 -and ((Get-Date) - $script:LastExcelTry).TotalSeconds -ge 10) { $script:LastExcelTry = Get-Date; Sync-Csv }
+        elseif (((Get-Date) - $script:LastOutboxTry).TotalSeconds -ge 20) { $script:LastOutboxTry = Get-Date; Sync-Csv }
+
+        # 5. Tell the host we're alive (heartbeat, once a minute) and copy the log to the share (every 5 minutes). Both skipped quietly if the share is down.
+        Write-FpHeartbeat 'rack-logger' $(if ($script:MissingSince) { 'error' } else { 'ok' }) @{ lastGoodRead = $(if ($script:LastGoodSaved -gt [datetime]::MinValue) { $script:LastGoodSaved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }); racksKnown = $seen.Count; waitingForExcel = $script:Pending.Count; watcherMissing = [bool]$script:MissingSince }
+        Copy-FpLogToShare $LogFile "logs\$Pc\RackLogger_log.txt"
 
         if (((Get-Date) - $lastBeat).TotalMinutes -ge 30) { Write-Host "$(Stamp) Still watching ($($seen.Count) racks known)."; $lastBeat = Get-Date }
 
@@ -1448,9 +1513,11 @@ finally {
     # Runs on -Stop, Ctrl+C or an error: put the watcher copy back (minimized, on the taskbar).
     try { $w = Get-ErpWindows | Where-Object { $_.Current.Name.Contains($Marker) } | Select-Object -First 1; if ($w) { Show-Watcher $w } } catch { }
     Sync-Csv
-    if ($script:Pending.Count -gt 0) { Write-Host "$(Stamp) $($script:Pending.Count) rack(s) never reached Excel: $(($script:Pending | ForEach-Object { $_.Serial }) -join ', ')" }
-    if ($script:PendingCsv.Count -gt 0) { Write-Host "$(Stamp) $($script:PendingCsv.Count) rack(s) never reached the history CSV: $(($script:PendingCsv | ForEach-Object { $_.Serial }) -join ', ')" }
+    if ($script:Pending.Count -gt 0) { Write-Host "$(Stamp) $($script:Pending.Count) rack(s) never reached Excel: $(($script:Pending | ForEach-Object { $_.Serial }) -join ', ')  (they ARE in the history file or its outbox)" }
+    if (Test-FpOutboxWaiting) { Write-Host "$(Stamp) Some lines are still waiting on this PC to be sent to the shared folder ($(Get-FpLocalDir 'outbox')). They are sent the next time the logger runs and the share is reachable." }
+    Write-FpHeartbeat 'rack-logger' 'error' @{ stopped = $true } -EverySec 0
     Write-Host "$(Stamp) Logger stopped."
     Stop-Transcript | Out-Null
+    Copy-FpLogToShare $LogFile "logs\$Pc\RackLogger_log.txt" -Force
     $mutex.ReleaseMutex()
 }

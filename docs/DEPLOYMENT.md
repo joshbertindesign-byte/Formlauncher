@@ -18,6 +18,12 @@ or went stale). A shared folder gives every PC the same files at once. The Spec 
 - **The host must be on, awake and reachable.** Terminals keep what they cannot save in the outbox and write it when the folder returns. Anything that assumes the folder is always reachable is wrong; anything that assumes it is synced and slow is also wrong.
 - **Choosing the folder:** use **Choose data folder** (first start) or **Change data folder** (launcher, for supervisors and above; editor Admin > Test folder > Data folder). Pick the folder that holds `data`, `library` and `runtime`. The browser refuses Desktop, Documents, Downloads and drive roots, so use a subfolder of the share.
 
+## Terminal scripts: they run from the share too (decided 1 Dec 2026)
+
+The PowerShell scripts that set up and run floor PCs (`ops/terminal-setup/`) follow the same rule as the data: **they live on the shared folder and run from there**, so every PC uses one copy and a change is made once. Their data (rack history, health log, audit trail, settings, heartbeat, workbook) is written to the shared folder through a local outbox, so a dropped share loses nothing.
+
+Two kinds of thing stay on the PC itself: **start-up items** (Windows runs them at login before the network is necessarily up, so they sit on the PC's own drive; they are cordoned in `ops/terminal-setup/LOCAL-DRIVE-ONLY/` and never run from the share), and **secrets and per-PC working state** (the encrypted ERP login only opens for one user on one PC). See `ops/terminal-setup/README.md`, "What lives where". Written 1 Dec 2026; **not yet run on a real PC**.
+
 ## Current host (25 Nov 2026)
 
 The host is currently a **laptop**. That works for testing, but a laptop sleeps when its lid closes, moves between networks and restarts for updates. Before relying on it for production: set the lid to do nothing and sleep to never when plugged in, keep it on the terminals' network (a wired adapter is best), and set Windows active hours. The intended host is a wired, always-on PC; moving is a copy of the shared folder plus sharing it under the same name. The direct-send email test (see `docs/roadmap/responsibility-center-email.md`) was run from this laptop on Wi-Fi; repeat it on the final host.

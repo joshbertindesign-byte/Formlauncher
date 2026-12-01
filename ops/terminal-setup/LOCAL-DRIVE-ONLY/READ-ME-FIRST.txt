@@ -1,0 +1,48 @@
+LOCAL-DRIVE-ONLY   (start-up items - these must end up on each PC's own drive)
+==============================================================================
+
+Everything else in the terminal-setup folder runs straight from the shared
+folder. THE FILES IN THIS FOLDER DO NOT. They are the few things Windows has to
+start by itself at login, before the network is necessarily up. If they sat on
+the share and the share was slow or down, nothing would start.
+
+  FpStart.vbs   starts FpStart.ps1 with no window
+  FpStart.ps1   waits for the shared folder, then starts the real script from it
+
+WHAT TO DO
+----------
+Nothing, by hand. Do not run these from here, and do not point a shortcut at
+them here. Run Setup-Terminal.ps1 (one folder up) on each PC. It copies these
+two files to that PC's own drive:
+
+    %LOCALAPPDATA%\FormPlatform\startup\
+    (for example C:\Users\<name>\AppData\Local\FormPlatform\startup\)
+
+and sets up the Windows start-up shortcut and the 5-minute watchdog so they
+point at that local copy. This folder is only the master copy.
+
+ONE MORE THING IT DOES
+----------------------
+Every time FpStart.ps1 starts from the shared folder it also refreshes a
+last-known-good copy of the scripts on the PC's own drive:
+
+    %LOCALAPPDATA%\FormPlatform\cache\tools\
+
+That copy is used ONLY if the shared folder can't be reached when the PC
+starts (for example the host is off). The logger then still runs and keeps its
+lines on the PC until the share is back. In normal running the scripts come
+from the share, so a change to a script on the share reaches a PC the next
+time its logger restarts.
+
+WHEN THESE FILES CHANGE
+-----------------------
+They are kept tiny so they almost never change. If one does, its version number
+goes up, and every PC has to be set up again to pick it up:
+
+    powershell -ExecutionPolicy Bypass -File "<this folder>\..\Setup-Terminal.ps1" -Check
+
+shows which PCs' copies are behind (it only reads; it changes nothing).
+
+If you see a pop-up saying "This start-up file is running from the shared
+folder", a shortcut or task is pointing at the copy in the shared folder. Run
+Setup-Terminal.ps1 on that PC and it will point them at the local copy.

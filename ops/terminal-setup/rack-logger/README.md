@@ -6,42 +6,92 @@ Puts each new rack's serial number into the Goal Tracker workbook the moment the
 
 - The logger runs hidden on the floor PC and keeps **its own second copy of the ERP** (the "watcher"), moved off-screen and off the taskbar, titled `[RACK WATCHER - leave open]`.
 - In the watcher, the Production warehouse list is the tab in front. Every 10 seconds (every 3 seconds for two minutes after a label prints) the logger presses the list's **Refresh** button through Windows accessibility. That needs no mouse and works while the window is hidden. It then reads the list.
-- Each new rack goes into the next empty row of the workbook's **Entry** sheet: Serial#, Profile#, Color, Time and ERP Article. Profile# and Color come from the tables on the **Lists** tab. Line, Shift, Operator and Comments stay for the operator. Every rack also goes into `RackLogger_history.csv`.
-- If the watcher crashes, freezes or is closed, the logger opens a new copy, logs in, and opens the list again. It clicks only after 2 seconds with no keyboard or mouse use, and catches up on racks it missed. A watchdog task restarts the logger itself every 5 minutes if needed. A pop-up warns if logging has stopped.
+- Each new rack goes into the next empty row of the workbook's **Entry** sheet: Serial#, Profile#, Color, Time and ERP Article. Profile# and Color come from the tables on the **Lists** tab. Line, Shift, Operator and Comments stay for the operator. Every rack also goes into the history CSV on the shared folder (`history_<PC>.csv`).
+- If the watcher crashes, freezes or is closed, the logger opens a new copy, logs in, and opens the list again. It clicks only after 2 seconds with no keyboard or mouse use, and catches up on racks it missed. A watchdog task restarts the logger itself every 5 minutes if needed (through the start-up stub on the PC, which runs the script from the shared folder). A pop-up warns if logging has stopped.
 - Every 20 minutes it reads the **Finished Goods** list (if one is set up) and writes any rack that arrived there without ever appearing in Production to the **health log**.
 
-## Files
+## Where it runs and where it writes
 
-| File | Where it goes on the PC |
-|---|---|
-| `RackLogger.ps1` | Documents (the setup script copies it) |
-| `OpenGoalTracker.ps1` + `.vbs` | Next to the workbook. The pinned taskbar icon points at the `.vbs`: it brings the open workbook forward **maximized**, or opens it maximized on the Entry tab. The logger also opens it maximized at login if Excel isn't running (1 Dec 2026, **untested**) |
+**It runs from the shared folder** (`terminal-setup\rack-logger\RackLogger.ps1`), started by a small stub on the PC (`../LOCAL-DRIVE-ONLY/`). **It writes its data to the shared folder.** Only its secret and its own working state stay on the PC. Overview of the whole folder: `../README.md`, "What lives where".
 
-| `Goal_Tracker_Picker_template.xlsx` | A clean copy of the Goal Tracker workbook. Copy it to Documents and rename it `Goal_Tracker_Picker.xlsx`, then fill the Lists tab (profiles, operators, ERP article patterns) and the Goals tab |
+| What | Where | Notes |
+|---|---|---|
+| The script, the Goal Tracker launcher | Share: `terminal-setup\rack-logger\` | Edit once on the share. Takes effect the next time the logger restarts |
+| Start-up stub (`FpStart.vbs`, `FpStart.ps1`), the login shortcut, the 5-minute watchdog | **This PC's own drive** (`%LOCALAPPDATA%\FormPlatform\startup\`) | Master copy in `../LOCAL-DRIVE-ONLY/`. **Must not run from the share.** Setup puts it there |
+| Every rack logged: `history_<PC>.csv` | Share: `terminal-data\rack-logger\` | One file per PC. Columns as before (Serial, Article, Name, Entrance, User, LoggedAt). **A reader ignores a repeated serial** |
+| Health log `health.csv`, purge audit trail `purges.csv`, workbook copies from before each purge `backups\` | Share: `terminal-data\rack-logger\` | Purge and restore need the share (below) |
+| Heartbeat `heartbeat_<PC>.json` | Share: `terminal-data\rack-logger\` | Written every minute: `status` (`ok` or `error`), when, racks known, racks waiting for Excel, files waiting in the outbox. The host (or the platform later) can see the logger is alive |
+| This PC's settings `config\<PC>\rack-logger.json` | Share: `terminal-data\` | Made by `-Setup`. A copy is kept on the PC and used if the share is down at start |
+| The log | PC: `%LOCALAPPDATA%\FormPlatform\logs\` | The last 1 MB is copied to the share (`terminal-data\logs\<PC>\`) every 5 minutes and when the logger stops. A local log over 5 MB is rolled over |
+| **The ERP login** `RackLogger_erp.cred` | **This PC only**: `%LOCALAPPDATA%\FormPlatform\secrets\` | Windows encrypts it for this user on this PC. Another PC can't open it, so it is never on the share. Run `-SetErpLogin` on each PC |
+| Racks already seen, last good read, Finished Goods baseline | This PC only: `...\FormPlatform\state\` | Safe to lose: rebuilt at start (the Entry sheet also refuses a serial it already has) |
+| Lines waiting for the share | This PC only: `...\FormPlatform\outbox\` | See "When the share is down" |
+| **The Goal Tracker workbook** | Share: `terminal-data\goal-tracker\Goal_Tracker_Picker.xlsx` (unless `-Setup` chose another place) | See below |
+| `Goal_Tracker_Picker_template.xlsx` | Share: here | A clean copy to start a new workbook from |
 
-The live workbook is **not** in the repository. The template was made from it on 1 Dec 2026 with every personal and plant value removed: goals, part codes, ERP article patterns, operator names (the Lists tab holds obvious examples instead), saved results of formulas, the file's author, its OneDrive/SharePoint location and comment author names. Entry is protected with **no password**, matching `$SheetPassword = ''` in `RackLogger.ps1`. Its Doomed column is locked for operators (see below), and it opens normal-sized instead of minimized.
+The live workbook is **not** in the repository. The template was made from it on 1 Dec 2026 with every personal and plant value removed: goals, part codes, ERP article patterns, operator names (the Lists tab holds obvious examples instead), saved results of formulas, the file's author, its OneDrive/SharePoint location and comment author names. Entry is protected with **no password**, matching `$SheetPassword = ''` in `RackLogger.ps1`. Its Doomed column is locked for operators (see below), and it opens normal-sized instead of minimized. To start a new workbook: copy the template to `terminal-data\goal-tracker\` and rename it `Goal_Tracker_Picker.xlsx`, then fill the Lists tab (profiles, operators, ERP article patterns) and the Goals tab.
 
-Files the logger makes in Documents: `RackLogger_config_<PC>.json` (this PC's warehouses, ERP path, printer), `RackLogger_erp.cred` (ERP login, encrypted for this Windows user), `RackLogger_log.txt`, `RackLogger_history.csv`, `RackLogger_seen.txt`, `RackLogger_lastgood.txt`, `RackLogger_purges.csv` (audit trail), `RackLogger_backups\` (workbook copies before each purge/restore), `RackLogger_health.csv`, `RackLogger_fg_baseline.txt`, `RackLogger_fg_reported.txt`.
+### When the share is down
+
+- **The logger keeps logging.** It never waits on the share: it first asks "is the host answering?" (1.5 seconds at most) and remembers the answer for 20 seconds.
+- **Lines for the share** (history, health) go into the PC's outbox first, then to the share. If it can't be reached, or someone has the CSV open in Excel, they stay in the outbox and are retried every 20 seconds. When the share is back the log says "the shared folder has caught up". If the PC is switched off with lines waiting, they are sent the next time the logger runs.
+- **Racks still go into the workbook** if it's open in Excel on this PC. If the workbook itself is on the share and the share drops, Excel keeps what is in memory; save it again when the share is back. (The history CSV is the durable record; the workbook is the stop-gap.)
+- **A PC that restarts while the share is down** starts the last-known-good copy of the scripts it saved the last time it started from the share, uses its saved copy of its settings, and queues everything. If it has never started from the share it can't start until the share is back (the watchdog keeps trying).
+- **Purge and restore refuse** while the share is down: they keep an audit record and a workbook copy there, and must not run without them.
+- **`-Setup`, `-Health`, `-PurgeLog`** need the share and say so.
+
+### The Goal Tracker workbook on the share
+
+Decided as the starting point because OneDrive sync of live files was unreliable (`docs/DEPLOYMENT.md`) and the workbook is replaced by a platform form later (`docs/roadmap/terminal-setup.md`). Know the limits:
+- **One PC at a time.** Excel locks the file for the first person who opens it.
+- **Open it from the taskbar icon.** The icon opens it through Excel itself. If someone double-clicks it from the share instead, Excel may open it in **Protected View** (a yellow bar; the file comes from a network place named by IP address), and the logger can't write to it until they click **Enable Editing**. A permanent fix (trusting the share in Excel) is for IT, not for these scripts.
+- **If the PC's IT policy keeps it local**, `-Setup` lets you give a local path instead. The history CSV on the share is still written, so the data isn't lost; only the workbook then sits outside the share's backup.
+
+### The taskbar icon (a start-up item: must be local)
+
+The icon is a shortcut on the PC, so it points at the local stub:
+
+```
+Target:  C:\Windows\System32\wscript.exe "%LOCALAPPDATA%\FormPlatform\startup\FpStart.vbs" goal-tracker -WaitSeconds 30
+```
+
+(In the shortcut's Target box type the real path: `%LOCALAPPDATA%` may not expand there, so use `C:\Users\<the floor user>\AppData\Local\FormPlatform\startup\FpStart.vbs`.) The stub waits for the share, then runs `OpenGoalTracker.ps1` from it. The old `OpenGoalTracker.vbs` that sat next to the workbook is gone: it was a start-up item living in the wrong place.
 
 ## Commands
 
-Type these in a **normal** PowerShell window in Documents (`cd ([Environment]::GetFolderPath('MyDocuments'))`). After saving a new copy of the script, run `Unblock-File .\RackLogger.ps1` first.
+Type these in a **normal** PowerShell window on the floor PC. The script is on the share; set a shortcut name once per window with the real path:
+
+```powershell
+$rl = "\\<host IP>\<share>\terminal-setup\rack-logger\RackLogger.ps1"
+powershell -ExecutionPolicy Bypass -File $rl -Status
+```
+
+Put the command you want where `-Status` is:
 
 | Command | What it does |
 |---|---|
-| `.\RackLogger.ps1 -SetErpLogin` | Saves the ERP login (encrypted) so the watcher can be restarted |
-| `.\RackLogger.ps1 -Setup` | Reads the ERP's Warehouses list. You pick Production (logged) and Finished Goods (cross-check) by ID, plus the ERP program and the label printer |
-| `.\RackLogger.ps1 -Install` | Starts at Windows login (hidden) with the watchdog, and starts now |
-| `.\RackLogger.ps1 -Status` | Last 25 lines of the log |
-| `.\RackLogger.ps1 -Health` | Last 30 lines of the health log |
-| `.\RackLogger.ps1 -Stop` / `-Uninstall` | Stop now / stop starting at login |
-| `.\RackLogger.ps1 -TestRestart` | Closes the watcher and builds a new one (to test, or to open the Finished Goods list too) |
-| `.\RackLogger.ps1 -ShowWatcher` | Brings the hidden watcher back on screen |
-| `.\RackLogger.ps1 -Backfill "<date time>"` | Adds racks still on the Production list since then that aren't on Entry |
-| `.\RackLogger.ps1 -Purge "<serials>"` or `-Purge "<from> to <to>"` | Removes rows from Entry: shows them, asks for a reason, needs `PURGE` typed, saves a copy of the workbook first, records every value. Purged racks are never re-added |
-| `.\RackLogger.ps1 -Restore <purge ID or serials>` | Puts purged rows back in time order (recorded too) |
-| `.\RackLogger.ps1 -PurgeLog` | Every purge and restore so far |
-| `.\RackLogger.ps1 -FixColors` | Fills blank Profile#/Color from the ERP Article (after adding a code to the Lists tab) |
+| `-SetErpLogin` | Saves the ERP login (encrypted, on this PC only) so the watcher can be restarted |
+| `-Setup` | Reads the ERP's Warehouses list. You pick Production (logged) and Finished Goods (cross-check) by ID, plus the ERP program, the label printer and where the Goal Tracker workbook is. Saved to the share |
+| `-Install` | Copies the start-up stub to this PC, sets up the login shortcut and the 5-minute watchdog (both pointing at the local stub), and starts the logger now |
+| `-Status` | Last 25 lines of the log, and a note if the share is unreachable or lines are waiting |
+| `-Health` | Last 30 lines of the health log (from the share) |
+| `-Stop` / `-Uninstall` | Stop now / stop starting at login |
+| `-TestRestart` | Closes the watcher and builds a new one (to test, or to open the Finished Goods list too) |
+| `-ShowWatcher` | Brings the hidden watcher back on screen |
+| `-Backfill "<date time>"` | Adds racks still on the Production list since then that aren't on Entry |
+| `-Purge "<serials>"` or `-Purge "<from> to <to>"` | Removes rows from Entry: shows them, asks for a reason, needs `PURGE` typed, saves a copy of the workbook first, records every value. Purged racks are never re-added. Needs the share |
+| `-Restore <purge ID or serials>` | Puts purged rows back in time order (recorded too). Needs the share |
+| `-PurgeLog` | Every purge and restore so far |
+| `-FixColors` | Fills blank Profile#/Color from the ERP Article (after adding a code to the Lists tab) |
+| `-Migrate` | One time, on a PC that ran the older Documents-based logger: **copies** its files to where they live now. Deletes nothing, overwrites nothing |
+
+### Moving the existing floor PC from Documents (first time, untested)
+
+1. Make sure the share works from that PC (`../SHARE-ACCESS.md`) and that `terminal-setup\` is on the share.
+2. Close the Goal Tracker in Excel (so the copy has the latest rows). Stop the old logger: `powershell -ExecutionPolicy Bypass -File "<Documents>\RackLogger.ps1" -Stop`.
+3. Run `Setup-Terminal.ps1` from the share and answer the questions; choose the rack logger role and say yes to copying the old files. Or run the new script's `-Migrate`, then `-Install`.
+4. Open the Goal Tracker from the taskbar icon (re-point it as above). Check `-Status`, and that a new rack lands in the workbook **and** in `history_<PC>.csv` on the share.
+5. Only when that works for a full shift: delete the old files in Documents and the old OneDrive copy of the workbook by hand.
 
 ## Known limits
 

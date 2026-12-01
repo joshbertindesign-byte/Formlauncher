@@ -17,7 +17,8 @@ Plant values (host name, IP address, share name, account name, password) are **n
 |---|---|
 | ERP floor PC connected to the share | **Done, 1 Dec 2026**: read, write, reconnect at login and a hidden login script all tested |
 | Host on a fixed IP | **Stopgap**: set by hand on the host, inside the router's automatic range. A reservation (or an address outside the range) has been asked of IT |
-| Steps below done by `Setup-Terminal.ps1` | **Not yet**: done by hand so far (see the roadmap) |
+| Steps below done by `Setup-Terminal.ps1` | **Checked, not yet done for you**: Setup (0.2, untested) now *tests* the share (port 445, read, write) and stops with the fix to try, but the saved login and drive mapping in Part 2 are still done by hand |
+| Scripts run from the share, data written to it | **Written 1 Dec 2026, untested** (`README.md`, "What lives where"). The rules below are what that relies on |
 
 ## Part 1: prepare the host (once)
 
@@ -87,6 +88,12 @@ sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " & q & ps1 & q,
 A `.ps1` placed in Startup does **not** run; Windows opens it in Notepad. Delete both test files and the heartbeat file afterwards.
 
 ## Rules for scripts that use the share
+
+- **Scripts run from here too.** Run them as `powershell -ExecutionPolicy Bypass -File "\\<host IP>\<share>\terminal-setup\..."`. `-ExecutionPolicy Bypass` matters: under the usual `RemoteSigned` policy Windows treats a script on a share reached by IP address as downloaded from the internet and refuses it. (If IT sets the policy by group policy, Bypass is overridden: then the scripts can't start from the share, and the PC falls back to its local last-known-good copy.)
+- **Start-up items stay on the PC.** Anything Windows runs by itself at login lives in `LOCAL-DRIVE-ONLY\` and is copied to the PC's own drive, because the share isn't there yet at that moment.
+- **Never freeze on a dead share.** A file call to an unreachable share can hang for a long time. Ask the host on port 445 first (1.5 seconds at most), as `lib\Fp-Common.ps1` does.
+- **Write through the outbox** (a line goes to the PC first, then to the share), so a drop loses nothing.
+- **Excel files on the share** open in Protected View if opened from Windows by IP address. Open them through Excel (the taskbar icon does) or ask IT to trust the share.
 
 - **Use the full path** `\\<host IP>\<share>\...`, never the drive letter. A drive letter exists only in the signed-in user's own session; a scheduled task, another account or an elevated window won't see it.
 - **Wait for the network at start** (the `for ... Start-Sleep` loop above). Wi-Fi can come up after login.

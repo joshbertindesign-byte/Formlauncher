@@ -1,5 +1,6 @@
 # ErpMap.ps1 - maps what the ERP's newest main window exposes to automation, so the rack logger can be
-# taught to navigate it. Read-only: it clicks nothing. Writes ErpMap.txt to Documents.
+# taught to navigate it. Read-only: it clicks nothing. Runs from the shared folder; writes ErpMap.txt to the share
+# (diagnostics\<PC>\) if this PC is set up and can reach it, otherwise to this PC's local FormPlatform\logs folder.
 #   Run with the newest ERP copy logged in and showing its main screen (the menu on the left visible).
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -57,6 +58,12 @@ foreach ($e in $w.FindAll($scope::Descendants, $all)) {
     $out.Add("$($e.Current.ControlType.ProgrammaticName.Replace('ControlType.','')) | $($e.Current.AutomationId) | $($e.Current.Name)")
 }
 
-$path = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ErpMap.txt'
+$dir = Join-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'FormPlatform') 'logs'
+try {
+    . (Join-Path $PSScriptRoot '..\lib\Fp-Common.ps1')
+    if (Test-ShareUp) { $dir = Join-FpData "diagnostics\$($env:COMPUTERNAME)" }
+} catch { }
+if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+$path = Join-Path $dir 'ErpMap.txt'
 $out | Set-Content -Path $path -Encoding UTF8
 Write-Host "Saved $($out.Count) lines to $path"

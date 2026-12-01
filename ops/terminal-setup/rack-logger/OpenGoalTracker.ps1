@@ -1,10 +1,14 @@
-# OpenGoalTracker.ps1 - started (hidden) by OpenGoalTracker.vbs. Keep both files next to Goal_Tracker_Picker.xlsx.
+# OpenGoalTracker.ps1 - runs FROM THE SHARED FOLDER. The taskbar icon starts it through the small start-up stub on this PC
+# (LOCAL-DRIVE-ONLY\FpStart.vbs goal-tracker), which waits for the share first.
 # If the Goal Tracker's Excel window is already open, maximizes it, brings it to the front and switches to the Entry tab.
 # Otherwise opens the file maximized and switches to the Entry tab once it has loaded.
+# The workbook is wherever this PC's rack-logger settings say (the shared folder, goal-tracker\, unless -Setup chose another place).
 
 $name  = 'Goal_Tracker_Picker'
 $sheet = 'Entry'
-$path  = Join-Path $PSScriptRoot 'Goal_Tracker_Picker.xlsx'
+. (Join-Path $PSScriptRoot '..\lib\Fp-Common.ps1')
+$path = ''
+try { $path = Get-FpWorkbookPath (Get-FpPcSettings 'rack-logger') } catch { }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -Namespace GT -Name W -MemberDefinition @'
@@ -87,9 +91,10 @@ if ($win) {
     [GT.W]::ShowWindow($h, 3) | Out-Null                                  # 3 = maximize (also un-minimizes)
     [GT.W]::SetForegroundWindow($h) | Out-Null
     if (-not (Show-EntryTab)) { Use-Keys $win }
-} elseif (Test-Path $path) {
+} elseif ($path -and (Test-Path $path)) {
     try { Set-OpenOnEntry } catch { Log "Couldn't set the opening tab: $($_.Exception.Message)" }
-    Start-Process $path -WindowStyle Maximized
+    # Through Excel itself, not the Windows shell: a file on a share reached by IP address would open in Protected View, where the logger can't write.
+    if (-not (Open-FpWorkbook -Path $path -WaitSeconds 45)) { Log "Excel didn't open $path"; Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show("Excel didn't open the Goal Tracker. Try again in a moment.", 'Goal Tracker') | Out-Null }
     # Wait (up to 30 seconds) for the window to appear.
     $w = $null
     for ($i = 0; $i -lt 60 -and -not $w; $i++) { Start-Sleep -Milliseconds 500; $w = Find-Window }
@@ -105,5 +110,6 @@ if ($win) {
     }
 } else {
     Add-Type -AssemblyName PresentationFramework
-    [System.Windows.MessageBox]::Show("Can't find $path`nKeep the launcher files in the same folder as the Goal Tracker workbook.", 'Goal Tracker') | Out-Null
+    $why = if ($path -like '\\*' -and -not (Test-ShareUp)) { "The shared folder can't be reached right now, and the Goal Tracker is kept there.`nCheck the network, then click the icon again." } else { "Can't find the Goal Tracker at:`n$path`nAsk whoever sets up the PCs (see rack-logger\README.md, 'The Goal Tracker workbook')." }
+    [System.Windows.MessageBox]::Show($why, 'Goal Tracker') | Out-Null
 }

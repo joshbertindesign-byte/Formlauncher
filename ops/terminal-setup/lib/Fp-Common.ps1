@@ -1,0 +1,352 @@
+<#
+  Fp-Common.ps1 - helpers shared by every script in ops/terminal-setup.   RUNS FROM THE SHARE (dot-sourced).
+
+  Use it at the top of a script:   . (Join-Path $PSScriptRoot '..\lib\Fp-Common.ps1')
+
+  The rule these helpers keep (see ../README.md, "What lives where"):
+    SCRIPTS      live on the share and run from there. Nothing is copied to a PC except the startup stub.
+    DATA         (history, audit trail, health log, settings, heartbeat, workbook) is written to the share.
+                 If the share can't be reached, lines wait in a local OUTBOX and are sent when it comes back.
+    SECRETS and  per-PC working state stay on this PC's local drive:  %LOCALAPPDATA%\FormPlatform\
+                 (the encrypted ERP login only opens for this Windows user on this PC, so it can't live on the share).
+
+  Reaching the share must never freeze a script that is watching the ERP. A dead share can make a plain file call
+  hang for a long time, so every share call first asks "is the host answering on port 445?" (1.5 s at most) and
+  remembers the answer for 20 seconds.
+
+  Windows PowerShell 5.1 compatible. No Administrator rights. Nothing here touches the ERP.
+#>
+
+$script:FpLibVersion = '1'
+
+# ======================= This PC (local drive) =======================
+function Get-FpLocalRoot {
+    $base = [Environment]::GetFolderPath('LocalApplicationData')
+    if (-not $base) { $base = [IO.Path]::GetTempPath() }
+    Join-Path $base 'FormPlatform'
+}
+function Get-FpLocalDir([string]$Name) {
+    # 'startup' (the stub), 'state', 'outbox', 'secrets', 'logs', 'cache'
+    $d = Join-Path (Get-FpLocalRoot) $Name
+    if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    return $d
+}
+
+# ======================= Where the share is =======================
+$script:FpTermCache = $null
+function Get-FpTerminal {
+    # Reads this PC's pointer file (written by Setup-Terminal.ps1): where the scripts and the data are on the share.
+    if ($script:FpTermCache) { return $script:FpTermCache }
+    $f = Join-Path (Get-FpLocalRoot) 'terminal.json'
+    if (-not (Test-Path -LiteralPath $f)) { throw "This PC isn't set up yet ($f is missing). Run Setup-Terminal.ps1 from the shared folder first (see the README next to it)." }
+    $t = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
+    if (-not $t.dataDir -or -not $t.toolsDir) { throw "$f is incomplete. Run Setup-Terminal.ps1 again." }
+    $script:FpTermCache = [pscustomobject]@{ Pc = $env:COMPUTERNAME; ShareRoot = [string]$t.shareRoot; ToolsDir = [string]$t.toolsDir; DataDir = [string]$t.dataDir; File = $f }
+    return $script:FpTermCache
+}
+function Join-FpData([string]$Rel) { Join-Path (Get-FpTerminal).DataDir $Rel }
+function Get-UncHost([string]$Path) { if ($Path -match '^\\\\([^\\]+)\\') { return $Matches[1] } else { return '' } }
+
+function Test-FpHostReachable([string]$HostName, [int]$TimeoutMs = 1500) {
+    # Is anything answering file sharing (port 445) on that host? Gives up after $TimeoutMs.
+    if (-not $HostName) { return $true }
+    $c = New-Object System.Net.Sockets.TcpClient
+    try {
+        $iar = $c.BeginConnect($HostName, 445, $null, $null)
+        if ($iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false) -and $c.Connected) { return $true }
+    } catch { } finally { try { $c.Close() } catch { } }
+    return $false
+}
+
+$script:FpShareAt = [datetime]::MinValue
+$script:FpShareUp = $false
+function Test-ShareUp {
+    # True when the shared data folder can be used right now. The answer is remembered for $CacheSec seconds.
+    param([int]$CacheSec = 20)
+    if (((Get-Date) - $script:FpShareAt).TotalSeconds -lt $CacheSec) { return $script:FpShareUp }
+    $up = $false
+    try {
+        $t = Get-FpTerminal
+        if (Test-FpHostReachable (Get-UncHost $t.DataDir)) { $up = [bool](Test-Path -LiteralPath $t.DataDir) }
+    } catch { $up = $false }
+    $script:FpShareAt = Get-Date; $script:FpShareUp = $up
+    return $up
+}
+function Reset-ShareCheck { $script:FpShareAt = [datetime]::MinValue }   # a share call failed: look again next time
+
+function Wait-ForShare {
+    # Used at start-up: wait (Wi-Fi can come up after login) until the share answers, or give up after $Seconds.
+    param([int]$Seconds = 120)
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ($true) {
+        Reset-ShareCheck
+        if (Test-ShareUp -CacheSec 0) { return $true }
+        if ((Get-Date) -gt $until) { return $false }
+        Start-Sleep -Seconds 5
+    }
+}
+
+# ======================= Writing data to the share =======================
+$script:FpUtf8 = New-Object System.Text.UTF8Encoding($false)
+
+function Write-FpDataFile {
+    # Whole-file write (settings, heartbeat): written under a temporary name, then renamed, so a reader never sees half a file.
+    # Returns $true when it reached the share, $false when it didn't (the caller decides whether that matters).
+    param([string]$Rel, [string]$Text)
+    if (-not (Test-ShareUp)) { return $false }
+    try {
+        $dest = Join-FpData $Rel
+        $dir = Split-Path $dest
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $tmp = "$dest.tmp"
+        [IO.File]::WriteAllText($tmp, $Text, $script:FpUtf8)
+        Move-Item -LiteralPath $tmp -Destination $dest -Force
+        return $true
+    } catch { Reset-ShareCheck; return $false }
+}
+
+# --- The outbox: lines for a share file that couldn't be written yet. One local file per destination. ---
+function ConvertTo-FpOutboxName([string]$Rel) { return (($Rel -replace '[\\/]', '~') + '.pending') }
+function ConvertFrom-FpOutboxName([string]$Name) { return (($Name -replace '\.pending$', '') -replace '~', '\') }
+
+function Send-FpOutbox {
+    # Sends everything waiting in the outbox to the share. Returns $true when nothing is left waiting.
+    $dir = Get-FpLocalDir 'outbox'
+    $files = @(Get-ChildItem -LiteralPath $dir -Filter '*.pending' -ErrorAction SilentlyContinue)
+    if ($files.Count -eq 0) { return $true }
+    if (-not (Test-ShareUp)) { return $false }
+    $allOk = $true
+    foreach ($f in $files) {
+        $rel = ConvertFrom-FpOutboxName $f.Name
+        try {
+            $header = ''; $lines = New-Object System.Collections.ArrayList
+            foreach ($l in [IO.File]::ReadAllLines($f.FullName, $script:FpUtf8)) {
+                if ($l.StartsWith('#H ')) { $header = $l.Substring(3) } elseif ($l -ne '') { [void]$lines.Add($l) }
+            }
+            if ($lines.Count -eq 0) { Remove-Item -LiteralPath $f.FullName -Force; continue }
+            $dest = Join-FpData $rel
+            $d = Split-Path $dest
+            if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+            $text = ''
+            if ($header -and (-not (Test-Path -LiteralPath $dest) -or (Get-Item -LiteralPath $dest).Length -eq 0)) { $text += $header + "`r`n" }
+            foreach ($l in $lines) { $text += $l + "`r`n" }
+            # Append, letting others read but not write at the same moment. If someone has the file open in Excel this throws,
+            # the lines stay in the outbox, and the next try (a few seconds later) sends them.
+            $fs = [IO.File]::Open($dest, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+            try { $b = $script:FpUtf8.GetBytes($text); $fs.Write($b, 0, $b.Length); $fs.Flush() } finally { $fs.Dispose() }
+            Remove-Item -LiteralPath $f.FullName -Force
+        } catch { $allOk = $false; Reset-ShareCheck }
+    }
+    return $allOk
+}
+function Test-FpOutboxWaiting {
+    @(Get-ChildItem -LiteralPath (Get-FpLocalDir 'outbox') -Filter '*.pending' -ErrorAction SilentlyContinue).Count -gt 0
+}
+
+function Add-FpDataLines {
+    # Write-ahead: the lines go into the local outbox FIRST (so a crash or a dead share loses nothing), then the outbox is sent.
+    # Reading rule for whoever reads these files: a line can appear twice (a crash between "sent" and "cleared"), so
+    # ignore a repeated key (for racks: a repeated serial). Same rule as the scan export (scan-station/EXPORT-CONTRACT.md).
+    param([string]$Rel, [string[]]$Lines, [string]$Header = '')
+    $ob = Join-Path (Get-FpLocalDir 'outbox') (ConvertTo-FpOutboxName $Rel)
+    $text = ''
+    if ($Header -and -not (Test-Path -LiteralPath $ob)) { $text += '#H ' + $Header + "`r`n" }
+    foreach ($l in $Lines) { $text += ($l -replace '[\r\n]+', ' ') + "`r`n" }
+    [IO.File]::AppendAllText($ob, $text, $script:FpUtf8)
+    [void](Send-FpOutbox)
+}
+function Add-FpCsvRow {
+    # One CSV row on the share (header written when the file is new). Property names of $Row become the column names.
+    param([string]$Rel, $Row)
+    $clean = [ordered]@{}
+    foreach ($p in $Row.PSObject.Properties) { $clean[$p.Name] = ([string]$p.Value) -replace '[\r\n]+', ' ' }
+    $csv = @(([pscustomobject]$clean) | ConvertTo-Csv -NoTypeInformation)
+    Add-FpDataLines -Rel $Rel -Lines @($csv[1]) -Header $csv[0]
+}
+
+# ======================= Per-PC settings: on the share, with a local copy =======================
+$script:FpSettingsSource = ''
+function Get-FpPcSettings {
+    # This PC's settings for a role, from  <data>\config\<PC>\<role>.json . Every successful read refreshes a local copy,
+    # which is used when the share can't be reached (so a logger can still start during an outage).
+    param([string]$Role)
+    $rel = "config\$($env:COMPUTERNAME)\$Role.json"
+    $cache = Join-Path (Get-FpLocalDir 'cache') "$Role.json"
+    if (Test-ShareUp) {
+        try {
+            $p = Join-FpData $rel
+            if (Test-Path -LiteralPath $p) {
+                $txt = [IO.File]::ReadAllText($p, $script:FpUtf8)
+                [IO.File]::WriteAllText($cache, $txt, $script:FpUtf8)
+                $script:FpSettingsSource = 'the shared folder'
+                return ($txt | ConvertFrom-Json)
+            }
+        } catch { Reset-ShareCheck }
+    }
+    if (Test-Path -LiteralPath $cache) {
+        try { $o = Get-Content -LiteralPath $cache -Raw | ConvertFrom-Json; $script:FpSettingsSource = 'this PC''s last saved copy (the shared folder was not reachable)'; return $o } catch { }
+    }
+    return $null
+}
+function Save-FpPcSettings {
+    param([string]$Role, $Object)
+    $json = $Object | ConvertTo-Json -Depth 5
+    if (-not (Write-FpDataFile "config\$($env:COMPUTERNAME)\$Role.json" $json)) { return $false }
+    [IO.File]::WriteAllText((Join-Path (Get-FpLocalDir 'cache') "$Role.json"), $json, $script:FpUtf8)
+    return $true
+}
+function Get-FpWorkbookPath {
+    # The Goal Tracker workbook: on the share by default; a PC's settings can name another place.
+    param($Settings)
+    if ($Settings -and $Settings.WorkbookPath) { return [string]$Settings.WorkbookPath }
+    return (Join-FpData 'goal-tracker\Goal_Tracker_Picker.xlsx')
+}
+
+# ======================= Heartbeat and log mirror (so the host can see this PC is alive) =======================
+$script:FpBeatAt = [datetime]::MinValue
+function Write-FpHeartbeat {
+    # <data>\<role>\heartbeat_<PC>.json  - status ok/error, when, and what is waiting. Best effort: skipped when the share is down.
+    param([string]$Role, [string]$Status = 'ok', [hashtable]$Extra = @{}, [int]$EverySec = 60)
+    if (((Get-Date) - $script:FpBeatAt).TotalSeconds -lt $EverySec) { return }
+    $script:FpBeatAt = Get-Date
+    $o = [ordered]@{
+        v = 1; pc = $env:COMPUTERNAME; role = $Role; status = $Status; at = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+        outboxFiles = @(Get-ChildItem -LiteralPath (Get-FpLocalDir 'outbox') -Filter '*.pending' -ErrorAction SilentlyContinue).Count
+    }
+    foreach ($k in $Extra.Keys) { $o[$k] = $Extra[$k] }
+    [void](Write-FpDataFile "$Role\heartbeat_$($env:COMPUTERNAME).json" ($o | ConvertTo-Json))
+}
+
+$script:FpMirrorAt = [datetime]::MinValue
+function Copy-FpLogToShare {
+    # Copies the tail (last 1 MB) of a local log to <data>\logs\<PC>\ so it can be read from the host. Every 5 minutes, or -Force.
+    param([string]$LocalFile, [string]$Rel, [int]$EverySec = 300, [switch]$Force)
+    if (-not $Force -and ((Get-Date) - $script:FpMirrorAt).TotalSeconds -lt $EverySec) { return }
+    $script:FpMirrorAt = Get-Date
+    if (-not (Test-Path -LiteralPath $LocalFile) -or -not (Test-ShareUp)) { return }
+    try {
+        $dest = Join-FpData $Rel
+        $dir = Split-Path $dest
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $tmp = "$dest.tmp"
+        $in = [IO.File]::Open($LocalFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            $out = [IO.File]::Create($tmp)
+            try {
+                if ($in.Length -gt 1048576) { [void]$in.Seek(-1048576, [IO.SeekOrigin]::End) }
+                $in.CopyTo($out)
+            } finally { $out.Dispose() }
+        } finally { $in.Dispose() }
+        Move-Item -LiteralPath $tmp -Destination $dest -Force
+    } catch { Reset-ShareCheck }
+}
+function Rotate-FpLog([string]$Path, [long]$MaxBytes = 5242880) {
+    # Keep a local log from growing forever: past 5 MB it becomes <name>.old (one generation).
+    try { if ((Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -gt $MaxBytes) { Move-Item -LiteralPath $Path -Destination "$Path.old" -Force } } catch { }
+}
+
+# ======================= Paths: share or local? =======================
+function Test-FpNetworkPath([string]$Path) {
+    if ($Path -like '\\*') { return $true }
+    if ($Path -match '^([A-Za-z]):') {
+        $d = Get-PSDrive -Name $Matches[1] -PSProvider FileSystem -ErrorAction SilentlyContinue
+        if ($d -and $d.DisplayRoot -like '\\*') { return $true }
+    }
+    return $false
+}
+function Resolve-FpUnc([string]$Path) {
+    # A path on a mapped drive (Z:\x) as its full share path (\\host\share\x). Other paths come back unchanged.
+    if ($Path -match '^([A-Za-z]):(.*)$') {
+        $d = Get-PSDrive -Name $Matches[1] -PSProvider FileSystem -ErrorAction SilentlyContinue
+        if ($d -and $d.DisplayRoot -like '\\*') { return ($d.DisplayRoot.TrimEnd('\') + $Matches[2]) }
+    }
+    return $Path
+}
+
+# ======================= The startup items (the only things that must sit on this PC) =======================
+# Master copies are in  <tools>\LOCAL-DRIVE-ONLY\ . Setup copies them to  %LOCALAPPDATA%\FormPlatform\startup\ .
+$script:FpStubFiles = @('FpStart.vbs', 'FpStart.ps1')
+function Get-FpStubVersion([string]$File) {
+    if (-not (Test-Path -LiteralPath $File)) { return '' }
+    $m = Select-String -LiteralPath $File -Pattern 'FpStartVersion\s*=\s*"?''?([0-9][0-9.]*)' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($m) { return $m.Matches[0].Groups[1].Value } else { return '' }
+}
+function Install-FpStartupFiles {
+    param([string]$ToolsDir)
+    $src = Join-Path $ToolsDir 'LOCAL-DRIVE-ONLY'
+    $dst = Get-FpLocalDir 'startup'
+    foreach ($f in $script:FpStubFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $src $f))) { throw "Can't find $f in $src" }
+        Copy-Item -LiteralPath (Join-Path $src $f) -Destination (Join-Path $dst $f) -Force
+        Unblock-File -LiteralPath (Join-Path $dst $f) -ErrorAction SilentlyContinue
+    }
+    return $dst
+}
+function Get-FpStartupStatus {
+    param([string]$ToolsDir)
+    $dst = Get-FpLocalDir 'startup'
+    $r = [ordered]@{}
+    foreach ($f in $script:FpStubFiles) {
+        $r[$f] = [pscustomobject]@{
+            Local = (Get-FpStubVersion (Join-Path $dst $f))
+            Share = (Get-FpStubVersion (Join-Path (Join-Path $ToolsDir 'LOCAL-DRIVE-ONLY') $f))
+        }
+    }
+    return $r
+}
+
+$script:FpStartupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'RackLogger.lnk'
+$script:FpTaskName    = 'RackLogger watchdog'
+function Register-FpRackLoggerStartup {
+    # At login: a Startup-folder shortcut. Every 5 minutes: a Scheduled Task. Both start the LOCAL stub (never a file on the share),
+    # which waits for the share and then starts the logger from there. A second start just exits (the logger holds a mutex).
+    $vbs = Join-Path (Get-FpLocalDir 'startup') 'FpStart.vbs'
+    if (-not (Test-Path -LiteralPath $vbs)) { throw "The startup stub isn't on this PC ($vbs). Run Setup-Terminal.ps1." }
+    $wscript = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
+    $sh = New-Object -ComObject WScript.Shell
+    $lnk = $sh.CreateShortcut($script:FpStartupLink)
+    $lnk.TargetPath = $wscript; $lnk.Arguments = '"' + $vbs + '" rack-logger -WaitSeconds 600'
+    $lnk.Description = 'Rack logger (starts from the shared folder)'; $lnk.Save()
+    $msg = 'Starts at login.'
+    try {
+        $action    = New-ScheduledTaskAction -Execute $wscript -Argument ('"' + $vbs + '" rack-logger -WaitSeconds 150')
+        $every5    = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
+        $atLogon   = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 3)
+        Register-ScheduledTask -TaskName $script:FpTaskName -Action $action -Trigger $every5, $atLogon -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
+        $msg += ' Watchdog set: Windows checks every 5 minutes and restarts the logger if it stopped.'
+    } catch { $msg += " Couldn't create the watchdog task ($($_.Exception.Message)); the logger still starts at login." }
+    return $msg
+}
+function Unregister-FpRackLoggerStartup {
+    $out = @()
+    if (Test-Path -LiteralPath $script:FpStartupLink) { Remove-Item -LiteralPath $script:FpStartupLink -Force; $out += 'Removed from Windows startup.' } else { $out += "It wasn't set to start at login." }
+    if (Get-ScheduledTask -TaskName $script:FpTaskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $script:FpTaskName -Confirm:$false; $out += 'Removed the watchdog.' }
+    return $out
+}
+
+# ======================= Excel =======================
+function Open-FpWorkbook {
+    # Opens a workbook THROUGH EXCEL (not through the Windows shell). A file on a share reached by IP address would otherwise open
+    # in Protected View - read-only, and invisible to the logger. Starts Excel if it isn't running. Returns the Excel application, or $null.
+    param([string]$Path, [int]$WaitSeconds = 40)
+    $xl = $null
+    try { $xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') } catch { }
+    if (-not $xl) {
+        try { Start-Process -FilePath 'excel.exe' } catch { return $null }
+        $until = (Get-Date).AddSeconds($WaitSeconds)
+        while (-not $xl -and (Get-Date) -lt $until) {
+            Start-Sleep -Milliseconds 700
+            try { $xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') } catch { }
+        }
+    }
+    if (-not $xl) { return $null }
+    try {
+        $xl.Visible = $true
+        foreach ($w in $xl.Workbooks) { if ($w.FullName -ieq $Path) { return $xl } }
+        [void]$xl.Workbooks.Open($Path)
+        $xl.WindowState = -4137     # xlMaximized
+    } catch { return $null }
+    return $xl
+}

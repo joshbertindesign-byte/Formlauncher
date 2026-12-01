@@ -36,6 +36,7 @@ Production data and plant-specific names stay out of this folder (see `CLAUDE.md
 - **Passwords** are stored with Windows encryption for that user on that PC (`Export-Clixml`), never in a script, the repository or the shared drive.
 - **Safe to repeat and to miss:** each run re-reads from one day before the last time exported, and the converter ignores a repeated row ID. A missed day is caught up by the next run.
 - Tell IT before anything is scheduled on this PC: it is a shared scanning station.
+- **Runs from the share like every other role** (`../README.md`, "What lives where"): the export script lives in `terminal-setup\scan-station\` on the share, and writes to the share. The one thing that must be on this PC is the **start-up item**: the Task Scheduler entry's launcher goes in `../LOCAL-DRIVE-ONLY/` (the same stub, with a `scan-export` role added to it), with the banner, never run from the share. Until then the Task Scheduler step above is a local item by nature.
 
 ## Open questions (details in `FINDINGS.md` and `docs/roadmap/scan-import.md`)
 
