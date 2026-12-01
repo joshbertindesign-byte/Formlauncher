@@ -49,9 +49,11 @@ function Get-ParseErrors([string]$File) {
     return @($err | ForEach-Object { "$(Split-Path $_.Extent.File -Leaf) line $($_.Extent.StartLineNumber): $($_.Message)" })
 }
 function Run-Child([string]$File, [string[]]$More = @()) {
-    # A role's own script, run from the share in a child PowerShell with the same window (so its questions work).
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $File @More
-    return $LASTEXITCODE
+    # A role's own script, run from the share in a child PowerShell in THIS window (so its messages and questions show), and its exit code returned.
+    # (Not "& powershell.exe ..." inside a function: that would swallow the script's messages into the function's return value.)
+    $argText = (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $File) + $More | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+    $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argText -NoNewWindow -Wait -PassThru
+    return $p.ExitCode
 }
 
 if ((New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole('Administrators')) {
