@@ -56,13 +56,11 @@ Office: the schedule sheet (then the schedule builder), then needs and goals in 
 Racks per line and per need against the target; **orphaned racks** (with profile, colour, line and time); **removed or cut needs that were under-met**; needs unmet at week end; racks whose line was never confirmed; edits made mid-week (what changed, when, by whom). A board and a printable report in the platform; mailing it comes with the email sender.
 
 ## Open questions
-0. **Confirm:** an unmet need does not carry over by itself (it is reported), and the counting detail in decision 3.
-1. **Goal's scope:** is the weekly goal per line, per profile, per need, or one overall? Does a need have its own weekly quantity, or is the goal a separate figure?
-2. **A need:** is it the same thing as a customer order line? Can a need be split across lines? Is a line's queue strictly ordered?
-3. **The week:** which day does it start, and does a week's goal carry over if it isn't met?
-4. **The sheet's columns,** and what the Office needs in it. Who fills it, how often, and from what (the ERP, orders, a planner's judgement)?
-5. **The Office PC:** can it reach the shared folder, or should the sheet be imported from Admin by someone?
-6. **The display:** the layout (one screen or several panels), how many lines at once, and whether a person sees it signed in or not.
+1. **Confirm:** an unmet need does not carry over by itself (it is reported in the weekly report), and the counting detail in decision 3 above.
+2. **The sheet's columns,** and what the plant manager needs in it (the current spreadsheet, with scrambled values and kept out of the repository, would settle this).
+3. **The Office PC:** can it reach the shared folder, or should the sheet be imported from Admin by someone?
+4. **The schedule display:** the layout (one screen or several panels), how many lines at once, and whether a person sees it signed in or not.
+5. **The weekly report:** when it is produced (Monday morning for the week before?), who gets it, and whether it is printed, shown on a board, or mailed.
 
 ## Build order (proposed)
 1. **The uniform sheet template and the import** (validation, plain error report, update by need ID), then needs as entries.
