@@ -1,0 +1,57 @@
+# Findings: the ERP, its rack tags, and the floor PC
+
+What was learned between 29 Nov and 1 Dec 2026 while building the rack logger, including what did **not** work, so nobody repeats it. Serial numbers, record codes, warehouse names and IDs are left out on purpose.
+
+## The rack tag (QR code and barcode scans)
+
+- The tag's **QR code and its Code 128 barcode hold the same thing: a record pointer**, not the rack's serial number. It is a 16-byte ID (a GUID, stored in .NET's byte order) written in Base64, which the ERP looks up in its database. It is not encrypted, but on its own it means nothing outside the ERP.
+- So a scanner can't give us the rack ID from the existing tag.
+- **Idea: add a small barcode with the rack ID** using the ERP's tag print builder. Blocked for now: the builder's barcode element has **no data-source setting** (the existing barcode's source is fixed), and a barcode font can't be installed on the floor PC without IT. Waiting on the ERP vendor and IT. The demo layout (`samplelabel1`) is not the production layout.
+
+## Printing and files
+
+- A tag print shows up in the Windows print queue on the label printer with the document name `Label`, and **nothing else**: no serial number, no readable data. It is still useful as a "a rack is coming" signal.
+- The ERP leaves **no temp files** for prints. The ERP folder on the desktop is old (not modified since 2023) and isn't where live data is.
+
+## The floor workflow (why the logger watches a warehouse list)
+
+1. The operator **creates and prints** the rack's label.
+2. The operator **scans** that label on the ERP's "Warehouse move objects" screen, which moves the rack into the Production warehouse.
+
+The rack gets its serial when it **enters** the warehouse, and no screen the operators use ever shows it. The only place it appears is the warehouse's list in Warehouse Management, which operators don't open. Two different screens are involved, so watching for the print alone can't catch the ID.
+
+## Reading the ERP with Windows accessibility (UI Automation and MSAA)
+
+- The ERP is a Windows Forms program (DotNetBar controls). The rack list is a grid. Rows are named `Row N` and cells `<column> Row N, Not sorted.` with readable values. Columns include Description, Serial Nr, Article Number, Articlename and Entrance Time.
+- The **Warehouses list has the same columns as a rack list**. Its rows have an ID in Serial Nr and **no article number**. That's how the scripts tell them apart. Reading the wrong tab once logged warehouse IDs as "racks"; the logger now refuses rows without an article.
+- **Only the tab in front is reported.** But a tab behind it can still be read through its grid's window handle. That was tested 1 Dec 2026: the Production and Finished Goods lists both read while another tab was in front.
+- The list's **Refresh** button can be pressed through MSAA (`accDoDefaultAction` on the `customBar1` toolbar) **even while the window is minimized or off-screen**. F5 does nothing. On one list (Finished Goods) the button wasn't found by name; that still needs checking.
+- A freshly started ERP copy **answers nothing to automation until its window has been in front** (or clicked once). The restart brings it forward and, if needed, clicks its title bar.
+- Login window fields: `txtUserName`, `pbPassword`, `btnOK` (automation IDs). After logging in, the ERP opens on Warehouse Management > Warehouses. A warehouse opens as its own tab by double-clicking its row, with the toolbar's "Open warehouses in new window" option on.
+- The **Doomed** tab on Warehouse Management covers all sites and has a date filter that defaults to today (it showed nothing on the first day of the month). Its columns are still unknown.
+- **Two copies of the ERP run fine on one seat**, which is what makes the hidden watcher possible.
+
+## Windows and Office details that bit us
+
+- Excel can only be reached from a PowerShell window at the **same level**: an "Run as administrator" window can't see the user's Excel (`MK_E_UNAVAILABLE`). The logger is started through Explorer and a small `.vbs` file so it never runs elevated.
+- Downloaded scripts must be unblocked (`Unblock-File`). The execution policy for the user is `RemoteSigned`.
+- `schtasks` breaks on a OneDrive path with spaces. `Register-ScheduledTask` works.
+- In Windows PowerShell 5.1 an `Add-Type` type lasts for the whole session, so a changed helper needs a new type name, or a fresh window.
+- The display scaling must be the same for automation and the mouse (`SetProcessDPIAware`), or clicks land in the wrong place.
+- Windows blocks a background program from bringing a window to the front. Borrowing the foreground window's input (`AttachThreadInput`) and tapping Alt gets around it.
+- The ERP once crashed overnight with an unhandled .NET error, probably from refreshing and reading too fast. Polling was slowed and the restart added.
+- The ERP spells colors several ways in article codes (for example W, WH and WHITE for the same color).
+
+## Network
+
+- The ERP floor PC must stay on its own network (subnet), different from the PC hosting the platform's shared folder. It was first assumed this meant the share couldn't be mapped on it. **Tested 1 Dec 2026: the two subnets are routed and file sharing (port 445) gets through.** The floor PC maps the share by the host's **IP address**; the host's **name** can't be looked up from the floor PC's network. Setup and every error met: `SHARE-ACCESS.md`.
+- Because the floor PC depends on the host's IP address, the host needs a fixed address (a router reservation). Until IT sets one, it is set by hand on the host.
+- Both the floor PC and the current host are on **Wi-Fi**. A wired host is more reliable (`docs/DEPLOYMENT.md`).
+
+## Windows file sharing details that bit us (1 Dec 2026)
+
+- A share open to **Everyone** still asks for a login: "Everyone" means any account the host knows, and the floor PC's own user is unknown to the host. Terminals log in as one standard-user account made on the host.
+- The share permission and the folder (NTFS) permission are separate gates and the stricter wins. Sharing a folder defaults to **Everyone: Read**, so writes fail until the account gets **Change** on the share as well as **Modify** on the folder.
+- An admin account in a normal PowerShell window gets "Access is denied" making accounts. The window must be elevated.
+- A `.ps1` in the Startup folder doesn't run (Windows opens it in Notepad). Startup items here are `.vbs` launchers or shortcuts to them.
+- Excel opened by a hidden script (`Start-Process` from a `-WindowStyle Hidden` PowerShell) can come up minimized. The launchers now maximize its window explicitly.

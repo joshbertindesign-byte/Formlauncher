@@ -1,0 +1,4 @@
+# Per-PC records hold PC names and network addresses - never commit them.
+registered/
+*.cred
+RackLogger_config_*.json
