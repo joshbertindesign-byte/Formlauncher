@@ -10,6 +10,7 @@ Production data and plant-specific names stay out of this folder (see `CLAUDE.md
 |---|---|---|
 | `Setup-Terminal.ps1` | Run once on each PC: records what the PC is (screens, printers, network, ERP/Excel/Edge), asks what the PC does, sets up each job, and saves a record in `registered\<PC name>.json` | **Draft, not yet run on a real PC** |
 | `rack-logger/` | The rack logger: reads new rack serials off the ERP's Production warehouse list and writes them into the Goal Tracker workbook. Includes purge/restore with an audit trail, a Finished Goods cross-check and a health log. See `rack-logger/README.md` | Running on one floor PC since 30 Nov 2026. Setup, Finished Goods check and health log are new (1 Dec 2026) and **untested** |
+| `scan-station/` | The scan station role: exports the profile scanner's database and files to the platform. Findings, the export contract (what the script writes, what the converter must read) and open questions. The verified export script still has to be copied in | **Documented, script not in the repo yet** |
 | `tools/ErpMap.ps1` | Read-only: writes down what the ERP's main window shows to Windows accessibility (used to teach the logger to log in and open lists) | Used |
 | `tools/TabTest.ps1` | Read-only (presses Refresh only): checks whether a list can be read while its tab is behind another tab | Used, 1 Dec 2026 |
 | `FINDINGS.md` | What was learned about the ERP, its rack tags (the QR code and barcode scans), printing and the floor workflow, including what did not work | Kept up to date |
