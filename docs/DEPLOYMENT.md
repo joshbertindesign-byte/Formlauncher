@@ -22,6 +22,32 @@ or went stale). A shared folder gives every PC the same files at once. The Spec 
 
 The host is currently a **laptop**. That works for testing, but a laptop sleeps when its lid closes, moves between networks and restarts for updates. Before relying on it for production: set the lid to do nothing and sleep to never when plugged in, keep it on the terminals' network (a wired adapter is best), and set Windows active hours. The intended host is a wired, always-on PC; moving is a copy of the shared folder plus sharing it under the same name. The direct-send email test (see `docs/roadmap/responsibility-center-email.md`) was run from this laptop on Wi-Fi; repeat it on the final host.
 
+## Options being explored (raised 1 Dec 2026, nothing here is decided)
+
+The decision above stands. These are possibilities the owner wants kept open while other hosting, such as Azure, is explored.
+
+### Option A: terminals on a local network with no internet
+
+Only the host needs the internet (for the off-site backup zip and any cloud hooks or flows). Terminals need only a local connection to the host's shared folder; the platform is HTML and JavaScript in Edge with no web calls of its own.
+
+- **Layout:** host and terminals on one router or switch. Either give the host a second network connection that reaches the internet (terminals never see it), or keep one router and block the terminals from the internet in the router's settings.
+- **Host address:** give the host a fixed address or name so the mapped drive never breaks.
+- **Clocks:** terminals without internet lose Windows time sync. The universal clock (`docs/UNIVERSAL-CLOCK.md`, built in 0.72.0) makes terminals follow the host's clock, so this is covered as long as **the host's own clock is right** (the host has the internet, so keep its Windows time sync on).
+- **Updates:** Windows and Edge will not update by themselves on an offline terminal. Plan a way to update them (connect briefly, or update from the host or a USB drive).
+- **Windows "No internet" notice** on the taskbar is harmless; tell operators.
+- **Single point of failure:** if the host is down every terminal stops (already true today).
+- **Untested** on the plant's equipment. Needs the router and host details to write exact steps.
+
+### Option B: Azure (to be explored)
+
+Not started. Open questions to answer before choosing it:
+
+- What would live in Azure: a file share (Azure Files, mapped as a drive), or a virtual machine acting as the host? Either way the terminals then need the internet, which cancels Option A.
+- Azure Files over the usual Windows file-sharing connection (port 445) is often blocked by plant and ISP firewalls; a VPN or private link may be needed.
+- Speed: the browser reads and writes many small files; a cloud round trip per file may be much slower than a local share. This must be measured, not assumed (see Admin > Speed).
+- Does it fix what OneDrive sync got wrong (lost or stale files), and what does it cost per month?
+- Does the host-clock and offline-outbox behaviour still hold when the connection is slower or drops more often?
+
 ## Older documents
 
 Documents written before this decision (the Spec and Guide PDFs, `docs/FIX-LIST.md`, `docs/REVIEW-0.60-0.62.md`, older notes in `docs/`) describe a OneDrive-synced SharePoint folder. Treat those passages as history. Where a current document and an older one disagree about where the data lives, this document wins.
