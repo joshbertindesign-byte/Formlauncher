@@ -573,7 +573,11 @@ function Open-WorkbookIfNeeded {
     # Only at startup: if Excel isn't running at all, open the workbook so it's ready.
     # Opened through Excel itself, not the Windows shell: a file on a share reached by IP address would otherwise open in
     # Protected View, where the logger can't write to it.
-    if (Get-Process EXCEL -ErrorAction SilentlyContinue) { return }
+    if (Get-Process EXCEL -ErrorAction SilentlyContinue) {
+        # Excel is already running. If it has the Goal Tracker open, just make sure its window is visible (a hidden one looks like "it closed").
+        if (Test-GoalOpen) { Show-FpExcel (Get-FpExcel) $WorkbookPath; return }
+        # running but without the Goal Tracker: fall through and open it in that Excel
+    }
     if ($WorkbookPath -like '\\*' -and -not (Test-ShareUp)) {
         Write-Host "$(Stamp) Excel isn't running and the shared folder can't be reached, so the Goal Tracker can't be opened yet. Racks are still logged to the history file; open the Goal Tracker from the taskbar icon once the share is back (it will catch up)."
         return

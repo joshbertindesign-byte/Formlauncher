@@ -381,11 +381,27 @@ function Open-FpWorkbook {
     }
     if (-not $opened) { return $null }
     $script:FpExcelError = ''
-    try {
-        foreach ($w in @($xl.Workbooks)) { if ($w.Name -like 'Book*' -and $w.Saved -and $w.FullName -notlike '*\*') { $w.Close($false) } }   # the untouched blank sheet
-        $xl.WindowState = -4137     # xlMaximized
-    } catch { }
+    try { foreach ($w in @($xl.Workbooks)) { if ($w.Name -like 'Book*' -and $w.Saved -and $w.FullName -notlike '*\*') { $w.Close($false) } } } catch { }   # the untouched blank sheet
+    Show-FpExcel $xl $Path
     return $xl
+}
+function Show-FpExcel {
+    # Makes sure the person can SEE the workbook: an Excel started from a hidden script can come up with its window hidden or minimized.
+    # Sets the application and the workbook's own windows visible and maximized, then brings Excel's main window forward by its own handle.
+    param($Xl, [string]$Path = '')
+    try { $Xl.Visible = $true } catch { }
+    try { $Xl.WindowState = -4137 } catch { }       # xlMaximized
+    try {
+        foreach ($w in @($Xl.Workbooks)) {
+            if ($Path -and $w.FullName -ine $Path) { continue }
+            foreach ($ww in @($w.Windows)) { try { $ww.Visible = $true; $ww.WindowState = -4137 } catch { } }
+            try { $w.Activate() } catch { }
+        }
+    } catch { }
+    try {
+        $h = [IntPtr][int]$Xl.Hwnd
+        if ($h -ne [IntPtr]::Zero) { [void][FP.Win]::ShowWindow($h, 3); [void][FP.Win]::SetForegroundWindow($h) }
+    } catch { }
 }
 
 # ======================= Clock: how far is this PC from the host (master time)? =======================
