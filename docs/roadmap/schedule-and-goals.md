@@ -28,6 +28,13 @@ Status: **Direction agreed and refined (owner, 1 Dec 2026): needs carry the quan
 
 One row per **need** instead of a grid: **Need ID** (worked out), **Priority**, **Line** (list; empty = no suggestion), **Profile** (list), **Colour** (list), **Weather stripping** (None, White, Black, Gray), **Material** (PVC or CPVC), **Mix** (capstock black, capstock bronze, ...), **Source** (Virgin or Regrind), **Racks (week total)**, a tick under each **day** the manager expects it to run, **Trial run**, **Note**, a worked-out **check** that says what is missing, and a worked-out line of **text for the week grid**. The week's Monday and a week note are typed once at the top. A **printable week grid** (lines by days, one landscape page, priority per line, a row for needs with no line yet) is built from the sheet in the same workbook, and the app shows the same grid on a board and on the schedule display. The lists are generated from the platform. A draft workbook with the layout, the lists and **the old week converted as an example** (cells I could not read with certainty are marked CHECK) was given to the owner on 1 Dec 2026 and corrected the same day so its lists hold only values from the week supplied.
 
+## The stop-gap sheet: where it lives and what is in the repository (decided 1 Dec 2026)
+
+- **Location:** `<data folder>\schedule\Production_Schedule.xlsx` (for example `DataForms\schedule\`), **inside the data folder** (a file at the top of the share, above the data folder, cannot be read by the app). One fixed file name, replaced each week.
+- **Editing:** desktop Excel on the plant manager's PC through a desktop shortcut to the file on the mapped share; one editor at a time (Excel locks the file).
+- **Reading:** the app's **Import button in Admin** first (row problems shown to a person); import on change later.
+- **In the repository** (`docs/samples/schedule/`, at the owner's request): the **sanitized current schedule sample**, the **draft uniform sheet (v4)** and the script that rebuilds it. Details and rules for the import builder: `docs/samples/schedule/README.md`.
+
 ## The plan
 
 ### 1. Needs carry the quantity; the separate goal is retired (decided 1 Dec 2026)
