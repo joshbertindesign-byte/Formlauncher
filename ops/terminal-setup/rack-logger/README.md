@@ -17,7 +17,9 @@ Puts each new rack's serial number into the Goal Tracker workbook the moment the
 | `RackLogger.ps1` | Documents (the setup script copies it) |
 | `OpenGoalTracker.ps1` + `.vbs` | Next to the workbook. The pinned taskbar icon points at the `.vbs`: it brings the open workbook forward **maximized**, or opens it maximized on the Entry tab. The logger also opens it maximized at login if Excel isn't running (1 Dec 2026, **untested**) |
 
-The workbook itself is **not** in the repository (it holds plant data).
+| `Goal_Tracker_Picker_template.xlsx` | A clean copy of the Goal Tracker workbook. Copy it to Documents and rename it `Goal_Tracker_Picker.xlsx`, then fill the Lists tab (profiles, operators, ERP article patterns) and the Goals tab |
+
+The live workbook is **not** in the repository. The template was made from it on 1 Dec 2026 with every personal and plant value removed: goals, part codes, ERP article patterns, operator names (the Lists tab holds obvious examples instead), saved results of formulas, the file's author, its OneDrive/SharePoint location and comment author names. Entry is protected with **no password**, matching `$SheetPassword = ''` in `RackLogger.ps1`. Its Doomed column is locked for operators (see below), and it opens normal-sized instead of minimized.
 
 Files the logger makes in Documents: `RackLogger_config_<PC>.json` (this PC's warehouses, ERP path, printer), `RackLogger_erp.cred` (ERP login, encrypted for this Windows user), `RackLogger_log.txt`, `RackLogger_history.csv`, `RackLogger_seen.txt`, `RackLogger_lastgood.txt`, `RackLogger_purges.csv` (audit trail), `RackLogger_backups\` (workbook copies before each purge/restore), `RackLogger_health.csv`, `RackLogger_fg_baseline.txt`, `RackLogger_fg_reported.txt`.
 
