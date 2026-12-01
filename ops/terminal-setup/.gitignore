@@ -5,3 +5,4 @@ terminal-data/
 *.pending
 terminal.json
 RackLogger_config_*.json
+_build/
