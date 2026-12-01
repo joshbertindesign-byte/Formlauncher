@@ -60,9 +60,9 @@ powershell -ExecutionPolicy Bypass -File "<terminal-setup folder>\Make-ConnectPa
 ```
 It lists the host's IP addresses and shares, asks which to use and for the share account's name, and writes `<share>\terminal-connect\`. That folder sits **outside** `terminal-setup\`, so unzipping new scripts never touches it, and the host's existing backup of the shared folder carries it to OneDrive.
 
-**On each terminal:** get the `terminal-connect` folder (from the share, from the OneDrive copy of the backup, or on a USB stick; if from OneDrive, set the folder to "Always keep on this device" first) and double-click **`Connect-Share.cmd`**. Do not "Run as administrator". It:
+**On each terminal, no stick needed:** press Windows key + R, type `\\<host IP>\<share>\terminal-connect` and press Enter. Windows asks you to sign in once (user `<host name>\<share account>`, the password, tick "Remember my credentials"). Then double-click **`Connect-Share.cmd`** right there in the share. Do not "Run as administrator". (If the share can't be reached at all yet, copy the folder over from a USB stick or the OneDrive backup instead; from OneDrive set the folder to "Always keep on this device" first and extract the zip.) The connector:
 1. checks the host answers on port 445;
-2. asks for the share account's password (hidden; Windows saves it for this user, **it is not kept in the pack**);
+2. makes sure the login is saved for this user so it survives a restart (asks for the password, hidden, if Explorer didn't save it; **it is not kept in the pack**);
 3. offers a drive letter (optional; the scripts use the full path);
 4. proves the PC can **write** to the share;
 5. checks `terminal-setup\` is there and offers to run `Setup-Terminal.ps1`.

@@ -1,11 +1,19 @@
 CONNECT THIS PC TO THE SHARED FOLDER
 ====================================
 
-1. Make sure this whole folder is on this PC and fully downloaded (see below).
+THE EASY WAY (no USB stick): run it straight from the shared folder.
+1. Press the Windows key + R, type the share path of this folder, and press Enter:
+       \\<host IP>\<share>\terminal-connect
+   (connect.json in this folder has the IP and share name.) Windows asks you to sign in:
+   user name  <host name>\<share account>, the password, and tick "Remember my credentials".
 2. Double-click  Connect-Share.cmd   (a normal double-click; NOT "Run as administrator").
-3. When it asks, type the share account's PASSWORD. Nothing shows while you type.
-   Press Enter. The password is not stored in this folder; Windows keeps it for you.
+   If Windows asks "Do you want to open this file?" choose Open / Run anyway.
+3. If it asks for the password again, type it (nothing shows while you type). It saves
+   the login so it survives a restart. The password is not stored in this folder.
 4. When it says the write test is OK, answer y to run Setup-Terminal.ps1.
+
+THE OTHER WAY (if the share can't be reached yet): copy this whole folder to the PC
+(USB stick, or from OneDrive: see below) and double-click Connect-Share.cmd there.
 
 It is safe to run again. It skips what is already done.
 

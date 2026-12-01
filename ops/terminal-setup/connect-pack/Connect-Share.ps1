@@ -42,13 +42,18 @@ Say "   OK - $ip answers." 'Green'
 
 # 2. The saved login
 Say "`n2. Saved login for the share"
-if (Test-Path -LiteralPath $root) {
-    Say "   Already connected - nothing to save." 'Green'
+# Opening the folder in Explorer and typing the password connects for now; it only SURVIVES a restart if Windows saved it. Check for that.
+$saved = $false
+try { $saved = [bool]((& cmdkey.exe /list 2>$null) -match [regex]::Escape($ip)) } catch { }
+if ((Test-Path -LiteralPath $root) -and $saved) {
+    Say "   Already connected, and the login is saved - nothing to do." 'Green'
 } else {
+    if (Test-Path -LiteralPath $root) { Say "   You are connected for now, but the login isn't saved, so it would be lost at the next restart. Saving it:" 'Yellow' }
     Say "   Windows will ask for the password of the share account ($hostName\$acct). Nothing shows while you type; press Enter when done."
     & cmdkey.exe "/add:$ip" "/user:$hostName\$acct" /pass
     if ($LASTEXITCODE -ne 0) { Fail "cmdkey couldn't save the login (exit code $LASTEXITCODE)." }
     Start-Sleep -Seconds 1
+    $saved = $true
     if (-not (Test-Path -LiteralPath $root)) {
         Fail "The login was saved but $root still can't be opened. Most likely a mistyped password or the wrong account name. If Windows says 'multiple connections ... more than one user name' (1219), run  net use * /delete  and try again. Other causes: terminal-setup\SHARE-ACCESS.md, Troubleshooting."
     }
