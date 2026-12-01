@@ -39,6 +39,13 @@ $hit = $shares | Where-Object { $_.Name -ieq $shareName } | Select-Object -First
 $localPath = if ($hit) { $hit.Path } else { Ask "That share wasn't in the list. The folder on this PC that it shares (full path, e.g. C:\Folder)" }
 if (-not $localPath -or -not (Test-Path -LiteralPath $localPath)) { Write-Host "Can't find the shared folder on this PC ($localPath)." -ForegroundColor Red; exit 1 }
 
+# Where terminal-setup sits INSIDE the share (normally right at the top: "terminal-setup"). Worked out from where this script is.
+$here = $PSScriptRoot.TrimEnd('\')
+$lp = $localPath.TrimEnd('\')
+if ($here -like "$lp\*") { $toolsFolder = $here.Substring($lp.Length + 1) }
+else { Write-Host "   Note: this script isn't inside the shared folder ($here), so terminal-setup is assumed to be at the top of the share." -ForegroundColor Yellow }
+if ($toolsFolder -ne 'terminal-setup') { Write-Host "   Note: terminal-setup is inside '$toolsFolder', not at the top of the share. That works, but the terminal-data folder will be created next to it, there. If that is the platform's own data folder, move terminal-setup up to the share's top level first (it keeps platform data and script data apart) and run this again." -ForegroundColor Yellow }
+
 # ---- 3. The share account ----
 Write-Host "`n3. The share account (the standard-user account terminals log in as; NOT an administrator)" -ForegroundColor Cyan
 $hostName = Ask 'This host computer name' $env:COMPUTERNAME
