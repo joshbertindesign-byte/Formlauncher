@@ -3,13 +3,12 @@
 
     python3 ops/terminal-setup/make-share-zip.py          (run from anywhere in the repository)
 
-Writes ops/terminal-setup/_build/terminal-setup-share.zip (git-ignored). Contains only the scripts and docs, never data:
+Writes ops/terminal-setup/_build/terminal-setup-share_<commit>.zip (git-ignored). Contains only the scripts and docs, never data:
 the live records go in <share>\\terminal-data\\, which this zip never touches. Text files get Windows line endings.
 """
 import os, subprocess, sys, zipfile, datetime
 here = os.path.dirname(os.path.abspath(__file__))
 out_dir = os.path.join(here, '_build'); os.makedirs(out_dir, exist_ok=True)
-out = os.path.join(out_dir, 'terminal-setup-share.zip')
 SKIP_DIRS = {'_build', 'registered', 'terminal-data'}
 SKIP_FILES = {'.gitignore', 'make-share-zip.py'}
 TEXT = ('.ps1', '.vbs', '.cmd', '.txt', '.md', '.json')
@@ -17,6 +16,10 @@ try:
     rev = subprocess.check_output(['git', '-C', here, 'rev-parse', '--short', 'HEAD'], text=True).strip()
 except Exception:
     rev = 'unknown'
+# The commit is in the file name, so two downloads can never be mistaken for each other (a browser renames repeats to "(1)", "(2)").
+out = os.path.join(out_dir, 'terminal-setup-share_%s.zip' % rev)
+for old in os.listdir(out_dir):
+    if old.startswith('terminal-setup-share') and old.endswith('.zip'): os.remove(os.path.join(out_dir, old))
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     n = 0
     for root, dirs, files in os.walk(here):

@@ -75,6 +75,8 @@ $FgCheckMinutes  = 20                       # how often to compare Finished Good
 # ---- Where things go. See ../README.md "What lives where".  (Fp-Common.ps1 is on the share, next to this folder.)
 . (Join-Path $PSScriptRoot '..\lib\Fp-Common.ps1')
 try { $Fp = Get-FpTerminal } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow; exit 1 }
+$FpBuild = Get-FpBuild
+if ($Setup -or $Install -or $SetErpLogin -or $Migrate) { Write-Host "Terminal scripts: $FpBuild" -ForegroundColor DarkGray }
 $Pc = $env:COMPUTERNAME
 
 # THIS PC ONLY (local drive): secrets, what the logger has already seen, its log. Safe to lose except the ERP login.
@@ -1495,7 +1497,7 @@ if (-not $created) { Write-Host "The rack logger is already running."; exit 0 }
 
 Rotate-FpLog $LogFile
 Start-Transcript -Path $LogFile -Append | Out-Null
-Write-Host "$(Stamp) Rack logger starting on $Pc, running from $PSScriptRoot"
+Write-Host "$(Stamp) Rack logger starting on $Pc, running from $PSScriptRoot ($FpBuild)"
 Write-Host "$(Stamp) Settings from $script:FpSettingsSource. Data folder on the share: $($Fp.DataDir) ($(if (Test-ShareUp) { 'reachable' } else { 'NOT reachable right now - lines will wait on this PC until it is' }))"
 if (Test-Path $StopFile) { Remove-Item $StopFile -Force }
 if ((New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole('Administrators')) {

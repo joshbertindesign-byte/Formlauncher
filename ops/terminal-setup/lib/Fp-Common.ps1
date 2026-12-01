@@ -403,3 +403,13 @@ function Get-FpClockNote {
     $o.ClockFlag = $flags -join '; '
     return $o
 }
+
+# ======================= Which build of the scripts is this? =======================
+function Get-FpBuild {
+    # The first line of terminal-setup\VERSION.txt (written by make-share-zip.py), e.g. "Built 2026-12-01 from commit abc1234".
+    # Printed when a script starts, so you can see at once whether the share holds the version you think it does.
+    $f = Join-Path $PSScriptRoot 'VERSION.txt'
+    if (-not (Test-Path -LiteralPath $f)) { $f = Join-Path (Split-Path $PSScriptRoot -Parent) 'VERSION.txt' }
+    if (Test-Path -LiteralPath $f) { return (Get-Content -LiteralPath $f -TotalCount 1) }
+    return 'unknown build (no VERSION.txt)'
+}

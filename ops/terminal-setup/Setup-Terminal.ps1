@@ -31,6 +31,7 @@ $ScriptVersion = '0.2-draft'
 $Here      = $PSScriptRoot
 . (Join-Path $Here 'lib\Fp-Common.ps1')
 Add-Type -AssemblyName System.Windows.Forms
+Write-Host "Terminal scripts: $(Get-FpBuild)" -ForegroundColor DarkGray
 
 function Ask($q, $default = '') {
     $a = (Read-Host ($(if ($default) { "$q [Enter = $default]" } else { $q }))).Trim()
