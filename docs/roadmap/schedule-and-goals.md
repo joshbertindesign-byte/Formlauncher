@@ -13,11 +13,18 @@ Status: **Direction agreed and refined (owner, 1 Dec 2026): needs carry the quan
 
 - **A weekly block, titled with a date typed by hand.** It is a **grid: one row per line (Line 1 to 9) by the weekdays Monday to Friday**, a **Priority** column (1 to 3, per line) and a **Notes** row (plant notes such as cleaning and maintenance cover, not needs). Only one week was supplied, so how often a block changes, and whether older weeks are kept in the same file, is not known.
 - **Every cell is free text** describing the need: a profile code and a length (`805-179"`), a colour word, a rack count, sometimes more (a material such as regrind, "trial run"). The same need is **copied into each day** it runs. In the week seen, Friday is empty.
-- **The same thing is written many ways:** `racks` and `Racks`, a colour as a word, a short form (`blk`) or "all colors" with sub-counts, a profile with and without a leading letter or a dash, extra spaces, a double quote after the length, two profiles on one line separated by a slash or a space, colour codes that are not explained (`SS`, `DS`, `AL`, `W/W/S`). Rack counts are often missing. This is the "severe data inconsistency".
+- **The same thing is written many ways:** `racks` and `Racks`, a colour as a word, a short form (`blk`) or "all colors" with sub-counts, a profile with and without a leading letter or a dash, extra spaces, a double quote after the length, two profiles on one line separated by a slash or a space, colour codes and shorthand (`DS`, `AL`, `W/W/S`, and one `SS` still unexplained). Rack counts are often missing. This is the "severe data inconsistency".
+
+## What the shorthand means (owner, 1 Dec 2026)
+
+- **`AL`** is the colour **almond**; **`DS`** is the colour **desert sand**.
+- **`W/W/S`** is **white weather stripping**; weather stripping can also be **black or gray**. It is a separate choice from the profile's colour.
+- **`CPVC`** is a **material**, the only material other than traditional **PVC**. **Capstock black** and **capstock bronze** are **material mixes**.
+- Still open: **`SS`** (in `2 SS white` in the week supplied), whether **regrind** is a mix or a note, and whether the rack counts are per day or the week's total repeated.
 
 ## The uniform sheet (draft, 1 Dec 2026)
 
-One row per **need** instead of a grid: **Need ID** (worked out), **Priority**, **Line** (list; empty = no suggestion), **Profile** (list), **Colour** (list), **Racks per day**, a tick under each **day** it runs, **Material** (list), **Trial run**, **Note**, and two worked-out columns (**racks this week**, and a **check** that says what is missing). The week's Monday is typed once at the top. The lists are generated from the platform. A draft workbook with the layout, the lists and **the old week converted as an example** (cells I could not read with certainty are marked CHECK) was given to the owner on 1 Dec 2026 and corrected the same day so its lists hold only values from the week supplied.
+One row per **need** instead of a grid: **Need ID** (worked out), **Priority**, **Line** (list; empty = no suggestion), **Profile** (list), **Colour** (list), **Weather stripping** (None, White, Black, Gray), **Material** (PVC or CPVC), **Mix** (capstock black, capstock bronze, ...), **Racks per day**, a tick under each **day** it runs, **Trial run**, **Note**, and two worked-out columns (**racks this week**, and a **check** that says what is missing). The week's Monday is typed once at the top. The lists are generated from the platform. A draft workbook with the layout, the lists and **the old week converted as an example** (cells I could not read with certainty are marked CHECK) was given to the owner on 1 Dec 2026 and corrected the same day so its lists hold only values from the week supplied.
 
 ## The plan
 
@@ -67,7 +74,7 @@ Racks per line and per need against the target; **orphaned racks** (with profile
 
 ## Open questions
 1. ~~**Confirm:** an unmet need does not carry over by itself.~~ **Confirmed (owner, 1 Dec 2026): it is the manager's decision** (the need shows in the weekly report). Still to confirm: the counting detail in decision 3 above.
-2. **The sheet's columns and meanings:** review the draft; what do **SS, DS, AL and W/W/S** mean? Is "15 racks" in a day's cell racks **per day** (the old analysis treats it so) or the week's goal repeated? Does "CPVC" name a material or a product? Is the grid (line by day) also wanted as a printable view of the week?
+2. **The sheet's columns and meanings:** review the draft (v3). Still open: what does **`SS`** mean in `2 SS white`; is **regrind** a mix or a note; is "15 racks" in a day's cell racks **per day** or the week's total repeated in each day; is the grid (line by day) also wanted as a printable view of the week?
 3. ~~**The Office PC:** can it reach the shared folder?~~ **Yes (owner, 1 Dec 2026):** the Office PC can reach the shared folder, so the sheet can be saved to a schedule folder on the share and imported from Admin (no retyping and no separate script).
 4. **The schedule display:** the layout (one screen or several panels), how many lines at once, and whether a person sees it signed in or not.
 5. ~~**The weekly report:** who gets it.~~ **It rolls up to admins in the app (owner, 1 Dec 2026).** Still open: when it is produced (Monday morning for the week before?), and whether it is also printed or mailed.
