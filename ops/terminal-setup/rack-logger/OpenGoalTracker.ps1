@@ -94,7 +94,7 @@ if ($win) {
 } elseif ($path -and (Test-Path $path)) {
     try { Set-OpenOnEntry } catch { Log "Couldn't set the opening tab: $($_.Exception.Message)" }
     # Through Excel itself, not the Windows shell: a file on a share reached by IP address would open in Protected View, where the logger can't write.
-    if (-not (Open-FpWorkbook -Path $path -WaitSeconds 45)) { Log "Excel didn't open $path"; Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show("Excel didn't open the Goal Tracker. Try again in a moment.", 'Goal Tracker') | Out-Null }
+    if (-not (Open-FpWorkbook -Path $path -WaitSeconds 45)) { Log "Excel didn't open $path : $script:FpExcelError"; Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show("Excel didn't open the Goal Tracker.`n`n$script:FpExcelError`n`nTry again in a moment.", 'Goal Tracker') | Out-Null }
     # Wait (up to 30 seconds) for the window to appear.
     $w = $null
     for ($i = 0; $i -lt 60 -and -not $w; $i++) { Start-Sleep -Milliseconds 500; $w = Find-Window }

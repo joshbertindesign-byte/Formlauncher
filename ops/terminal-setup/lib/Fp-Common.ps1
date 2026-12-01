@@ -327,27 +327,43 @@ function Unregister-FpRackLoggerStartup {
 }
 
 # ======================= Excel =======================
+$script:FpExcelError = ''
 function Open-FpWorkbook {
     # Opens a workbook THROUGH EXCEL (not through the Windows shell). A file on a share reached by IP address would otherwise open
-    # in Protected View - read-only, and invisible to the logger. Starts Excel if it isn't running. Returns the Excel application, or $null.
+    # in Protected View - read-only, and invisible to the logger. Starts Excel if it isn't running. Returns the Excel application, or $null
+    # (the reason is then in $script:FpExcelError). Excel is slow to start and answers "busy" while it loads, so the open is retried.
+    # A blank Book1 that Excel makes on its own at start-up is closed once the real workbook is open (only if nobody has touched it).
     param([string]$Path, [int]$WaitSeconds = 40)
+    $script:FpExcelError = ''
     $xl = $null
     try { $xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') } catch { }
     if (-not $xl) {
-        try { Start-Process -FilePath 'excel.exe' } catch { return $null }
+        try { Start-Process -FilePath 'excel.exe' } catch { $script:FpExcelError = "couldn't start Excel: $($_.Exception.Message)"; return $null }
         $until = (Get-Date).AddSeconds($WaitSeconds)
         while (-not $xl -and (Get-Date) -lt $until) {
             Start-Sleep -Milliseconds 700
             try { $xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') } catch { }
         }
     }
-    if (-not $xl) { return $null }
+    if (-not $xl) { $script:FpExcelError = "Excel didn't become ready within $WaitSeconds seconds"; return $null }
+    if (-not (Test-Path -LiteralPath $Path)) { $script:FpExcelError = "the workbook isn't there: $Path"; return $null }
+    $opened = $false
+    for ($try = 1; $try -le 8 -and -not $opened; $try++) {
+        try {
+            $xl.Visible = $true
+            foreach ($w in $xl.Workbooks) { if ($w.FullName -ieq $Path) { $opened = $true; break } }
+            if (-not $opened) { [void]$xl.Workbooks.Open($Path); $opened = $true }
+        } catch {
+            $script:FpExcelError = $_.Exception.Message
+            Start-Sleep -Seconds 2      # Excel is still loading ("call was rejected by callee") - try again
+        }
+    }
+    if (-not $opened) { return $null }
+    $script:FpExcelError = ''
     try {
-        $xl.Visible = $true
-        foreach ($w in $xl.Workbooks) { if ($w.FullName -ieq $Path) { return $xl } }
-        [void]$xl.Workbooks.Open($Path)
+        foreach ($w in @($xl.Workbooks)) { if ($w.Name -like 'Book*' -and $w.Saved -and $w.FullName -notlike '*\*') { $w.Close($false) } }   # the untouched blank sheet
         $xl.WindowState = -4137     # xlMaximized
-    } catch { return $null }
+    } catch { }
     return $xl
 }
 

@@ -581,7 +581,7 @@ function Open-WorkbookIfNeeded {
     if (Test-Path $WorkbookPath) {
         Write-Host "$(Stamp) Excel isn't running - opening $WorkbookPath"
         $xl = Open-FpWorkbook -Path $WorkbookPath -WaitSeconds 45
-        if (-not $xl) { Write-Host "$(Stamp) Couldn't open the Goal Tracker through Excel - open it yourself from the taskbar icon."; return }
+        if (-not $xl) { Write-Host "$(Stamp) Couldn't open the Goal Tracker through Excel ($script:FpExcelError) - open it yourself from the taskbar icon."; Write-HealthOnce 'xl-open' 'Excel could not open the Goal Tracker' $script:FpExcelError 60; return }
         # Excel started from this hidden script can come up minimized: wait (up to 30 s) for its window and maximize it.
         for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
