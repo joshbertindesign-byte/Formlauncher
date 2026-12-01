@@ -4,6 +4,8 @@ Everything for setting up floor PCs with PowerShell: one setup script per PC, th
 
 Production data and plant-specific names stay out of this folder (see `CLAUDE.md`): no warehouse names or IDs, serial numbers, printer names or file paths from the plant. Each PC's own values are typed in once, on that PC, and saved in a settings file **on that PC**, never in the repository.
 
+> This folder travels inside the share zip as `terminal-setup/` (see `docs/SHARE-LAYOUT.md`). Open it from the shared drive and start here.
+
 ## What's here
 
 | Path | What it is | State |
