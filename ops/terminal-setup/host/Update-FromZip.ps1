@@ -61,7 +61,8 @@ try {
 
     # ---- 3. parse every script BEFORE touching the share ----
     $bad = @()
-    $scripts = @(Get-ChildItem -LiteralPath $src -Recurse -Include *.ps1)
+    # (not -Include with -LiteralPath: Windows PowerShell 5.1 ignores it there and would hand every file, .xlsx and .md included, to the parser)
+    $scripts = @(Get-ChildItem -LiteralPath $src -Recurse -File | Where-Object { $_.Extension -ieq '.ps1' })
     foreach ($s in $scripts) {
         $err = $null; $tok = $null
         [void][System.Management.Automation.Language.Parser]::ParseFile($s.FullName, [ref]$tok, [ref]$err)
