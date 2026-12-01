@@ -36,6 +36,12 @@ function Ask($q, $default = '') {
     $a = (Read-Host ($(if ($default) { "$q [Enter = $default]" } else { $q }))).Trim()
     if ($a) { $a } else { $default }
 }
+function Pause-Exit([int]$Code = 0) {
+    # Keep the window open so the last message can be read when Setup was started by a double-click or from the connect pack.
+    Write-Host ''
+    [void](Read-Host 'Press Enter to close this window')
+    exit $Code
+}
 function Run-Child([string]$File, [string[]]$More = @()) {
     # A role's own script, run from the share in a child PowerShell with the same window (so its questions work).
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $File @More
@@ -43,7 +49,7 @@ function Run-Child([string]$File, [string[]]$More = @()) {
 
 if ((New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole('Administrators')) {
     Write-Host "This window is 'Run as administrator'. Close it and use a normal PowerShell window: the rack logger can't reach Excel from an administrator window." -ForegroundColor Yellow
-    exit 1
+    Pause-Exit 1
 }
 
 # ---------- 1. Where is the share? ----------
@@ -53,7 +59,7 @@ if (-not ($ToolsDir -like '\\*')) {
     Write-Host "The scripts are meant to run from the share, so every PC uses the same copy. Type the share path of the terminal-setup folder,"
     Write-Host "for example  \\<host IP>\<share>\terminal-setup   (the host's IP address, not its name)."
     $typed = Ask 'Share path of the terminal-setup folder'
-    if (-not $typed -or -not ($typed -like '\\*')) { Write-Host "That isn't a share path (it must start with two backslashes). Nothing changed." -ForegroundColor Red; exit 1 }
+    if (-not $typed -or -not ($typed -like '\\*')) { Write-Host "That isn't a share path (it must start with two backslashes). Nothing changed." -ForegroundColor Red; Pause-Exit 1 }
     $ToolsDir = $typed.TrimEnd('\')
 }
 $ShareRoot = Split-Path $ToolsDir -Parent
@@ -96,7 +102,7 @@ else {
 if ($problems) {
     $problems | ForEach-Object { Write-Host "  FAILED: $_" -ForegroundColor Red }
     Write-Host "`nThe PC can't use the shared folder yet, so nothing was set up. Fix the above and run this again." -ForegroundColor Red
-    exit 1
+    Pause-Exit 1
 }
 Write-Host "  OK: the share answers, and this PC can read and write $DataDir"
 $script:FpTermCache = $null; Reset-ShareCheck
@@ -119,7 +125,7 @@ if ($Check) {
     Write-Host "Files waiting on this PC to go to the share: $ob"
     $old = [Environment]::GetFolderPath('MyDocuments')
     if (Test-Path (Join-Path $old 'RackLogger.ps1')) { Write-Host "Note: an older RackLogger.ps1 is still in $old. Run the new rack logger with -Migrate (README.md, 'Moving a PC from the older Documents setup')." -ForegroundColor Yellow }
-    exit 0
+    Pause-Exit 0
 }
 
 # ---------- 3. The start-up stub goes on this PC's own drive ----------
@@ -175,9 +181,15 @@ if (-not $RecordOnly) {
     Write-Host "  3  Scan PC export (planned - see docs/roadmap/scan-import.md)"
     Write-Host "  4  Outlook mail export (planned, opt-in - see docs/roadmap/terminal-setup.md)"
     $defRoles = if ($old) { ($old.roles -join ',') } else { '' }
-    $pick = Ask 'Roles' $defRoles
     $map = @{ '1' = 'operator-terminal'; '2' = 'rack-logger'; '3' = 'scan-export'; '4' = 'mail-export' }
-    foreach ($n in ($pick -split '[,\s]+')) { if ($map.ContainsKey($n)) { $roles += $map[$n] } elseif ($n -in $map.Values) { $roles += $n } }
+    while ($true) {
+        $roles = @()
+        $pick = Ask 'Roles (type the number, e.g. 2 for the rack logger; or "none")' $defRoles
+        if ($pick -ieq 'none') { Write-Host "  No role chosen - only the share link and this PC's record will be set up." -ForegroundColor Yellow; break }
+        foreach ($n in ($pick -split '[,\s]+')) { if ($map.ContainsKey($n)) { $roles += $map[$n] } elseif ($n -in $map.Values) { $roles += $n } }
+        if ($roles.Count -gt 0) { Write-Host "  Roles: $($roles -join ', ')"; break }
+        Write-Host "  '$pick' isn't one of the numbers above. Try again (or type none)." -ForegroundColor Yellow
+    }
     $label = Ask 'A short name for this PC (e.g. "Line 3 terminal")' $(if ($old) { $old.label } else { '' })
     $fpId  = Ask 'Its Form Platform terminal ID, if it has one (e.g. T05)' $(if ($old) { $old.formPlatformId } else { '' })
 } elseif ($old) { $roles = @($old.roles); $label = $old.label; $fpId = $old.formPlatformId }
@@ -226,4 +238,6 @@ if ($ok) {
     Set-Content $alt $json -Encoding UTF8
     Write-Host "`nCouldn't write the record to the share just now. It was saved on this PC in $alt - copy it into the 'registered' folder inside $DataDir." -ForegroundColor Yellow
 }
+if (-not $RecordOnly -and $roles.Count -eq 0) { Write-Host "`nNOTE: no role was set up on this PC. Run Setup again and choose a role to set up the rack logger." -ForegroundColor Yellow }
 Write-Host "`nDone. To see this PC's state later (changes nothing):  powershell -ExecutionPolicy Bypass -File `"$($ToolsDir)\Setup-Terminal.ps1`" -Check"
+Pause-Exit 0
