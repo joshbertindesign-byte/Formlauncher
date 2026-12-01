@@ -42,9 +42,16 @@ function Pause-Exit([int]$Code = 0) {
     [void](Read-Host 'Press Enter to close this window')
     exit $Code
 }
+function Get-ParseErrors([string]$File) {
+    # Asks PowerShell itself whether a script is valid, before running it. Returns plain-words problems (none = fine).
+    $err = $null; $tok = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($File, [ref]$tok, [ref]$err)
+    return @($err | ForEach-Object { "$(Split-Path $_.Extent.File -Leaf) line $($_.Extent.StartLineNumber): $($_.Message)" })
+}
 function Run-Child([string]$File, [string[]]$More = @()) {
     # A role's own script, run from the share in a child PowerShell with the same window (so its questions work).
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $File @More
+    return $LASTEXITCODE
 }
 
 if ((New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole('Administrators')) {
@@ -202,19 +209,34 @@ foreach ($r in $roles) {
         'rack-logger' {
             Write-Host "`n=== Rack logger ==="
             $rl = Join-Path $ToolsDir 'rack-logger\RackLogger.ps1'
+            $bad = @()
+            # First ask PowerShell whether the scripts are valid. A broken script would otherwise fail silently, step after step.
+            $syntax = @()
+            foreach ($f in $rl, (Join-Path $ToolsDir 'lib\Fp-Common.ps1'), (Join-Path $ToolsDir 'rack-logger\OpenGoalTracker.ps1')) { $syntax += Get-ParseErrors $f }
+            if ($syntax.Count -gt 0) {
+                Write-Host "A script on the share has a syntax error, so the rack logger can't be set up. Nothing was changed. Send this to whoever maintains the scripts:" -ForegroundColor Red
+                $syntax | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+                $results[$r] = 'FAILED: script syntax error'
+                continue
+            }
             $docs = [Environment]::GetFolderPath('MyDocuments')
             if (Test-Path (Join-Path $docs 'RackLogger.ps1')) {
                 Write-Host "An older rack logger (kept in Documents) is on this PC."
-                if ((Ask 'Copy its files to the new places now? Nothing is deleted. (y/n)' 'y') -match '^y') { Run-Child $rl @('-Migrate') }
+                if ((Ask 'Copy its files to the new places now? Nothing is deleted. (y/n)' 'n') -match '^y') { [void](Run-Child $rl @('-Migrate')) }
             }
             Write-Host "Step 1 of 3: the ERP login the logger uses to restart its hidden ERP copy (kept on THIS PC only)."
-            Run-Child $rl @('-SetErpLogin')
+            if ((Run-Child $rl @('-SetErpLogin')) -ne 0) { $bad += 'ERP login' }
             Write-Host "Step 2 of 3: which warehouses. In the ERP open Warehouse Management, put the Warehouses tab in front and click once inside the list."
             Read-Host 'Press Enter when that list is showing'
-            Run-Child $rl @('-Setup')
-            Write-Host "Step 3 of 3: install (starts at Windows login and every 5 minutes if stopped, from the shared folder)."
-            Run-Child $rl @('-Install')
-            $results[$r] = 'set up'
+            if ((Run-Child $rl @('-Setup')) -ne 0) { $bad += 'warehouses' }
+            if ($bad.Count -eq 0) {
+                Write-Host "Step 3 of 3: install (starts at Windows login and every 5 minutes if stopped, from the shared folder)."
+                if ((Run-Child $rl @('-Install')) -ne 0) { $bad += 'install' }
+            } else { Write-Host "Skipping the install because an earlier step didn't finish." -ForegroundColor Yellow }
+            if ($bad.Count -gt 0) {
+                Write-Host "`nNOT SET UP: $($bad -join ', ') did not finish. Read the messages above, fix the cause, and run Setup again (it is safe to repeat)." -ForegroundColor Red
+                $results[$r] = "FAILED: $($bad -join ', ')"
+            } else { $results[$r] = 'set up' }
         }
         'operator-terminal' { Write-Host "`nOperator terminal: open the Form Platform in Edge on this PC; it registers itself in the app (Admin lists it)."; $results[$r] = 'nothing to install' }
         default { Write-Host "`n$r is planned but not built yet - recorded only."; $results[$r] = 'planned' }

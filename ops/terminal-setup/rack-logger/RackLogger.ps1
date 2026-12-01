@@ -1118,8 +1118,22 @@ function Export-ArticleMap {
     $lists = $g.Wb.Worksheets.Item('Lists')
     $map = $lists.Range('K2:M300').Value2; $codes = $lists.Range('O2:P300').Value2
     $rows = New-Object System.Collections.ArrayList
-    for ($i = 1; $i -le $map.GetLength(0); $i++) { $k = ([string]$map[$i, 1]).Trim(); if ($k) { [void]$rows.Add([pscustomobject]@{ Kind = 'article-prefix'; Key = $k; Profile = [string]$map[$i, 2]; Color = [string]$map[$i, 3] }) } }
-    for ($i = 1; $i -le $codes.GetLength(0); $i++) { $n = ([string]$codes[$i, 2]).Trim(); if ($n) { [void]$rows.Add([pscustomobject]@{ Kind = 'color-code'; Key = ([string]$codes[$i, 1]).Trim(); Profile = ''; Color = $n }) } }
+    # (Built in steps, not inside one long method call: Windows PowerShell rejects an index like $map[$i, 2] there.)
+    for ($i = 1; $i -le $map.GetLength(0); $i++) {
+        $k = ([string]$map[$i, 1]).Trim()
+        if ($k) {
+            $pf = [string]$map[$i, 2]; $cl = [string]$map[$i, 3]
+            $row = [pscustomobject]@{ Kind = 'article-prefix'; Key = $k; Profile = $pf; Color = $cl }
+            [void]$rows.Add($row)
+        }
+    }
+    for ($i = 1; $i -le $codes.GetLength(0); $i++) {
+        $cc = ([string]$codes[$i, 1]).Trim(); $nm = ([string]$codes[$i, 2]).Trim()
+        if ($nm) {
+            $row = [pscustomobject]@{ Kind = 'color-code'; Key = $cc; Profile = ''; Color = $nm }
+            [void]$rows.Add($row)
+        }
+    }
     if ($rows.Count -eq 0) { return 'not written' }
     $text = (($rows | ConvertTo-Csv -NoTypeInformation) -join "`r`n") + "`r`n"
     $sha = [Security.Cryptography.SHA256]::Create()
