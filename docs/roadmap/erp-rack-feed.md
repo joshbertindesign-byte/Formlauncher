@@ -1,48 +1,42 @@
-# Roadmap: Rack records from the ERP label step
+# Roadmap: Rack records from the ERP (rewritten around the rack logger's findings)
 
-Status: **Proposed (owner's news and answers, 30 Nov 2026; the line link and the CSV layout are open). Not built.** Generic: no company names, part numbers or plant geometry.
+Status: **Direction clear, details open (30 Nov to 1 Dec 2026). Not built in the platform.** Generic: no company names, part numbers, warehouse names or plant geometry. **Rewritten 1 Dec 2026** after another session built and ran the rack logger on the ERP floor PC (`ops/terminal-setup/rack-logger/`, findings in `ops/terminal-setup/FINDINGS.md`); the first version of this page assumed an ERP-written CSV and a label-based rack ID, which the findings show is not how the ERP works.
 
 ## What changed
 
-The ERP terminal collects and feeds the label data when rack labels are created, so **racks no longer have to be created at a platform terminal as well.** One creation, in the ERP, instead of two.
+The ERP terminal collecting the label data means **racks no longer have to be created at a platform terminal as well**: one creation, in the ERP. How the platform learns of a rack is now clear.
 
-## Facts (from the owner)
+## Facts (from the rack logger and the owner)
 
-1. The ERP label data is **read and uploaded into a CSV**. It is not on the shared drive yet; moving it there is "a very simple fix".
-2. A label carries **very little: the part, the colour and the length.** It does **not** carry a piece count. The ERP presumes a **standard piece count per rack** and uses it anyway.
-3. A rack is **labelled at End staging**: the label is printed, then **scanned at the ERP terminal**. That scan is the rack-created event.
-4. **Only some profiles are weighed.** For those, the ERP generates a **nominal weight**.
-5. Whether line terminals still need any rack entry: not decided (the first pass says no).
+1. **The rack tag's QR code and barcode do not hold the rack's serial number**: they hold a record pointer into the ERP's database. So a scanner cannot give the platform the rack ID from the tag.
+2. **The floor workflow:** the operator creates and prints the label at End staging, then **scans it on the ERP's "Warehouse move objects" screen**, which moves the rack into the Production warehouse. **The rack gets its serial number when it enters the warehouse**, and the only place that number shows is the warehouse's list in Warehouse Management.
+3. **The rack logger reads that list** (a hidden second copy of the ERP, through Windows accessibility, read-only) every few seconds and writes each new rack to the **Goal Tracker workbook** (Entry sheet: serial, profile, colour, time, ERP article) and to a history CSV. The profile and colour come from tables in the workbook. **Line, shift, operator and comments are filled in by the operator in the workbook**; **Doomed comes only from the ERP** (the column is locked). The logger also reads the **Finished Goods** list and writes any rack that arrives there without ever showing in Production to a health log.
+4. **Only some profiles are weighed**, and for those the ERP generates a nominal weight. The ERP uses a **presumed piece count per rack**; it is not on the label.
+5. **Network:** the ERP floor PC stays on its own subnet but reaches the shared folder by the host's IP address (`ops/terminal-setup/SHARE-ACCESS.md`, 1 Dec 2026). So **what the logger produces can go straight to the shared folder.**
+6. The "CSV" the owner described (the ERP's data "read and uploaded into a CSV") is the logger's history CSV.
 
-## What the platform does with it
+## What the platform should do with it
 
-- **The rack's source changes** from a form at the line terminals to a **feed**: a script on the ERP PC (or on the host) reads the CSV and writes platform records (one `racks` entry per scan) into the shared folder as a terminal of its own (for example `ERP`), the same way as the scan import (`docs/roadmap/scan-import.md`): no importer page, the record format as a written contract, a test on GitHub that runs the converter on sample CSVs and has the platform read the output.
-- **One shared, tested converter for every CSV feed** (the scan data and the ERP racks), each with its own small column-mapping file, so the entry format lives in one place and cannot drift.
-- **The rack ID is the label's ID**, so the production report, trace and partial-rack records keep one number for a rack. Repeated rows (a re-read file, a re-scan) are ignored by rack ID; a re-scan or void is a correction entry (the platform already supports corrections).
-- **Presumed values are marked as presumed.** The piece count and, for weighed profiles, the nominal weight are looked up from the platform's own part table (which already holds pieces per rack and a nominal weight) and shown as "presumed", never as counted. If the ERP's standard and the platform's table disagree, the platform shows a warning.
-- **The rack form at the line terminals** is removed from the production pack, or becomes a small "correct a rack" form. Partial racks and changeovers stay: they are a line event, not a label event.
-
-## The gap: which line (and which run) made the rack?
-
-The old line-terminal form told the platform the line and the run. The ERP scan happens at End staging and says nothing about the line. Without a link the platform cannot say how many racks a line made in a shift, or tie a rack to its production run. Options:
-
-1. **Put the line on the label** (in its number or text), so the CSV carries it. Cleanest, if the ERP can.
-2. **Match by part, colour and length against the runs in progress.** Automatic when only one line is running that part; ambiguous (flagged for a person) when two are.
-3. **A tiny tap at the line** ("rack made") only to count racks per run; no data entry. Brings back a form at the line.
-
-**Open:** which option; whether the ERP can add the line to the label.
+- **The rack's ID is the ERP serial number** (from the warehouse list), not the label. Repeated rows are ignored by serial; a rack that disappears, is doomed or moves is a correction or status entry (the platform supports both).
+- **A feed, not a form.** A script (the rack logger itself, or a step after it) writes one platform entry per new rack into the shared folder as a terminal of its own, to the written entry format, through the shared converter (`docs/roadmap/bridge-kits.md`); a GitHub test proves the platform reads what it writes. No importer page. Until then the logger's history CSV on the share is a safe copy of the same facts.
+- **Presumed values are marked presumed:** the piece count and, for weighed profiles, the nominal weight come from the platform's own part table and are shown as "presumed", never as counted; a warning if they differ from what the ERP uses.
+- **Racks per line and shift:** today an operator types Line, Shift and Operator in the workbook after the rack appears. The platform can **read those columns later** (a correction entry when they are filled), or capture them itself (a small tap at the line or in a platform form), replacing the workbook entry. **Which is open** and ties to the Goal Tracker's future (`docs/roadmap/terminal-setup.md`, 1b item 4).
+- **Doomed** and the **Finished Goods cross-check** flow into the platform's status and health checks the same way.
+- The rack form at the line terminals goes from the production pack (or becomes a small "correct a rack" form). **Partial racks and changeovers stay**: they are a line event, not a label or warehouse event.
 
 ## Open questions
 
-- The CSV's **columns, timestamp and encoding**, one file per day or one growing file; whether a rack is ever **re-scanned, reprinted or voided**, and what the CSV shows then.
-- Does a rack **change after the label** (reweighed, rejected, moved to partial racks), and where is that recorded?
-- **Where the host PC sits** in the plant (for the data-flow map).
-- Do any reports need racks **per line or per run** (that decides how much the line link matters)?
+- **Line, shift and operator:** read from the workbook, entered in the platform instead, or both for a while? Does the platform replace the Goal Tracker or sit beside it?
+- **Where the logger's output goes first:** its history CSV on the share, platform entry lines directly, or both.
+- **Re-scans, voids and moves:** how a rack that is re-scanned, returned or moved to another warehouse shows in the warehouse lists, and what the logger writes then.
+- **Does a rack change after it appears** (reweighed, rejected, moved to partial racks), and where is that recorded?
+- **The part table:** the platform's pieces per rack and nominal weights must match the ERP's; who keeps them in step?
+- **Colour spellings:** the ERP spells a colour several ways in article codes (for example three spellings of white); the platform's mapping must normalise them (`FINDINGS.md`).
 
 ## Build order (proposed)
 
-1. Settle the line link and the CSV layout.
-2. The shared CSV-to-entries converter, with a per-feed column mapping, and a GitHub test with synthetic CSVs.
-3. The `racks` feed from the ERP CSV, and the presumed piece count and weight from the part table.
+1. Settle line, shift and operator, and where the logger's output goes.
+2. The shared converter and a per-feed column mapping; a GitHub test with synthetic rows.
+3. The rack feed into the platform's `racks` structure, with the presumed piece count and weight from the part table.
 4. Update the production pack: remove or reduce the line rack form; keep partial racks and changeover.
-5. Health checks: "no rack scanned for N hours", "rack with no matching part".
+5. Health checks: "no rack logged for N hours", "rack in Finished Goods never in Production", "rack with an unknown profile".

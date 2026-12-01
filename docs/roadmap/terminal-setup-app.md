@@ -1,6 +1,8 @@
 # Roadmap: Terminal setup app (a script run on every new terminal) and "create a terminal" in Admin
 
-Status: **Proposed (owner, 30 Nov 2026). Not built.** Generic: no company names, drive names or credentials.
+Status: **Reconciled with `docs/roadmap/terminal-setup.md` and `ops/terminal-setup/` (branch `terminal-setup`) on 1 Dec 2026. Not built in the platform.** Generic: no company names, drive names or credentials.
+
+> **One plan, not two.** Another session built the setup script (`ops/terminal-setup/Setup-Terminal.ps1`) and its roadmap (`docs/roadmap/terminal-setup.md`, branch `terminal-setup`). That roadmap is the one to follow for the script and the PC records. **Decided with the owner on 1 Dec 2026:** there is **one terminal record**. An admin creates a **placeholder** in the app (a point on the map, with ID, name, site, group and a collection profile); a PC **registers itself** through the setup script; a registered PC is **mapped** to a placeholder (in the app, or by picking it from a list at the end of setup), and that is the only way a PC becomes a terminal. Mappings are permanent. Full table of states and rules: section 1c of that roadmap. This file keeps what is unique to it: the **collection profiles** and the constraints. Where section A or B below says an admin "creates a terminal before its PC exists" or that the script "claims" a pending terminal, read it as the placeholder and mapping above.
 
 ## Goal
 
