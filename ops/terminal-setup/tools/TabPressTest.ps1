@@ -114,10 +114,25 @@ function Get-Front($erp) {
 
 Say "TabPressTest on $env:COMPUTERNAME at $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))" 'Cyan'
 $erps = @($AE::RootElement.FindAll($T::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*ProvenSys*' })
-$normal = @($erps | Where-Object { $_.Current.Name -notlike '*RACK WATCHER*' })
-if ($normal.Count -eq 0) { Say "No normal ERP window found." 'Red'; exit 1 }
-$w = $normal[0]; $mh = [IntPtr]$w.Current.NativeWindowHandle
-Say "Using '$($w.Current.Name)' (process $($w.Current.ProcessId))"
+if ($erps.Count -eq 0) { Say "No ERP window found." 'Red'; exit 1 }
+Say "ERP windows found: $($erps.Count)"
+$defIdx = 0
+for ($k = 0; $k -lt $erps.Count; $k++) {
+    $e = $erps[$k]
+    $marked = ($e.Current.Name -like '*RACK WATCHER*')
+    $state = ''
+    try { $wp = $e.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern); $state = [string]$wp.Current.WindowVisualState } catch { }
+    $note = if ($marked) { "<- the LOGGER'S hidden copy ('[RACK WATCHER'). NOT this one." } else { '' }
+    Say ("   {0}. '{1}'   process {2}   {3}   {4}" -f ($k + 1), $e.Current.Name, $e.Current.ProcessId, $state, $note)
+    if ($marked -and $defIdx -eq $k) { $defIdx = $k + 1 }
+}
+if ($defIdx -ge $erps.Count) { $defIdx = 0 }
+Write-Host ""
+Write-Host "Use YOUR normal ERP: the one you work in and can see on screen, NOT the logger's hidden copy (its title ends with [RACK WATCHER - leave open])."
+$ans = (Read-Host "Which number is your normal ERP? [Enter = $($defIdx + 1)]").Trim()
+$pickIdx = if ($ans -match '^\d+$' -and [int]$ans -ge 1 -and [int]$ans -le $erps.Count) { [int]$ans - 1 } else { $defIdx }
+$w = $erps[$pickIdx]; $mh = [IntPtr]$w.Current.NativeWindowHandle
+Say "Using #$($pickIdx + 1): '$($w.Current.Name)' (process $($w.Current.ProcessId))"
 Write-Host "`nLeave the FIRST tab (Warehouse Management) in front. I will press the other tabs and come back to it."
 [void](Read-Host "Press Enter to start")
 
