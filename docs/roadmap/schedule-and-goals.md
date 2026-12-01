@@ -20,11 +20,13 @@ Status: **Direction agreed and refined (owner, 1 Dec 2026): needs carry the quan
 - **`AL`** is the colour **almond**; **`DS`** is the colour **desert sand**.
 - **`W/W/S`** is **white weather stripping**; weather stripping can also be **black or gray**. It is a separate choice from the profile's colour.
 - **`CPVC`** is a **material**, the only material other than traditional **PVC**. **Capstock black** and **capstock bronze** are **material mixes**.
-- Still open: **`SS`** (in `2 SS white` in the week supplied), whether **regrind** is a mix or a note, and whether the rack counts are per day or the week's total repeated.
+- **Regrind** is **how a colour comes: regrind or virgin** (a *source*, not a mix).
+- **The rack count in a need is the week's total** (a need that is written on several days is **the same need repeating** across the days the manager expects it to take; **it is not that many racks per day**).
+- **`SS`** (in `2 SS white` in the week supplied): unknown; **ignored for now** (kept in the note).
 
 ## The uniform sheet (draft, 1 Dec 2026)
 
-One row per **need** instead of a grid: **Need ID** (worked out), **Priority**, **Line** (list; empty = no suggestion), **Profile** (list), **Colour** (list), **Weather stripping** (None, White, Black, Gray), **Material** (PVC or CPVC), **Mix** (capstock black, capstock bronze, ...), **Racks per day**, a tick under each **day** it runs, **Trial run**, **Note**, and two worked-out columns (**racks this week**, and a **check** that says what is missing). The week's Monday is typed once at the top. The lists are generated from the platform. A draft workbook with the layout, the lists and **the old week converted as an example** (cells I could not read with certainty are marked CHECK) was given to the owner on 1 Dec 2026 and corrected the same day so its lists hold only values from the week supplied.
+One row per **need** instead of a grid: **Need ID** (worked out), **Priority**, **Line** (list; empty = no suggestion), **Profile** (list), **Colour** (list), **Weather stripping** (None, White, Black, Gray), **Material** (PVC or CPVC), **Mix** (capstock black, capstock bronze, ...), **Source** (Virgin or Regrind), **Racks (week total)**, a tick under each **day** the manager expects it to run, **Trial run**, **Note**, a worked-out **check** that says what is missing, and a worked-out line of **text for the week grid**. The week's Monday and a week note are typed once at the top. A **printable week grid** (lines by days, one landscape page, priority per line, a row for needs with no line yet) is built from the sheet in the same workbook, and the app shows the same grid on a board and on the schedule display. The lists are generated from the platform. A draft workbook with the layout, the lists and **the old week converted as an example** (cells I could not read with certainty are marked CHECK) was given to the owner on 1 Dec 2026 and corrected the same day so its lists hold only values from the week supplied.
 
 ## The plan
 
@@ -74,7 +76,7 @@ Racks per line and per need against the target; **orphaned racks** (with profile
 
 ## Open questions
 1. ~~**Confirm:** an unmet need does not carry over by itself.~~ **Confirmed (owner, 1 Dec 2026): it is the manager's decision** (the need shows in the weekly report). Still to confirm: the counting detail in decision 3 above.
-2. **The sheet's columns and meanings:** review the draft (v3). Still open: what does **`SS`** mean in `2 SS white`; is **regrind** a mix or a note; is "15 racks" in a day's cell racks **per day** or the week's total repeated in each day; is the grid (line by day) also wanted as a printable view of the week?
+2. **The sheet's columns:** review the draft (v4: racks are the week's total, regrind is a source, the printable grid is included). The meaning of `SS` is unknown and ignored for now.
 3. ~~**The Office PC:** can it reach the shared folder?~~ **Yes (owner, 1 Dec 2026):** the Office PC can reach the shared folder, so the sheet can be saved to a schedule folder on the share and imported from Admin (no retyping and no separate script).
 4. **The schedule display:** the layout (one screen or several panels), how many lines at once, and whether a person sees it signed in or not.
 5. ~~**The weekly report:** who gets it.~~ **It rolls up to admins in the app (owner, 1 Dec 2026).** Still open: when it is produced (Monday morning for the week before?), and whether it is also printed or mailed.
