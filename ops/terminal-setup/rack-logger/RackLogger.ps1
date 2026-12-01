@@ -1187,7 +1187,7 @@ if ($Setup) {
                 if ($c.Current.Name -match '^(.+?)\s+Row (\d+)') {
                     $colName = $matches[1].Trim(); $rowKey = "Row $($matches[2])"
                     $cols[$colName] = $true
-                    if ($colName -eq 'Serial Nr' -or $colName -eq 'Description') {
+                    if ($colName -eq 'Serial Nr' -or $colName -eq 'Description' -or $colName -eq 'Article Number' -or $colName -eq 'Entrance Time') {
                         $p = $null
                         if ($c.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) {
                             if (-not $rows.ContainsKey($rowKey)) { $rows[$rowKey] = @{} }
@@ -1196,13 +1196,23 @@ if ($Setup) {
                     }
                 }
             }
-            $diag += "    a list with $($rows.Count) readable row(s); columns: $(($cols.Keys | Sort-Object) -join ', ')"
-            # The Warehouses list and a rack list look alike (the ERP even fills the Article Number column on both), so tell them apart by
-            # their columns: a rack list has Entrance Time and Articlename, the Warehouses list does not.
-            $isWarehouses = $cols.ContainsKey('Serial Nr') -and $cols.ContainsKey('Description') -and -not $cols.ContainsKey('Entrance Time') -and -not $cols.ContainsKey('Articlename')
-            if ($rows.Count -gt 0 -and $isWarehouses) {
-                $list = @($rows.Values | Where-Object { $_['Serial Nr'] } | ForEach-Object { [pscustomobject]@{ ID = $_['Serial Nr']; Name = $_['Description'] } } | Sort-Object Name)
-                break
+            $artFilled  = @($rows.Values | Where-Object { $_['Article Number'] }).Count
+            $entrFilled = @($rows.Values | Where-Object { $_['Entrance Time'] }).Count
+            $diag += "    a list with $($rows.Count) readable row(s) ($artFilled with an article number, $entrFilled with an entrance time); columns: $(($cols.Keys | Sort-Object) -join ', ')"
+            # On some ERPs the Warehouses list is laid out exactly like a rack list (same columns, filled article numbers), so the columns
+            # can't tell them apart. If the rows look like warehouses (no article numbers or entrance times) take them; otherwise SHOW the
+            # rows and ask the person, who can see at once whether they are warehouse names or racks.
+            if ($rows.Count -gt 0 -and $cols.ContainsKey('Serial Nr') -and $cols.ContainsKey('Description')) {
+                $cand = @($rows.Values | Where-Object { $_['Serial Nr'] } | ForEach-Object { [pscustomobject]@{ ID = $_['Serial Nr']; Name = $_['Description'] } } | Sort-Object Name)
+                if ($cand.Count -gt 0) {
+                    if ($artFilled -eq 0 -and $entrFilled -eq 0) { $list = $cand; break }
+                    if ($consoleFg -ne [IntPtr]::Zero) { [RL.W32v6]::SetForegroundWindow($consoleFg) | Out-Null }   # keyboard back to this window to answer
+                    Write-Host "`nThe list in front of the ERP has $($cand.Count) rows (the first ones):"
+                    $cand | Select-Object -First 15 | Format-Table ID, Name -AutoSize | Out-String -Width 160 | Write-Host
+                    $yn = (Read-Host "Is this your WAREHOUSES list (names of warehouses, not racks)? y/n [y]").Trim()
+                    if (-not $yn -or $yn -match '^y') { $list = $cand; break }
+                    $diag += "    (you said that list is not the Warehouses list)"
+                }
             }
         }
         if ($list.Count -eq 0 -and $attempt -lt 5) { Write-Host "  Looking for the Warehouses list (try $attempt of 5)..."; Start-Sleep -Seconds 2 }
