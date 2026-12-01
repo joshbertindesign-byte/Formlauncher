@@ -20,13 +20,15 @@ The ERP terminal collecting the label data means **racks no longer have to be cr
 - **The rack's ID is the ERP serial number** (from the warehouse list), not the label. Repeated rows are ignored by serial; a rack that disappears, is doomed or moves is a correction or status entry (the platform supports both).
 - **A feed, not a form.** A script (the rack logger itself, or a step after it) writes one platform entry per new rack into the shared folder as a terminal of its own, to the written entry format, through the shared converter (`docs/roadmap/bridge-kits.md`); a GitHub test proves the platform reads what it writes. No importer page. Until then the logger's history CSV on the share is a safe copy of the same facts.
 - **Presumed values are marked presumed:** the piece count and, for weighed profiles, the nominal weight come from the platform's own part table and are shown as "presumed", never as counted; a warning if they differ from what the ERP uses.
-- **Racks per line and shift:** today an operator types Line, Shift and Operator in the workbook after the rack appears. The platform can **read those columns later** (a correction entry when they are filled), or capture them itself (a small tap at the line or in a platform form), replacing the workbook entry. **Which is open** and ties to the Goal Tracker's future (`docs/roadmap/terminal-setup.md`, 1b item 4).
+- **The Goal Tracker is a stop-gap (owner, 1 Dec 2026).** The workbook is replaced by **a form and a board in the app**. Racks arrive from the ERP feed; **the shift and the operator come from who is on shift at the line** (the platform's shift and sign-in records: the start-shift form today, badge sign-in later, `docs/roadmap/terminal-setup.md`). Until the app replaces it, the logger keeps feeding the workbook and the platform reads the same racks from the logger's history CSV; nothing in the platform reads the workbook's typed columns.
+- **Which line made a rack** is the one thing the ERP does not say. Proposed: the app **suggests the line from the runs in progress** (the rack's profile and colour against what each line is running; automatic when only one line runs it) and shows the new racks on a list at End staging where the operator **confirms with one tap, or picks the line when two lines run the same profile**. Shift and operator then fill in from that line's current shift, and the rack is tied to its run for traceability. (Alternatives: a line on the label; a tap at the line.)
 - **Doomed** and the **Finished Goods cross-check** flow into the platform's status and health checks the same way.
 - The rack form at the line terminals goes from the production pack (or becomes a small "correct a rack" form). **Partial racks and changeovers stay**: they are a line event, not a label or warehouse event.
 
 ## Open questions
 
-- **Line, shift and operator:** read from the workbook, entered in the platform instead, or both for a while? Does the platform replace the Goal Tracker or sit beside it?
+- **Which line made the rack:** is "suggest from the runs in progress, confirm with one tap" acceptable? Where does the list of new racks live (a board at End staging, or on the QC terminal)?
+- **What else the Goal Tracker does** besides the Entry sheet (goals per line or profile, charts, the Lists tab, anything people rely on): the app form and board must cover it before the workbook is retired.
 - **Where the logger's output goes first:** its history CSV on the share, platform entry lines directly, or both.
 - **Re-scans, voids and moves:** how a rack that is re-scanned, returned or moved to another warehouse shows in the warehouse lists, and what the logger writes then.
 - **Does a rack change after it appears** (reweighed, rejected, moved to partial racks), and where is that recorded?
@@ -35,8 +37,8 @@ The ERP terminal collecting the label data means **racks no longer have to be cr
 
 ## Build order (proposed)
 
-1. Settle line, shift and operator, and where the logger's output goes.
+1. Settle the line confirmation and what else the Goal Tracker holds, and where the logger's output goes first.
 2. The shared converter and a per-feed column mapping; a GitHub test with synthetic rows.
 3. The rack feed into the platform's `racks` structure, with the presumed piece count and weight from the part table.
-4. Update the production pack: remove or reduce the line rack form; keep partial racks and changeover.
+4. **The Goal Tracker replacement:** a form for new racks (line confirmation, shift and operator from the line's shift) and a board of racks against goals; then retire the workbook. Update the production pack: remove or reduce the line rack form; keep partial racks and changeover.
 5. Health checks: "no rack logged for N hours", "rack in Finished Goods never in Production", "rack with an unknown profile".
