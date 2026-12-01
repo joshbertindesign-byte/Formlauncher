@@ -28,7 +28,12 @@ The rack gets its serial when it **enters** the warehouse, and no screen the ope
 - The list's **Refresh** button can be pressed through MSAA (`accDoDefaultAction` on the `customBar1` toolbar) **even while the window is minimized or off-screen**. F5 does nothing. On one list (Finished Goods) the button wasn't found by name; that still needs checking.
 - A freshly started ERP copy **answers nothing to automation until its window has been in front** (or clicked once). The restart brings it forward and, if needed, clicks its title bar.
 - Login window fields: `txtUserName`, `pbPassword`, `btnOK` (automation IDs). After logging in, the ERP opens on Warehouse Management > Warehouses. A warehouse opens as its own tab by double-clicking its row, with the toolbar's "Open warehouses in new window" option on.
-- The **Doomed** tab on Warehouse Management covers all sites and has a date filter that defaults to today (it showed nothing on the first day of the month). Its columns are still unknown.
+- The **Doomed** list on Warehouse Management covers all sites and has a date filter that defaults to today (it showed nothing on the first day of the month). **Read for the first time on 1 Dec 2026** (`tools/DoomedTest.ps1`, QC ERP terminal, 128 rows):
+  - It is **a sub-tab inside Warehouse Management, not a tab of its own**, so Windows accessibility reports only "Warehouse Management", and the list can't be found by window handle while another sub-tab is in front. Reading it means bringing that sub-tab to the front.
+  - Columns: Amount, Article Number, Articlename, **Bar Code ID**, **Best-before date**, Change date, Description, **Doomed reason**, Entrance Time, Location, Notice, Serial Nr, Unit, Username, Variants (the Warehouses list has the same minus the three in bold).
+  - **A doomed rack is a row, identified by `Serial Nr`** (the same serial the logger records). There is no tick box: being on the list is what doomed means. All cells have a readable text value.
+  - `Doomed reason` is free text typed by a person (often blank-ish or terse). `Change date` looks like the time it was doomed (in one row, minutes after `Entrance Time`; two rows seen, so a guess). `Username` shows the ERP login and the person's name. `Location` can still show a normal warehouse, Production included, so a doomed rack can still be on a watched list for a while.
+  - The date filter is **not** visible to accessibility (the edit boxes found belong to other controls), so a script can't set it. The list showed about five weeks, so the filter was wider than "today"; what the person had set is not recorded.
 - **Two copies of the ERP run fine on one seat**, which is what makes the hidden watcher possible.
 
 ## Windows and Office details that bit us
