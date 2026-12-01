@@ -39,11 +39,12 @@
       -Restore "20261201-071500"   put back everything from that purge (or give serial numbers)
       -PurgeLog      list every purge and restore so far
       -FixColors     fill in blank Profile#/Color on rows that have an ERP Article (e.g. after adding a color code)
+      -ExportMap     write a copy of the Lists-tab maps (ERP article -> Profile#/Color, color codes) to the share now (it also happens every 30 minutes while the logger runs)
       -Migrate       one time, on a PC that ran the older Documents-based logger: copy its files to where they live now (copies only; deletes nothing)
       (no command)   run in this window (Ctrl+C to stop)
 #>
 param([switch]$Test, [switch]$Install, [switch]$Uninstall, [switch]$Stop, [switch]$Status, [switch]$ShowWatcher, [string]$Backfill, [switch]$SetErpLogin, [switch]$TestRestart,
-      [string]$Purge, [string]$Restore, [string]$Reason, [switch]$PurgeLog, [switch]$FixColors, [switch]$Setup, [switch]$Health, [switch]$Migrate)
+      [string]$Purge, [string]$Restore, [string]$Reason, [switch]$PurgeLog, [switch]$FixColors, [switch]$Setup, [switch]$Health, [switch]$Migrate, [switch]$ExportMap)
 
 # ======================= Settings =======================
 $PrinterName     = ''                       # label printer to watch for print jobs ('' = the first Zebra printer found; -Setup can set it)
@@ -89,6 +90,8 @@ $LogFile         = Join-Path (Get-FpLocalDir 'logs') 'RackLogger_log.txt'       
 
 # THE SHARE (data folder). Lines go through the local outbox when the share can't be reached.
 $HistoryRel      = "rack-logger\rack-history_$Pc.csv" # every logged rack, schema 2 (one file per PC). A reader ignores a repeated serial.
+$EventsRel       = "rack-logger\rack-events_$Pc.csv"   # later steps of a rack's life (arrived in Finished Goods...); one file per PC
+$MapRel          = 'rack-logger\article-map.csv'       # a copy of the Lists-tab maps, so the platform has its own
 $HistoryLegacy   = "rack-logger\history_$Pc.csv"      # the older 6-column file, only ever copied here by -Migrate and never written to
 $HealthRel       = 'rack-logger\health.csv'          # things worth a look: Finished Goods racks never seen in Production, restarts, Excel trouble
 $PurgeLogFile    = Join-FpData 'rack-logger\purges.csv'     # audit trail: every purged row (all its values) and every restore
@@ -527,16 +530,33 @@ function Sync-Excel {
 }
 
 # ---------- History CSV (on the share; waits in the local outbox if the share is down or someone has the file open in Excel) ----------
-function Add-HistoryRow($rk) {
+function Add-HistoryRow($rk, [bool]$Live = $false) {
     # Schema 2: enough for the platform to build an entry from any terminal later without asking the ERP again.
-    # Times: the ERP's own text AND an ISO form (the ERP text is en-US, local time, no zone). Everything else the ERP list showed is in Raw.
+    # The ERP's time is the ERP's own and is NEVER changed: it is kept as text and as ISO. Beside it goes how far that clock was from the
+    # host's (master) time when the rack was seen live, and a plain-words flag when it differs by more than a minute (also in the health log).
     $us = [Globalization.CultureInfo]::GetCultureInfo('en-US'); $t = [datetime]::MinValue
-    $iso = if ([datetime]::TryParse([string]$rk.Entrance, $us, [Globalization.DateTimeStyles]::None, [ref]$t)) { $t.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
+    $ok = [datetime]::TryParse([string]$rk.Entrance, $us, [Globalization.DateTimeStyles]::None, [ref]$t)
+    $iso = if ($ok) { $t.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
+    $ck = Get-FpClockNote $(if ($ok) { $t } else { [datetime]::MinValue }) $Live
+    if ($ck.ClockFlag) { Write-HealthOnce 'clock-rack' 'Clock differs from host' "Rack $($rk.Serial): $($ck.ClockFlag). Times on the ERP are recorded as the ERP gave them." 60 }
     Add-FpCsvRow $HistoryRel ([pscustomobject]@{
         Schema = 2; Pc = $env:COMPUTERNAME; WarehouseId = $WarehouseId; WarehouseName = $WarehouseToOpen
         Serial = $rk.Serial; Article = $rk.Article; ArticleName = $rk.Name
         EntranceText = $rk.Entrance; EntranceIso = $iso
         ErpUser = $rk.User; LoggedAt = $rk.LoggedAt; LoggedAtIso = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+        Live = $ck.Live; PcClockOffsetSec = $ck.PcClockOffsetSec; ErpVsPcSec = $ck.ErpVsPcSec; ErpVsHostSec = $ck.ErpVsHostSec; ClockFlag = $ck.ClockFlag
+        Raw = $rk.Raw })
+}
+function Add-EventRow([string]$Event, $WhId, $WhName, $rk, [bool]$InProduction) {
+    # A later step in a rack's life (so the platform can show the whole journey, not only where it started).
+    $us = [Globalization.CultureInfo]::GetCultureInfo('en-US'); $t = [datetime]::MinValue
+    $iso = if ([datetime]::TryParse([string]$rk.Entrance, $us, [Globalization.DateTimeStyles]::None, [ref]$t)) { $t.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
+    $off = $script:FpClock.OffsetSec
+    Add-FpCsvRow $EventsRel ([pscustomobject]@{
+        Schema = 2; Pc = $env:COMPUTERNAME; Event = $Event; WarehouseId = $WhId; WarehouseName = $WhName
+        Serial = $rk.Serial; Article = $rk.Article; ArticleName = $rk.Name
+        EntranceText = $rk.Entrance; EntranceIso = $iso; SeenInProduction = $InProduction
+        ErpUser = $rk.User; SeenAtIso = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); PcClockOffsetSec = $(if ($null -ne $off) { $off } else { '' })
         Raw = $rk.Raw })
 }
 $script:OutboxWarned = $false
@@ -919,12 +939,18 @@ function Invoke-FgCheck {
     Get-Content $FgBaselineFile | ForEach-Object { if ($_) { [void]$base.Add($_.Trim()) } }
     $done = New-Object 'System.Collections.Generic.HashSet[string]'
     if (Test-Path $FgReportedFile) { Get-Content $FgReportedFile | ForEach-Object { if ($_) { [void]$done.Add($_.Trim()) } } }
-    $odd = @($racks | Where-Object { -not $seen.Contains($_.Serial) -and -not $base.Contains($_.Serial) -and -not $done.Contains($_.Serial) })
-    foreach ($rk in $odd) {
-        Write-Health 'In Finished Goods, never seen in Production' $rk.Serial $rk.Article "Entered $FgName $($rk.Entrance); never on the $WatchName list while the logger was watching"
+    # Every rack that arrived since the baseline is recorded as an event (a normal rack's journey: Production, then Finished Goods).
+    # Only the odd ones - never seen in Production - also go to the health log. A rack that left Finished Goods again within the
+    # 20 minutes between checks is missed (the list only shows what is there when it is read).
+    $fresh = @($racks | Where-Object { -not $base.Contains($_.Serial) -and -not $done.Contains($_.Serial) })
+    $odd = 0
+    foreach ($rk in $fresh) {
+        $inProd = $seen.Contains($rk.Serial)
+        try { Add-EventRow 'FinishedGoods' $FgId $FgName $rk $inProd } catch { Write-Host "  $(Stamp) Couldn't queue the Finished Goods event for $($rk.Serial): $($_.Exception.Message)" }
         Add-Content $FgReportedFile $rk.Serial
+        if (-not $inProd) { $odd++; Write-Health 'In Finished Goods, never seen in Production' $rk.Serial $rk.Article "Entered $FgName $($rk.Entrance); never on the $WatchName list while the logger was watching" }
     }
-    Write-Host "$(Stamp) Finished Goods check: $($racks.Count) racks ($how, $secs s); $($odd.Count) new one(s) never seen in Production."
+    Write-Host "$(Stamp) Finished Goods check: $($racks.Count) racks ($how, $secs s); $($fresh.Count) new arrival(s) recorded, $odd never seen in Production."
 }
 
 # ----------------------- Commands -----------------------
@@ -1077,6 +1103,40 @@ function Write-Audit($records, $id) {
         $records | Export-Csv $alt -NoTypeInformation
         Write-Host "!! Couldn't add to $PurgeLogFile (open somewhere, or the shared folder dropped?). The audit lines were saved on this PC in $alt instead - paste them into purges.csv on the share later." -ForegroundColor Yellow
     }
+}
+
+$script:MapNext = [datetime]::MinValue
+function Export-ArticleMap {
+    # A copy of the Lists-tab maps (ERP article start -> Profile#/Color, ERP color code -> color name) on the share, so the platform has its own
+    # copy and can map any rack the way the workbook did. The current copy is article-map.csv; every CHANGE also keeps a dated copy in
+    # article-map-history\, so an old rack can be mapped as it was then. Returns 'written', 'unchanged' or 'not written'.
+    param([switch]$Force)
+    if (-not $Force -and (Get-Date) -lt $script:MapNext) { return 'unchanged' }
+    $script:MapNext = (Get-Date).AddMinutes(30)
+    if (-not (Test-ShareUp)) { return 'not written' }
+    $g = Open-GoalSheet                    # throws if the workbook isn't open: the caller handles it
+    $lists = $g.Wb.Worksheets.Item('Lists')
+    $map = $lists.Range('K2:M300').Value2; $codes = $lists.Range('O2:P300').Value2
+    $rows = New-Object System.Collections.ArrayList
+    for ($i = 1; $i -le $map.GetLength(0); $i++) { $k = ([string]$map[$i, 1]).Trim(); if ($k) { [void]$rows.Add([pscustomobject]@{ Kind = 'article-prefix'; Key = $k; Profile = [string]$map[$i, 2]; Color = [string]$map[$i, 3] }) } }
+    for ($i = 1; $i -le $codes.GetLength(0); $i++) { $n = ([string]$codes[$i, 2]).Trim(); if ($n) { [void]$rows.Add([pscustomobject]@{ Kind = 'color-code'; Key = ([string]$codes[$i, 1]).Trim(); Profile = ''; Color = $n }) } }
+    if ($rows.Count -eq 0) { return 'not written' }
+    $text = (($rows | ConvertTo-Csv -NoTypeInformation) -join "`r`n") + "`r`n"
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))
+    $cur = Join-FpData $MapRel
+    if (Test-Path -LiteralPath $cur) {
+        $old = [IO.File]::ReadAllText($cur)
+        if ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($old))) -eq $hash) { return 'unchanged' }
+    }
+    if (-not (Write-FpDataFile $MapRel $text)) { return 'not written' }
+    [void](Write-FpDataFile ("rack-logger\article-map-history\article-map_{0}.csv" -f (Get-Date).ToString('yyyyMMdd-HHmmss')) $text)
+    return 'written'
+}
+
+if ($ExportMap) {
+    try { Write-Host "Article map: $(Export-ArticleMap -Force)  ($(Join-FpData $MapRel))" } catch { Write-Host "Stopped: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
+    exit 0
 }
 
 if ($Health) {
@@ -1455,6 +1515,7 @@ try {
     $watchUntil = $null
     $nextCheck  = Get-Date
     $lastCheck  = [datetime]::MinValue
+    $readOkAt   = [datetime]::MinValue      # when the list was last read successfully: a rack seen within a minute of that is "live"
 
     while ($true) {
         if (Test-Path $StopFile) { Remove-Item $StopFile -Force; Write-Host "$(Stamp) Stop requested."; break }
@@ -1478,7 +1539,9 @@ try {
 
         # 3. Refresh, read, log anything new.
         if ($due) {
+            $wasLive = ($readOkAt -gt [datetime]::MinValue) -and (((Get-Date) - $readOkAt).TotalSeconds -lt 60)
             try { $new = Invoke-Check } catch { Note 'uia-loop' "Windows accessibility hiccup ($($_.Exception.Message.Split([char]10)[0])) - carrying on."; $new = $null }
+            if ($null -ne $new) { $readOkAt = Get-Date }
             $lastCheck = Get-Date
             $nextCheck = (Get-Date).AddSeconds($CheckEvery)
             if ($new -and $new.Count -gt 0) {
@@ -1486,7 +1549,7 @@ try {
                     $rk | Add-Member -NotePropertyName LoggedAt -NotePropertyValue ((Get-Date).ToString('M/d/yyyy h:mm:ss tt')) -Force
                     [void]$seen.Add($rk.Serial); Add-Content $StateFile $rk.Serial
                     [void]$script:Pending.Add($rk)
-                    try { Add-HistoryRow $rk } catch { Write-Host "  $(Stamp) Couldn't queue rack $($rk.Serial) for the history file: $($_.Exception.Message)" }
+                    try { Add-HistoryRow $rk $wasLive } catch { Write-Host "  $(Stamp) Couldn't queue rack $($rk.Serial) for the history file: $($_.Exception.Message)" }
                     Write-Host "$(Stamp) Logged rack $($rk.Serial)  $($rk.Article)"
                 }
                 Sync-Csv
@@ -1508,8 +1571,12 @@ try {
         if ($script:Pending.Count -gt 0 -and ((Get-Date) - $script:LastExcelTry).TotalSeconds -ge 10) { Sync-Excel; Sync-Csv }
         elseif (((Get-Date) - $script:LastOutboxTry).TotalSeconds -ge 20) { $script:LastOutboxTry = Get-Date; Sync-Csv }
 
+        # 4b. Master time: how far is this PC from the host (every 10 min), and a copy of the Lists-tab maps (every 30 min, only when changed).
+        try { [void](Measure-FpClockOffset) } catch { }
+        if ($script:MapNext -le (Get-Date)) { try { [void](Export-ArticleMap) } catch { $script:MapNext = (Get-Date).AddMinutes(5) } }
+
         # 5. Tell the host we're alive (heartbeat, once a minute) and copy the log to the share (every 5 minutes). Both skipped quietly if the share is down.
-        Write-FpHeartbeat 'rack-logger' $(if ($script:MissingSince) { 'error' } else { 'ok' }) @{ lastGoodRead = $(if ($script:LastGoodSaved -gt [datetime]::MinValue) { $script:LastGoodSaved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }); racksKnown = $seen.Count; waitingForExcel = $script:Pending.Count; watcherMissing = [bool]$script:MissingSince }
+        Write-FpHeartbeat 'rack-logger' $(if ($script:MissingSince) { 'error' } else { 'ok' }) @{ lastGoodRead = $(if ($script:LastGoodSaved -gt [datetime]::MinValue) { $script:LastGoodSaved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }); racksKnown = $seen.Count; waitingForExcel = $script:Pending.Count; pcClockOffsetSec = $script:FpClock.OffsetSec; watcherMissing = [bool]$script:MissingSince }
         Copy-FpLogToShare $LogFile "logs\$Pc\RackLogger_log.txt"
 
         if (((Get-Date) - $lastBeat).TotalMinutes -ge 30) { Write-Host "$(Stamp) Still watching ($($seen.Count) racks known)."; $lastBeat = Get-Date }

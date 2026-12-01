@@ -18,7 +18,9 @@ Puts each new rack's serial number into the Goal Tracker workbook the moment the
 |---|---|---|
 | The script, the Goal Tracker launcher | Share: `terminal-setup\rack-logger\` | Edit once on the share. Takes effect the next time the logger restarts |
 | Start-up stub (`FpStart.vbs`, `FpStart.ps1`), the login shortcut, the 5-minute watchdog | **This PC's own drive** (`%LOCALAPPDATA%\FormPlatform\startup\`) | Master copy in `../LOCAL-DRIVE-ONLY/`. **Must not run from the share.** Setup puts it there |
-| Every rack logged: `rack-history_<PC>.csv` | Share: `terminal-data\rack-logger\` | One file per PC, **schema 2**: `Schema, Pc, WarehouseId, WarehouseName, Serial, Article, ArticleName, EntranceText, EntranceIso, ErpUser, LoggedAt, LoggedAtIso, Raw`. `Raw` is every cell the ERP list showed for that rack (JSON), so a column the platform wants later is already there. Times are the PC's local time with no zone (the ERP's own text is kept beside the ISO form). **A reader ignores a repeated serial.** The older 6-column `history_<PC>.csv` is only ever copied across by `-Migrate` and never written to: a reader reads both |
+| Every rack logged: `rack-history_<PC>.csv` | Share: `terminal-data\rack-logger\` | One file per PC, **schema 2**: `Schema, Pc, WarehouseId, WarehouseName, Serial, Article, ArticleName, EntranceText, EntranceIso, ErpUser, LoggedAt, LoggedAtIso, Live, PcClockOffsetSec, ErpVsPcSec, ErpVsHostSec, ClockFlag, Raw`. `Raw` is every cell the ERP list showed for that rack (JSON), so a column the platform wants later is already there. The ERP's times are **never changed**: `EntranceText` is exactly what the ERP showed and `EntranceIso` is the same time in ISO form (local time, no zone). The clock columns say how far apart the clocks were (see "Master time" below). **A reader ignores a repeated serial.** The older 6-column `history_<PC>.csv` is only ever copied across by `-Migrate` and never written to: a reader reads both |
+| A rack's later steps: `rack-events_<PC>.csv` | Share: `terminal-data\rack-logger\` | One row each time a rack **arrives in Finished Goods** (`Event` = `FinishedGoods`, the ERP's entrance time there, `SeenInProduction`, the full ERP row in `Raw`). With the history file this gives a normal rack's journey: Production, then Finished Goods. Only racks that arrive after the first Finished Goods check are recorded (the ones already there are the baseline). The list is read every 20 minutes, so a rack that came and went inside those 20 minutes is missed. Racks never seen in Production still also go to the health log |
+| Copy of the Lists-tab maps: `article-map.csv` and `article-map-history\` | Share: `terminal-data\rack-logger\` | ERP article start -> Profile#/Color, and ERP color code -> color name, exactly as the workbook uses them (`Kind`, `Key`, `Profile`, `Color`). Written when the logger starts and every 30 minutes **only if it changed**; each change also keeps a dated copy, so an old rack can be mapped the way it was then. `-ExportMap` does it now. Needs the workbook open in Excel |
 | Health log `health.csv`, purge audit trail `purges.csv`, workbook copies from before each purge `backups\` | Share: `terminal-data\rack-logger\` | Purge and restore need the share (below) |
 | Heartbeat `heartbeat_<PC>.json` | Share: `terminal-data\rack-logger\` | Written every minute: `status` (`ok` or `error`), when, racks known, racks waiting for Excel, files waiting in the outbox. The host (or the platform later) can see the logger is alive |
 | This PC's settings `config\<PC>\rack-logger.json` | Share: `terminal-data\` | Made by `-Setup`. A copy is kept on the PC and used if the share is down at start |
@@ -30,6 +32,15 @@ Puts each new rack's serial number into the Goal Tracker workbook the moment the
 | `Goal_Tracker_Picker_template.xlsx` | Share: here | A clean copy to start a new workbook from |
 
 The live workbook is **not** in the repository. The template was made from it on 1 Dec 2026 with every personal and plant value removed: goals, part codes, ERP article patterns, operator names (the Lists tab holds obvious examples instead), saved results of formulas, the file's author, its OneDrive/SharePoint location and comment author names. Entry is protected with **no password**, matching `$SheetPassword = ''` in `RackLogger.ps1`. Its Doomed column is locked for operators (see below), and it opens normal-sized instead of minimized. To start a new workbook: copy the template to `terminal-data\goal-tracker\` and rename it `Goal_Tracker_Picker.xlsx`, then fill the Lists tab (profiles, operators, ERP article patterns) and the Goals tab.
+
+### Master time (the host's clock) and the ERP's times
+
+The ERP's own times are the record and are **never altered**. What is recorded is how far they were from the **host's clock**, which is the platform's master time (`docs/roadmap/universal-clock.md`):
+
+- **This PC against the host:** every 10 minutes the logger measures its own PC's clock against the host the way the platform does (a tiny probe file in `terminal-data\_clock\`; the host stamps the file; median of three, slow round trips ignored). Result in `PcClockOffsetSec` (positive = this PC is ahead), also in the heartbeat. If the share can't be reached it keeps the last value and never invents one.
+- **The ERP against the host:** a rack seen within a minute of the last good read is **live**, so its ERP entrance time should be a few seconds before now. `ErpVsHostSec` is the ERP's entrance time minus the host's time at that moment (normally a few seconds below zero); `ErpVsPcSec` is the same against this PC's clock. Racks found after a gap (a restart, a watcher outage, `-Backfill`) have `Live` = False and no ERP figure, because their lateness says nothing about the clock.
+- **The one-minute rule:** when this PC or the ERP differs from the host by more than a minute, the rack's `ClockFlag` says so in plain words and a line goes to the health log (at most once an hour). Nothing is blocked and no time is changed.
+- **Limits:** the host stamps files to a second or two, and the ERP time is local time with no zone, so this finds a clock that is minutes off, not seconds. It assumes the ERP and this PC are in the same time zone.
 
 ### When the share is down
 
@@ -83,6 +94,7 @@ Put the command you want where `-Status` is:
 | `-Restore <purge ID or serials>` | Puts purged rows back in time order (recorded too). Needs the share |
 | `-PurgeLog` | Every purge and restore so far |
 | `-FixColors` | Fills blank Profile#/Color from the ERP Article (after adding a code to the Lists tab) |
+| `-ExportMap` | Writes the copy of the Lists-tab maps to the share now (the workbook must be open) |
 | `-Migrate` | One time, on a PC that ran the older Documents-based logger: **copies** its files to where they live now. Deletes nothing, overwrites nothing |
 
 ### Moving the existing floor PC from Documents (first time, untested)

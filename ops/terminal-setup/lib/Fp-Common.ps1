@@ -350,3 +350,56 @@ function Open-FpWorkbook {
     } catch { return $null }
     return $xl
 }
+
+# ======================= Clock: how far is this PC from the host (master time)? =======================
+# Same method as the platform's universal clock (docs/roadmap/universal-clock.md): write a tiny probe file on the share, read back
+# the last-modified time the HOST stamped on it, correct for half the round trip, take the median of three. One minute is the threshold.
+$script:FpClock = @{ At = [datetime]::MinValue; OffsetSec = $null }
+function Measure-FpClockOffset {
+    # This PC's clock minus the host's, in seconds (positive = this PC is ahead). $null until measured. When the share can't be reached
+    # it keeps the last value it measured and never invents one. Re-measures at most every $EverySec seconds.
+    param([int]$EverySec = 600, [switch]$Force)
+    if (-not $Force -and ((Get-Date) - $script:FpClock.At).TotalSeconds -lt $EverySec) { return $script:FpClock.OffsetSec }
+    $script:FpClock.At = Get-Date
+    if (-not (Test-ShareUp)) { return $script:FpClock.OffsetSec }
+    $vals = New-Object System.Collections.ArrayList
+    try {
+        $dir = Join-FpData '_clock'
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $f = Join-Path $dir "$($env:COMPUTERNAME).probe"
+        for ($i = 0; $i -lt 3; $i++) {
+            $t0 = [datetime]::UtcNow
+            [IO.File]::WriteAllText($f, $t0.ToString('o'), $script:FpUtf8)
+            $t1 = [datetime]::UtcNow
+            $rtt = ($t1 - $t0).TotalSeconds
+            $hostUtc = [IO.File]::GetLastWriteTimeUtc($f)
+            if ($rtt -le 2) { [void]$vals.Add(($t0.AddSeconds($rtt / 2) - $hostUtc).TotalSeconds) }   # a slow round trip is ignored
+            Start-Sleep -Milliseconds 300
+        }
+    } catch { Reset-ShareCheck }
+    if ($vals.Count -ge 1) {
+        $sorted = @($vals | Sort-Object)
+        $script:FpClock.OffsetSec = [Math]::Round($sorted[[int][Math]::Floor(($sorted.Count - 1) / 2)], 1)
+    }
+    return $script:FpClock.OffsetSec
+}
+function Get-FpClockNote {
+    # For a rack the ERP stamped with $ErpTime (the ERP's own local time). Only a LIVE rack (seen within seconds of entering) says anything
+    # about the ERP's clock: its entrance time should be a few seconds before "now". Returns the numbers and a plain-words flag (empty = fine).
+    param([datetime]$ErpTime, [bool]$Live)
+    $off = $script:FpClock.OffsetSec
+    $o = [ordered]@{ PcClockOffsetSec = $(if ($null -ne $off) { $off } else { '' }); ErpVsPcSec = ''; ErpVsHostSec = ''; Live = $Live; ClockFlag = '' }
+    $flags = @()
+    if ($null -ne $off -and [Math]::Abs($off) -gt 60) { $flags += "this PC's clock is $off s from the host" }
+    if ($Live -and $ErpTime -gt [datetime]::MinValue) {
+        $vsPc = [Math]::Round(($ErpTime - (Get-Date)).TotalSeconds)
+        $o.ErpVsPcSec = $vsPc
+        if ($null -ne $off) {
+            $vsHost = [Math]::Round(($ErpTime - (Get-Date).AddSeconds(-$off)).TotalSeconds)
+            $o.ErpVsHostSec = $vsHost
+            if ($vsHost -lt -60 -or $vsHost -gt 60) { $flags += "the ERP's time is $vsHost s from the host's" }
+        } elseif ($vsPc -lt -60 -or $vsPc -gt 60) { $flags += "the ERP's time is $vsPc s from this PC's (host time unknown)" }
+    }
+    $o.ClockFlag = $flags -join '; '
+    return $o
+}
