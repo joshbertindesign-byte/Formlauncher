@@ -107,6 +107,8 @@ Put the command you want where `-Status` is:
 
 ## Known limits
 
+- **Finished Goods did not work on its first real try (1 Dec 2026, QC ERP terminal).** The restart opened the Finished Goods list, then couldn't get back to the Warehouses list ("the Warehouses list didn't come back after opening Finished Goods"), closed that tab and gave up, so the whole watcher restart failed and was retried every few minutes. Until this is debugged, run with **no Finished Goods warehouse** (`-Setup`, answer `-` at the Finished Goods question). Without it there are no Finished Goods arrival events (`rack-events_<PC>.csv`) and no never-seen-in-Production health checks. Production logging does not depend on it.
+
 - The ERP only reports the tab in front. Lists behind it can be read through their window handle, but whether Refresh reloads a background tab is not proven, so the Finished Goods check brings its tab to the front inside the hidden watcher for a moment and then switches back.
 - The ERP spells some colors several ways (for example W, WH, WHITE). Color lookup tries the exact code, then the full color name, then a short form that fits exactly one color.
 - Doomed racks: the Doomed tab (all sites) defaults to today's date. The reader that ticks Doomed in Excel waits until we have seen a real doomed row's columns.
