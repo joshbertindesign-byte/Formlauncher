@@ -1107,6 +1107,13 @@ function Write-Audit($records, $id) {
     }
 }
 
+function Test-GoalOpen {
+    # Is the Goal Tracker open in an Excel this window can control? (Quiet: no error if not.)
+    $xl = Get-FpExcel
+    if (-not $xl) { return $false }
+    try { foreach ($w in $xl.Workbooks) { if ($w.Name -like "$WorkbookName*") { return $true } } } catch { }
+    return $false
+}
 $script:MapNext = [datetime]::MinValue
 function Export-ArticleMap {
     # A copy of the Lists-tab maps (ERP article start -> Profile#/Color, ERP color code -> color name) on the share, so the platform has its own
@@ -1256,8 +1263,14 @@ if ($Setup) {
     $defWb = Get-FpWorkbookPath $null
     Write-Host "The Goal Tracker workbook lives on the shared folder by default, so it's the same file wherever it's opened: $defWb"
     Write-Host "(Excel can only have it open on one PC at a time. A path on this PC's own drive also works, but then the workbook isn't backed up with the shared folder.)"
-    $wbIn = (Read-Host "Goal Tracker workbook [Enter = $(if ($cfg -and $cfg.WorkbookPath) { $cfg.WorkbookPath } else { $defWb })]").Trim().Trim('"')
-    $wbPath = if ($wbIn) { $wbIn } elseif ($cfg -and $cfg.WorkbookPath) { [string]$cfg.WorkbookPath } else { '' }   # '' = the default on the share
+    Write-Host "Press Enter to use that. (This is NOT a yes/no question: only type something if you want a different file, as a full path ending in .xlsx.)"
+    $wbPath = ''
+    while ($true) {
+        $wbIn = (Read-Host "Goal Tracker workbook [Enter = $(if ($cfg -and $cfg.WorkbookPath -and $cfg.WorkbookPath -match '\.xls[xm]$') { $cfg.WorkbookPath } else { $defWb })]").Trim().Trim('"')
+        if (-not $wbIn) { if ($cfg -and $cfg.WorkbookPath -and ([string]$cfg.WorkbookPath) -match '\.xls[xm]$') { $wbPath = [string]$cfg.WorkbookPath }; break }   # '' = the default on the share
+        if ($wbIn -match '\.xls[xm]$') { $wbPath = $wbIn; break }
+        Write-Host "  '$wbIn' isn't a workbook path (it must end in .xlsx). Press Enter for the default, or type the full path." -ForegroundColor Yellow
+    }
     $saved = Save-FpPcSettings 'rack-logger' ([pscustomobject]@{
         PC = $env:COMPUTERNAME; SavedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); SavedBy = $env:USERNAME
         ProductionId = $prod.ID; ProductionName = $prod.Name
@@ -1620,7 +1633,10 @@ try {
 
         # 4b. Master time: how far is this PC from the host (every 10 min), and a copy of the Lists-tab maps (every 30 min, only when changed).
         try { [void](Measure-FpClockOffset) } catch { }
-        if ($script:MapNext -le (Get-Date)) { try { [void](Export-ArticleMap) } catch { $script:MapNext = (Get-Date).AddMinutes(5) } }
+        if ($script:MapNext -le (Get-Date)) {
+            if (Test-GoalOpen) { try { [void](Export-ArticleMap) } catch { $script:MapNext = (Get-Date).AddMinutes(5) } }
+            else { $script:MapNext = (Get-Date).AddMinutes(2) }      # the workbook isn't open yet: look again in a couple of minutes, quietly
+        }
 
         # 5. Tell the host we're alive (heartbeat, once a minute) and copy the log to the share (every 5 minutes). Both skipped quietly if the share is down.
         Write-FpHeartbeat 'rack-logger' $(if ($script:MissingSince) { 'error' } else { 'ok' }) @{ lastGoodRead = $(if ($script:LastGoodSaved -gt [datetime]::MinValue) { $script:LastGoodSaved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }); racksKnown = $seen.Count; waitingForExcel = $script:Pending.Count; pcClockOffsetSec = $script:FpClock.OffsetSec; watcherMissing = [bool]$script:MissingSince }
