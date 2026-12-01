@@ -1,6 +1,6 @@
 # Roadmap: Which line made a rack (assigning a line to each ERP rack)
 
-Status: **Option A is recorded as the provisional proposal (owner, 1 Dec 2026: "roadmap that for now and see if we can come up with something else"). Alternatives are being explored. Nothing is built.** Generic: no company names, part numbers or plant geometry.
+Status: **Option A is accepted for now (owner, 1 Dec 2026: "for now it is acceptable") and alternatives are still being explored. Nothing is built.** Generic: no company names, part numbers or plant geometry.
 
 ## The problem
 
@@ -25,6 +25,8 @@ Racks reach the platform from the ERP (`docs/roadmap/erp-rack-feed.md`): serial,
 | G | **Paper slip travels with the product.** The line attaches a slip (line, run); End staging reads it when building the rack. | A slip per hand-off | Exact when present | Paper that gets lost; still a tap at End staging |
 | H | **Accept "unassigned".** Report racks per profile per day without a line; assign a line only when it can be inferred; trace to the run only for those. | None | Honest but incomplete | Racks-per-line and traceability reports have holes |
 | I | **Counts from the line.** If a line has a counter, a production count per run could bound which racks came from it. | None | Medium | Needs data from the lines; probably not available |
+
+**When the schedule builder exists** (`docs/roadmap/schedule-and-goals.md`), the **planned run** for each line (what profile and colour it is scheduled to make, and when) is another, better source than a table: it supplies the capability and the intended assignment with no one maintaining a separate list, which strengthens options A, C and D.
 
 Ideas to **combine** are likely better than any one: for example D + C with A as the confirmation for the ambiguous cases, and B if the ERP allows it.
 

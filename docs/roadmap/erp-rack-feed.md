@@ -28,7 +28,7 @@ The ERP terminal collecting the label data means **racks no longer have to be cr
 ## Open questions
 
 - **Which line made the rack:** is "suggest from the runs in progress, confirm with one tap" acceptable? Where does the list of new racks live (a board at End staging, or on the QC terminal)?
-- **What else the Goal Tracker does** besides the Entry sheet (goals per line or profile, charts, the Lists tab, anything people rely on): the app form and board must cover it before the workbook is retired.
+- **What the Goal Tracker does** (owner, 1 Dec 2026): it **counts racks against goals** that supervisors enter on its Goals tab, each with a **start date, the newest start date overriding the older ones**. Eventually the goals **flow from the schedule builder** (`docs/roadmap/schedule-and-goals.md`). The app's racks board must show racks against the goal in force for the date, and the goals form must keep the start-date rule. Still to confirm: anything else people rely on (charts, the Lists tab).
 - **Where the logger's output goes first:** its history CSV on the share, platform entry lines directly, or both.
 - **Re-scans, voids and moves:** how a rack that is re-scanned, returned or moved to another warehouse shows in the warehouse lists, and what the logger writes then.
 - **Does a rack change after it appears** (reweighed, rejected, moved to partial racks), and where is that recorded?
