@@ -470,3 +470,41 @@ function Get-FpBuild {
     if (Test-Path -LiteralPath $f) { return (Get-Content -LiteralPath $f -TotalCount 1) }
     return 'unknown build (no VERSION.txt)'
 }
+
+# ======================= The Goal Tracker icon (a shortcut on this PC, so it points at the LOCAL start-up file) =======================
+function Get-FpShortcutPaths {
+    $desk = [Environment]::GetFolderPath('Desktop')
+    return [pscustomobject]@{
+        Desktop = (Join-Path $desk 'Goal Tracker.lnk'); DesktopSynced = ($desk -match 'OneDrive')
+        StartMenu = (Join-Path ([Environment]::GetFolderPath('Programs')) 'Goal Tracker.lnk')
+    }
+}
+function New-FpGoalTrackerShortcuts {
+    # A "Goal Tracker" icon on the Desktop and in the Start menu. Windows gives scripts no supported way to pin to the taskbar, so the
+    # person pins it once: right-click the icon (Windows 11: Show more options) > Pin to taskbar. Returns plain-words lines about what it did.
+    $vbs = Join-Path (Get-FpLocalDir 'startup') 'FpStart.vbs'
+    if (-not (Test-Path -LiteralPath $vbs)) { throw "The startup stub isn't on this PC ($vbs). Run Setup-Terminal.ps1." }
+    $wscript = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
+    $excel = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe' -ErrorAction SilentlyContinue).'(default)'
+    $icon = if ($excel -and (Test-Path -LiteralPath $excel)) { "$excel,0" } else { (Join-Path ([Environment]::SystemDirectory) 'shell32.dll') + ',3' }
+    $p = Get-FpShortcutPaths
+    $out = @()
+    $sh = New-Object -ComObject WScript.Shell
+    $todo = @(@{ Path = $p.StartMenu; Name = 'the Start menu' })
+    if ($p.DesktopSynced) { $out += "No Desktop icon: this PC's Desktop is synced by OneDrive, and an icon pointing at this PC's own files would copy to other PCs and break there. Use the Start menu one." }
+    else { $todo += @{ Path = $p.Desktop; Name = 'the Desktop' } }
+    foreach ($t in $todo) {
+        try {
+            $lnk = $sh.CreateShortcut($t.Path)
+            $lnk.TargetPath = $wscript; $lnk.Arguments = '"' + $vbs + '" goal-tracker -WaitSeconds 30'
+            $lnk.WorkingDirectory = Split-Path $vbs; $lnk.IconLocation = $icon; $lnk.Description = 'Open the Goal Tracker (from the shared folder)'
+            $lnk.Save(); $out += "Goal Tracker icon made in $($t.Name)."
+        } catch { $out += "Couldn't make the icon in $($t.Name): $($_.Exception.Message)" }
+    }
+    $out += "To pin it to the taskbar (once): right-click the Goal Tracker icon (Windows 11: Show more options) and choose Pin to taskbar. Windows doesn't let scripts do this."
+    return $out
+}
+function Remove-FpGoalTrackerShortcuts {
+    $p = Get-FpShortcutPaths
+    foreach ($f in $p.Desktop, $p.StartMenu) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue } }
+}

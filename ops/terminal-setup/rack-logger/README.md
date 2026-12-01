@@ -59,15 +59,15 @@ Decided as the starting point because OneDrive sync of live files was unreliable
 - **Open it from the taskbar icon.** The icon opens it through Excel itself. If someone double-clicks it from the share instead, Excel may open it in **Protected View** (a yellow bar; the file comes from a network place named by IP address), and the logger can't write to it until they click **Enable Editing**. A permanent fix (trusting the share in Excel) is for IT, not for these scripts.
 - **If the PC's IT policy keeps it local**, `-Setup` lets you give a local path instead. The history CSV on the share is still written, so the data isn't lost; only the workbook then sits outside the share's backup.
 
-### The taskbar icon (a start-up item: must be local)
+### The Goal Tracker icon (made on each PC; it must point at the local start-up file)
 
-The icon is a shortcut on the PC, so it points at the local stub:
+`-Install` (or `-Shortcuts` on its own) makes a **Goal Tracker** icon on the Desktop and in the Start menu, with the Excel icon. It runs the local stub, which waits for the share and then opens the workbook from it. **Pin it to the taskbar yourself, once:** right-click the icon (Windows 11: Show more options) and choose Pin to taskbar. Windows gives scripts no supported way to pin, and the tricks that exist break without warning, so this stays a manual two-click step. IT can also push a taskbar layout by policy if you ever want it on every PC.
+
+If the Desktop is synced by OneDrive on that PC, no Desktop icon is made (an icon pointing at that PC's own files would copy to other PCs and break there); use the Start menu one. `-Uninstall` removes both icons. A shortcut made by hand should have this target:
 
 ```
-Target:  C:\Windows\System32\wscript.exe "%LOCALAPPDATA%\FormPlatform\startup\FpStart.vbs" goal-tracker -WaitSeconds 30
+C:\Windows\System32\wscript.exe "C:\Users\<the floor user>\AppData\Local\FormPlatform\startup\FpStart.vbs" goal-tracker -WaitSeconds 30
 ```
-
-(In the shortcut's Target box type the real path: `%LOCALAPPDATA%` may not expand there, so use `C:\Users\<the floor user>\AppData\Local\FormPlatform\startup\FpStart.vbs`.) The stub waits for the share, then runs `OpenGoalTracker.ps1` from it. The old `OpenGoalTracker.vbs` that sat next to the workbook is gone: it was a start-up item living in the wrong place.
 
 ## Commands
 
@@ -84,7 +84,8 @@ Put the command you want where `-Status` is:
 |---|---|
 | `-SetErpLogin` | Saves the ERP login (encrypted, on this PC only) so the watcher can be restarted |
 | `-Setup` | Reads the ERP's Warehouses list. You pick Production (logged) and Finished Goods (cross-check) by ID, plus the ERP program, the label printer and where the Goal Tracker workbook is. Saved to the share |
-| `-Install` | Copies the start-up stub to this PC, sets up the login shortcut and the 5-minute watchdog (both pointing at the local stub), and starts the logger now |
+| `-Install` | Copies the start-up stub to this PC, sets up the login shortcut and the 5-minute watchdog (both pointing at the local stub), makes the Goal Tracker icons, and starts the logger now |
+| `-Shortcuts` | Makes (or remakes) just the Goal Tracker icon on the Desktop and in the Start menu |
 | `-Status` | Last 25 lines of the log, and a note if the share is unreachable or lines are waiting |
 | `-Health` | Last 30 lines of the health log (from the share) |
 | `-Stop` / `-Uninstall` | Stop now / stop starting at login |

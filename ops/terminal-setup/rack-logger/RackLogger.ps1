@@ -39,12 +39,13 @@
       -Restore "20261201-071500"   put back everything from that purge (or give serial numbers)
       -PurgeLog      list every purge and restore so far
       -FixColors     fill in blank Profile#/Color on rows that have an ERP Article (e.g. after adding a color code)
+      -Shortcuts     make the Goal Tracker icon on the Desktop and in the Start menu (-Install does this too; you pin it to the taskbar yourself, once)
       -ExportMap     write a copy of the Lists-tab maps (ERP article -> Profile#/Color, color codes) to the share now (it also happens every 30 minutes while the logger runs)
       -Migrate       one time, on a PC that ran the older Documents-based logger: copy its files to where they live now (copies only; deletes nothing)
       (no command)   run in this window (Ctrl+C to stop)
 #>
 param([switch]$Test, [switch]$Install, [switch]$Uninstall, [switch]$Stop, [switch]$Status, [switch]$ShowWatcher, [string]$Backfill, [switch]$SetErpLogin, [switch]$TestRestart,
-      [string]$Purge, [string]$Restore, [string]$Reason, [switch]$PurgeLog, [switch]$FixColors, [switch]$Setup, [switch]$Health, [switch]$Migrate, [switch]$ExportMap)
+      [string]$Purge, [string]$Restore, [string]$Reason, [switch]$PurgeLog, [switch]$FixColors, [switch]$Setup, [switch]$Health, [switch]$Migrate, [switch]$ExportMap, [switch]$Shortcuts)
 
 # ======================= Settings =======================
 $PrinterName     = ''                       # label printer to watch for print jobs ('' = the first Zebra printer found; -Setup can set it)
@@ -984,6 +985,7 @@ if ($Install) {
     # The start-up items must be on THIS PC's own drive (../LOCAL-DRIVE-ONLY/). Setup-Terminal.ps1 puts them there; refresh them now.
     try { $dst = Install-FpStartupFiles $Fp.ToolsDir; Write-Host "Start-up files are on this PC: $dst" } catch { Write-Host "Couldn't copy the start-up files: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
     Write-Host (Register-FpRackLoggerStartup)
+    New-FpGoalTrackerShortcuts | ForEach-Object { Write-Host $_ }
     $stub = Join-Path (Get-FpLocalDir 'startup') 'FpStart.vbs'
     Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'wscript.exe') -ArgumentList ('"' + $stub + '" rack-logger -WaitSeconds 120')   # start it now
     Write-Host "Installed. It's starting now (it runs from the shared folder). Check on it with:  -Status"
@@ -991,7 +993,12 @@ if ($Install) {
 }
 if ($Uninstall) {
     (Unregister-FpRackLoggerStartup) | ForEach-Object { Write-Host $_ }
+    Remove-FpGoalTrackerShortcuts; Write-Host "Removed the Goal Tracker icons."
     Write-Host "(If it's running right now, stop it with:  -Stop)"
+    exit 0
+}
+if ($Shortcuts) {
+    try { Install-FpStartupFiles $Fp.ToolsDir | Out-Null; New-FpGoalTrackerShortcuts | ForEach-Object { Write-Host $_ } } catch { Write-Host "Couldn't make the icons: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
     exit 0
 }
 if ($SetErpLogin) {
