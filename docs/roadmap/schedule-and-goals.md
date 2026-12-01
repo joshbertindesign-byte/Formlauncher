@@ -9,6 +9,17 @@ Status: **Direction agreed and refined (owner, 1 Dec 2026): needs carry the quan
 - The **schedule is a hand-typed spreadsheet with severe data inconsistency** (spellings, formats, missing values).
 - The platform already has most of the pieces from the production pilot: a **`needs` structure** (kind: orders; fields line, profile, part, customer, colour, racks), the forms **needs**, **change need** and **needs board**, a **line board**, the **start-shift** form (who is on a line), duties and alerts for **late responsibilities**, and the part table (profiles).
 
+## What the current schedule sheet looks like (read 1 Dec 2026; generic, real values kept in the owner's workspace)
+
+- **One block per week**, titled with a date typed by hand (formats vary; one block was out of sequence). Each block is a **grid: one row per line (Line 1 to 9) by the weekdays**, a **Priority** column (1 to 3, per line) and a **Notes** row (plant notes such as cleaning and maintenance cover, not needs).
+- **Every cell is free text** describing the need: a profile code and a length (`805-179"`), a colour word, a rack count, sometimes more (a material such as regrind or pulverized, "use partial rack", "trial run"). The same need is **copied into each day** it runs. Friday is empty in every block seen: Monday to Thursday carry all the work.
+- **The same thing is written many ways:** `racks` / `Racks`, a colour as a word, an abbreviation or "all colors" with sub-counts, a profile with and without a leading letter or a dash, extra spaces, a double quote after the length, two profiles on one line separated by a slash or a space, colour codes that are not explained (`SS`, `DS`, `AL`, `W/W/S`). Rack counts are often missing. This is the "severe data inconsistency".
+- **An earlier analysis** of the three blocks (extra sheets in the same workbook) already split the grid into week, day, line, priority and assignment text; only assignments that state a number before "rack" carry a rack count.
+
+## The uniform sheet (draft, 1 Dec 2026)
+
+One row per **need** instead of a grid: **Need ID** (worked out), **Priority**, **Line** (list; empty = no suggestion), **Profile** (list), **Colour** (list), **Racks per day**, a tick under each **day** it runs, **Material** (list), **Use partial rack**, **Trial run**, **Note**, and two worked-out columns (**racks this week**, and a **check** that says what is missing). The week's Monday is typed once at the top. The lists are generated from the platform. A draft workbook with the layout, the lists and **the first old week converted as an example** (cells I could not read with certainty are marked CHECK) was given to the owner on 1 Dec 2026.
+
 ## The plan
 
 ### 1. Needs carry the quantity; the separate goal is retired (decided 1 Dec 2026)
@@ -56,11 +67,11 @@ Office: the schedule sheet (then the schedule builder), then needs and goals in 
 Racks per line and per need against the target; **orphaned racks** (with profile, colour, line and time); **removed or cut needs that were under-met**; needs unmet at week end; racks whose line was never confirmed; edits made mid-week (what changed, when, by whom). A board and a printable report in the platform; mailing it comes with the email sender.
 
 ## Open questions
-1. **Confirm:** an unmet need does not carry over by itself (it is reported in the weekly report), and the counting detail in decision 3 above.
-2. **The sheet's columns,** and what the plant manager needs in it (the current spreadsheet, with scrambled values and kept out of the repository, would settle this).
-3. **The Office PC:** can it reach the shared folder, or should the sheet be imported from Admin by someone?
+1. ~~**Confirm:** an unmet need does not carry over by itself.~~ **Confirmed (owner, 1 Dec 2026): it is the manager's decision** (the need shows in the weekly report). Still to confirm: the counting detail in decision 3 above.
+2. **The sheet's columns and meanings:** review the draft; what do **SS, DS, AL and W/W/S** mean? Is "15 racks" in a day's cell racks **per day** (the old analysis treats it so) or the week's goal repeated? Does "CPVC" name a material or a product? Is the grid (line by day) also wanted as a printable view of the week?
+3. ~~**The Office PC:** can it reach the shared folder?~~ **Yes (owner, 1 Dec 2026):** the Office PC can reach the shared folder, so the sheet can be saved to a schedule folder on the share and imported from Admin (no retyping and no separate script).
 4. **The schedule display:** the layout (one screen or several panels), how many lines at once, and whether a person sees it signed in or not.
-5. **The weekly report:** when it is produced (Monday morning for the week before?), who gets it, and whether it is printed, shown on a board, or mailed.
+5. ~~**The weekly report:** who gets it.~~ **It rolls up to admins in the app (owner, 1 Dec 2026).** Still open: when it is produced (Monday morning for the week before?), and whether it is also printed or mailed.
 
 ## Build order (proposed)
 1. **The uniform sheet template and the import** (validation, plain error report, update by need ID), then needs as entries.
