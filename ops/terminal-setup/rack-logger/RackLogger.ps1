@@ -551,17 +551,20 @@ function Add-HistoryRow($rk, [bool]$Live = $false) {
         Live = $ck.Live; PcClockOffsetSec = $ck.PcClockOffsetSec; ErpVsPcSec = $ck.ErpVsPcSec; ErpVsHostSec = $ck.ErpVsHostSec; ClockFlag = $ck.ClockFlag
         Raw = $rk.Raw })
 }
-function Add-EventRow([string]$Event, $WhId, $WhName, $rk, [bool]$InProduction) {
-    # A later step in a rack's life (so the platform can show the whole journey, not only where it started).
-    $us = [Globalization.CultureInfo]::GetCultureInfo('en-US'); $t = [datetime]::MinValue
+function Add-EventRow([string]$Event, $WhId, $WhName, $rk, [bool]$InProduction, [string]$Source = 'live', [string]$EventText = '', [string]$Reason = '', [string]$Location = '') {
+    # A later step in a rack's life (so the platform can show the whole journey, not only where it started): arrived in Finished Goods, or doomed.
+    # One column set for every kind of event, so the file's header always fits. EventTime is the ERP's own time of the event: its entrance time
+    # for Finished Goods, its "Change date" for Doomed. Source: 'live' (seen as it happened) or 'baseline' (already there at the first read).
+    $us = [Globalization.CultureInfo]::GetCultureInfo('en-US'); $t = [datetime]::MinValue; $t2 = [datetime]::MinValue
     $iso = if ([datetime]::TryParse([string]$rk.Entrance, $us, [Globalization.DateTimeStyles]::None, [ref]$t)) { $t.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
+    $evIso = if ($EventText -and [datetime]::TryParse($EventText, $us, [Globalization.DateTimeStyles]::None, [ref]$t2)) { $t2.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
     $off = $script:FpClock.OffsetSec
     Add-FpCsvRow $EventsRel ([pscustomobject]@{
-        Schema = 2; Pc = $env:COMPUTERNAME; Event = $Event; WarehouseId = $WhId; WarehouseName = $WhName
+        Schema = 2; Pc = $env:COMPUTERNAME; Event = $Event; Source = $Source; WarehouseId = $WhId; WarehouseName = $WhName
         Serial = $rk.Serial; Article = $rk.Article; ArticleName = $rk.Name
-        EntranceText = $rk.Entrance; EntranceIso = $iso; SeenInProduction = $InProduction
-        ErpUser = $rk.User; SeenAtIso = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); PcClockOffsetSec = $(if ($null -ne $off) { $off } else { '' })
-        Raw = $rk.Raw })
+        EntranceText = $rk.Entrance; EntranceIso = $iso; EventTimeText = $EventText; EventTimeIso = $evIso; Reason = $Reason; Location = $Location
+        SeenInProduction = $InProduction; ErpUser = $rk.User; SeenAtIso = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+        PcClockOffsetSec = $(if ($null -ne $off) { $off } else { '' }); Raw = $rk.Raw })
 }
 $script:OutboxWarned = $false
 function Sync-Csv {
@@ -763,7 +766,7 @@ function Restart-Watcher {
             Click-Cell $c 1 $label; Start-Sleep -Milliseconds 400          # select the row
             Click-Cell $c 2 $label                                          # then double-click it
         }
-        if ($FgId) {
+        if ($FgId -and $script:FgInProdCopy) {      # switched off 1 Dec 2026: the ERP ignores tab switching from scripts. Finished Goods has its own copy now (Start-FgWatcher)
             try {
                 $fcell = Find-WarehouseCell $main $FgId $FgName
                 if (-not $fcell) { throw "it isn't on the Warehouses list" }
@@ -961,6 +964,371 @@ function Invoke-FgCheck {
     Write-Host "$(Stamp) Finished Goods check: $($racks.Count) racks ($how, $secs s); $($fresh.Count) new arrival(s) recorded, $odd never seen in Production."
 }
 
+
+# ======================= Extra watcher copies: Finished Goods and Doomed (1 Dec 2026 design) =======================
+# The ERP ignores tab switching from scripts (tests of 1 Dec 2026), so instead of switching tabs inside one hidden copy, each list gets its OWN
+# hidden ERP copy that stays on that list for good: Production (the original, above), Finished Goods, and Doomed. Each is found by a marker in its
+# window title. Everything here is guarded in the main loop, so a failure in an extra copy can never stop Production logging.
+$script:FgInProdCopy = $false
+$FgMarker       = ' [RACK WATCHER FG - leave open]'
+$DoomedMarker   = ' [RACK WATCHER DOOMED - leave open]'
+$FgReadMin      = 2          # read the Finished Goods list this often (minutes)
+$DoomedReadMin  = 5          # read the Doomed list this often (minutes)
+$FgCols         = @('Serial Nr', 'Article Number', 'Articlename', 'Entrance Time', 'Username', 'Description', 'Location')   # the long Finished Goods list is read for these only
+$DoomedDoneFile    = Join-Path $StateDir 'RackLogger_doomed_reported.txt'    # doomed racks already recorded (this PC)
+$DoomedStartedFile = Join-Path $StateDir 'RackLogger_doomed_started.txt'     # exists once the first read of the Doomed list was recorded (the starting set)
+$script:Role = @{
+    fg     = @{ Enabled = $false; Marker = $FgMarker;     Pid = $null; Missing = $null; LastTry = [datetime]::MinValue; Fails = 0; Next = [datetime]::MinValue; Month = ''; NoScreen = 0; LastReadSec = 0 }
+    doomed = @{ Enabled = $false; Marker = $DoomedMarker; Pid = $null; Missing = $null; LastTry = [datetime]::MinValue; Fails = 0; Next = [datetime]::MinValue; Month = ''; NoScreen = 0; LastReadSec = 0 }
+}
+$script:LoggerStarted = Get-Date
+$script:LastRoleStart = [datetime]::MinValue
+$script:RoleLastError = ''
+$script:DoomedDone    = New-Object 'System.Collections.Generic.HashSet[string]'
+$script:DoomedPending = New-Object System.Collections.ArrayList     # doomed racks waiting to be ticked in Excel
+$script:DoomedTries   = @{}
+$script:LastDoomedXl  = [datetime]::MinValue
+
+function Set-RoleMarker($erp, [string]$marker) {
+    $name = $erp.Current.Name
+    if (-not $name.Contains($marker)) { [RL.W32v6]::SetWindowText([IntPtr]$erp.Current.NativeWindowHandle, $name + $marker) | Out-Null }
+}
+function Get-RoleErp([string]$role) {
+    # The extra copy for this role: found by its marker, or (if the ERP reset its title) by its process, and put back to hiding.
+    $r = $script:Role[$role]
+    $erps = Get-ErpWindows
+    $w = $erps | Where-Object { $_.Current.Name.Contains($r.Marker) } | Select-Object -First 1
+    if (-not $w -and $r.Pid) {
+        $w = $erps | Where-Object { $_.Current.ProcessId -eq $r.Pid } | Select-Object -First 1
+        if ($w) { Set-RoleMarker $w $r.Marker }
+    }
+    if ($w) { $r.Pid = $w.Current.ProcessId; if ($HideWatcher) { Hide-Watcher $w } }
+    return $w
+}
+function Get-ErpMb($procId) { try { return [int]((Get-Process -Id $procId -ErrorAction Stop).WorkingSet64 / 1MB) } catch { return '' } }
+
+function Start-ErpSession([string]$what) {
+    # Starts a new ERP copy, logs in with the saved login and waits until its Warehouses list answers (the same steps as Restart-Watcher).
+    # Returns @{ Pid; Main; Mh; PrevFg } - or $null if it can't be tried at all. Throws (after closing the copy) if a step fails.
+    if (-not $ErpExe) { $script:ErpExe = Find-ErpExe; $ErpExe = $script:ErpExe }
+    if (-not $ErpExe -or -not (Test-Path $ErpExe)) { Note 'noexe' "Don't know where the ERP program is (run -Setup) - can't start the $what watcher."; return $null }
+    if (-not (Test-Path $CredFile)) { Note 'nocred' "No ERP login saved - run -SetErpLogin so the $what watcher can be started."; return $null }
+    try { $cred = Import-Clixml $CredFile } catch { Note 'badcred' "Couldn't read the saved ERP login - run -SetErpLogin again."; return $null }
+    Write-Host "$(Stamp) Starting the $what watcher copy of the ERP..."
+    $prevFg = [RL.W32v6]::GetForegroundWindow()
+    $proc = Start-Process -FilePath $ErpExe -WorkingDirectory (Split-Path $ErpExe) -PassThru
+    $newPid = $proc.Id
+    try {
+        $login = Wait-For { Find-TopWindow $newPid 'Login' } 60
+        if (-not $login) { throw "the login window didn't appear" }
+        Wait-Idle 2; Bring-Forward ([IntPtr]$login.Current.NativeWindowHandle); Start-Sleep -Milliseconds 800
+        $user = $login.FindFirst($Scope::Descendants, (New-Cond $AE::AutomationIdProperty 'txtUserName'))
+        $pass = $login.FindFirst($Scope::Descendants, (New-Cond $AE::AutomationIdProperty 'pbPassword'))
+        $ok   = $login.FindFirst($Scope::Descendants, (New-Cond $AE::AutomationIdProperty 'btnOK'))
+        if (-not ($user -and $pass -and $ok)) { throw "couldn't find the login fields" }
+        $user.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($cred.UserName)
+        $pw = $cred.GetNetworkCredential().Password
+        try { $pass.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($pw) }
+        catch { $pass.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait((Escape-Keys $pw)) }
+        $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
+        $main = Wait-For { Find-TopWindow $newPid '*ProvenSys*' } 120
+        if (-not $main) { throw "the main window didn't appear after logging in" }
+        $mh = [IntPtr]$main.Current.NativeWindowHandle
+        Bring-Forward $mh; Start-Sleep -Seconds 2          # the ERP only starts answering once it has been in front
+        $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 20
+        if (-not $cell) {
+            Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400
+            $wr = $main.Current.BoundingRectangle
+            Write-Host "$(Stamp)   ERP window not answering yet - clicking its title bar to wake it"
+            Click-At ([int]($wr.X + $wr.Width / 2)) ([int]($wr.Y + 12))
+            Start-Sleep -Seconds 2
+            $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 40
+        }
+        if (-not $cell) { throw "the Warehouses list didn't answer after logging in" }
+        return @{ Pid = $newPid; Main = $main; Mh = $mh; PrevFg = $prevFg }
+    } catch {
+        Stop-Process -Id $newPid -Force -ErrorAction SilentlyContinue
+        if ($prevFg -ne [IntPtr]::Zero) { [RL.W32v6]::SetForegroundWindow($prevFg) | Out-Null }
+        throw
+    }
+}
+
+function Open-WarehouseRow($mh, $procId, $cell, [string]$label) {
+    # Select a row on the Warehouses list, then double-click it (opens that warehouse as its own tab), as the Production restart does.
+    Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 500
+    foreach ($times in 1, 2) {
+        $r = $cell.Current.BoundingRectangle
+        $x = [int]($r.X + [Math]::Min(40, $r.Width / 2)); $y = [int]($r.Y + $r.Height / 2)
+        $hit = $AE::FromPoint((New-Object System.Windows.Point($x, $y)))
+        Write-Host "$(Stamp)   clicking '$($cell.Current.Name)' at $x,$y (under the mouse: '$($hit.Current.Name)', process $($hit.Current.ProcessId))"
+        if (-not $hit -or $hit.Current.ProcessId -ne $procId) { throw "the '$label' row was covered by another window" }
+        Click-At $x $y $times
+        if ($times -eq 1) { Start-Sleep -Milliseconds 400 }
+    }
+}
+
+function Start-FgWatcher {
+    # A hidden ERP copy that opens the Finished Goods list as its own tab and stays on it.
+    $s = $null
+    try {
+        $s = @(Start-ErpSession 'Finished Goods') | Where-Object { $_ -is [hashtable] } | Select-Object -First 1     # (only the real result, whatever else a step printed)
+        if (-not $s) { return $false }
+        $main = $s.Main
+        $bar = $main.FindFirst($Scope::Descendants, (New-Cond $AE::NameProperty $ToolbarName))
+        if ($bar) { try { [Acc]::Press([IntPtr]$bar.Current.NativeWindowHandle, 'Open warehouses in new window') | Out-Null } catch { } }
+        $fcell = Find-WarehouseCell $main $FgId $FgName
+        if (-not $fcell) { throw "'$FgName' (ID $FgId) isn't on the Warehouses list" }
+        Open-WarehouseRow $s.Mh $s.Pid $fcell $FgName
+        $scr = Wait-For { Find-Screen (Find-TopWindow $s.Pid '*ProvenSys*') $FgName } 45
+        if (-not $scr) { throw "the '$FgName' list didn't open" }
+        $script:Role['fg'].Pid = $s.Pid
+        $top = Find-TopWindow $s.Pid '*ProvenSys*'
+        Set-RoleMarker $top $FgMarker
+        if ($HideWatcher) { Hide-Watcher (Find-TopWindow $s.Pid '*ProvenSys*') }
+        if ($s.PrevFg -ne [IntPtr]::Zero) { [RL.W32v6]::SetForegroundWindow($s.PrevFg) | Out-Null }
+        Write-Host "$(Stamp) Finished Goods watcher started (process $($s.Pid))."
+        Write-Health 'Finished Goods watcher started' '' '' "Process $($s.Pid), list '$FgName'"
+        return $true
+    } catch {
+        $script:RoleLastError = $_.Exception.Message
+        Write-Host "$(Stamp) Finished Goods watcher start failed: $($_.Exception.Message). Closing that copy."
+        Write-Health 'Finished Goods watcher start failed' '' '' $_.Exception.Message
+        if ($s) { Stop-Process -Id $s.Pid -Force -ErrorAction SilentlyContinue; if ($s.PrevFg -ne [IntPtr]::Zero) { [RL.W32v6]::SetForegroundWindow($s.PrevFg) | Out-Null } }
+        return $false
+    }
+}
+
+function Test-DoomedList($erp) {
+    # 'yes' when the list in front has a "Doomed reason" column (only the Doomed list does), 'no' when it has rows but not that column,
+    # 'unknown' when it has no rows at all (an empty Doomed list looks the same as any other empty list).
+    if (-not $erp) { return 'unknown' }
+    try {
+        $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'Doomed reason Row', [System.Windows.Automation.PropertyConditionFlags]::MatchSubstring)
+        if ($erp.FindFirst($Scope::Descendants, $cond)) { return 'yes' }
+        $any = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, ' Row ', [System.Windows.Automation.PropertyConditionFlags]::MatchSubstring)
+        if ($erp.FindFirst($Scope::Descendants, $any)) { return 'no' }
+        return 'unknown'
+    } catch {
+        foreach ($c in $erp.FindAll($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataItem)))) {
+            if ($c.Current.Name -like 'Doomed reason Row*') { return 'yes' }
+        }
+        return 'unknown'
+    }
+}
+
+function Start-DoomedWatcher {
+    # A hidden ERP copy that lands on Warehouse Management > Warehouses, presses Ctrl+Tab until the Doomed list shows (it is three presses from
+    # Warehouses on the QC terminal's ERP: Warehouses, Unconfirmed, Delivered, Doomed, Diagram), and stays on it.
+    $s = $null
+    try {
+        $s = @(Start-ErpSession 'Doomed') | Where-Object { $_ -is [hashtable] } | Select-Object -First 1
+        if (-not $s) { return $false }
+        $mh = $s.Mh
+        $verdict = 'no'
+        for ($n = 1; $n -le 6; $n++) {
+            Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 700
+            try { (Find-TopWindow $s.Pid '*ProvenSys*').SetFocus() } catch { }
+            [System.Windows.Forms.SendKeys]::SendWait('^{TAB}')
+            Start-Sleep -Milliseconds 1500
+            $verdict = Test-DoomedList (Find-TopWindow $s.Pid '*ProvenSys*')
+            Write-Host "$(Stamp)   Ctrl+Tab $n : $(if ($verdict -eq 'yes') { 'the Doomed list is showing' } elseif ($verdict -eq 'unknown') { 'a list with no rows (could be the Doomed list)' } else { 'not the Doomed list yet' })"
+            if ($verdict -eq 'yes') { break }
+            if ($verdict -eq 'unknown' -and $n -ge 3) { Write-Host "$(Stamp)   Assuming this empty list is Doomed (three presses from Warehouses). It is checked again as soon as it has rows."; break }
+        }
+        if ($verdict -eq 'no') { throw "pressed Ctrl+Tab 6 times and the Doomed list (the one with a 'Doomed reason' column) never showed" }
+        $script:Role['doomed'].Pid = $s.Pid
+        $top = Find-TopWindow $s.Pid '*ProvenSys*'
+        Set-RoleMarker $top $DoomedMarker
+        if ($HideWatcher) { Hide-Watcher (Find-TopWindow $s.Pid '*ProvenSys*') }
+        if ($s.PrevFg -ne [IntPtr]::Zero) { [RL.W32v6]::SetForegroundWindow($s.PrevFg) | Out-Null }
+        Write-Host "$(Stamp) Doomed watcher started (process $($s.Pid))."
+        Write-Health 'Doomed watcher started' '' '' "Process $($s.Pid)"
+        return $true
+    } catch {
+        $script:RoleLastError = $_.Exception.Message
+        Write-Host "$(Stamp) Doomed watcher start failed: $($_.Exception.Message). Closing that copy."
+        Write-Health 'Doomed watcher start failed' '' '' $_.Exception.Message
+        if ($s) { Stop-Process -Id $s.Pid -Force -ErrorAction SilentlyContinue; if ($s.PrevFg -ne [IntPtr]::Zero) { [RL.W32v6]::SetForegroundWindow($s.PrevFg) | Out-Null } }
+        return $false
+    }
+}
+
+function Repair-Role([string]$role) {
+    # Called while a role's copy can't be found. Starts it (or restarts it), but only when it is safe: Production's own copy first, never two starts
+    # close together, and with a back-off (5 minutes; an hour after 3 failures in a row).
+    $r = $script:Role[$role]
+    if (-not $AutoRestart) { return }
+    if ($script:MissingSince) { return }                                                   # Production comes first
+    if (((Get-Date) - $script:LoggerStarted).TotalSeconds -lt 90) { return }
+    if (-not $r.Missing) { $r.Missing = Get-Date }
+    if ($r.Pid) {
+        $alive = Get-Process -Id $r.Pid -ErrorAction SilentlyContinue
+        if ($alive) {
+            if (((Get-Date) - $r.Missing).TotalSeconds -lt 120) { return }                 # starting up, or just moved: give it two minutes
+            Stop-Process -Id $r.Pid -Force -ErrorAction SilentlyContinue
+        }
+        $r.Pid = $null
+    }
+    $wait = if ($r.Fails -ge 3) { 60 } else { 5 }
+    if ($r.LastTry -gt [datetime]::MinValue -and ((Get-Date) - $r.LastTry).TotalMinutes -lt $wait) { return }
+    if (((Get-Date) - $script:LastRoleStart).TotalSeconds -lt 180) { return }
+    $r.LastTry = Get-Date; $script:LastRoleStart = Get-Date
+    $script:RoleLastError = ''
+    $ok = if ($role -eq 'fg') { Start-FgWatcher } else { Start-DoomedWatcher }
+    if ($ok) { $r.Fails = 0; $r.Missing = $null; $r.NoScreen = 0; $r.Month = (Get-Date).ToString('yyyy-MM') }
+    elseif ($script:RoleLastError -notmatch 'in use') { $r.Fails++ }                       # "the PC was in use" is not a failure of the copy
+}
+
+function Read-ListRows($erp, [string[]]$Cols = $null) {
+    # Every row of the list in front (inside an ERP window, or a list window): column name -> value. $Cols limits which columns are read,
+    # which makes a long list (Finished Goods has 400+ rows) much quicker to read.
+    $rows = New-Object System.Collections.ArrayList
+    if (-not $erp) { return ,$rows }
+    $grid = if ($erp.Current.ControlType -eq [System.Windows.Automation.ControlType]::DataGrid) { $erp } else { $erp.FindFirst($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataGrid))) }
+    if (-not $grid) { return ,$rows }
+    $byRow = @{}
+    foreach ($c in $grid.FindAll($Scope::Descendants, (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::DataItem)))) {
+        $nm = $c.Current.Name
+        if ($nm -match '^(.+?)\s+Row (\d+)') { $col = $matches[1].Trim(); $key = [int]$matches[2] } else { continue }
+        if ($Cols -and ($Cols -notcontains $col)) { continue }
+        $p = $null
+        if (-not $c.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { continue }
+        if (-not $byRow.ContainsKey($key)) { $byRow[$key] = @{} }
+        $byRow[$key][$col] = ([string]$p.Current.Value).Trim()
+    }
+    foreach ($k in ($byRow.Keys | Sort-Object)) { [void]$rows.Add($byRow[$k]) }
+    return ,$rows
+}
+function ConvertTo-RackObject($row) {
+    return [pscustomobject]@{
+        Serial = [string]$row['Serial Nr']; Article = [string]$row['Article Number']; Name = [string]$row['Articlename']
+        Entrance = [string]$row['Entrance Time']; User = [string]$row['Username']; Raw = ($row | ConvertTo-Json -Compress)
+    }
+}
+function Invoke-RefreshOrApply($erp) {
+    # The Refresh button on the list's toolbar if there is one; otherwise the month filter's Apply filter button (the Doomed list reloads on that).
+    $bar = $erp.FindFirst($Scope::Descendants, (New-Cond $AE::NameProperty $ToolbarName))
+    if ($bar) { try { if ([Acc]::Press([IntPtr]$bar.Current.NativeWindowHandle, $RefreshButton)) { return 'Refresh' } } catch { } }
+    $nav = $erp.FindFirst($Scope::Descendants, (New-Cond $AE::NameProperty 'Navigator'))
+    if ($nav) { try { if ([Acc]::Press([IntPtr]$nav.Current.NativeWindowHandle, 'Apply filter')) { return 'Apply filter' } } catch { } }
+    return ''
+}
+
+function Invoke-FgWatcher {
+    $r = $script:Role['fg']
+    $erp = Get-RoleErp 'fg'
+    if (-not $erp) { Repair-Role 'fg'; return }
+    $r.Missing = $null
+    $scr = Find-Screen $erp $FgName
+    if (-not $scr) {
+        $r.NoScreen++
+        Note 'fgscr' "Can't see the '$FgName' list in the Finished Goods watcher copy (try $($r.NoScreen))."
+        if ($r.NoScreen -ge 4) { Write-Host "$(Stamp) Finished Goods watcher copy lost its list - closing it so it is rebuilt."; Stop-Process -Id $r.Pid -Force -ErrorAction SilentlyContinue; $r.Pid = $null; $r.NoScreen = 0 }
+        return
+    }
+    $r.NoScreen = 0
+    $t0 = Get-Date
+    [void](Invoke-Refresh $scr)
+    Start-Sleep -Milliseconds 2500
+    $rows = Read-ListRows (Find-Screen $erp $FgName) $FgCols
+    $r.LastReadSec = [int]((Get-Date) - $t0).TotalSeconds
+    if ($r.LastReadSec -ge 20) { Note 'fgslow' "Reading the Finished Goods list took $($r.LastReadSec) s ($($rows.Count) racks) - Production checks wait while it is read." }
+    $racks = @($rows | ForEach-Object { ConvertTo-RackObject $_ } | Where-Object { $_.Serial -and $_.Article })
+    if ($racks.Count -eq 0) { Write-HealthOnce 'fg-read' 'Finished Goods check failed' "Couldn't read the '$FgName' list in its watcher copy."; return }
+    if (-not (Test-Path $FgBaselineFile)) {
+        Set-Content $FgBaselineFile ($racks | ForEach-Object { $_.Serial })
+        Write-Health 'Finished Goods baseline' '' '' "First read: $($racks.Count) racks already in $FgName are recorded as known. Only racks arriving after now are recorded."
+        return
+    }
+    $base = New-Object 'System.Collections.Generic.HashSet[string]'
+    Get-Content $FgBaselineFile | ForEach-Object { if ($_) { [void]$base.Add($_.Trim()) } }
+    $done = New-Object 'System.Collections.Generic.HashSet[string]'
+    if (Test-Path $FgReportedFile) { Get-Content $FgReportedFile | ForEach-Object { if ($_) { [void]$done.Add($_.Trim()) } } }
+    $fresh = @($racks | Where-Object { -not $base.Contains($_.Serial) -and -not $done.Contains($_.Serial) })
+    $odd = 0
+    foreach ($rk in $fresh) {
+        $inProd = $seen.Contains($rk.Serial)
+        try { Add-EventRow 'FinishedGoods' $FgId $FgName $rk $inProd 'live' $rk.Entrance '' '' } catch { Write-Host "  $(Stamp) Couldn't queue the Finished Goods event for $($rk.Serial): $($_.Exception.Message)" }
+        Add-Content $FgReportedFile $rk.Serial
+        if (-not $inProd) { $odd++; Write-Health 'In Finished Goods, never seen in Production' $rk.Serial $rk.Article "Entered $FgName $($rk.Entrance); never on the $WatchName list while the logger was watching" }
+    }
+    if ($fresh.Count -gt 0) { Write-Host "$(Stamp) Finished Goods: $($fresh.Count) new rack(s) recorded ($odd never seen in Production). Read $($racks.Count) racks in $($r.LastReadSec) s."; Sync-Csv }
+}
+
+function Invoke-DoomedWatcher {
+    $r = $script:Role['doomed']
+    $erp = Get-RoleErp 'doomed'
+    if (-not $erp) { Repair-Role 'doomed'; return }
+    $r.Missing = $null
+    if (-not $r.Month) { try { $r.Month = (Get-Process -Id $r.Pid -ErrorAction Stop).StartTime.ToString('yyyy-MM') } catch { } }      # a copy adopted after a logger restart: the month it was started in
+    if ($r.Month -and $r.Month -ne (Get-Date).ToString('yyyy-MM')) {
+        # the Doomed list shows one month: a copy started last month would keep showing it. Close it; it is rebuilt on the current month.
+        Write-Host "$(Stamp) A new month has started - rebuilding the Doomed watcher copy so it shows the current month."
+        Stop-Process -Id $r.Pid -Force -ErrorAction SilentlyContinue; $r.Pid = $null; $r.Month = ''
+        return
+    }
+    $t0 = Get-Date
+    $how = Invoke-RefreshOrApply $erp
+    if (-not $how) { Note 'dmref' "Couldn't press Refresh or Apply filter on the Doomed list - reading it as it is." }
+    Start-Sleep -Milliseconds 2500
+    $rows = Read-ListRows $erp $null
+    $r.LastReadSec = [int]((Get-Date) - $t0).TotalSeconds
+    if ($rows.Count -gt 0 -and -not $rows[0].ContainsKey('Doomed reason')) {
+        Write-Health 'Doomed watcher is not on the Doomed list' '' '' "The list it shows has no 'Doomed reason' column - closing the copy so it is rebuilt."
+        Stop-Process -Id $r.Pid -Force -ErrorAction SilentlyContinue; $r.Pid = $null
+        return
+    }
+    $source = if (Test-Path $DoomedStartedFile) { 'live' } else { 'baseline' }
+    $new = 0; $skipped = 0
+    foreach ($row in $rows) {
+        $serial = [string]$row['Serial Nr']
+        if (-not $serial -or $script:DoomedDone.Contains($serial)) { continue }
+        if (-not $seen.Contains($serial)) { $skipped++; continue }                          # ours only: racks this terminal has seen in Production
+        $rk = ConvertTo-RackObject $row
+        try { Add-EventRow 'Doomed' '' '' $rk $true $source ([string]$row['Change date']) ([string]$row['Doomed reason']) ([string]$row['Location']) } catch { Write-Host "  $(Stamp) Couldn't queue the Doomed event for $serial: $($_.Exception.Message)"; continue }
+        [void]$script:DoomedDone.Add($serial); Add-Content $DoomedDoneFile $serial
+        [void]$script:DoomedPending.Add($serial)
+        $new++
+        Write-Host "$(Stamp) Doomed ($source): rack $serial - $($row['Doomed reason'])"
+    }
+    if (-not (Test-Path $DoomedStartedFile) -and ($rows.Count -gt 0 -or $r.LastReadSec -gt 0)) { Set-Content $DoomedStartedFile ((Get-Date).ToString('o')) }
+    if ($new -gt 0) { Sync-Csv; Sync-DoomedExcel }
+    Note 'dmread' "Doomed list read: $($rows.Count) row(s) in $($r.LastReadSec) s via $(if ($how) { $how } else { 'no refresh' }); $new new for this terminal, $skipped not seen here."
+}
+
+function Sync-DoomedExcel {
+    # Ticks the Doomed column on the Entry row of each doomed rack (by serial). The column is locked for operators; the logger unlocks the sheet to write.
+    if ($script:DoomedPending.Count -eq 0) { return }
+    $script:LastDoomedXl = Get-Date
+    if ((Test-Path $PauseFile) -and ((Get-Date) - (Get-Item $PauseFile).LastWriteTime).TotalMinutes -lt 15) { return }
+    $xl = Get-FpExcel
+    if (-not $xl) { return }
+    $wb = $null
+    try { foreach ($w in $xl.Workbooks) { if ($w.Name -like "$WorkbookName*") { $wb = $w; break } } } catch { return }
+    if (-not $wb) { return }
+    try {
+        $ws = $wb.Worksheets.Item($SheetName)
+        $wasProtected = [bool]$ws.ProtectContents
+        if ($wasProtected) { $ws.Unprotect($SheetPassword) }
+        try {
+            $data = $ws.Range("A$($FirstRow):A$($LastRow)").Value2
+            $rowOf = @{}
+            for ($i = 1; $i -le $data.GetLength(0); $i++) { $v = [string]$data[$i, 1]; if ($v) { $rowOf[$v] = $FirstRow + $i - 1 } }
+            foreach ($serial in @($script:DoomedPending)) {
+                if ($rowOf.ContainsKey($serial)) {
+                    $ws.Cells.Item($rowOf[$serial], 12).Value2 = $true            # column L = Doomed
+                    Write-Host "$(Stamp)   -> Doomed ticked on Entry row $($rowOf[$serial]) for rack $serial"
+                    [void]$script:DoomedPending.Remove($serial)
+                } else {
+                    $n = 1 + [int]$script:DoomedTries[$serial]; $script:DoomedTries[$serial] = $n
+                    if ($n -ge 6) { Write-Host "$(Stamp)   Rack $serial isn't on the Entry sheet - giving up on ticking Doomed for it (the event is recorded)."; [void]$script:DoomedPending.Remove($serial) }
+                }
+            }
+        } finally { Lock-Entry $ws $wasProtected }
+    } catch { Note 'dm-xl' "Couldn't tick Doomed in Excel yet ($($_.Exception.Message.Split([char]10)[0])) - will retry." }
+}
+
 # ----------------------- Commands -----------------------
 if ($Install) {
     Assert-Setup
@@ -1035,8 +1403,12 @@ if ($Status) {
     exit 0
 }
 if ($ShowWatcher) {
-    $w = Get-ErpWindows | Where-Object { $_.Current.Name.Contains($Marker) } | Select-Object -First 1
-    if ($w) { Show-Watcher $w -Normal; Write-Host "Watcher ERP copy is back on screen." } else { Write-Host "No ERP copy is marked as the watcher." }
+    $any = $false
+    foreach ($mk in $Marker, $FgMarker, $DoomedMarker) {
+        $w = Get-ErpWindows | Where-Object { $_.Current.Name.Contains($mk) } | Select-Object -First 1
+        if ($w) { Show-Watcher $w -Normal; $any = $true; Write-Host "Watcher copy '$($w.Current.Name)' is back on screen." }
+    }
+    if (-not $any) { Write-Host "No ERP copy is marked as a watcher." }
     exit 0
 }
 
@@ -1262,7 +1634,7 @@ if ($Setup) {
     }
     $prod = Ask-Id 'PRODUCTION (racks are logged to Excel from here)' $WarehouseId
     $fg   = Ask-Id 'FINISHED GOODS (cross-check; type - for none)' $FgId -Optional
-    $d    = (Read-Host "Check the Doomed tab (all sites) to tick Doomed in Excel automatically? y/n [$(if ($DoomedOn) { 'y' } else { 'n' })]").Trim()
+    $d    = (Read-Host "Run the Doomed watcher (records doomed racks and ticks Doomed in Excel; Warehouse Management > Doomed, all sites, only racks seen here)? y/n [$(if ($DoomedOn) { 'y' } else { 'n' })]").Trim()
     $doom = if ($d) { $d -match '^y' } else { $DoomedOn }
     $exeNow = if ($ErpExe) { $ErpExe } else { Find-ErpExe }
     $e = (Read-Host "ERP program [Enter = $(if ($exeNow) { $exeNow } else { 'not found - type the full path to the ERP .exe' })]").Trim().Trim('"')
@@ -1291,9 +1663,9 @@ if ($Setup) {
         ErpExe = $exe; PrinterName = $prn; WorkbookPath = $wbPath
     })
     if (-not $saved) { Write-Host "Couldn't save the settings to the shared folder - nothing was saved. Run -Setup again." -ForegroundColor Red; exit 1 }
-    Write-Host "`nSaved. Production: $($prod.Name) ($($prod.ID))   Finished Goods: $(if ($fg) { "$($fg.Name) ($($fg.ID))" } else { 'none' })   Doomed check: $(if ($doom) { 'on (starts working once the Doomed reader is added)' } else { 'off' })"
+    Write-Host "`nSaved. Production: $($prod.Name) ($($prod.ID))   Finished Goods: $(if ($fg) { "$($fg.Name) ($($fg.ID))" } else { 'none' })   Doomed watcher: $(if ($doom) { 'on' } else { 'off' })"
     Write-Host "Next:  -Install    (restarts the logger with these settings)"
-    if ($fg) { Write-Host "Then:  -TestRestart   (rebuilds the watcher copy with the Finished Goods list open too - or it happens at the next restart)" }
+    if ($fg) { Write-Host "(Finished Goods and Doomed each get their own hidden ERP copy when the logger starts; Production's copy is not touched.)" }
     exit 0
 }
 
@@ -1579,11 +1951,18 @@ try {
         if (-not $recent -and $seen.Add($rk.Serial)) { Add-Content $StateFile $rk.Serial }
     }
     Write-Host "$(Stamp) Watching '$WatchName' (ID $WarehouseId). $($seen.Count) racks already known. Stop with:  -Stop"
-    if ($FgId) { Write-Host "$(Stamp) Finished Goods check: '$FgName' (ID $FgId) every $FgCheckMinutes minutes." } else { Write-Host "$(Stamp) No Finished Goods warehouse set up (run -Setup to add one)." }
+    $script:Role['fg'].Enabled = [bool]$FgId
+    $script:Role['doomed'].Enabled = [bool]$DoomedOn
+    $script:Role['fg'].Next = (Get-Date).AddSeconds(100); $script:Role['doomed'].Next = (Get-Date).AddMinutes(5)     # first starts a little after Production is settled, one at a time
+    if (Test-Path $DoomedDoneFile) { Get-Content $DoomedDoneFile | ForEach-Object { if ($_) { [void]$script:DoomedDone.Add($_.Trim()) } } }
+    if ($FgId) { Write-Host "$(Stamp) Finished Goods watcher: its own hidden ERP copy on '$FgName' (ID $FgId), read every $FgReadMin minutes." } else { Write-Host "$(Stamp) No Finished Goods warehouse set up (run -Setup to add one)." }
+    if ($DoomedOn) { Write-Host "$(Stamp) Doomed watcher: its own hidden ERP copy on Warehouse Management > Doomed, read every $DoomedReadMin minutes (only racks seen here are recorded)." } else { Write-Host "$(Stamp) Doomed watcher is off (run -Setup to turn it on)." }
+    $script:LoggerStarted = Get-Date
 
     $prevJobs   = @{}
     $lastBeat   = Get-Date
     $script:LastOutboxTry = Get-Date
+    $script:BeatExtraAt = [datetime]::MinValue; $script:BeatExtra = @{}
     $watchUntil = $null
     $nextCheck  = Get-Date
     $lastCheck  = [datetime]::MinValue
@@ -1633,11 +2012,18 @@ try {
             }
         }
 
-        # 3b. Finished Goods cross-check (not while waiting for a just-printed rack)
-        if ($FgId -and -not $watchUntil -and (Get-Date) -ge $script:FgNext) {
-            $script:FgNext = (Get-Date).AddMinutes($FgCheckMinutes)
-            try { Invoke-FgCheck } catch { Note 'fg' "Finished Goods check hiccup ($($_.Exception.Message.Split([char]10)[0])) - will try again in $FgCheckMinutes minutes." }
+        # 3b. The extra watcher copies (never while waiting for a just-printed rack). Each is guarded, so a problem in one can never stop Production logging.
+        if (-not $watchUntil) {
+            if ($script:Role['fg'].Enabled -and (Get-Date) -ge $script:Role['fg'].Next) {
+                $script:Role['fg'].Next = (Get-Date).AddMinutes($FgReadMin)
+                try { Invoke-FgWatcher } catch { Note 'fgw' "Finished Goods watcher hiccup ($($_.Exception.Message.Split([char]10)[0])) - carrying on." }
+            }
+            if ($script:Role['doomed'].Enabled -and (Get-Date) -ge $script:Role['doomed'].Next) {
+                $script:Role['doomed'].Next = (Get-Date).AddMinutes($DoomedReadMin)
+                try { Invoke-DoomedWatcher } catch { Note 'dmw' "Doomed watcher hiccup ($($_.Exception.Message.Split([char]10)[0])) - carrying on." }
+            }
         }
+        if ($script:DoomedPending.Count -gt 0 -and ((Get-Date) - $script:LastDoomedXl).TotalSeconds -ge 15) { try { Sync-DoomedExcel } catch { } }
 
         # 4. Retry Excel every 10 seconds if anything is waiting.
         if ($script:Pending.Count -gt 0 -and ((Get-Date) - $script:LastExcelTry).TotalSeconds -ge 10) { Sync-Excel; Sync-Csv }
@@ -1651,7 +2037,17 @@ try {
         }
 
         # 5. Tell the host we're alive (heartbeat, once a minute) and copy the log to the share (every 5 minutes). Both skipped quietly if the share is down.
-        Write-FpHeartbeat 'rack-logger' $(if ($script:MissingSince) { 'error' } else { 'ok' }) @{ lastGoodRead = $(if ($script:LastGoodSaved -gt [datetime]::MinValue) { $script:LastGoodSaved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }); racksKnown = $seen.Count; waitingForExcel = $script:Pending.Count; pcClockOffsetSec = $script:FpClock.OffsetSec; watcherMissing = [bool]$script:MissingSince }
+        if (((Get-Date) - $script:BeatExtraAt).TotalSeconds -ge 60) {
+            $script:BeatExtraAt = Get-Date
+            $script:BeatExtra = @{
+                productionMb = (Get-ErpMb $script:WatcherPid)
+                fgWatcher = $(if (-not $script:Role['fg'].Enabled) { 'off' } elseif ($script:Role['fg'].Missing) { 'missing' } elseif ($script:Role['fg'].Pid) { 'ok' } else { 'starting' }); fgMb = (Get-ErpMb ($script:Role['fg'].Pid)); fgReadSec = $script:Role['fg'].LastReadSec
+                doomedWatcher = $(if (-not $script:Role['doomed'].Enabled) { 'off' } elseif ($script:Role['doomed'].Missing) { 'missing' } elseif ($script:Role['doomed'].Pid) { 'ok' } else { 'starting' }); doomedMb = (Get-ErpMb ($script:Role['doomed'].Pid)); doomedReadSec = $script:Role['doomed'].LastReadSec
+            }
+        }
+        $beat = @{ lastGoodRead = $(if ($script:LastGoodSaved -gt [datetime]::MinValue) { $script:LastGoodSaved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }); racksKnown = $seen.Count; waitingForExcel = $script:Pending.Count; pcClockOffsetSec = $script:FpClock.OffsetSec; watcherMissing = [bool]$script:MissingSince }
+        foreach ($k in $script:BeatExtra.Keys) { $beat[$k] = $script:BeatExtra[$k] }
+        Write-FpHeartbeat 'rack-logger' $(if ($script:MissingSince) { 'error' } else { 'ok' }) $beat
         Copy-FpLogToShare $LogFile "logs\$Pc\RackLogger_log.txt"
 
         if (((Get-Date) - $lastBeat).TotalMinutes -ge 30) { Write-Host "$(Stamp) Still watching ($($seen.Count) racks known)."; $lastBeat = Get-Date }
@@ -1664,7 +2060,7 @@ catch {
 }
 finally {
     # Runs on -Stop, Ctrl+C or an error: put the watcher copy back (minimized, on the taskbar).
-    try { $w = Get-ErpWindows | Where-Object { $_.Current.Name.Contains($Marker) } | Select-Object -First 1; if ($w) { Show-Watcher $w } } catch { }
+    try { foreach ($mk in $Marker, $FgMarker, $DoomedMarker) { $w = Get-ErpWindows | Where-Object { $_.Current.Name.Contains($mk) } | Select-Object -First 1; if ($w) { Show-Watcher $w } } } catch { }
     Sync-Csv
     if ($script:Pending.Count -gt 0) { Write-Host "$(Stamp) $($script:Pending.Count) rack(s) never reached Excel: $(($script:Pending | ForEach-Object { $_.Serial }) -join ', ')  (they ARE in the history file or its outbox)" }
     if (Test-FpOutboxWaiting) { Write-Host "$(Stamp) Some lines are still waiting on this PC to be sent to the shared folder ($(Get-FpLocalDir 'outbox')). They are sent the next time the logger runs and the share is reachable." }
