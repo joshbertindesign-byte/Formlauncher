@@ -19,13 +19,31 @@ Decided with the owner:
 
 - **The admin sets up every terminal**, with scripts kept in the shared folder: quick for an admin, not a one-button install for operators.
 - `Setup-Terminal.ps1` asks what the PC is for, copies that role's scripts onto the PC, runs the role's own setup, and **records the PC**: name, Windows user, screens and sizes, printers, network, whether the ERP, Excel and Edge are there. Every re-setup is kept (history file), never overwritten without a trace.
-- **The app lists terminals that registered themselves.** No adding terminals by hand in the app. Admins name, group and move them. This matches the platform's own rules (terminals can be renamed and retired but never changed or deleted, `docs/RETIRING-TERMINALS-AND-SITES.md`).
+- **One terminal record, two ways in that meet in the middle (decided with the owner, 1 Dec 2026).** A PC **registers itself** through `Setup-Terminal.ps1`. An admin can also **create a placeholder** for a terminal that is planned but has no PC yet. A placeholder is a point on the map until it is **mapped to a real registered PC**. There is no other way to end up with a terminal, so the two cannot drift apart (section 1c). Terminals can be renamed and retired but never changed or deleted (`docs/RETIRING-TERMINALS-AND-SITES.md`).
 
 Still to decide:
 
-1. **Where the records go so the platform can read them.** The draft writes `registered\<PC>.json` next to the script. The platform reads its own `_terminals/` check-ins. Options: the platform reads the setup records as a read-only side file, or the setup record is linked by the platform terminal ID the admin types in (the draft already asks for it).
+1. **Where the records go so the platform can read them.** The draft writes `registered\<PC>.json` next to the script. The platform reads its own `_terminals/` check-ins. **Direction chosen 1 Dec 2026 (section 1c):** the platform reads the setup records as a read-only side file (the list of registered PCs), and the mapping of a registered PC to a placeholder is what links a PC to a terminal ID. The detailed file formats are still to be written.
 2. ~~**The ERP floor PC can't reach the share.**~~ **Resolved 1 Dec 2026:** it stays on its own subnet, but the subnets are routed and it reaches the share by the host's IP address (see section 1b and `ops/terminal-setup/SHARE-ACCESS.md`). Its record and output can go to the share directly; no USB copy needed.
 3. **Roles beyond the rack logger**: scan PC export (`docs/roadmap/scan-import.md`), Outlook mail export (section 4), text/email sender on the host (sections 3–4).
+
+## 1c. Terminal records: placeholders and mapping (decided 1 Dec 2026)
+
+Creating terminals only by hand, or only by self-registration, would leave two lists to keep in step. So there is **one terminal record** with a state:
+
+| State | What it is |
+|---|---|
+| **Placeholder** | Created by an admin in the app: terminal ID, name, site, group, and how its data is collected (forms only, email inbox, file feed, device; see `docs/roadmap/terminal-setup-app.md`). It shows **as a point on the map** with no PC behind it. |
+| **Registered PC** (unmapped) | A PC that has run `Setup-Terminal.ps1`: its record (name, screens, printers, network, what is installed) is listed in the app under **PCs not yet mapped**. It is not a terminal yet. |
+| **Mapped** | An admin has linked a registered PC to a placeholder (from the app, or by picking the placeholder from a list at the end of the setup script, with no typing). This is the only way a PC becomes a terminal. |
+| **Active** | The mapped PC is checking in. |
+| **Retired** | As today: the record stays, the ID is never reused. |
+
+Rules:
+- A registered PC with no placeholder can be turned into one in a click (a placeholder pre-filled from the PC, then mapped), so nothing is typed twice.
+- **A mapping is permanent**, like a terminal's ID and site (`docs/DEPLOYMENT.md`, F20): to replace a PC, retire the terminal and create or map a new one.
+- The terminal ID is checked against every ID ever used, retired ones included, when the placeholder is created. The site is chosen then, once.
+- A placeholder that was never mapped can be retired like any terminal.
 
 ## 1b. Terminal connection and hosting: open items (from 1 Dec 2026)
 
