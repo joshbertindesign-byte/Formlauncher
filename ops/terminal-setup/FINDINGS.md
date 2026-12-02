@@ -39,6 +39,14 @@ The rack gets its serial when it **enters** the warehouse, and no screen the ope
   - The date filter is **not** visible to accessibility (the edit boxes found belong to other controls), so a script can't set it. The list showed about five weeks, so the filter was wider than "today"; what the person had set is not recorded.
 - **Two copies of the ERP run fine on one seat**, which is what makes the hidden watcher possible.
 
+## Ideas found while looking for a sturdier way to read the ERP (2 Dec 2026, logged only, nothing built)
+
+Background: hidden ERP copies (one per list) proved fragile: a copy the logger starts opens tiny (about 282x182) and some stay grey and blank; windows in front can cover the row to click. So other routes into the same data are being looked for.
+
+- **The ERP has a central Warehouse Search** (main tab "Warehouse Search", opened from the Search group in the left menu; screenshot from the QC terminal, 2 Dec 2026). It is a form, not a list tab. **Search Criteria > Common:** Scan, Serial Nr, Warehouse name; a "Stored in warehouse" group with "No storage area", "Scan Warehouse or Article" and **"or choose Warehouse"** (a drop-down; it showed "Finished Goods Abilene"); **Type** boxes (Warehouse, Collection Warehouse, Article); state boxes (Movable, Delivered, **Doomed**, Used, Stop storage, Stop removal, **Active**, ticked in the shot). A second sub-tab is **Articles**. A **Search** button fills **Search Results** below: a paged list ("1 of 17897" records, first/previous/next/last, a refresh icon, Quick Search, filter, column chooser and sort icons), columns Description, **Location**, **Serial Nr**, Article Number, Variants, Articlename, Article Number (second), Amount and more. **OK** and **Cancel** buttons at the bottom.
+- **Why it matters (unverified, not built):** it reaches any warehouse by choosing it, and the state boxes include Doomed, so one screen might read Finished Goods, Doomed racks and Production without a copy per list or any tab switching. Open questions: whether the result grid is exposed to Windows accessibility like the Warehouses list, whether the drop-down and tick boxes can be set from a script, whether Doomed means "doomed ones only" when ticked, how a result is paged (17897 records), and whether the screen has an export.
+- Still unchecked: any Export, Excel, Print or Report entry on the lists and menus; copying rows with Ctrl+A / Ctrl+C; a read-only database login from the ERP vendor or IT (the most robust route).
+
 ## Windows and Office details that bit us
 
 - Excel can only be reached from a PowerShell window at the **same level**: an "Run as administrator" window can't see the user's Excel (`MK_E_UNAVAILABLE`). The logger is started through Explorer and a small `.vbs` file so it never runs elevated.
