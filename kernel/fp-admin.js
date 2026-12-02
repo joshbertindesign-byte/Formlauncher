@@ -398,7 +398,7 @@
       },
       right(prev) {
         header(prev, 'About updates');
-        prev.appendChild(side('A new version of the platform comes as a release zip (kernel-0.73.0.zip). Put it in the data folder\'s updates folder (or use + put a release zip) and install it here. Installing checks every file, writes the release to runtime, and switches every page to it; each terminal reloads by itself once nothing unsaved is on its screen.',
+        prev.appendChild(side('A new version of the platform comes as a release zip (kernel-0.73.1.zip). Put it in the data folder\'s updates folder (or use + put a release zip) and install it here. Installing checks every file, writes the release to runtime, and switches every page to it; each terminal reloads by itself once nothing unsaved is on its screen.',
           el('h4', null, 'Going back'), `The three newest releases are kept. Using an older one switches every terminal back the same way. This editor runs ${FP.version}.`));
       },
     });
@@ -723,7 +723,7 @@
         row.append(pill(i.level === 'good' ? 'Good' : i.level === 'warn' ? 'Warning' : 'Problem', i.level === 'good' ? 'good' : i.level === 'warn' ? 'warn' : 'bad'), el('span', 'nm', i.area), el('span', 'what', i.text + (i.path ? ` (${i.path})` : '')));
         c1.appendChild(row);
       });
-      if (r.worst === 'problem') c1.appendChild(el('p', 'ffe-note', 'A problem file can be put back from a backup: use "Fill the gaps" below. It replaces only damaged files and keeps a copy of each.'));
+      if (r.worst === 'problem') c1.appendChild(el('p', 'ffe-note', 'A problem file can be put back from a backup below: "Fill the gaps" replaces damaged data files and keeps a copy of each. A runtime page file (boot.js, launcher.html, editor.html) is put right by "Replace from the backup", or by installing the release again in Admin > Updates.'));
     }
     wrap.appendChild(c1);
 
@@ -2508,5 +2508,5 @@
   FP.editor.places = { pane: places };
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-admin'] = '0.73.0';
+  (window.FP.modules = window.FP.modules || {})['fp-admin'] = '0.73.1';
 })();

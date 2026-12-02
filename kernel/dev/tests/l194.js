@@ -37,7 +37,10 @@ const start = require('./dummies/base.js');
     await H.put(R, 'launch.html', '<html></html>');
     await H.put(R, 'runtime/releases.js', 'window.FP_RELEASES = ' + JSON.stringify({ current: '9.9.9', kept: ['9.9.9'] }) + ';\n');
     await H.put(R, 'runtime/9.9.9/a.js', js);
-    await H.put(R, 'runtime/9.9.9/release.json', JSON.stringify({ version: '9.9.9', files: { 'a.js': await H.sha(js) } }));
+    // as the installer lays a release out: .js in the release folder, boot.js and the page shells at the top of runtime/, the release's own page files only in its zip
+    await H.put(R, 'runtime/boot.js', '/* boot */');
+    await H.put(R, 'runtime/launcher.html', '<html>launcher shell</html>');
+    await H.put(R, 'runtime/9.9.9/release.json', JSON.stringify({ version: '9.9.9', files: { 'a.js': await H.sha(js), 'boot.js': await H.sha('/* boot */'), 'shell-launcher.html': await H.sha('<html>launcher shell</html>'), 'launcher.html': await H.sha('not installed anywhere') } }));
   });
   const files = () => p.evaluate(async () => (await window.__h.walk(window.__root)).map(x => x[0]));
   const all = await files();
@@ -64,12 +67,13 @@ const start = require('./dummies/base.js');
     await H.put(R, d2, (await H.text(R, d2)) + '{"v":1,"entryId":"NEWER-1","entry":"x.y","writtenAt":"2026-11-24T08:59:00Z"}\n');
     await H.put(R, 'data/only-here/2026-11-24/T9.jsonl', '{"a":1}\n');
     await H.put(R, 'runtime/9.9.9/a.js', '/* changed */');
+    await H.put(R, 'runtime/launcher.html', '<html>changed</html>');
   }, [day0, day1, day2, lib0]);
   r = await p.evaluate(() => FP.health.check());
   const probs = r.items.filter(i => i.level === 'problem').map(i => i.path);
   expect('the check finds the empty day file', probs.includes(day0), probs);
   expect('and the unreadable library file', probs.includes(lib0), probs);
-  expect('and the changed runtime file', probs.includes('runtime/9.9.9/a.js'), probs);
+  expect('and the changed runtime files (a release file, and a page shell kept at the top of runtime)', probs.includes('runtime/9.9.9/a.js') && probs.includes('runtime/launcher.html') && !probs.includes('runtime/boot.js') && !probs.some(x => /launcher\.html$/.test(x) && x !== 'runtime/launcher.html'), probs);
   expect('the worst is a problem', r.worst === 'problem', r.worst);
   expect('a missing day file is not seen by the check alone (it is gone), the files that are there still read', !probs.includes(day1) && !probs.includes(day2), probs);
 
@@ -93,7 +97,7 @@ const start = require('./dummies/base.js');
   expect('gaps: each replaced file is kept first', aside.some(f => f.endsWith('/' + lib0)) && aside.some(f => f.endsWith('/' + day0)), aside);
   expect('gaps: a restore report is written', (await files()).some(f => /^_health\/restore-/.test(f)), await files());
   r = await p.evaluate(() => FP.health.check());
-  expect('after the gaps are filled the check finds no problem', r.counts.problem === 0, r.items.filter(i => i.level === 'problem'));
+  expect('after the gaps are filled only the runtime page file is left (a page file at the top of runtime differs normally after an update, so the gaps are not filled with it)', r.items.filter(i => i.level === 'problem').map(i => i.path).join() === 'runtime/launcher.html', r.items.filter(i => i.level === 'problem'));
 
   // 4. Replace: every file that differs, with a copy of the newer one kept.
   plan = await p.evaluate(() => FP.health.compare(window.__src));
@@ -101,6 +105,8 @@ const start = require('./dummies/base.js');
   const rep2 = await p.evaluate(() => FP.health.restore(window.__src, { mode: 'replace' }));
   expect('replace: the files that differ are replaced and kept aside', rep2.verified && rep2.replaced === plan.differ.length && rep2.keptAside === plan.differ.length && /^_before-restore-/.test(rep2.asideFolder), rep2);
   const back = await p.evaluate(async ([d2, folder]) => ({ now: await window.__h.text(window.__root, d2), kept: await window.__h.text(window.__root, folder + '/' + d2) }), [day2, rep2.asideFolder]);
+  r = await p.evaluate(() => FP.health.check());
+  expect('replace puts the page file back too: no problem left', r.counts.problem === 0, r.items.filter(i => i.level === 'problem'));
   expect('replace: the file is the backup\'s and the newer one is kept', !/NEWER-1/.test(back.now) && back.now.length === before2.length && /NEWER-1/.test(back.kept), { now: back.now.length, kept: back.kept && back.kept.length });
 
   // 5. A new empty folder.

@@ -119,15 +119,23 @@
         if (!man || !man.files) add('problem', 'Runtime', `Release ${cur} is missing its release.json: it cannot start.`, `runtime/${cur}/release.json`);
         else {
           let wrong = 0;
+          // Where the installer puts each file: the .js files in the release's folder; boot.js and the three page shells (named
+          // shell-*.html in the release) at the top of runtime/; the release's own launcher.html, editor.html and kernel-test.html are only in its zip.
+          const SHELLS = { 'shell-launcher.html': 'launcher.html', 'shell-editor.html': 'editor.html', 'shell-kernel-test.html': 'kernel-test.html' };
+          const where = name => name === 'boot.js' ? 'runtime/boot.js' : SHELLS[name] ? `runtime/${SHELLS[name]}` : /\.js$/.test(name) ? `runtime/${cur}/${name}` : null;
+          let checked = 0;
           for (const [name, hash] of Object.entries(man.files)) {
-            const f = files.get(`runtime/${cur}/${name}`);
-            if (!f) { wrong++; add('problem', 'Runtime', `Release ${cur}: ${name} is missing.`, `runtime/${cur}/${name}`); continue; }
+            const at = where(name);
+            if (!at) continue;
+            checked++;
+            const f = files.get(at);
+            if (!f) { wrong++; add('problem', 'Runtime', `Release ${cur}: ${at.replace(/^runtime\//, '')} is missing.`, at); continue; }
             if (window.crypto && crypto.subtle) {
               const got = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await f.read())), b => b.toString(16).padStart(2, '0')).join('');
-              if (got !== hash) { wrong++; add('problem', 'Runtime', `Release ${cur}: ${name} is not as installed (damaged or changed).`, `runtime/${cur}/${name}`); }
+              if (got !== hash) { wrong++; add('problem', 'Runtime', `Release ${cur}: ${at.replace(/^runtime\//, '')} is not as installed (damaged or changed).`, at); }
             }
           }
-          if (!wrong) add('good', 'Runtime', `Release ${cur}: all ${Object.keys(man.files).length} files are as installed.`);
+          if (!wrong) add('good', 'Runtime', `Release ${cur}: all ${checked} installed files are as installed.`);
         }
       }
     } else if (tops.has('runtime')) add('problem', 'Runtime', 'runtime/releases.js is missing: the platform does not know which release to run.', 'runtime/releases.js');
@@ -289,5 +297,5 @@
   FP.health = { check, fromDir: sourceFromDir, fromZip: sourceFromZip, compare, restore, damage };
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-health'] = '0.73.0';
+  (window.FP.modules = window.FP.modules || {})['fp-health'] = '0.73.1';
 })();

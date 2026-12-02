@@ -375,5 +375,5 @@ table{border-collapse:collapse;width:100%}td{border-top:1px solid gainsboro;padd
   FP.editor.help = help;
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-help'] = '0.73.0';
+  (window.FP.modules = window.FP.modules || {})['fp-help'] = '0.73.1';
 })();
