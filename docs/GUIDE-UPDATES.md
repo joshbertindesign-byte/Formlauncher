@@ -1,6 +1,6 @@
 # Text to add to the User Guide and the Architecture Spec
 
-The two PDFs in `Forms b/` can't be edited from this repo, so here is the wording to add when you next revise them. It covers 0.64 to 0.73. Section
+The two PDFs in `Forms b/` can't be edited from this repo, so here is the wording to add when you next revise them. It covers 0.64 to 0.74. Section
 names are suggestions.
 
 ## Glossary (new terms)
@@ -84,3 +84,8 @@ names are suggestions.
 
 - **Guide, Admin > Health:** **Check the data folder** reads every file and reports Good, Warning or Problem (empty or unreadable files, changed entries, a release that does not match its install, conflict copies, future-dated files, no admin); it writes only `_health/last-check.json`. **Restore the whole share from a backup:** choose a dated backup folder or the zip; the page compares it with the share; then **Fill the gaps** (adds missing, replaces only damaged files), **Replace from the backup** (type RESTORE; replaces every file that differs) or **Restore into a new empty folder** (then Change data folder on each terminal). Admins only; close launchers elsewhere first.
 - **Spec:** new editor module `fp-health.js` (`FP.health.check, fromDir, fromZip, compare, restore, damage`). A restore never deletes: a replaced file is first copied to `_before-restore-<time>/`, every written file is read back and compared, and a report goes to `_health/restore-<time>.json`. Files only in the share are left alone. The share's own `_before-restore-*` and `_health` folders are never compared or restored.
+
+## Reports (0.74.0)
+
+- **Guide, Admin > Reports:** a report is a set of sections (a table read from a structure: its rows, a week or last days, a filter, grouping, totals; or a form or board) that asks for a week or date. **New report** and **Edit** make one (publisher or above); **Run…** asks for the week and shows it; **Print**; every run is recorded under **Recent runs**. A report is published, versioned and retired like a form. The Test pack includes "Weekly production" to try.
+- **Spec:** new definition kind `report` (library/report/<id>/…), with `params`, `sections`, and reserved `recipients`, `schedule`, `channels`; new built-in structure `report-runs`; new kernel module `fp-reports.js` (`FP.reports`). Reports count as users of the structures and forms they name (Clean-up, retire checks). Email, PDF, text, center-duty and form-element callers are planned: `docs/roadmap/reports.md`.

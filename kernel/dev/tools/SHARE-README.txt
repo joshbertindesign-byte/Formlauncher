@@ -41,7 +41,7 @@ scripts, the bridge kits and the documentation. Unzip it and you have the share.
 TRYING IT OUT: THE TEST PACK
  packs/Test pack.json is a complete example with made-up data: profiles, lines, needs, shifts, runs, hour checks,
  racks, partial racks, the needs board, trace and production report, two terminal groups, four responsibility
- centers with an escalation ladder, and two instruction files in the media library.
+ centers with an escalation ladder, two instruction files in the media library, and a sample report (Admin > Reports: Weekly production).
  1. Use a TEST folder only (Admin > Test folder marks one; it lets the pack add six test people).
  2. In the editor open Admin > Packs, choose "Test pack.json" and install. Installing again changes nothing.
  3. Test people (PIN): Sam Supervisor 135790, Quinn Quality 975310, Mo Manager 579135, Olive Operator 246802,

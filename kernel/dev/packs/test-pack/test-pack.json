@@ -4729,6 +4729,9 @@
    "id": "weekly-production",
    "def": {
     "title": "Weekly production (test pack)",
+    "sites": [
+     "all"
+    ],
     "note": "Made-up data from the Test pack.",
     "params": [
      {

@@ -1,6 +1,6 @@
 # Roadmap: Reports (a report definition that can view, make a PDF, send an email, and later send a text)
 
-Status: **Agreed direction, not built (owner, 2 Dec 2026).** Decided: a report is a library definition; sections can be an existing display form or a table straight from a structure; any form may run a report on save; PDF by the host with Edge headless (to test); the weekly report is Monday 07:00 to start and is adjustable because it is a definition. Still open: recipients (question 4). Replaces the idea that the weekly schedule report is special: it is one report among many.
+Status: **Build step 1 done in 0.74.0** (the `report` definition kind, `report-runs`, Admin > Reports: list, make, run with a week or date, print, history; a sample report in the Test pack). Steps 2 onward (email, callers, PDF, text) not built. Agreed direction (owner, 2 Dec 2026). Decided: a report is a library definition; sections can be an existing display form or a table straight from a structure; any form may run a report on save; PDF by the host with Edge headless (to test); the weekly report is Monday 07:00 to start and is adjustable because it is a definition. Still open: recipients (question 4). Replaces the idea that the weekly schedule report is special: it is one report among many.
 
 ## What the owner asked for
 
@@ -83,3 +83,12 @@ The channel is reserved (`outbox/text/`, the same job contract). No service is c
 4. **Recipients:** center members plus fixed addresses in approved domains; is a person's own email enough, or must a center hold a shared mailbox address as well?
 5. **The weekly report's day and time**, and whether admins also want it on screen on the schedule display.
 6. **PDF:** may the host run Edge headless to make PDFs (to be tested on the host)?
+
+## Built in 0.74.0 (step 1)
+
+- `kernel/fp-reports.js`: `FP.reports.check, list, resolveParams, run, render, print, runs`. A report definition (`kind: 'report'`, `sites` like every definition) has `params` (week, date, text, number; defaults `thisWeek`, `lastWeek`, `today`, `yesterday`), `sections` (a table from a structure, or a form) and room for `recipients`, `schedule`, `channels` (shape-checked only).
+- A table section: `structure`, `source` (`items` or `entries`), `window` (`week` by the week parameter, `days`, or `all`; by `lastAt`/`writtenAt` or a named date value), `filter` (a formula), `group`, `columns` (a value name or a formula, with a total: sum, count, avg, min, max), `sort`, `limit`.
+- A form section shows the form read-only. **Not yet:** passing the report's week to a form section; a form section in email or print output is as rendered on screen.
+- A section that fails says why; the other sections still run. Every run is an entry of the built-in structure `report-runs` (report, version, key, parameters, caller, state, problems). `run(id, params, { once: true })` does nothing if the same key already ran.
+- A structure read only by a report is not offered for retiring in Admin > Clean-up; a report using a retired structure is refused at publish.
+- Admin > Reports: list, **New report** and **Edit** (a structured editor), **Run** with parameters, **Print**, **Retire**, and the recent runs. Reports are not on the editor's map yet (Find, drafts).

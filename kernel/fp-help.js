@@ -26,6 +26,11 @@
       id: 'changed', title: 'What changed',
       intro: 'What is different in the last ten releases, in plain words. Each says who it is for: builders make the forms in the editor; operators fill them in on a terminal.',
       blocks: [
+        { h: '0.74 · Reports', who: 'Admins and publishers (people who build); anyone can see a printed report', list: [
+          'Admin > Reports makes and runs reports. A report is a set of sections: a table read from a structure (this week\'s items, a filter, grouped by line, with totals), or a form or board shown as it is. When you run it you choose the week or date.',
+          'Run shows the report on screen and Print prints it (always in the day look). Every run is kept under Recent runs, with the week it was for.',
+          'A report is published and versioned like a form, so you can change it any time and see which version made which run. Sending it by email or as a PDF, and running it from a form or a center\'s duty, come in later releases. The Test pack has a sample, Weekly production.',
+        ] },
         { h: '0.73 · Check the data folder, and restore from a backup', who: 'Admins', list: [
           'Admin > Health reads every file in the shared folder and says Good, Warning or Problem for each thing it finds: empty or unreadable files, entries changed after they were saved, a platform release that does not match its install, sync conflict copies, files dated in the future, no admin. It changes nothing.',
           'Restore: choose a backup the nightly script made (a dated folder, or the zip) and it shows how the backup and the share differ. Then choose: Fill the gaps (adds missing files, replaces only damaged ones, never a good one), Replace from the backup (type RESTORE; every file that differs), or Restore into a new empty folder (this folder is not touched; then use Change data folder on each terminal). The whole share is restored, not parts.',
