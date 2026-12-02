@@ -703,12 +703,11 @@ function Ensure-LargeWindow($h) {
     [RL.W32v6]::GetWindowRect($h, [ref]$r) | Out-Null
     $w = $r.Right - $r.Left; $ht = $r.Bottom - $r.Top
     if ([RL.W32v6]::IsIconic($h) -or $w -lt 1000 -or $ht -lt 600) {
-        $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-        $nw = [Math]::Min(1600, $wa.Width); $nh = [Math]::Min(900, $wa.Height)
-        if ([RL.W32v6]::IsIconic($h)) { [RL.W32v6]::ShowWindow($h, 9) | Out-Null }
-        [RL.W32v6]::SetWindowPos($h, [IntPtr]::Zero, $wa.Left, $wa.Top, $nw, $nh, 0x44) | Out-Null    # SWP_NOZORDER | SWP_SHOWWINDOW
-        Write-Host "$(Stamp)   ERP copy was small (${w}x${ht}) - resized to ${nw}x${nh}"
-        Start-Sleep -Seconds 2
+        # Maximize it, the same thing a person does by hand (a plain resize left some copies blank).
+        if ([RL.W32v6]::IsIconic($h)) { [RL.W32v6]::ShowWindow($h, 9) | Out-Null; Start-Sleep -Milliseconds 500 }
+        [RL.W32v6]::ShowWindow($h, 3) | Out-Null
+        Write-Host "$(Stamp)   ERP copy was small (${w}x${ht}) - maximized it"
+        Start-Sleep -Seconds 3
     }
 }
 
@@ -1027,7 +1026,7 @@ function Get-RoleErp([string]$role) {
     if ($w) { $r.Pid = $w.Current.ProcessId; if ($HideWatcher) { Hide-Watcher $w } }
     return $w
 }
-function Get-ErpMb($procId) { try { return [int]((Get-Process -Id $procId -ErrorAction Stop).WorkingSet64 / 1MB) } catch { return '' } }
+function Get-ErpMb($procId) { if (-not $procId) { return '' }; try { return [int]((Get-Process -Id $procId -ErrorAction Stop).WorkingSet64 / 1MB) } catch { return '' } }
 
 function Start-ErpSession([string]$what) {
     # Starts a new ERP copy, logs in with the saved login and waits until its Warehouses list answers (the same steps as Restart-Watcher).
@@ -1105,7 +1104,7 @@ function Start-FgWatcher {
         $main = $s.Main
         $bar = $main.FindFirst($Scope::Descendants, (New-Cond $AE::NameProperty $ToolbarName))
         if ($bar) { try { [Acc]::Press([IntPtr]$bar.Current.NativeWindowHandle, 'Open warehouses in new window') | Out-Null } catch { } }
-        $fcell = Find-WarehouseCell $main $FgId $FgName
+        $fcell = Wait-For { $m2 = Find-TopWindow $s.Pid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 $FgId $FgName } } 30      # the list can still be filling in
         if (-not $fcell) { throw "'$FgName' (ID $FgId) isn't on the Warehouses list" }
         Open-WarehouseRow $s.Mh $s.Pid $fcell $FgName
         $scr = Wait-For { Find-Screen (Find-TopWindow $s.Pid '*ProvenSys*') $FgName } 45
