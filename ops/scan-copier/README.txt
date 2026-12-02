@@ -1,30 +1,53 @@
-FORM PLATFORM SCAN COPIER 0.1 (test build, not yet run on the real scanning PC)
+FORM PLATFORM SCAN COPIER 0.2 (test build, not yet run on the real scanning PC)
 
 What it does
-  Copies NEW scanner files (.png and .tls) from the scanning PC's DOC\Samples folder to the shared folder.
-  It only COPIES. It never moves, changes or deletes anything in DOC\Samples, and it never touches DOC.mdb.
-  Files that already exist when you do step 1 are NEVER copied (no backlog). Only files that appear after.
+  1. Copies NEW scanner files (.png and .tls) from DOC\Samples to the shared folder. Copy only: it never moves, changes or
+     deletes anything in DOC\Samples. Files that exist when you do step 1 are never copied (no backlog).
+  2. Exports the measurements to CSV files (one pair per data day, same format and rules as the old PowerShell script),
+     reading a TEMPORARY COPY of DOC.mdb (never the original), and puts them on the share.
+  The export is a port of the old script. It was checked by rebuilding a real exported file from its own rows: identical to
+  the byte. The database reading and the share are not checked until you run it, so steps 5 and 6 below compare it with the
+  old script before you rely on it.
 
 One-time, on the scanning PC, signed in as the user who runs the scanner software
   Save the share password in Windows (type in Command Prompt, replacing the two placeholders; do not send me the password):
       cmdkey /add:SERVER /user:SHAREUSER /pass:SHAREPASSWORD
 
-Steps (double-click each file, in this order)
-  Step 2 is safe at any time: it copies nothing, and it tells you whether the share folder can be reached.
+Scanner files: double-click these in order
   1  Set-Starting-Point-RUN-ONCE   Marks "now" as the starting line. Run it ONCE. Running again changes nothing.
-  2  Check-Only-Copies-Nothing     Reports how many files WOULD be copied. After step 1 this should be a small number.
+  2  Check-Only-Copies-Nothing     Says whether the share can be reached and how many files WOULD be copied.
+                                   (Before step 1 that number is huge: expected. After step 1 it should be small.)
   3  Copy-New-Files-Once           Copies what is waiting, then stops.
-  4  Keep-Copying-Leave-Window-Open  Checks every minute. Closing the window stops it. (Scheduling it comes later.)
+  4  Keep-Copying-Leave-Window-Open  Every minute: copies new scanner files. If export_start is set in the settings it
+                                   also runs the export every 15 minutes. Closing the window stops it.
+
+CSV export: check it against the old script BEFORE you switch over
+  5  Export-Test-Changes-Nothing   Writes CSV files to %LOCALAPPDATA%\FpScanCopy\export-test, starting at export_start.
+                                   Changes no records, sends nothing to the share.
+  6  Compare-With-Old-Script       Compares those files with the old script's. To get comparable files, run the OLD script
+                                   once into an EMPTY folder (set its $outDir to a new empty folder and its $startDate to
+                                   the same date as export_start, ideally two or three days ago). It then says, day by day,
+                                   "identical", "same rows in a different order", or "DIFFERENT".
+                                   The newest day may differ slightly if scanning went on between the two runs: that is normal.
+                                   Send me anything that says DIFFERENT.
+  7  Export-Once                   The real thing, once: writes the CSV files, remembers how far it got, sends them to the share.
+
+Switching over from the old script (only after step 6 looks right)
+  - To carry on exactly where the old script stopped, copy its file  ...\_state\last-export.json  into
+    %LOCALAPPDATA%\FpScanCopy\  before the first real export. Without it, the export starts at export_start.
+  - Then switch the old scheduled task OFF. Only one of them should write the CSV files.
 
 Safety
-  A file is copied only after it has not changed for 60 seconds (the scanner may still be writing it).
-  Each file is copied under a temporary name, size-checked, then renamed. A half-copied file never appears under its real name.
-  If the share is off, nothing is lost: the files stay where they are and go across when the share is back.
-  If a file with the same name but a different size is already on the share, it is NOT overwritten; it is reported once.
+  A scanner file is copied only after it has not changed for 60 seconds. Each file is copied under a temporary name,
+  size-checked, then renamed. If the share is off nothing is lost: scanner files stay where they are, CSV files wait in
+  %LOCALAPPDATA%\FpScanCopy\csv-outbox, and everything is sent when the share is back.
+  A file with the same name but a different size already on the share is NOT overwritten; it is reported once per run.
   Without step 1, steps 3 and 4 refuse to run, so the old 7 GB can never be sent by accident.
+  Licence key files and the scanner software's settings are never copied: only .png and .tls files are.
 
-Where it keeps its notes
-  %LOCALAPPDATA%\FpScanCopy\   log.txt (what it did), copied.txt (what it has sent), baseline.txt (the starting line).
-  Always run it as the same Windows user. To start over, delete that folder (then do step 1 again).
+Where it keeps its notes (always run it as the same Windows user)
+  %LOCALAPPDATA%\FpScanCopy\   log.txt, copied.txt, baseline.txt, last-export.json, heartbeat.json, csv-outbox, export-test
+  The export's heartbeat is also copied to the share, in a _state folder beside the CSV files, like the old script's.
+  To start over, delete that folder (then do step 1 again).
 
 Settings: fp-scan-copy.ini, next to the program. See fp-scan-copy.ini.example.
