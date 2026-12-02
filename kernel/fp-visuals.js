@@ -1071,5 +1071,5 @@
   window.addEventListener('scroll', hideTip, { passive: true, capture: true });
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-visuals'] = '0.73.1';
+  (window.FP.modules = window.FP.modules || {})['fp-visuals'] = '0.74.0';
 })();
