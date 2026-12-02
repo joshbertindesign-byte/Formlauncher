@@ -1286,7 +1286,7 @@ function Invoke-DoomedWatcher {
         if (-not $serial -or $script:DoomedDone.Contains($serial)) { continue }
         if (-not $seen.Contains($serial)) { $skipped++; continue }                          # ours only: racks this terminal has seen in Production
         $rk = ConvertTo-RackObject $row
-        try { Add-EventRow 'Doomed' '' '' $rk $true $source ([string]$row['Change date']) ([string]$row['Doomed reason']) ([string]$row['Location']) } catch { Write-Host "  $(Stamp) Couldn't queue the Doomed event for $serial: $($_.Exception.Message)"; continue }
+        try { Add-EventRow 'Doomed' '' '' $rk $true $source ([string]$row['Change date']) ([string]$row['Doomed reason']) ([string]$row['Location']) } catch { Write-Host "  $(Stamp) Couldn't queue the Doomed event for ${serial}: $($_.Exception.Message)"; continue }
         [void]$script:DoomedDone.Add($serial); Add-Content $DoomedDoneFile $serial
         [void]$script:DoomedPending.Add($serial)
         $new++
