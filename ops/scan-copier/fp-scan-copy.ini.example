@@ -1,0 +1,8 @@
+; Copy this file to fp-scan-copy.ini (same folder as fp-scan-copy.exe) and fill it in.
+; Lines starting with ; are ignored.
+source=C:\Users\Public\DOC\Samples
+dest=\\SERVER\Share\terminal-data\Scanner
+extensions=png,tls
+stable_seconds=60
+interval_seconds=60
+; state=C:\some\folder      (optional; default is the user's own FpScanCopy folder)
