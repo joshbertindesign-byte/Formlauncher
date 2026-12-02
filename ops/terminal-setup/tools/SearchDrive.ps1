@@ -9,19 +9,21 @@
           a) the Enter key sent to the scan box,   b) a mouse click posted to the Search button (no real mouse),
           c) a button-click message to the Search button,   d) a real mouse click on the button (moves your mouse; skip with -NoRealClick);
      4. press the results toolbar's Refresh button and see that the list is still there;
-     5. put the original warehouse back and search again (skip with -RestoreTo '').
+     5. optionally put another warehouse back and search again (-RestoreTo, off by default).
   Each step says PASS or FAIL and what it saw. It changes nothing except the search box and the search that is run on that screen.
 
-  BEFORE YOU RUN IT: your NORMAL ERP window, Search > Warehouse Search, Common tab, with a search already run for ONE warehouse (for example
-  Production Abilene). Pick -Warehouse as a DIFFERENT warehouse's ID (default 110040 = Finished Goods Abilene, which has a long list), so a change
-  can be told from no change. Keep the rack logger stopped and your hands off the keyboard and mouse while it runs (about a minute).
+  BEFORE YOU RUN IT: your NORMAL ERP window, Search > Warehouse Search, Common tab, with a search already run (the same warehouse is fine). It
+  asks for -Warehouse (default 28410 = Production Abilene, a short list that is instant by hand). NEVER use Finished Goods Abilene (110040): it has
+  about 17,900 racks and the search locks the screen for a long time. The test decides that a search RAN when the "Please wait while searching in
+  database..." message appears (or the results change), then waits for it to finish. Keep the rack logger stopped and your hands off the
+  keyboard and mouse while it runs.
 
       powershell -ExecutionPolicy Bypass -File "C:\Users\Production1\SearchDrive.ps1"
-      powershell -ExecutionPolicy Bypass -File "...\SearchDrive.ps1" -Warehouse 110040 -RestoreTo 28410 -NoRealClick
+      powershell -ExecutionPolicy Bypass -File "...\SearchDrive.ps1" -Warehouse 28410 -NoRealClick
 
   A short summary is printed and copied to the clipboard; the full report goes to the share's diagnostics folder (or this PC's FormPlatform\logs).
 #>
-param([string]$Warehouse = '110040', [string]$RestoreTo = '28410', [int]$WaitSec = 20, [switch]$NoRealClick)
+param([string]$Warehouse = '28410', [string]$RestoreTo = '', [int]$WaitSec = 90, [switch]$NoRealClick)
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 if (-not ('FP.DriveT' -as [type])) {
@@ -64,7 +66,7 @@ function Find-Named($root, [string]$name, $ctype) {
 }
 function Rect-Of($el) { return $el.Current.BoundingRectangle }
 
-Say "SearchDrive on $env:COMPUTERNAME at $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))   warehouse to ask for: '$Warehouse'   put back afterwards: '$RestoreTo'" 'Cyan'
+Say "SearchDrive on $env:COMPUTERNAME at $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))   warehouse to ask for: '$Warehouse'   put back afterwards: '$(if ($RestoreTo) { $RestoreTo } else { '(nothing)' })'" 'Cyan'
 
 # ---------- 1. find the controls ----------
 $erps = @($AE::RootElement.FindAll($T::Children, $All) | Where-Object { $_.Current.Name -like '*ProvenSys*' -and $_.Current.Name -notlike '*RACK WATCHER*' })
@@ -107,12 +109,13 @@ function Get-Sig {
             $gp = $g.GetCurrentPattern([System.Windows.Automation.GridPattern]::Pattern)
             $rows = [string]$gp.Current.RowCount
             if ($gp.Current.RowCount -gt 0) {
-                for ($c = 0; $c -lt $gp.Current.ColumnCount; $c++) {
+                foreach ($col in 'Serial Nr', 'Location') {
                     try {
-                        $cell = $gp.GetItem(0, $c); $nm = [string]$cell.Current.Name
-                        $p = $null; $v = ''
-                        if ($cell.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $v = ([string]$p.Current.Value).Trim() }
-                        if ($nm -like 'Serial Nr Row*') { $first = $v } elseif ($nm -like 'Location Row*') { $loc = $v }
+                        $cell = $g.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, "$col Row 0", [System.Windows.Automation.PropertyConditionFlags]::MatchSubstring)))
+                        if ($cell) {
+                            $p = $null
+                            if ($cell.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { if ($col -eq 'Serial Nr') { $first = ([string]$p.Current.Value).Trim() } else { $loc = ([string]$p.Current.Value).Trim() } }
+                        }
                     } catch { }
                 }
             }
@@ -130,6 +133,35 @@ function Wait-Change($base, [int]$sec) {
         if ($s.Rows -ne '' -and $s.Key -ne $base.Key) { Start-Sleep -Milliseconds 1500; return (Get-Sig) }   # changed; give it a moment to finish filling
     }
     return $null
+}
+
+function Get-Busy {
+    # true while the ERP says it is searching: the "Please wait while searching in database..." message is showing
+    try {
+        $e = $ws.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'Please wait while searching', [System.Windows.Automation.PropertyConditionFlags]::MatchSubstring)))
+        if ($e) { return $true }
+    } catch { }
+    return $false
+}
+function Invoke-SearchMethod($m, [int]$limit) {
+    # Fire one way of starting the search. Started = the busy message appeared (or the results changed within 8 s); Finished = the message went away within $limit seconds.
+    $base = Get-Sig
+    $t0 = Get-Date
+    & $m.Run
+    $started = $false
+    $until = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $until) {
+        if (Get-Busy) { $started = $true; break }
+        $s0 = Get-Sig
+        if ($s0.Rows -ne '' -and $s0.Key -ne $base.Key) { $started = $true; break }
+        Start-Sleep -Milliseconds 150
+    }
+    if (-not $started) { return [pscustomobject]@{ Started = $false; Finished = $false; Secs = 0; Sig = $null } }
+    $until = (Get-Date).AddSeconds($limit)
+    while ((Get-Date) -lt $until -and (Get-Busy)) { Start-Sleep -Milliseconds 400 }
+    $busy = Get-Busy
+    if (-not $busy) { Start-Sleep -Milliseconds 1200 }
+    return [pscustomobject]@{ Started = $true; Finished = (-not $busy); Secs = ((Get-Date) - $t0).TotalSeconds; Sig = (Get-Sig) }
 }
 
 $verdict = New-Object System.Collections.Generic.List[string]
@@ -160,40 +192,46 @@ if (-not $stop) {
         @{ Name = 'button-click message to the Search button';   Run = { [FP.DriveT]::BmClick($sh) } }
     )
     if (-not $NoRealClick) { $methods += @{ Name = 'real mouse click on the Search button (moves your mouse)'; Run = { [FP.DriveT]::RealClick([int]($sr.X + $sr.Width / 2), [int]($sr.Y + $sr.Height / 2)) } } }
-    Say "`n4. MAKE THE SEARCH RUN (stops at the first way that changes the results; waits up to ${WaitSec}s for each)" 'Cyan'
-    $winner = $null; $after = $null
-    foreach ($m in $methods) {
-        $base = Get-Sig
-        $t0 = Get-Date
-        try { & $m.Run } catch { Say "   $($m.Name): error $($_.Exception.Message)" 'Yellow'; continue }
-        $s = Wait-Change $base $WaitSec
-        if ($s) { $winner = $m; $after = $s; Say ("   PASS: {0} - the results changed after {1:N1}s: {2}" -f $m.Name, ((Get-Date) - $t0).TotalSeconds, (Show-Sig $s)) 'Green'; [void]$verdict.Add("$($m.Name): PASS"); break }
-        else { Say ("   FAIL: {0} - nothing changed within {1}s" -f $m.Name, $WaitSec) 'Yellow'; [void]$verdict.Add("$($m.Name): no change") }
+    Say "`n4. MAKE THE SEARCH RUN (stops at the first way that STARTS a search; then waits up to ${WaitSec}s for it to finish)" 'Cyan'
+    if (Get-Busy) { Say "   STOP: the ERP is already searching ('Please wait while searching in database...'). Wait for it to finish (or close and reopen the ERP) and run this again." 'Red'; $winner = $null }
+    else {
+        $winner = $null; $result = $null
+        foreach ($m in $methods) {
+            try { $r = Invoke-SearchMethod $m $WaitSec } catch { Say "   $($m.Name): error $($_.Exception.Message)" 'Yellow'; continue }
+            if (-not $r.Started) { Say ("   no sign of a search: {0}" -f $m.Name) 'Yellow'; [void]$verdict.Add("$($m.Name): did not start a search"); continue }
+            $winner = $m; $result = $r
+            if ($r.Finished) { Say ("   PASS: {0} STARTED the search and it finished after {1:N1}s: {2}" -f $m.Name, $r.Secs, (Show-Sig $r.Sig)) 'Green'; [void]$verdict.Add("$($m.Name): PASS - search ran and finished in $([int]$r.Secs)s") }
+            else { Say ("   PARTIAL: {0} STARTED the search, but it was still running after {1}s (the message 'Please wait while searching in database...' did not go away)" -f $m.Name, $WaitSec) 'Yellow'; [void]$verdict.Add("$($m.Name): search started but did not finish in ${WaitSec}s") }
+            break
+        }
+        if (-not $winner) { Say "   None of the ways made a search start (no busy message, no change in the results)." 'Red' }
     }
-    if (-not $winner) { Say "   None of the ways made the search run (or the warehouse '$Warehouse' gives the same results as before - try a different -Warehouse)." 'Red' }
 
     # ---------- 5. Refresh ----------
-    if ($winner -and $refreshBtn) {
+    if ($winner -and $result.Finished -and $refreshBtn) {
         Say "`n5. REFRESH button on the results toolbar" 'Cyan'
         try {
             $pre = Get-Sig
             $refreshBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            Start-Sleep -Seconds 4
+            $t1 = Get-Date
+            $sawBusy = $false
+            while (((Get-Date) - $t1).TotalSeconds -lt 8) { if (Get-Busy) { $sawBusy = $true; break }; Start-Sleep -Milliseconds 150 }
+            while ((Get-Date) -lt $t1.AddSeconds($WaitSec) -and (Get-Busy)) { Start-Sleep -Milliseconds 400 }
+            Start-Sleep -Milliseconds 1200
             $post = Get-Sig
-            $same = ($post.Key -eq $pre.Key)
-            Say ("   {0}: pressed Refresh; the list is {1}: {2}" -f $(if ($post.Rows -ne '') { 'PASS' } else { 'FAIL' }), $(if ($same) { 'still there and unchanged (as expected if nothing moved)' } else { 'still there but different' }), (Show-Sig $post)) $(if ($post.Rows -ne '') { 'Green' } else { 'Red' })
-            [void]$verdict.Add("Refresh button: $(if ($post.Rows -ne '') { 'pressed, list still readable' } else { 'FAIL' }) (this does not prove it re-queries; only a changed rack would)")
+            $ok = ($post.Rows -ne '')
+            Say ("   {0}: pressed Refresh; the 'searching' message {1}; the list is {2}: {3}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $(if ($sawBusy) { 'APPEARED (it re-queries the database)' } else { 'did not appear (it may only redraw)' }), $(if ($post.Key -eq $pre.Key) { 'unchanged' } else { 'different' }), (Show-Sig $post)) $(if ($ok) { 'Green' } else { 'Red' })
+            [void]$verdict.Add("Refresh button: $(if ($ok) { 'pressed, list still readable' } else { 'FAIL' }); searching message $(if ($sawBusy) { 'appeared' } else { 'did not appear' })")
         } catch { Say "   FAIL: Refresh could not be pressed: $($_.Exception.Message)" 'Yellow'; [void]$verdict.Add('Refresh button: FAIL') }
     }
 
-    # ---------- 6. put the original back ----------
-    if ($RestoreTo -and $winner) {
-        Say "`n6. PUT '$RestoreTo' BACK and search again" 'Cyan'
-        $base = Get-Sig
+    # ---------- 6. optionally search another warehouse ----------
+    if ($RestoreTo -and $winner -and $result.Finished) {
+        Say "`n6. TYPE '$RestoreTo' and search again" 'Cyan'
         [FP.DriveT]::SetText($eh, $RestoreTo); Start-Sleep -Milliseconds 500
-        try { & $winner.Run } catch { }
-        $s = Wait-Change $base $WaitSec
-        if ($s) { Say ("   {0}: {1}" -f 'PASS', (Show-Sig $s)) 'Green' } else { Say "   the results did not change back within ${WaitSec}s (the scan box holds '$([FP.DriveT]::GetText($eh))'; search by hand to put things back)" 'Yellow' }
+        try { $r2 = Invoke-SearchMethod $winner $WaitSec } catch { $r2 = $null }
+        if ($r2 -and $r2.Started -and $r2.Finished) { Say ("   PASS: finished after {0:N1}s: {1}" -f $r2.Secs, (Show-Sig $r2.Sig)) 'Green' }
+        else { Say "   the second search did not finish cleanly (the scan box holds '$([FP.DriveT]::GetText($eh))'; search by hand to put things back)" 'Yellow' }
     } elseif ($origText -ne $Warehouse -and -not $winner) {
         [FP.DriveT]::SetText($eh, $origText)
         Say "`n   Scan box put back to '$origText'." 'Gray'
