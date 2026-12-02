@@ -81,7 +81,7 @@ $grid = $ws.FindFirst($T::Descendants, (Cond $CT::DataGrid))
 $edit = $null
 if ($label) {
     $lr = Rect-Of $label
-    $cands = @($ws.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'WF.Edit', [System.Windows.Automation.PropertyConditionFlags]::MatchSubstring))))
+    $cands = @($ws.FindAll($T::Descendants, $All) | Where-Object { [string]$_.Current.ClassName -like '*edit*' })      # the real class is like WindowsForms10.Edit.app..., so match the word
     $best = 1e9
     foreach ($c in $cands) {
         $r = Rect-Of $c
@@ -91,6 +91,7 @@ if ($label) {
 $eh = if ($edit) { [IntPtr]$edit.Current.NativeWindowHandle } else { [IntPtr]::Zero }
 $sh = if ($searchBtn) { [IntPtr]$searchBtn.Current.NativeWindowHandle } else { [IntPtr]::Zero }
 Say "`n1. FIND THE CONTROLS on Warehouse Search" 'Cyan'
+if (-not $edit -and $label) { Say ("   (label found at {0},{1}; edit-like controls seen: {2})" -f [int]$lr.X, [int]$lr.Y, (($cands | ForEach-Object { "{0} at {1},{2}" -f $_.Current.ClassName, [int](Rect-Of $_).X, [int](Rect-Of $_).Y }) -join '; ')) }
 Say ("   scan box (edit):  {0}" -f $(if ($edit) { "found, handle $eh, $(([int](Rect-Of $edit).Width))x$(([int](Rect-Of $edit).Height)) at $([int](Rect-Of $edit).X),$([int](Rect-Of $edit).Y)" } else { 'NOT FOUND' }))
 Say ("   Search button:    {0}" -f $(if ($searchBtn) { "found, handle $sh, $(([int](Rect-Of $searchBtn).Width))x$(([int](Rect-Of $searchBtn).Height)) at $([int](Rect-Of $searchBtn).X),$([int](Rect-Of $searchBtn).Y)" } else { 'NOT FOUND' }))
 Say ("   Refresh button:   {0}" -f $(if ($refreshBtn) { 'found' } else { 'NOT FOUND' }))
