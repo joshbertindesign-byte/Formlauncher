@@ -1,6 +1,6 @@
 # Roadmap: Reports (a report definition that can view, make a PDF, send an email, and later send a text)
 
-Status: **Proposed (owner's direction, 2 Dec 2026; the design below is mine and needs the owner's answers).** Replaces the idea that the weekly schedule report is special: it is one report among many.
+Status: **Agreed direction, not built (owner, 2 Dec 2026).** Decided: a report is a library definition; sections can be an existing display form or a table straight from a structure; any form may run a report on save; PDF by the host with Edge headless (to test); the weekly report is Monday 07:00 to start and is adjustable because it is a definition. Still open: recipients (question 4). Replaces the idea that the weekly schedule report is special: it is one report among many.
 
 ## What the owner asked for
 
@@ -22,7 +22,7 @@ A **report type** in the platform. A report can produce a PDF, send an email and
 ## Decisions proposed
 
 1. **A new definition kind, `report`**, in the library, like forms, structures and functions: versioned, published by a publisher, retired, delivered in packs, with Find, drafts and an editor pane. (The approved-domain list was a built-in structure because it is one list; a report is real content that packs must carry, so it is a definition.)
-2. **Sections reuse what exists.** A report is a list of **sections**; each section is a read-only display of an existing form or board (the pilot's production report and needs board already are), given the report's parameters (week, line, profile, ...). No new query language and no second way to say "racks against needs". A new kind of section is only added when a display form cannot say it.
+2. **Two kinds of section (owner: both).** A report is a list of **sections**. (a) A **display section** shows an existing read-only form or board (the pilot's production report and needs board already are), given the report's parameters (week, line, profile, ...). (b) A **table section** reads a structure directly: structure, window (this week, last 7 days, a shift...), filter, optional group-by, columns and totals, with formula columns using the platform's own formulas. A table section is small and fixed (no free query language); anything it cannot say is built as a display form.
 3. **Channels are separate from content.** The same report goes to any of its channels: **view** (on screen, print), **PDF**, **email**, **text** (later). Each channel is a job file in `outbox/<channel>/` with the same shape as the email job (written whole, picked up by the host, status file back), so the host's sender grows into one **dispatcher**.
 4. **Every run is an entry** in a built-in structure `report-runs` (report and version, parameters, caller, time, the jobs it queued, their states). It gives history, "did the Monday report go?", and de-duplication.
 5. **A run has a key** (report + parameters + period, for example `weekly-exceptions:2026-W49`). A second call with the same key does nothing: several open terminals can all try on Monday morning and one report goes out.
@@ -70,7 +70,10 @@ The channel is reserved (`outbox/text/`, the same job contract). No service is c
 
 - **Any form** may run a report on save (the form's builder chooses). Decided.
 - **PDF by the host with Edge headless: yes**, to be tested on the real host. Decided.
-- Still open: library definition or not (explained to the owner, awaiting the answer); whether sections are existing display forms or can read a structure directly; recipients; the weekly report's day and time (the owner asked which weekly report: see schedule-and-goals.md, "Weekly exceptions").
+- **A report is a library definition.** Decided.
+- **Sections: both kinds** (display form, and table straight from a structure). Decided.
+- **The weekly report (the plant manager's weekly report in `schedule-and-goals.md`): Monday 07:00 to start**, chosen by me for the owner; it is a field of the definition and can be changed whenever needed.
+- Still open: recipients.
 
 ## Open questions for the owner
 

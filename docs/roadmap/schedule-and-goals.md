@@ -86,7 +86,7 @@ Racks per line and per need against the target; **orphaned racks** (with profile
 2. **The sheet's columns:** review the draft (v4: racks are the week's total, regrind is a source, the printable grid is included). The meaning of `SS` is unknown and ignored for now.
 3. ~~**The Office PC:** can it reach the shared folder?~~ **Yes (owner, 1 Dec 2026):** the Office PC can reach the shared folder, so the sheet can be saved to a schedule folder on the share and imported from Admin (no retyping and no separate script).
 4. **The schedule display:** the layout (one screen or several panels), how many lines at once, and whether a person sees it signed in or not.
-5. ~~**The weekly report:** who gets it.~~ **It rolls up to admins in the app (owner, 1 Dec 2026).** Still open: when it is produced (Monday morning for the week before?), and whether it is also printed or mailed.
+5. ~~**The weekly report:** who gets it.~~ **It rolls up to admins in the app (owner, 1 Dec 2026).** **When: Monday 07:00 for the week before, to start (owner, 2 Dec 2026: pick one, adjust later; it is a report definition).** Mailed and printed through the report channels (`docs/roadmap/reports.md`).
 
 ## Build order (proposed)
 1. **The uniform sheet template and the import** (validation, plain error report, update by need ID), then needs as entries.
