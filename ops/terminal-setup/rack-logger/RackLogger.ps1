@@ -696,6 +696,22 @@ function Wait-For([scriptblock]$probe, [int]$seconds) {
 }
 function Escape-Keys($text) { -join ($text.ToCharArray() | ForEach-Object { if ('+^%~(){}[]'.Contains([string]$_)) { '{' + $_ + '}' } else { [string]$_ } }) }
 
+function Ensure-LargeWindow($h) {
+    # A new ERP copy can open as a tiny window (e.g. 387x256). Its lists then show no rows to Windows accessibility, so nothing can be read.
+    # Give it a normal working size (not maximized, so hiding it off-screen later behaves as before).
+    $r = New-Object RL.W32v6+RECT
+    [RL.W32v6]::GetWindowRect($h, [ref]$r) | Out-Null
+    $w = $r.Right - $r.Left; $ht = $r.Bottom - $r.Top
+    if ([RL.W32v6]::IsIconic($h) -or $w -lt 1000 -or $ht -lt 600) {
+        $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        $nw = [Math]::Min(1600, $wa.Width); $nh = [Math]::Min(900, $wa.Height)
+        if ([RL.W32v6]::IsIconic($h)) { [RL.W32v6]::ShowWindow($h, 9) | Out-Null }
+        [RL.W32v6]::SetWindowPos($h, [IntPtr]::Zero, $wa.Left, $wa.Top, $nw, $nh, 0x44) | Out-Null    # SWP_NOZORDER | SWP_SHOWWINDOW
+        Write-Host "$(Stamp)   ERP copy was small (${w}x${ht}) - resized to ${nw}x${nh}"
+        Start-Sleep -Seconds 2
+    }
+}
+
 function Restart-Watcher {
     # Opens a new ERP copy, logs in, opens the Production list, marks it as the watcher and tucks it away.
     # The new copy shows on screen for ~30 seconds while this happens; clicks only happen after 2 seconds of no keyboard/mouse use.
@@ -727,11 +743,13 @@ function Restart-Watcher {
         if (-not $main) { throw "the main window didn't appear after logging in" }
         $mh = [IntPtr]$main.Current.NativeWindowHandle
         Bring-Forward $mh; Start-Sleep -Seconds 2          # the ERP only starts answering once it has been in front
+        Ensure-LargeWindow $mh
         $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 20
         # Still silent (a cold ERP just after boot can take a couple of minutes to build its screen): wake it again every ~30 s, up to 5 times.
         for ($wake = 1; -not $cell -and $wake -le 5; $wake++) {
             Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400
             $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { $main = $m2; $mh = [IntPtr]$main.Current.NativeWindowHandle }
+            Ensure-LargeWindow $mh
             $wr = $main.Current.BoundingRectangle
             $tx = [int]($wr.X + $wr.Width / 2); $ty = [int]($wr.Y + 12)
             $hit = $null; try { $hit = $AE::FromPoint((New-Object System.Windows.Point($tx, $ty))) } catch { }
@@ -1040,10 +1058,12 @@ function Start-ErpSession([string]$what) {
         if (-not $main) { throw "the main window didn't appear after logging in" }
         $mh = [IntPtr]$main.Current.NativeWindowHandle
         Bring-Forward $mh; Start-Sleep -Seconds 2          # the ERP only starts answering once it has been in front
+        Ensure-LargeWindow $mh
         $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 20
         for ($wake = 1; -not $cell -and $wake -le 5; $wake++) {      # a cold ERP can take a couple of minutes: wake it again every ~30 s
             Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400
             $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { $main = $m2; $mh = [IntPtr]$main.Current.NativeWindowHandle }
+            Ensure-LargeWindow $mh
             $wr = $main.Current.BoundingRectangle
             $tx = [int]($wr.X + $wr.Width / 2); $ty = [int]($wr.Y + 12)
             $hit = $null; try { $hit = $AE::FromPoint((New-Object System.Windows.Point($tx, $ty))) } catch { }
