@@ -62,6 +62,7 @@ $MaxNewPerCheck  = 8                        # more "new" racks than this in one 
 $ErpExe          = ''                       # ERP program to start ('' = taken from a running ERP copy; -Setup saves it)
 $WarehouseToOpen = ''                       # Production warehouse name and ID, set by -Setup: the row to double-click on the
 $WarehouseId     = ''                       # ERP's Warehouses list, found by its ID in the Serial Nr column
+$WakeClickFromTry = 3                      # a slow ERP copy is only waited for on the first tries; from this try on its title bar is clicked to wake it
 $AutoRestart     = $true                    # relaunch + log in + open the list if the watcher copy crashes or freezes
 $RestartAfterSec = 60                       # watcher gone / frozen this long before restarting it
 $HideWatcher     = $true                    # move the watcher ERP copy off-screen and off the taskbar while running
@@ -746,15 +747,15 @@ function Restart-Watcher {
         $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 20
         # Still silent (a cold ERP just after boot can take a couple of minutes to build its screen): wake it again every ~30 s, up to 5 times.
         for ($wake = 1; -not $cell -and $wake -le 5; $wake++) {
-            Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400
+            if ($wake -ge $WakeClickFromTry) { Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400 }      # the first tries only wait: no key taps, no clicks
             $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { $main = $m2; $mh = [IntPtr]$main.Current.NativeWindowHandle }
             Ensure-LargeWindow $mh
             $wr = $main.Current.BoundingRectangle
             $tx = [int]($wr.X + $wr.Width / 2); $ty = [int]($wr.Y + 12)
             $hit = $null; try { $hit = $AE::FromPoint((New-Object System.Windows.Point($tx, $ty))) } catch { }
             $hitPid = if ($hit) { $hit.Current.ProcessId } else { 0 }
-            Write-Host "$(Stamp)   ERP window not answering yet (try $wake of 5) - clicking its title bar at $tx,$ty to wake it (window $([int]$wr.Width)x$([int]$wr.Height) at $([int]$wr.X),$([int]$wr.Y); under the mouse: process $hitPid, ERP is $newPid)"
-            if ($hitPid -eq $newPid) { Click-At $tx $ty }
+            Write-Host "$(Stamp)   ERP window not answering yet (try $wake of 5) - $(if ($wake -ge $WakeClickFromTry) { 'clicking its title bar' } else { 'only waiting, not touching it' }) at $tx,$ty to wake it (responding: $((Get-Process -Id $newPid -ErrorAction SilentlyContinue).Responding); window $([int]$wr.Width)x$([int]$wr.Height) at $([int]$wr.X),$([int]$wr.Y); under the mouse: process $hitPid, ERP is $newPid)"
+            if ($wake -ge $WakeClickFromTry -and $hitPid -eq $newPid) { Click-At $tx $ty }
             Start-Sleep -Seconds 2
             $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 25
         }
@@ -1060,15 +1061,15 @@ function Start-ErpSession([string]$what) {
         Ensure-LargeWindow $mh
         $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 20
         for ($wake = 1; -not $cell -and $wake -le 5; $wake++) {      # a cold ERP can take a couple of minutes: wake it again every ~30 s
-            Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400
+            if ($wake -ge $WakeClickFromTry) { Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400 }      # the first tries only wait: no key taps, no clicks
             $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { $main = $m2; $mh = [IntPtr]$main.Current.NativeWindowHandle }
             Ensure-LargeWindow $mh
             $wr = $main.Current.BoundingRectangle
             $tx = [int]($wr.X + $wr.Width / 2); $ty = [int]($wr.Y + 12)
             $hit = $null; try { $hit = $AE::FromPoint((New-Object System.Windows.Point($tx, $ty))) } catch { }
             $hitPid = if ($hit) { $hit.Current.ProcessId } else { 0 }
-            Write-Host "$(Stamp)   ERP window not answering yet (try $wake of 5) - clicking its title bar at $tx,$ty (window $([int]$wr.Width)x$([int]$wr.Height); under the mouse: process $hitPid, ERP is $newPid)"
-            if ($hitPid -eq $newPid) { Click-At $tx $ty }
+            Write-Host "$(Stamp)   ERP window not answering yet (try $wake of 5) - $(if ($wake -ge $WakeClickFromTry) { 'clicking its title bar' } else { 'only waiting, not touching it' }) at $tx,$ty (responding: $((Get-Process -Id $newPid -ErrorAction SilentlyContinue).Responding); window $([int]$wr.Width)x$([int]$wr.Height); under the mouse: process $hitPid, ERP is $newPid)"
+            if ($wake -ge $WakeClickFromTry -and $hitPid -eq $newPid) { Click-At $tx $ty }
             Start-Sleep -Seconds 2
             $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 25
         }
