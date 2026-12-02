@@ -66,6 +66,12 @@ The channel is reserved (`outbox/text/`, the same job contract). No service is c
 5. **Text**, when a service is chosen.
 6. Then the **weekly exceptions report** itself as pack content in the schedule pack (`schedule-and-goals.md`).
 
+## Owner's answers (2 Dec 2026)
+
+- **Any form** may run a report on save (the form's builder chooses). Decided.
+- **PDF by the host with Edge headless: yes**, to be tested on the real host. Decided.
+- Still open: library definition or not (explained to the owner, awaiting the answer); whether sections are existing display forms or can read a structure directly; recipients; the weekly report's day and time (the owner asked which weekly report: see schedule-and-goals.md, "Weekly exceptions").
+
 ## Open questions for the owner
 
 1. **A report is a library definition** (versioned, in packs), not a built-in list. Agreed?
