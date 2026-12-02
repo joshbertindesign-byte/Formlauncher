@@ -59,8 +59,9 @@ namespace FP { public static class SearchT {
     try { a.accLocation(out x, out y, out w, out hh, id); } catch { }
     return "'" + Clean(n) + "' | role " + r + " | action " + Clean(d) + " | value '" + Clean(v) + "' | state 0x" + st.ToString("X") + ((st & 2) != 0 ? " SELECTED" : "") + ((st & 16) != 0 ? " CHECKED" : "") + " | at " + x + "," + y + " " + w + "x" + hh;
   }
+  static DateTime stopAt = DateTime.MaxValue;
   static void Walk(IAccessible a, string trail, int depth, int maxDepth, int maxLines, List<string> o) {
-    if (a == null || depth > maxDepth || o.Count >= maxLines) return;
+    if (a == null || depth > maxDepth || o.Count >= maxLines || DateTime.UtcNow > stopAt) return;
     int n = 0; try { n = a.accChildCount; } catch { } if (n <= 0) return;
     object[] kids = new object[n]; int got = 0;
     try { AccessibleChildren(a, 0, n, kids, out got); } catch { return; }
@@ -72,7 +73,8 @@ namespace FP { public static class SearchT {
       if (ka != null) Walk(ka, trail + " > " + (nm.Length > 40 ? nm.Substring(0, 40) : nm), depth + 1, maxDepth, maxLines, o);
     }
   }
-  public static string[] Msaa(IntPtr h, int maxDepth, int maxLines) {
+  public static string[] Msaa(IntPtr h, int maxDepth, int maxLines, int seconds) {
+    stopAt = DateTime.UtcNow.AddSeconds(seconds);
     List<string> o = new List<string>(); object obj;
     AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref IID, out obj);
     Walk(obj as IAccessible, "window", 0, maxDepth, maxLines, o);
@@ -147,16 +149,17 @@ Sum "ERP windows: $($erps.Count) ($($normal.Count) normal). Using '$($w.Current.
 Write-Host "1. Tabs..." -ForegroundColor DarkGray
 Rep ""; Rep "=== 1. MSAA ACCESSIBILITY TREE of the main window (tabs: items whose action is Press) ==="
 $msaa = @()
-try { $msaa = @([FP.SearchT]::Msaa($mh, 14, $MaxLines)) } catch { Rep "(MSAA failed: $($_.Exception.Message))" }
+try { $msaa = @([FP.SearchT]::Msaa($mh, 12, 4000, 45)) } catch { Rep "(MSAA failed: $($_.Exception.Message))" }
 foreach ($ln in $msaa) { Rep $ln; if (Test-Hit ($ln -replace '\s+<=.*$', '')) { $p2 = ($ln -split '<= ', 2); [void]$hits.Add("[MSAA] " + $p2[0].Trim() + "`n      path: " + $p2[1]) } }
-Rep "($($msaa.Count) MSAA items)"
+Rep "($($msaa.Count) MSAA items; the walk is limited to 4000 items / 45 s)"
 Sum "`n1. TABS (main tab strip, from MSAA; SELECTED = the one in front)" 'Cyan'
-$tabLines = @($msaa | Where-Object { $_ -match 'action Press' -and $_ -match 'role 0x25|role 37|page tab' })
-if ($tabLines.Count -eq 0) { $tabLines = @($msaa | Where-Object { $_ -match 'action Press' }) }
+$frameBtn = "^\s*'(Minimize|Maximize|Restore|Context help|Close|Line up|Line down|Page up|Page down|Page left|Page right|Column left|Column right|Scroll .*)'"
+$tabLines = @($msaa | Where-Object { $_ -match 'action Press' -and $_ -notmatch $frameBtn })
 foreach ($tl in ($tabLines | Select-Object -First 25)) { Sum ('   ' + ($tl.Trim() -replace '\s+<=.*$', '')) }
 if ($tabLines.Count -eq 0) { Sum "   (no tab items found through MSAA)" 'Yellow' }
 
 # ---- 2. CONTROLS (UI Automation) ----
+$deadline = (Get-Date).AddSeconds($MaxSeconds)
 Write-Host "2. Controls..." -ForegroundColor DarkGray
 Rep ""; Rep "=== 2. UI AUTOMATION TREE of the front screen (type, name, id, class, enabled, position, state, actions) ==="
 $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
@@ -224,6 +227,7 @@ if ($ExpandCombos) {
 }
 
 # ---- 3. GRIDS ----
+$deadline = (Get-Date).AddSeconds($MaxSeconds)
 Write-Host "3. Lists..." -ForegroundColor DarkGray
 Sum "`n3. LISTS (grids) on the front screen" 'Cyan'
 $grids = @($w.FindAll($T::Descendants, (Cond $CT::DataGrid)))
