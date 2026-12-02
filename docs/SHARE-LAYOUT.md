@@ -23,7 +23,7 @@ Production data, people, passwords and plant-specific names are never in the zip
 
 1. **Any change that affects the shape of the share** (a new or moved folder, a script moved or renamed, a new container, a changed set-up step) means: bump `docs/share-layout.json`, rebuild, and send the owner the **complete** share zip, not a partial one.
 2. A platform-only release is still built as a complete share zip; the owner may instead use `updates/kernel-X.Y.Z.zip` in Admin > Updates on a live share.
-3. A zip is never unzipped over a share in use. The README says what to copy instead.
+3. A zip is never unzipped over a share in use. (Planned, `docs/roadmap/shell-rollout.md`: once terminals run the shell, a live share is updated only from Admin by a "program update" that can never touch data folders or PC-held data; the complete zip is for a first install.) The README says what to copy instead.
 4. Say which tests the zip was verified with (see `CLAUDE.md`).
 
 ## Building it

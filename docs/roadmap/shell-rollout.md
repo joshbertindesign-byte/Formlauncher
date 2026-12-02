@@ -1,0 +1,114 @@
+# Step-by-step plan: the shell on every terminal, terminal setup, and updates
+
+Status: **Plan for the owner's approval (2 Dec 2026). Nothing is built.** This turns `docs/roadmap/shell.md` (what belongs in the shell, and why) into ordered steps. It covers the two things the owner raised: **terminal setup must be reworked because every terminal now installs the application**, and **updates must be installed by an app, because a master zip can no longer be unzipped over the share while terminal data has to survive.**
+
+## 1. The problem in one picture
+
+Today there are two kinds of things in the share, and one zip carries both:
+
+- **Program** (can be replaced): `launch.html`, `runtime/<ver>/`, `updates/`, `packs/`, `terminal-setup/`, `host-tools/`, `docs/`.
+- **Data** (must never be replaced): `data/`, `library/`, `users/`, `sites/`, `media/`, `outbox/`, `status/`, `schedule/`, `_stats/`, `_clock/`, `_changes/`, `_terminals/`, `terminal-setup/registered/`.
+
+With the shell there is a **third place: each PC.** It holds the installed shell, its WebView2 runtime, and data that belongs to that PC only.
+
+| Place | Holds | Replaced by an update? |
+|---|---|---|
+| **The share** | The web program (`runtime/`), the shell's release files (new: `shell/`), the WebView2 installer (new: `webview2/`), docs, and all the data containers | Program parts yes, data parts never |
+| **Each PC** (`%LOCALAPPDATA%\FormPlatform\`) | The installed shell (one folder per version), `terminal.json` (this PC's identity and options), a local outbox, logs, credentials (Windows-encrypted) | The shell's version folders yes; `terminal.json`, outbox, logs and credentials never |
+| **The host PC** | Everything on the share plus the host-mode jobs (backup, email sender, scheduled reports), which are the same shell program running in host mode | Same as a terminal |
+
+**The rule that fixes the update problem: an update may only add or replace files in the program list. It can never write, delete or overwrite anything in the data list or the PC's own data, and the updater enforces that, so a bad zip cannot damage data.** The master zip then has one job: the first install of a new share (and rebuilding a lost one). It is never the way to update.
+
+## 2. What stays, what changes
+
+- **Web program updates already work without unzipping.** Admin > Updates installs `kernel-X.Y.Z.zip` into its own `runtime/<ver>/` folder, checks every file against its checksum, and switches `releases.js` last; running terminals reload when safe, and three releases are kept for falling back. This stays as it is.
+- **What is missing is the same thing for the shell, the share's program files, and each PC.** That is Steps 2 to 4 below.
+- **`Setup-Terminal.ps1` and the `terminal-setup/` folder** were written for PowerShell and for the rack logger. They are reworked in Step 3.
+
+## 3. The steps
+
+Each step says what is built, how it is checked, what the owner does, and how to undo it. Steps 1 to 4 are the foundation; nothing after them should start before they are done, because they are what make a second terminal possible.
+
+### Step 0. Gate (the scan data collector test, and five spikes)
+- **Built:** nothing for the platform. The other agent's scan test result is read against the gate criteria in `shell.md` section 5.1, and the five spikes in 5.2 are done.
+- **Added by this plan, two more spikes:**
+  - **Install without administrator rights:** can the shell and the WebView2 runtime install per user (the "fixed version" runtime and the shell in `%LOCALAPPDATA%` need no administrator), or does IT need to approve something?
+  - **Update while running:** a running program cannot be replaced; confirm the "versions in separate folders" way in Step 2 works on a locked-down PC.
+- **Owner does:** hands over the scan test's design and results (they live in terminal data just below the top-level BavarianApps share folder; this repository has none of it), and asks IT the two questions: unsigned or signed program, and the WebView2 runtime.
+- **Done when:** the gate is met or the approach is rethought. **Undo:** nothing was changed.
+
+### Step 1. Share layout 3 (making room, no behaviour change)
+- **Built:** `docs/share-layout.json` goes to 3. New top-level folders on the share: `shell/` (releases of the shell), `webview2/` (Microsoft's runtime installer), `installers/` (the first-install files, see Step 3). A `share-manifest.json` is added at the share root; it lists every path as **program** or **data** (the list in section 1), and is the one source the updater and the health check use. `fp-health` learns the manifest, so Admin > Health reports a share whose layout is old or incomplete.
+- **Checked by:** `build-share.py` refuses a zip that puts anything from the data list into a program folder (and the reverse); a test for the manifest; the existing health tests; the full share zip is built and opened.
+- **Owner does:** nothing yet. Layout 3 arrives with the first complete zip after the shell exists; until then layout 2 stays.
+- **Undo:** layout 2 remains valid; the manifest only adds information.
+
+### Step 2. The updater (before any second terminal runs the shell)
+This is the first piece of real shell code, because every later step depends on being able to update PCs without visiting each one.
+
+- **Two small programs, so the running one is never overwritten:**
+  - **The stub** (`FormPlatform.exe`): about 100 lines. It reads `current.txt`, starts that version's shell from its own folder, and checks the share for a newer one. It almost never changes.
+  - **The shell** (`shell\<ver>\FormPlatformShell.exe`): the program from `shell.md`. Each version has its own folder on the PC. The PC keeps the current and the previous version so it can go back.
+- **How a PC updates:** the share's `shell/releases.json` names the current shell version and lists every file with its SHA-256 checksum (the same idea as `release.json` for the web program). On start and about every 30 minutes the stub compares; if the share has a newer version **that this PC's group is allowed to have**, it copies it into a new version folder on the PC, checks every checksum, switches `current.txt`, and starts the new version at a safe moment (the form is empty or the screen is idle). If anything fails it stays on the old version and logs why.
+- **How a new shell version gets onto the share:** Admin > Updates gains a second kind of update file, **a program update** (`FormPlatform-Update-<ver>.zip`). It holds only program paths. The installer (the existing code in `fp-updates.js`, extended) reads the zip, refuses any path in the data list or outside the manifest, checks every checksum, writes the files, and switches the release files last. **This replaces unzipping the master zip.**
+- **Rollout control (so a bad shell cannot take down every terminal at once):** `releases.json` can name a **ring**: the test terminal first, then the office PCs, then the floor, per terminal group. The owner sets which ring is allowed which version in Admin. A shell and the web program agree on a version number for the bridge (`apiVersion`); a page refuses a feature a too-old shell does not have, and the shell tells the owner in Admin when a terminal is behind.
+- **Checked by:** unit tests of the checksum and the data-list refusal (these run in CI on Windows); a manual update on the test PC, including a deliberately broken update (wrong checksum, missing file, a data path in the zip) that must be refused with the old version still running; going back to the previous version.
+- **Owner does:** on the test PC only, watch one update and one refused update. Later, set rings in Admin.
+- **Undo:** the PC keeps the previous version folder; the stub can be told to use it. The share's web program is untouched.
+
+### Step 3. Terminal setup, reworked
+- **The idea:** a PC is set up by running **one program from the share**, not a script and a list of manual jobs. The shell itself has a setup mode (this is the wizard from `shell.md`).
+- **What `terminal-setup/` becomes:** a short folder holding `READ ME.txt` (one page), `FormPlatformSetup.exe` (the stub plus the setup wizard), the WebView2 installer (from `webview2/`), and `SHARE-ACCESS.md` (still needed to connect a PC to the share). The old per-role scripts are gone. The notes that are findings and not setup (`FINDINGS.md`, the scan station notes and contract) move to `docs/terminals/`, which also goes in the zip.
+- **What the wizard does on a new PC (no administrator rights; each step is shown first):**
+  1. Checks it can reach the share (by mapped drive or by network path and the share account), and writes to it.
+  2. Installs the WebView2 runtime for this user if it is missing (from the share), and the shell into `%LOCALAPPDATA%\FormPlatform\`.
+  3. **Shows the pending terminals** (created beforehand in Admin) and lets the person pick one, so no ID or site is typed. This is the "create a terminal in Admin" idea from `docs/roadmap/terminal-setup-app.md`, which is built here, together with the claim file that lets Admin show a terminal as claimed.
+  4. Writes `terminal.json` on the PC (terminal ID, site, group, share path, the screen to use, whether this PC runs jobs) and the claim file on the share.
+  5. Makes the shortcut and the start-at-sign-in entry, sets power and sleep options, and checks the Windows clock.
+  6. Opens the program full screen. The browser's folder prompt never appears.
+- **What the setup does not do:** it never copies or changes anything in the data list on the share, and re-running it on a PC keeps that PC's `terminal.json`, outbox and credentials (it asks before changing identity).
+- **`Setup-Terminal.ps1`** stays until the wizard has set up a real PC, then is removed (it will not run on terminals that have the shell). Its record in `registered\<PC>.json` is replaced by the claim file plus the PC list in Admin.
+- **Checked by:** the wizard on a clean Windows PC, then a repeat run on the same PC to prove nothing is lost; a PC with the share unreachable; a PC with no WebView2.
+- **Owner does:** the first install on one real PC, following `READ ME.txt` exactly, and reports every place it was confusing.
+- **Undo:** uninstall removes the PC's program folder, shortcut and startup entry, and leaves `terminal.json`, the outbox and the share alone (a "remove everything" choice is separate and asks twice).
+
+### Step 4. First complete zip and the update path in practice
+- **Built:** a complete share zip at layout 3, containing the web program, the shell, the setup program, the WebView2 installer and an empty set of data containers. A first **program update zip** is built from the same files.
+- **Owner does, with the existing share:** do **not** unzip over it. Open Admin > Updates and install the program update zip. Then run setup on the test PC. (For a brand-new share, unzip the complete zip once, as today.)
+- **Checked by:** installing the program update zip on a copy of the live share with data in it and comparing every data file before and after (the Health check already does this kind of comparison); the full regression before the owner says go (`CLAUDE.md`).
+- **Undo:** the update installer keeps the previous program files the way `runtime/` keeps releases, so Admin can go back.
+
+### Step 5. Collectors (moved up by the owner)
+- Built new in the shell, no old kits (`shell.md` 5.1 and Phase 5). The scan station job first, using the single JavaScript entry builder, then the ERP rack logger. Each is switched on by the terminal's record, set in Admin, so no per-role scripts. Verified against the export contract and the sample data, then a week on the real PC.
+
+### Step 6. The file bridge
+- The second `FP.files` backend with the contract test, "Choose data folder" gone on shell terminals, Admin > Health restore listing the backup folder directly (`shell.md` Phase 2).
+
+### Step 7. Print, PDF and host mode
+- Silent print and PDF; backup, the email sender and scheduled reports as host-mode jobs; the first report arriving as a PDF by email with nobody signed in (`shell.md` Phases 3 and 4).
+
+### Step 8. Retire
+- Remove the first-tap full screen on shell terminals, the old setup script, the old backup script and task once host mode has run clean (`shell.md` Phase 6).
+
+## 4. Order and dependencies
+
+```
+0 gate -> 1 layout 3 -> 2 updater -> 3 setup -> 4 first full zip -> 5 collectors -> 6 file bridge -> 7 print/PDF/host -> 8 retire
+```
+
+Step 2 comes before Step 3 on purpose: the first PC that is set up should already be able to update itself. Step 5 (collectors) may run beside Step 6 if the scan test shows the collector can write through the current folder backend; if not, 6 comes first.
+
+## 5. What changes in the repository
+
+- New: `shell/` (the C# solution and its tests), `docs/roadmap/shell-rollout.md` (this), `share-manifest.json` source, `shell/releases.json` format, `docs/terminals/` (the findings moved out of `terminal-setup/`).
+- Changed: `kernel/fp-updates.js` (program updates), `kernel/fp-health.js` (manifest check), `build-share.py` (manifest, `shell/`, `webview2/`, a program-update zip), `docs/SHARE-LAYOUT.md`, `docs/share-layout.json`, the READ ME in the zip, and `CLAUDE.md` (the update rule: **never unzip a share zip over a live share; install a program update from Admin**).
+- CI: a Windows job builds the shell and runs its unit tests (checksums, data-list refusal, path checks); the Linux regression keeps testing the pages. I cannot run the shell here (no .NET, no Windows), so every release says which checks ran on a real PC.
+
+## 6. Decisions I need from the owner
+
+1. **Is the stub plus a version folder per shell version acceptable** (two small programs on each PC), so updates never replace a running program?
+2. **Should updates apply automatically** (at a safe moment) **or wait for each terminal's supervisor to press "Update"?** I recommend automatic after the test ring is happy, with a lock that holds a terminal on its version.
+3. **Rings:** test terminal, then office, then floor, set in Admin. Is that the right order?
+4. **Where does the setup program run from?** From the share is simplest, but Windows may show extra security prompts for a program started off a network path; the spike will say. The fallback is the owner copying it to each PC by USB.
+5. **IT:** the same questions as before (unsigned or signed program; the WebView2 runtime without administrator rights), because Steps 2 and 3 depend on them.
+6. **Where are the scan test notes?** They are on the share, not in this repository; I need them before Step 5 and to settle the gate.

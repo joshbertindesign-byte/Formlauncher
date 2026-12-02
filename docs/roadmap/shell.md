@@ -1,5 +1,7 @@
 # Roadmap: Wrapping the program in a shell (migration plan)
 
+> **Step-by-step plan (terminal setup rework, updates by an app, order): `docs/roadmap/shell-rollout.md`.**
+>
 > **Owner decision, 2 Dec 2026 (later): the PowerShell collector kits are scrapped and run on no terminal, so the shell is built as a new system.** There is no parallel run, no matching against the old kits, and nothing to fall back to for collectors. Where the text below mentions a parallel run, the kits' output, or the PowerShell kits staying, read it as superseded by this note: collectors are verified against the sample data and the export contract (`ops/terminal-setup/scan-station/EXPORT-CONTRACT.md`) and the findings notes (`FINDINGS.md`), which stay as the record of what the plant's systems do.
 >
 > **Owner decisions, 2 Dec 2026:** the shell is **C#**, not C# (every "C#" below means C#). **WebView2 is acceptable.** The WebView2 runtime is on no terminal today and will be **distributed from the share folder**. **One JavaScript entry-builder** for collectors. **Collectors move earlier** in the order (section 5). The scan test's design and results live in the terminal data folder just below the top-level BavarianApps share folder; that location is on the owner's share, not in this repository, so the gate criteria in 5.1 still need to be matched against it.
