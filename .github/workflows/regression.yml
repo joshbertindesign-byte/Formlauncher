@@ -148,7 +148,7 @@ jobs:
             echo "$(tail -1 out/results.txt 2>/dev/null)"
             echo
             echo '```'
-            cat out/results.txt 2>/dev/null
+            cat out/results.txt 2>/dev/null || echo '(no tests were run)'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
