@@ -728,14 +728,18 @@ function Restart-Watcher {
         $mh = [IntPtr]$main.Current.NativeWindowHandle
         Bring-Forward $mh; Start-Sleep -Seconds 2          # the ERP only starts answering once it has been in front
         $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 20
-        if (-not $cell) {
-            # Still silent: click its title bar once (harmless), the same thing that wakes it by hand.
+        # Still silent (a cold ERP just after boot can take a couple of minutes to build its screen): wake it again every ~30 s, up to 5 times.
+        for ($wake = 1; -not $cell -and $wake -le 5; $wake++) {
             Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400
+            $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { $main = $m2; $mh = [IntPtr]$main.Current.NativeWindowHandle }
             $wr = $main.Current.BoundingRectangle
-            Write-Host "$(Stamp)   ERP window not answering yet - clicking its title bar to wake it"
-            Click-At ([int]($wr.X + $wr.Width / 2)) ([int]($wr.Y + 12))
+            $tx = [int]($wr.X + $wr.Width / 2); $ty = [int]($wr.Y + 12)
+            $hit = $null; try { $hit = $AE::FromPoint((New-Object System.Windows.Point($tx, $ty))) } catch { }
+            $hitPid = if ($hit) { $hit.Current.ProcessId } else { 0 }
+            Write-Host "$(Stamp)   ERP window not answering yet (try $wake of 5) - clicking its title bar at $tx,$ty to wake it (window $([int]$wr.Width)x$([int]$wr.Height) at $([int]$wr.X),$([int]$wr.Y); under the mouse: process $hitPid, ERP is $newPid)"
+            if ($hitPid -eq $newPid) { Click-At $tx $ty }
             Start-Sleep -Seconds 2
-            $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 40
+            $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 25
         }
         if (-not $cell) {
             # say what the grid DID show, so a mismatch is easy to spot
@@ -1037,13 +1041,17 @@ function Start-ErpSession([string]$what) {
         $mh = [IntPtr]$main.Current.NativeWindowHandle
         Bring-Forward $mh; Start-Sleep -Seconds 2          # the ERP only starts answering once it has been in front
         $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 20
-        if (-not $cell) {
+        for ($wake = 1; -not $cell -and $wake -le 5; $wake++) {      # a cold ERP can take a couple of minutes: wake it again every ~30 s
             Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 400
+            $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { $main = $m2; $mh = [IntPtr]$main.Current.NativeWindowHandle }
             $wr = $main.Current.BoundingRectangle
-            Write-Host "$(Stamp)   ERP window not answering yet - clicking its title bar to wake it"
-            Click-At ([int]($wr.X + $wr.Width / 2)) ([int]($wr.Y + 12))
+            $tx = [int]($wr.X + $wr.Width / 2); $ty = [int]($wr.Y + 12)
+            $hit = $null; try { $hit = $AE::FromPoint((New-Object System.Windows.Point($tx, $ty))) } catch { }
+            $hitPid = if ($hit) { $hit.Current.ProcessId } else { 0 }
+            Write-Host "$(Stamp)   ERP window not answering yet (try $wake of 5) - clicking its title bar at $tx,$ty (window $([int]$wr.Width)x$([int]$wr.Height); under the mouse: process $hitPid, ERP is $newPid)"
+            if ($hitPid -eq $newPid) { Click-At $tx $ty }
             Start-Sleep -Seconds 2
-            $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 40
+            $cell = Wait-For { $m2 = Find-TopWindow $newPid '*ProvenSys*'; if ($m2) { Find-WarehouseCell $m2 } } 25
         }
         if (-not $cell) { throw "the Warehouses list didn't answer after logging in" }
         return @{ Pid = $newPid; Main = $main; Mh = $mh; PrevFg = $prevFg }
