@@ -1,5 +1,7 @@
 # Roadmap: Wrapping the program in a shell (migration plan)
 
+> **Owner decision, 2 Dec 2026 (later): the PowerShell collector kits are scrapped and run on no terminal, so the shell is built as a new system.** There is no parallel run, no matching against the old kits, and nothing to fall back to for collectors. Where the text below mentions a parallel run, the kits' output, or the PowerShell kits staying, read it as superseded by this note: collectors are verified against the sample data and the export contract (`ops/terminal-setup/scan-station/EXPORT-CONTRACT.md`) and the findings notes (`FINDINGS.md`), which stay as the record of what the plant's systems do.
+>
 > **Owner decisions, 2 Dec 2026:** the shell is **C#**, not C# (every "C#" below means C#). **WebView2 is acceptable.** The WebView2 runtime is on no terminal today and will be **distributed from the share folder**. **One JavaScript entry-builder** for collectors. **Collectors move earlier** in the order (section 5). The scan test's design and results live in the terminal data folder just below the top-level BavarianApps share folder; that location is on the owner's share, not in this repository, so the gate criteria in 5.1 still need to be matched against it.
 
 Status: **Plan for the owner's decision (2 Dec 2026). Nothing is built.** The owner decided to wrap the program in a "the shell" to give it broader access to local files and to native Windows scripting. The other agent's **scan data collector test** is the gate: the migration starts only if it succeeds (Phase 0). This document says what I understand by "the shell", how much of the program is better placed in it, and how to move it in steps that never leave the plant without a working terminal.
@@ -37,7 +39,7 @@ The reason it is so small: the program was built with one folder layer (`FP.fold
 | **Email sender** (planned host script, `docs/roadmap/responsibility-center-email.md`) | **Shell, host mode** | Reads `outbox/email/`, sends through the mail endpoint, writes status files. It was always going to be native; here it ships with the shell instead of as a separate script. |
 | **Backup** (`ops/backup/backup-fp.ps1` and its scheduled task) | **Shell, host mode** | Same job, one program, one log, one heartbeat; also lets Admin > Health show "last backup" directly (the check in the roadmap it could not do). |
 | **Scheduled duties and reports** (the weekly exceptions report at Monday 07:00) | **Split, host mode** | Today a duty runs only where a launcher happens to be open. In host mode the shell runs the platform in a hidden window on the host, runs the due reports, makes the PDF and queues the email, with no browser left open. The report engine stays in JavaScript: one implementation. |
-| **Collectors** (scan station export, ERP rack logger, `docs/roadmap/bridge-kits.md`) | **Shell, jobs** | Reading the Access database, watching the ERP window and writing entries is native work already done in PowerShell. A shell job gets one install, one config, one log, credentials in the Windows store (DPAPI) and a health check shown in Admin. The proven PowerShell kits stay until the shell versions match them on the same sample data (Phase 5). |
+| **Collectors** (scan station export, ERP rack logger, `docs/roadmap/bridge-kits.md`) | **Shell, jobs** | Reading the Access database, watching the ERP window and writing entries is native work already done in PowerShell. A shell job gets one install, one config, one log, credentials in the Windows store (DPAPI) and a health check shown in Admin. The PowerShell kits are scrapped; the shell versions are built new and checked against the sample data and the export contract (Phase 5). |
 | **Terminal setup** (`Setup-Terminal.ps1`, "Terminal setup app") | **Shell, first-run wizard** | A real window with questions instead of a black console (the owner asked whether PowerShell could do a wizard: C# can, natively). It checks the share connection, registers the PC, creates the shortcut and the start-at-logon entry. |
 | **Diagnostics** (the browser console nobody sees) | **Shell** | A log file per terminal and a crash note on the share (`_logs/<terminal>/`), a heartbeat, so a terminal that has gone wrong can be seen from Admin. |
 | **System facts** (screens, printers, OS, adapters, clock sync) | **Shell** | The page cannot read them; Admin > Terminals and Health could show them. |
@@ -91,8 +93,8 @@ Each phase ends in something that works on its own, is verified before the next 
 | **2. The file bridge** | `FP.files` gets its second backend (shell). A **contract test** runs every `FP.files` call against both backends (the in-memory fake folder, and a real folder through the shell) and they must agree. "Choose data folder" disappears when the shell is present; Admin > Health restore lists backups directly. | Contract tests in CI; `l194` and the pack tests run on both backends | Switch the terminal's config back to the browser backend |
 | **3. Setup and print** | First-run wizard (replaces `Setup-Terminal.ps1`'s questions), mapping a PC to its placeholder terminal; silent print and PDF. | Wizard on a clean PC; a printed and a PDF report compared | Run the old script |
 | **4. Host mode** | On the host: backup, the email sender, scheduled reports through a hidden page. | A scheduled report arrives as a PDF by email with nobody signed in; the backup matches the PowerShell one | The old backup script and task stay until it has run 30 nights clean |
-| **1b. Collectors (moved up, owner decision)** | The scan station job first, right after the carrier, using the single JavaScript entry-builder; then the ERP rack logger. See Phase 5 for the parallel-run rule, which still applies. | as Phase 5 | the PowerShell kit |
-| **5. Collectors (detail)** | The scan station job first (the test), then the ERP rack logger. Each runs **in parallel** with its PowerShell kit on the same sample data until the output is identical, then replaces it. | Identical CSV and entries against the kit's `sample/`; a week side by side | The PowerShell kit |
+| **1b. Collectors (moved up, owner decision)** | The scan station job first, right after the carrier, using the single JavaScript entry-builder; then the ERP rack logger. Built as a new system, no old kit to run beside it. | The export contract and sample data; a week on the real PC with the source untouched | Switch the job off (nothing else depends on it) |
+| **5. Collectors (detail)** | The scan station job first (the test), then the ERP rack logger. Each is built new from the contract and the findings. | Output matches the contract on the sample data; a week on the real PC | Switch the job off |
 | **6. Retire** | Remove what the shell replaced: the browser-only first-tap full screen on shell terminals, PowerShell kits, the old setup questions. | A release in which nothing depends on them | Previous release |
 
 ### 5.1 What the gate test must show (so the decision rests on evidence)
@@ -104,9 +106,9 @@ The scan collector must show, on the real scan PC and under the plant's real lim
 3. It runs at sign-in with **no administrator rights**, survives lock, sleep and a network drop, and catches up after a missed run.
 4. It is **not blocked** by Windows or the antivirus (an unsigned program that reads a database and writes a share is exactly what they look at).
 5. It never changes the source (read-only), as the kit rules say.
-6. Its output matches what the proven PowerShell export produces for the same data.
+6. Its output matches the export contract (`EXPORT-CONTRACT.md`) on the sample data.
 
-If any of 1 to 4 fails for a reason IT will not change, the shell approach stops there, and the PowerShell kits stay. That is a cheap way to find out.
+If any of 1 to 4 fails for a reason IT will not change, the shell approach stops there and we rethink (there are no old kits to fall back to). That is a cheap way to find out.
 
 ### 5.2 Phase 0 spikes (each a few hours, written up)
 
@@ -142,7 +144,7 @@ If any of 1 to 4 fails for a reason IT will not change, the shell approach stops
 | **"No third-party libraries"**: WebView2 is Microsoft's component (a runtime that ships with Edge, plus two small DLLs in the shell) | The owner decides whether a first-party Microsoft component is acceptable (I recommend yes: it **is** the Edge engine the program already depends on) |
 | **Drift between the C# converter and the JavaScript one** | Recommendation 3.3(a): one converter, in JavaScript, used by the shell jobs |
 | **Maintenance by a non-programmer** | Keep the shell small and boring; plain-language runbooks; the shell has a self-test and a log you can read |
-| **Access driver bitness, ERP automation fragility** | Both are already known from the PowerShell work (`FINDINGS.md`); ported only after the parallel run |
+| **Access driver bitness, ERP automation fragility** | Both are already known from the PowerShell work (`FINDINGS.md`); taken from the findings notes, not from old code |
 | **Security**: a page that can ask the shell for files is a larger target | The allow-list in section 4, review before each phase, and no way to start programs |
 | **The host is a laptop that sleeps** (host mode depends on it being on) | Host mode needs the always-on host (already the plan); until then it should not be switched on |
 
