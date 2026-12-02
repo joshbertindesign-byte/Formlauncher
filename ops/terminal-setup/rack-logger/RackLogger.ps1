@@ -712,6 +712,22 @@ function Ensure-LargeWindow($h) {
     }
 }
 
+function Wait-RowReachable($c, $procId, $mh) {
+    # Bring the ERP copy to the front and check its row is really on top (not covered by another window, e.g. the PowerShell window being watched).
+    # Tries up to 5 times, a few seconds apart, then leaves it to the click step to report what is covering it.
+    for ($t = 1; $t -le 5; $t++) {
+        Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 700
+        try {
+            $r = $c.Current.BoundingRectangle
+            $hit = $AE::FromPoint((New-Object System.Windows.Point([int]($r.X + [Math]::Min(40, $r.Width / 2)), [int]($r.Y + $r.Height / 2))))
+            if ($hit -and $hit.Current.ProcessId -eq $procId) { return $true }
+            Write-Host "$(Stamp)   the row is covered by '$($hit.Current.Name)' (process $($hit.Current.ProcessId)) - bringing the ERP copy forward again (try $t of 5)"
+        } catch { }
+        Start-Sleep -Seconds 3
+    }
+    return $false
+}
+
 function Restart-Watcher {
     # Opens a new ERP copy, logs in, opens the Production list, marks it as the watcher and tucks it away.
     # The new copy shows on screen for ~30 seconds while this happens; clicks only happen after 2 seconds of no keyboard/mouse use.
@@ -784,7 +800,7 @@ function Restart-Watcher {
             Click-At $x $y $times
         }
         function Open-Row($c, $label) {
-            Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 500
+            [void](Wait-RowReachable $c $newPid $mh)
             Click-Cell $c 1 $label; Start-Sleep -Milliseconds 400          # select the row
             Click-Cell $c 2 $label                                          # then double-click it
         }
@@ -1084,7 +1100,7 @@ function Start-ErpSession([string]$what) {
 
 function Open-WarehouseRow($mh, $procId, $cell, [string]$label) {
     # Select a row on the Warehouses list, then double-click it (opens that warehouse as its own tab), as the Production restart does.
-    Wait-Idle 2; Bring-Forward $mh; Start-Sleep -Milliseconds 500
+    [void](Wait-RowReachable $cell $procId $mh)
     foreach ($times in 1, 2) {
         $r = $cell.Current.BoundingRectangle
         $x = [int]($r.X + [Math]::Min(40, $r.Width / 2)); $y = [int]($r.Y + $r.Height / 2)
