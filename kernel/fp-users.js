@@ -401,6 +401,7 @@
     .fp-u-dots span.on{background:var(--accent)}
     .fp-u-keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fp-u-keys button{text-align:center;font-size:24px;font-weight:650}
     .fp-u-keys button:active{background:var(--surface-2)}
+    .fp-u-keys.busy button{opacity:.5;pointer-events:none}
     .fp-u-act{width:100%;text-align:center;font-weight:650;margin-top:10px}.fp-u-act.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
     .fp-u.solid{background:var(--bg)}
     .fp-u-msg{min-height:1.4em;margin-top:10px;font-size:var(--fs-base,16px)}.fp-u-msg.bad{color:var(--bad);font-weight:600}`;
@@ -432,14 +433,20 @@
 
       /* A 6-digit PIN pad; calls onDone(pin) when six digits are in. */
       function pinPad(onDone) {
-        let pin = '';
+        let pin = '', busy = false;   // busy: a PIN is being checked (a few seconds on a share); nothing more is taken until it is done
         const dots = el('div', { className: 'fp-u-dots' }, Array.from({ length: 6 }, () => el('span')));
         const paint = () => Array.from(dots.children).forEach((d, i) => { d.className = i < pin.length ? 'on' : ''; });
         const press = async k => {
+          if (busy) return;
           if (k === 'del') pin = pin.slice(0, -1);
           else if (pin.length < 6) pin += k;
           paint();
-          if (pin.length === 6) { const p = pin; pin = ''; setTimeout(paint, 150); await onDone(p); }
+          if (pin.length === 6) {
+            const p = pin; pin = ''; busy = true; keys.classList.add('busy'); setTimeout(paint, 150);
+            const note = setTimeout(() => say('Checking your PIN…'), 400);
+            try { await onDone(p); }
+            finally { clearTimeout(note); if (msgEl.textContent === 'Checking your PIN…') say(''); busy = false; keys.classList.remove('busy'); }
+          }
         };
         const keys = el('div', { className: 'fp-u-keys' });
         ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].forEach(k => {
@@ -549,5 +556,5 @@
   }
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-users'] = '0.72.1';
+  (window.FP.modules = window.FP.modules || {})['fp-users'] = '0.72.2';
 })();

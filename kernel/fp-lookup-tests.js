@@ -151,5 +151,5 @@
     },
   };
 
-  (window.FP.modules = window.FP.modules || {})['fp-lookup-tests'] = '0.72.1';
+  (window.FP.modules = window.FP.modules || {})['fp-lookup-tests'] = '0.72.2';
 })();

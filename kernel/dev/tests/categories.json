@@ -733,6 +733,11 @@
       "admin",
       "core",
       "alerts"
+    ],
+    "l193": [
+      "launcher",
+      "admin",
+      "core"
     ]
   }
 }

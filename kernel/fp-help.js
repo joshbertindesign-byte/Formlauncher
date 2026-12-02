@@ -26,6 +26,9 @@
       id: 'changed', title: 'What changed',
       intro: 'What is different in the last nine releases, in plain words. Each says who it is for: builders make the forms in the editor; operators fill them in on a terminal.',
       blocks: [
+        { h: '0.72.2 · The PIN pad waits while it checks', who: 'Everyone who signs in', list: [
+          'Checking a PIN can take a few seconds on the shared folder. Once six digits are in, the pad shows "Checking your PIN…" and takes nothing more until the check is done, so a second PIN cannot be started by mistake. After a wrong PIN the pad is empty and ready again.',
+        ] },
         { h: '0.72 · One clock for every terminal', who: 'Everyone (it works by itself); admins see the details', list: [
           'Terminals now follow the host PC\'s clock instead of their own, so entries, due times and alerts agree even if a terminal\'s own clock is wrong. A terminal checks the host at start-up, every five minutes and when you come back to its window. It is on by default; an admin can switch it off (Admin > Speed > Clock).',
           'If a terminal\'s own clock is more than a minute off, it still saves normally. Each entry it saves carries a note ("this terminal\'s clock was 4 min off; host time was used"), shown in the record and in Admin > Records, and an admin gets an alert that clears itself when the clock is right.',
@@ -367,5 +370,5 @@ table{border-collapse:collapse;width:100%}td{border-top:1px solid gainsboro;padd
   FP.editor.help = help;
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-help'] = '0.72.1';
+  (window.FP.modules = window.FP.modules || {})['fp-help'] = '0.72.2';
 })();
