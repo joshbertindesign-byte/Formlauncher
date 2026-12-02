@@ -93,3 +93,7 @@ Racks per line and per need against the target; **orphaned racks** (with profile
 2. **The needs board with assignment and split on Monday, and the racks board** (needs the rack feed).
 3. **The wall display mode,** then the schedule display itself from the parts above.
 4. **The schedule builder** in the platform, if it is to live there.
+
+## Reports (2 Dec 2026)
+
+The weekly exceptions report to admins is the first **report** (`docs/roadmap/reports.md`): a definition in the schedule pack, called by the admin center's weekly duty, sent as email and, when the host can make them, PDF. It is not special code.

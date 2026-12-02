@@ -21,6 +21,8 @@ Status: **Steps 1 and 2 built in 0.70.0 (`docs/EMAIL-GROUNDWORK.md`); step 3 onw
 4. **Approved mailbox list: answered in principle (25 Nov 2026).** One sender mailbox, delivered by Microsoft 365 direct send (port 25, no credentials) to the tenant's mail-protection endpoint; a test with `Send-MailMessage` from a PC on the company network arrived in the inbox. The platform refers to it by a short name (for example `forms-notifications`); the real sender address and mail endpoint are **host configuration owned by IT and are not kept in this repository**. **Checked 25 Nov 2026: the address used for that test is not a real mailbox** (a message sent to it bounced, `550 5.1.10 RecipientNotFound`); direct send accepts any sender address in the domain, so the tests worked, but a reply to an alert email would bounce. **Needed:** IT creates a real sender mailbox (a shared mailbox is free and several people can read it) and says who has access. Still to confirm after that: a test from the actual host PC on a wired connection.
 5. **Script ownership (who maintains it, updates its domain list, watches the heartbeat): open.** Needed before step 3.
 
+Reports (`docs/roadmap/reports.md`) are the main user of this email channel: a center's weekly duty runs a report that is sent by it.
+
 Steps 1 and 2 of the build order do not depend on decisions 4 and 5. Step 3 (the sender script) waits for them.
 
 ---
