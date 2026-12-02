@@ -36,7 +36,7 @@ const PACK = path.join(__dirname, '../packs/test-pack/test-pack.json');
   A.say('counts', JSON.stringify({ forms: r1.forms, structures: r1.structures, fns: r1.fns, profiles: r1.profiles, lines: r1.lines, linesOn: r1.linesOn, groups: r1.groups }));
   A.say('terminals', JSON.stringify({ T01: r1.t1, T02: r1.t2 }));
   A.say('library', JSON.stringify({ entries: r1.entries, files: r1.files, pick: r1.pick }));
-  expect('definitions published', r1.r.defs === 51, r1.r);
+  expect('definitions published', r1.r.defs === 52, r1.r);
   expect('structures', ['lines', 'needs', 'partials', 'profiles', 'racks', 'runs', 'shifts'].every(s => r1.structures.includes(s)), r1.structures);
   expect('forms', r1.forms >= 14, r1.forms);
   expect('functions', r1.fns >= 30, r1.fns);

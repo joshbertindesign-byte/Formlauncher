@@ -31,8 +31,8 @@
   // Collections and media rules are gone (0.42): media is plain files a form lists (fp-media.js).
   // Saved fields and groups are gone (0.48): nothing used them since forms hold their own fields; their old files are ignored.
   // Session types are read only so Admin > Clean-up can retire them and take sessions out of structures.
-  const KINDS = ['session-type', 'function', 'structure', 'form'];
-  const LABELS = { 'session-type': 'session type', function: 'function', structure: 'structure', form: 'form' };
+  const KINDS = ['session-type', 'function', 'structure', 'form', 'report'];
+  const LABELS = { 'session-type': 'session type', function: 'function', structure: 'structure', form: 'form', report: 'report' };
   const SLUG_RE = /^[a-z][a-z0-9-]{0,39}$/;
   const FN_RE = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
   const FILE_RE = /^(\d{4,})-([A-Z0-9][A-Z0-9-]{0,15})\.json$/;
@@ -40,7 +40,7 @@
 
   // Defined in kernel code before this file ran: built in, can't be published over. Built-ins are used at every site.
   const BUILT_IN = {
-    structure: new Set(FP.structures.list().map(s => s.id).concat(['sites', 'terminal-groups', 'terminal-settings', 'approvals', 'dues', 'centers', 'approved-domains'])),
+    structure: new Set(FP.structures.list().map(s => s.id).concat(['sites', 'terminal-groups', 'terminal-settings', 'approvals', 'dues', 'centers', 'approved-domains', 'report-runs'])),
     'session-type': new Set(FP.session.types().map(t => t.name)),
   };
 
@@ -206,6 +206,12 @@
       Object.values(def.calculated || {}).forEach(c => c && add('function', c.fn));
       (def.status || []).forEach(r => r && calls(r.when));
       if (def.open) calls(def.open);
+    } else if (kind === 'report') {
+      (Array.isArray(def.sections) ? def.sections : []).forEach(s => {
+        if (!s || typeof s !== 'object') return;
+        if (s.kind === 'form') add('form', s.form);
+        else if (s.kind === 'table') { add('structure', s.structure); if (s.filter) calls(s.filter); (Array.isArray(s.columns) ? s.columns : []).forEach(c => c && c.formula && calls(c.formula)); }
+      });
     } else if (def.formula) calls(def.formula);
     return out;
   }
@@ -334,6 +340,7 @@
 
   function checkOther(kind, id, d) {
     if (kind === 'form' && FP.forms) return FP.forms.check(d);
+    if (kind === 'report' && FP.reports) return FP.reports.check(d);
     const p = [];
     if (d.title != null && typeof d.title !== 'string') p.push('title must be text');
     return p;
@@ -389,7 +396,7 @@
     });
 
     // Forms: checked and kept for the form runtime.
-    ['form'].forEach(kind => live(kind).forEach(doc => {
+    ['form', 'report'].forEach(kind => live(kind).forEach(doc => {
       const p = checkOther(kind, doc.id, doc.def);
       if (p.length) fail(doc, p); else next.get(kind).add(doc.id);
     }));
@@ -571,7 +578,7 @@
   function usageIndex() {
     const idx = new Map();
     current.forEach(d => {
-      if (d.retired || !['form', 'function', 'structure'].includes(d.kind)) return;
+      if (d.retired || !['form', 'function', 'structure', 'report'].includes(d.kind)) return;
       const seen = new Set();
       usesOf(d.kind, d.def).forEach(u => {
         const k = ikey(u.kind, u.id);

@@ -4723,6 +4723,83 @@
      ]
     ]
    }
+  },
+  {
+   "kind": "report",
+   "id": "weekly-production",
+   "def": {
+    "title": "Weekly production (test pack)",
+    "note": "Made-up data from the Test pack.",
+    "params": [
+     {
+      "name": "week",
+      "label": "Week",
+      "type": "week",
+      "default": "thisWeek"
+     }
+    ],
+    "sections": [
+     {
+      "kind": "table",
+      "title": "Needs this week",
+      "structure": "needs",
+      "source": "items",
+      "window": {
+       "period": "all"
+      },
+      "columns": [
+       {
+        "label": "Need",
+        "field": "id"
+       },
+       {
+        "label": "Line",
+        "field": "line"
+       },
+       {
+        "label": "Profile",
+        "field": "profile"
+       },
+       {
+        "label": "Racks wanted",
+        "field": "racks",
+        "total": "sum"
+       },
+       {
+        "label": "Made",
+        "field": "made",
+        "total": "sum"
+       }
+      ],
+      "sort": {
+       "by": "Line",
+       "dir": "asc"
+      }
+     },
+     {
+      "kind": "table",
+      "title": "Racks made by line",
+      "structure": "racks",
+      "source": "items",
+      "window": {
+       "period": "all"
+      },
+      "group": "line",
+      "columns": [
+       {
+        "label": "Racks",
+        "field": "id",
+        "total": "count"
+       },
+       {
+        "label": "Pieces",
+        "field": "pieces",
+        "total": "sum"
+       }
+      ]
+     }
+    ]
+   }
   }
  ],
  "items": {

@@ -265,6 +265,16 @@
         "definitions"
       ]
     },
+    "fp-reports.js": {
+      "primary": [
+        "admin",
+        "definitions"
+      ],
+      "ripple": [
+        "forms",
+        "core"
+      ]
+    },
     "fp-sites.js": {
       "primary": [
         "admin"
@@ -752,6 +762,11 @@
       "admin",
       "core",
       "definitions"
+    ],
+    "l195": [
+      "admin",
+      "definitions",
+      "core"
     ]
   }
 }

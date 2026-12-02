@@ -42,6 +42,17 @@ const instructions = { title: 'Line instructions', sites: ['all'], launchable: t
 d.forms.forEach(([id, def]) => definitions.push({ kind: 'form', id, def: generic(def) }));
 definitions.push({ kind: 'form', id: 'line-instructions', def: instructions });
 
+// A sample report (0.74): this week's needs against what was made, and racks by line. Run it in Admin > Reports.
+definitions.push({ kind: 'report', id: 'weekly-production', def: {
+  title: 'Weekly production (test pack)', sites: ['all'], note: 'Made-up data from the Test pack.',
+  params: [{ name: 'week', label: 'Week', type: 'week', default: 'thisWeek' }],
+  sections: [
+    { kind: 'table', title: 'Needs this week', structure: 'needs', source: 'items', window: { period: 'all' },
+      columns: [{ label: 'Need', field: 'id' }, { label: 'Line', field: 'line' }, { label: 'Profile', field: 'profile' }, { label: 'Racks wanted', field: 'racks', total: 'sum' }, { label: 'Made', field: 'made', total: 'sum' }], sort: { by: 'Line', dir: 'asc' } },
+    { kind: 'table', title: 'Racks made by line', structure: 'racks', source: 'items', window: { period: 'all' }, group: 'line',
+      columns: [{ label: 'Racks', field: 'id', total: 'count' }, { label: 'Pieces', field: 'pieces', total: 'sum' }] },
+  ] } });
+
 // ---- Where the forms go ----
 const SITES = [{ id: 'TST', name: 'Test Plant' }];
 const groups = Object.values(clone(d.TERMINALS)).map(g => Object.assign(g, { site: 'TST', forms: g.forms.concat('line-instructions') }));

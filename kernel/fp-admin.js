@@ -168,7 +168,7 @@
   function injectCss() { if (document.getElementById('fp-admin-css')) return; const s = el('style'); s.id = 'fp-admin-css'; s.textContent = CSS; document.head.appendChild(s); }
 
   // People, sites and terminals are on the editor's map (0.41); their settings open from it (FP.editor.places).
-  const SECTIONS = [['launchers', 'Launchers'], ['updates', 'Updates'], ['records', 'Records'], ['due', 'Responsibility'], ['email', 'Email'], ['speed', 'Speed'], ['packs', 'Packs'], ['cleanup', 'Clean-up'], ['health', 'Health'], ['test', 'Test folder'], ['stress', 'Stress test'], ['purge', 'Purge all data']];
+  const SECTIONS = [['launchers', 'Launchers'], ['updates', 'Updates'], ['records', 'Records'], ['due', 'Responsibility'], ['email', 'Email'], ['speed', 'Speed'], ['packs', 'Packs'], ['cleanup', 'Clean-up'], ['health', 'Health'], ['reports', 'Reports'], ['test', 'Test folder'], ['stress', 'Stress test'], ['purge', 'Purge all data']];
   const NEVER = /^$never/;
   const set = (label, help, node) => { const w = el('div', 'ffe-set'); const h = el('span', null, label + ' '); if (help) h.appendChild(el('em', null, '· ' + help)); w.append(h, node); return w; };
   const ago = iso => {
@@ -798,6 +798,178 @@
     return wrap;
   }
 
+  /* ---------- Reports (0.74): list, run, edit, history ---------- */
+  const reportState = { runResult: null, editing: null, openRun: null };
+  async function reportsPart(again) {
+    const st = reportState;
+    const wrap = el('div');
+    if (!FP.reports) { wrap.appendChild(el('div', 'fpe-warn', 'This release has no reports.')); return wrap; }
+    const canPublish = await FP.users.can(FP.defs.publishRole);
+
+    // ---- The editor (a report being made or changed) ----
+    if (st.editing) {
+      const E = st.editing;
+      const card = el('div', 'fpa-card fpa-report-edit');
+      const h = el('div', 'fpa-ch'); h.append(FP.icons.tile({ glyph: 'doc', shape: 'place', fill: 'plain', size: 32 }), el('b', null, E.isNew ? 'New report' : `Report ${E.id} (version ${E.version})`));
+      card.appendChild(h);
+      const D = E.def;
+      const ri = input(E.id || '', { placeholder: 'a short name, e.g. weekly-exceptions', autocomplete: 'off' }); ri.disabled = !E.isNew; ri.oninput = () => { E.id = ri.value.trim(); };
+      const ti = input(D.title || '', { placeholder: 'e.g. Weekly exceptions', autocomplete: 'off' }); ti.oninput = () => { D.title = ti.value; };
+      const ni = input(D.note || '', { placeholder: 'optional, shown under the title', autocomplete: 'off' }); ni.oninput = () => { D.note = ni.value; };
+      card.append(set('Name', E.isNew ? 'lower-case letters, digits and -; can\'t be changed later' : 'fixed', ri), set('Title', null, ti), set('Note', null, ni));
+      // Parameters
+      D.params = D.params || [];
+      const pbox = el('div'); card.appendChild(el('div', 'fsm-label', 'Parameters (asked for when the report is run)')); card.appendChild(pbox);
+      const paintParams = () => {
+        pbox.replaceChildren(...D.params.map((x, i) => {
+          const row = el('div', 'fpa-row');
+          const n = input(x.name || '', { placeholder: 'name', autocomplete: 'off' }); n.oninput = () => { x.name = n.value.trim(); };
+          const l = input(x.label || '', { placeholder: 'label', autocomplete: 'off' }); l.oninput = () => { x.label = l.value; };
+          const t = select([['week', 'A week'], ['date', 'A date'], ['text', 'Text'], ['number', 'A number']], x.type || 'week'); t.onchange = () => { x.type = t.value; };
+          const d = input(x.default == null ? '' : String(x.default), { placeholder: 'default: lastWeek, thisWeek, today…', autocomplete: 'off' }); d.oninput = () => { x.default = d.value.trim() || undefined; };
+          row.append(n, l, t, d, btn('Remove', 'small', () => { D.params.splice(i, 1); paintParams(); }));
+          return row;
+        }));
+      };
+      paintParams();
+      card.appendChild(btn('Add a parameter', 'small', () => { D.params.push({ name: '', label: '', type: 'week', default: 'lastWeek' }); paintParams(); }));
+      // Sections
+      D.sections = D.sections || [];
+      const sbox = el('div'); card.appendChild(el('div', 'fsm-label', 'Sections')); card.appendChild(sbox);
+      const structures = FP.structures.list().map(x => x.id).sort();
+      const forms = FP.defs.list('form').filter(d => !d.retired).map(d => [d.id, d.def.title || d.id]);
+      const paintSections = () => {
+        sbox.replaceChildren(...D.sections.map((sec, i) => {
+          const c = el('div', 'fpa-card fpa-report-section');
+          const top = el('div', 'fpa-row');
+          const k = select([['table', 'A table from a structure'], ['form', 'A form or board']], sec.kind || 'table');
+          k.onchange = () => { const t = sec.title; Object.keys(sec).forEach(x => delete sec[x]); Object.assign(sec, k.value === 'form' ? { kind: 'form', form: forms[0] ? forms[0][0] : '' } : { kind: 'table', structure: structures[0] || '', columns: [{ label: 'ID', field: 'id' }] }, t ? { title: t } : {}); paintSections(); };
+          const t = input(sec.title || '', { placeholder: 'section title', autocomplete: 'off' }); t.oninput = () => { sec.title = t.value; };
+          top.append(k, t, btn('Up', 'small', () => { if (i) { D.sections.splice(i - 1, 0, D.sections.splice(i, 1)[0]); paintSections(); } }), btn('Remove', 'small', () => { D.sections.splice(i, 1); paintSections(); }));
+          c.appendChild(top);
+          if (sec.kind === 'form') {
+            const f = select(forms, sec.form || ''); f.onchange = () => { sec.form = f.value; };
+            c.appendChild(set('Form', 'shown as it is, read-only', f));
+          } else {
+            const st1 = select(structures.map(x => [x, x]), sec.structure || ''); st1.onchange = () => { sec.structure = st1.value; };
+            const src = select([['items', 'Items: each item as it is now'], ['entries', 'Entries: each save']], sec.source || 'items'); src.onchange = () => { sec.source = src.value; };
+            c.append(set('Structure', null, st1), set('Rows', null, src));
+            const w = sec.window || (sec.window = { period: 'all' });
+            const per = select([['all', 'All'], ['week', 'The report\'s week'], ['days', 'The last days']], w.period || 'all');
+            const days = input(String(w.days || 7), { type: 'number', min: '1' }); days.style.width = '90px'; days.oninput = () => { w.days = Number(days.value) || 7; };
+            const wp = select([['', 'the first week parameter']].concat((D.params || []).filter(x => x.type === 'week' && x.name).map(x => [x.name, x.label || x.name])), w.param || ''); wp.onchange = () => { if (wp.value) w.param = wp.value; else delete w.param; };
+            const wf = input(w.field || '', { placeholder: 'by lastAt (items) or writtenAt (entries); or a date value\'s name', autocomplete: 'off' }); wf.oninput = () => { if (wf.value.trim()) w.field = wf.value.trim(); else delete w.field; };
+            per.onchange = () => { w.period = per.value; if (per.value === 'days' && !w.days) w.days = 7; paintSections(); };
+            const wr = el('div', 'fpa-row'); wr.appendChild(per); if (w.period === 'days') wr.appendChild(days); if (w.period === 'week') wr.appendChild(wp); if (w.period !== 'all') wr.appendChild(wf);
+            c.appendChild(set('Period', null, wr));
+            const fi = input(sec.filter || '', { placeholder: 'optional formula, e.g. racks > 0 AND status <> "Shipped"', autocomplete: 'off' }); fi.oninput = () => { if (fi.value.trim()) sec.filter = fi.value; else delete sec.filter; };
+            const gi = input(sec.group || '', { placeholder: 'optional: group rows by this name, e.g. line', autocomplete: 'off' }); gi.oninput = () => { if (gi.value.trim()) sec.group = gi.value.trim(); else delete sec.group; };
+            c.append(set('Only rows where', null, fi), set('Group by', 'columns then total per group', gi));
+            sec.columns = sec.columns || [];
+            const cbox = el('div'); c.appendChild(el('div', 'fsm-label', 'Columns (a name, or a formula starting with =)')); c.appendChild(cbox);
+            const paintCols = () => {
+              cbox.replaceChildren(...sec.columns.map((col, j) => {
+                const row = el('div', 'fpa-row');
+                const l = input(col.label || '', { placeholder: 'heading', autocomplete: 'off' }); l.oninput = () => { col.label = l.value; };
+                const v = input(col.formula != null ? '=' + col.formula : (col.field || ''), { placeholder: 'name or =formula', autocomplete: 'off' });
+                v.oninput = () => { const x = v.value.trim(); delete col.field; delete col.formula; if (x.startsWith('=')) col.formula = x.slice(1); else col.field = x; };
+                const tt = select([['', 'No total'], ['sum', 'Sum'], ['count', 'Count'], ['avg', 'Average'], ['min', 'Smallest'], ['max', 'Largest']], col.total || ''); tt.onchange = () => { if (tt.value) col.total = tt.value; else delete col.total; };
+                row.append(l, v, tt, btn('Remove', 'small', () => { sec.columns.splice(j, 1); paintCols(); }));
+                return row;
+              }));
+            };
+            paintCols();
+            c.appendChild(btn('Add a column', 'small', () => { sec.columns.push({ label: '', field: '' }); paintCols(); }));
+            const sb = input(sec.sort ? String(sec.sort.by) : '', { placeholder: 'sort by a column heading', autocomplete: 'off' });
+            const sd = select([['asc', 'Smallest first'], ['desc', 'Largest first']], (sec.sort && sec.sort.dir) || 'asc');
+            const setSort = () => { if (sb.value.trim()) sec.sort = { by: /^\d+$/.test(sb.value.trim()) ? Number(sb.value) : sb.value.trim(), dir: sd.value }; else delete sec.sort; };
+            sb.oninput = setSort; sd.onchange = setSort;
+            const sr = el('div', 'fpa-row'); sr.append(sb, sd); c.appendChild(set('Order', null, sr));
+          }
+          return c;
+        }));
+      };
+      paintSections();
+      card.appendChild(btn('Add a section', 'small fpa-tall', () => { D.sections.push({ kind: 'table', structure: structures[0] || '', columns: [{ label: 'ID', field: 'id' }], window: { period: 'all' } }); paintSections(); }));
+      // Save
+      const probs = el('div', 'fpe-warn'); probs.style.display = 'none';
+      card.appendChild(probs);
+      const clean = () => JSON.parse(JSON.stringify(D, (k, v) => (v === '' || v === undefined ? undefined : v)));
+      const row = el('div', 'fpa-row');
+      row.append(btn('Check', 'small fpa-tall fpa-report-check', () => { const p = FP.reports.check(clean()); probs.style.display = p.length ? '' : 'none'; probs.textContent = p.join('. '); if (!p.length) toast('The report is fine.'); }),
+        btn(E.isNew ? 'Publish the report' : 'Publish a new version', 'primary fpa-tall fpa-report-publish', () => act(async () => {
+          if (!canPublish) throw new Error(`Only a ${FP.defs.publishRole} can publish.`);
+          const def = clean(); const p = FP.reports.check(def);
+          if (p.length) { probs.style.display = ''; probs.textContent = p.join('. '); throw new Error('The report has problems: see above.'); }
+          if (!E.id) throw new Error('Give the report a name.');
+          await FP.defs.publish('report', E.id, def, { basedOn: E.isNew ? null : E.version, note: E.isNew ? 'New report' : 'Changed in Admin > Reports' });
+        }, 'The report is published.', () => { st.editing = null; return again(); })),
+        btn('Cancel', 'small fpa-tall', () => { st.editing = null; again(); }));
+      card.appendChild(row);
+      wrap.appendChild(card);
+      return wrap;
+    }
+
+    // ---- The list ----
+    const card = el('div', 'fpa-card fpa-reports');
+    const h = el('div', 'fpa-ch'); h.append(FP.icons.tile({ glyph: 'doc', shape: 'place', fill: 'plain', size: 32 }), el('b', null, 'Reports'));
+    h.appendChild(btn('New report', 'small fpa-tall fpa-report-new', () => { st.editing = { isNew: true, id: '', def: { title: '', sites: ['all'], params: [{ name: 'week', label: 'Week', type: 'week', default: 'lastWeek' }], sections: [{ kind: 'table', title: '', structure: FP.structures.list().map(x => x.id).sort()[0] || '', window: { period: 'week' }, columns: [{ label: 'ID', field: 'id' }] }] } }; again(); }));
+    card.appendChild(h);
+    card.appendChild(el('p', 'ffe-note', 'A report is a set of sections (a table read from a structure, or a form or board) with a week or date to ask for. Run it here to see it and print it; every run is recorded below. Sending a report by email or as a PDF, and running one from a form or a center\'s duty, come next.'));
+    const reports = FP.reports.list();
+    if (!reports.length) card.appendChild(el('p', 'ffe-note', 'No report is published yet.'));
+    reports.forEach(d => {
+      const r = el('div', 'fpa-duty-row fpa-report-row'); r.dataset.report = d.id;
+      r.append(el('span', 'nm', d.def.title || d.id), el('span', 'what', `${d.id} · version ${d.version} · ${(d.def.sections || []).length} section${(d.def.sections || []).length === 1 ? '' : 's'}${(d.def.params || []).length ? ' · asks for ' + d.def.params.map(x => x.label || x.name).join(', ') : ''}`));
+      r.append(btn('Run…', 'small fpa-tall fpa-report-run', () => { st.openRun = st.openRun === d.id ? null : d.id; st.runResult = null; again(); }),
+        btn('Edit', 'small fpa-tall fpa-report-edit-btn', () => { st.editing = { isNew: false, id: d.id, version: d.version, def: JSON.parse(JSON.stringify(d.def)) }; again(); }),
+        btn('Retire', 'small fpa-tall', () => { if (confirm(`Retire the report ${d.id}? It leaves the list; its run history stays.`)) act(() => FP.defs.retire('report', d.id, { basedOn: d.version, note: 'Retired in Admin > Reports' }), 'Retired.', again); }));
+      card.appendChild(r);
+      if (st.openRun === d.id) {
+        const box = el('div', 'fpa-card fpa-report-runbox');
+        const vals = {};
+        const prow = el('div', 'fpa-row');
+        (d.def.params || []).forEach(x => {
+          let node;
+          const dflt = (() => { try { return FP.reports.resolveParams({ params: [x] }, {})[x.name]; } catch (_) { return ''; } })();
+          vals[x.name] = dflt;
+          if (x.type === 'week' || x.type === 'date') { node = input(dflt || '', { type: 'date' }); node.dataset.param = x.name; node.oninput = () => { vals[x.name] = node.value; }; }
+          else { node = input(dflt == null ? '' : String(dflt), { type: x.type === 'number' ? 'number' : 'text', autocomplete: 'off' }); node.dataset.param = x.name; node.oninput = () => { vals[x.name] = node.value; }; }
+          prow.appendChild(set(x.label || x.name, x.type === 'week' ? 'any date in the week' : null, node));
+        });
+        box.appendChild(prow);
+        const rec = el('input'); rec.type = 'checkbox'; rec.checked = true; rec.className = 'fpa-report-record';
+        const rl = el('label', 'ffe-note'); rl.append(rec, document.createTextNode(' Record this run in the history'));
+        const out = el('div', 'fpa-report-out');
+        const go = btn('Run the report', 'primary fpa-tall fpa-report-go', () => act(async () => {
+          go.disabled = true;
+          try { st.runResult = await FP.reports.run(d.id, vals, { caller: { kind: 'admin' }, record: rec.checked }); }
+          finally { go.disabled = false; }
+          await FP.reports.render(st.runResult, out);
+          pr.disabled = false;
+        }, null, null));
+        const pr = btn('Print', 'small fpa-tall fpa-report-print', () => act(() => FP.reports.print(st.runResult), null, null)); pr.disabled = !st.runResult;
+        const br = el('div', 'fpa-row'); br.append(go, pr);
+        box.append(br, rl, out);
+        card.appendChild(box);
+      }
+    });
+    wrap.appendChild(card);
+
+    // ---- History ----
+    const hist = el('div', 'fpa-card fpa-report-history');
+    const hh = el('div', 'fpa-ch'); hh.appendChild(el('b', null, 'Recent runs')); hist.appendChild(hh);
+    const runs = await FP.reports.runs(20).catch(() => []);
+    if (!runs.length) hist.appendChild(el('p', 'ffe-note', 'No report has been run yet.'));
+    runs.forEach(x => {
+      const r = el('div', 'fpa-duty-row'); r.dataset.run = x.runId;
+      r.append(pill(x.state === 'done' ? 'Done' : 'Problems', x.state === 'done' ? 'good' : 'warn'), el('span', 'nm', x.title || x.reportId), el('span', 'what', `${new Date(x.at).toLocaleString()} · version ${x.version} · ${x.key}${x.caller ? ' · by ' + (x.caller.kind || '') : ''}${(x.problems || []).length ? ' · ' + x.problems.join('; ') : ''}`));
+      hist.appendChild(r);
+    });
+    wrap.appendChild(hist);
+    return wrap;
+  }
+
   /* ---------- Purge all data (0.44.5) ----------
    * Clears the data folder down to the people: every definition (forms, structures, functions, sub-forms
    * with them, older kinds), drafts, every saved record (structures' items, submissions, read-first
@@ -900,7 +1072,7 @@
    * test folder, with the PIN the pack gives, so a pilot can be tried at once; in a real folder they are left out.
    * Installing publishes each definition (a new one, or a new version of one that is here and differs), in an order that
    * lets each find what it uses, then adds the items that aren't here yet, as entries saved by whoever installs it. */
-  const PACK_KINDS = ['function', 'structure', 'form'];
+  const PACK_KINDS = ['function', 'structure', 'form', 'report'];
   function readPack(text) {
     let p;
     try { p = JSON.parse(text); } catch (e) { throw new Error('This file isn\'t a pack: it isn\'t readable JSON.'); }
@@ -1081,7 +1253,7 @@
     const libDone = (plan.library.entries.length || plan.library.tags.length) ? await installLibrary(p, plan.library) : null;
     const todo = plan.defs.filter(d => d.how === 'new' || d.how === 'changed');
     // Functions, then structures, then forms; within that, whatever is refused for want of something else is tried again once that is in.
-    const rank = { function: 0, structure: 1, form: 2 };
+    const rank = { function: 0, structure: 1, form: 2, report: 3 };
     let left = todo.slice().sort((a, b) => rank[a.kind] - rank[b.kind]);
     const done = [], failed = new Map();
     for (let pass = 0; left.length && pass < 6; pass++) {
@@ -1200,7 +1372,7 @@
         if (plan && plan.error) box.appendChild(el('div', 'fpe-warn', plan.error));
         if (plan && !plan.error) {
           const tagOf = h => ({ new: ['new', 'var(--d-green-95)'], changed: ['replaces the one here', 'var(--d-amber-96)'], same: ['already here', 'var(--d-n-95)'], 'built-in': ['built in: skipped', 'var(--d-n-95)'] })[h];
-          PACK_KINDS.forEach(k => plan.defs.filter(d => d.kind === k).forEach(d => a.row(box, { key: `d:${k}/${d.id}`, depth: 2, shape: { function: 'function', structure: 'structure', form: 'form' }[k], glyph: { function: 'fn', structure: 'table', form: 'doc' }[k], tone: k === 'form' ? FP.kinds.formLook(d.def).tone : null, color: { function: 'var(--d-violet-43)', structure: 'var(--d-teal-45)', form: 'var(--d-blue-50)' }[k],
+          PACK_KINDS.forEach(k => plan.defs.filter(d => d.kind === k).forEach(d => a.row(box, { key: `d:${k}/${d.id}`, depth: 2, shape: { function: 'function', structure: 'structure', form: 'form', report: 'form' }[k], glyph: { function: 'fn', structure: 'table', form: 'doc', report: 'doc' }[k], tone: k === 'form' ? FP.kinds.formLook(d.def).tone : null, color: { function: 'var(--d-violet-43)', structure: 'var(--d-teal-45)', form: 'var(--d-blue-50)', report: 'var(--d-blue-50)' }[k],
             title: () => (d.def.title || d.def.label || d.id), sub: () => `${FP.defs.LABELS[k]} ${d.id}${d.cur ? ` · here: version ${d.cur.version}` : ''}`, tags: () => [a.tag(...tagOf(d.how))] })));
           plan.items.forEach(it => a.row(box, { key: 'i:' + it.structure, depth: 2, color: 'var(--d-amber-47)', shape: 'structure', glyph: 'table', tone: null, title: () => `${it.structure}: ${it.all} item${it.all === 1 ? '' : 's'}`,
             sub: () => (it.add.length ? `${it.add.length} new; ${it.all - it.add.length} already here (left as they are)` : 'all already here'), tags: () => [a.tag(it.add.length ? `${it.add.length} to add` : 'nothing to add', it.add.length ? 'var(--d-green-95)' : 'var(--d-n-95)')] }));
@@ -1434,7 +1606,7 @@
     if (!shown.some(([k]) => k === section)) section = shown[0][0];
     const recState = {};
     const packState = {};
-    const BUILD = { launchers: launchersPart, updates: updatesPart, records: again => recordsPart(again, recState), due: duePart, email: emailPart, speed: speedPart, packs: again => packsPart(again, packState), cleanup: cleanupPart, health: healthPart, purge: purgePart, stress: stressPart, test: testPart };
+    const BUILD = { launchers: launchersPart, updates: updatesPart, records: again => recordsPart(again, recState), due: duePart, email: emailPart, speed: speedPart, packs: again => packsPart(again, packState), cleanup: cleanupPart, health: healthPart, reports: reportsPart, purge: purgePart, stress: stressPart, test: testPart };
     let seq = 0;
     async function paint() {
       tabs.replaceChildren(...shown.map(([k, t]) => btn(t, k === section ? 'on' : '', () => { section = k; try { localStorage.setItem('fpa-section', k); } catch (_) { /* best effort */ } if (opts.onSection) opts.onSection(k); paint(); })));
