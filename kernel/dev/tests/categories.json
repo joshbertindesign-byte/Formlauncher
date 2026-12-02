@@ -147,23 +147,6 @@
         "editor"
       ]
     },
-    "fp-icons.js": {
-      "primary": [],
-      "ripple": [
-        "launcher",
-        "editor",
-        "admin"
-      ]
-    },
-    "fp-theme.js": {
-      "primary": [
-        "launcher"
-      ],
-      "ripple": [
-        "editor",
-        "admin"
-      ]
-    },
     "fp-form-editor.js": {
       "primary": [
         "editor"
@@ -183,30 +166,37 @@
         "reports"
       ]
     },
+    "fp-formula-tests.js": {
+      "primary": [],
+      "ripple": []
+    },
     "fp-formula.js": {
       "primary": [
         "forms"
       ],
       "ripple": []
     },
-    "fp-formula-tests.js": {
-      "primary": [],
-      "ripple": []
-    },
-    "fp-lookup.js": {
+    "fp-health.js": {
       "primary": [
-        "forms"
+        "admin",
+        "core"
       ],
-      "ripple": []
-    },
-    "fp-lookup-tests.js": {
-      "primary": [],
-      "ripple": []
+      "ripple": [
+        "definitions"
+      ]
     },
     "fp-help.js": {
       "primary": [],
       "ripple": [
         "editor"
+      ]
+    },
+    "fp-icons.js": {
+      "primary": [],
+      "ripple": [
+        "launcher",
+        "editor",
+        "admin"
       ]
     },
     "fp-identity.js": {
@@ -250,6 +240,16 @@
         "admin"
       ]
     },
+    "fp-lookup-tests.js": {
+      "primary": [],
+      "ripple": []
+    },
+    "fp-lookup.js": {
+      "primary": [
+        "forms"
+      ],
+      "ripple": []
+    },
     "fp-map.js": {
       "primary": [
         "editor"
@@ -288,6 +288,15 @@
         "admin"
       ],
       "ripple": []
+    },
+    "fp-theme.js": {
+      "primary": [
+        "launcher"
+      ],
+      "ripple": [
+        "editor",
+        "admin"
+      ]
     },
     "fp-updates.js": {
       "primary": [
@@ -738,6 +747,11 @@
       "launcher",
       "admin",
       "core"
+    ],
+    "l194": [
+      "admin",
+      "core",
+      "definitions"
     ]
   }
 }

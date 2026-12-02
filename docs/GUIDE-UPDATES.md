@@ -1,6 +1,6 @@
 # Text to add to the User Guide and the Architecture Spec
 
-The two PDFs in `Forms b/` can't be edited from this repo, so here is the wording to add when you next revise them. It covers 0.64 to 0.72. Section
+The two PDFs in `Forms b/` can't be edited from this repo, so here is the wording to add when you next revise them. It covers 0.64 to 0.73. Section
 names are suggestions.
 
 ## Glossary (new terms)
@@ -79,3 +79,8 @@ names are suggestions.
 
 - **Spec, Clocks:** replace "terminal clocks should agree (Windows time sync)" with: terminals follow the host's clock, measured through a probe file in `_clock/` (the host stamps its modified time), median of three, offsets within 2 s ignored, re-measured at start-up, every 5 minutes and when the window returns; on by default, admin-switchable; a terminal whose own clock is over a minute off still saves, its entries carry `clockWarn`, and an admin alert is raised once per episode. Windows time sync on the host is still required. Not applied on a test folder that is using the test clock.
 - **Guide, Admin > Speed > Clock:** the switch, this PC's difference from the host, and the table of terminals with off clocks flagged.
+
+## Data health check and restore (0.73.0)
+
+- **Guide, Admin > Health:** **Check the data folder** reads every file and reports Good, Warning or Problem (empty or unreadable files, changed entries, a release that does not match its install, conflict copies, future-dated files, no admin); it writes only `_health/last-check.json`. **Restore the whole share from a backup:** choose a dated backup folder or the zip; the page compares it with the share; then **Fill the gaps** (adds missing, replaces only damaged files), **Replace from the backup** (type RESTORE; replaces every file that differs) or **Restore into a new empty folder** (then Change data folder on each terminal). Admins only; close launchers elsewhere first.
+- **Spec:** new editor module `fp-health.js` (`FP.health.check, fromDir, fromZip, compare, restore, damage`). A restore never deletes: a replaced file is first copied to `_before-restore-<time>/`, every written file is read back and compared, and a report goes to `_health/restore-<time>.json`. Files only in the share are left alone. The share's own `_before-restore-*` and `_health` folders are never compared or restored.

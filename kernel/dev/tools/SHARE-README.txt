@@ -12,7 +12,7 @@ scripts, the bridge kits and the documentation. Unzip it and you have the share.
    3. Set up each terminal: open the folder  terminal-setup  and read its README.md. It walks you through connecting the PC to
       the share and running Setup-Terminal.ps1.
    4. On a terminal, open launch.html in Edge and choose the share as the data folder (it asks once per terminal; give the terminal an ID and a site, then create the first admin).
-   5. On the host, set up the nightly backup: host-tools\backup\README.md.
+   5. On the host, set up the nightly backup: host-tools\backup\README.md. To put a backup back: Admin > Health in the editor.
 
   WHAT IS IN HERE
    launch.html            the page every terminal opens

@@ -24,8 +24,13 @@
   function changedChapter() {
     return {
       id: 'changed', title: 'What changed',
-      intro: 'What is different in the last nine releases, in plain words. Each says who it is for: builders make the forms in the editor; operators fill them in on a terminal.',
+      intro: 'What is different in the last ten releases, in plain words. Each says who it is for: builders make the forms in the editor; operators fill them in on a terminal.',
       blocks: [
+        { h: '0.73 · Check the data folder, and restore from a backup', who: 'Admins', list: [
+          'Admin > Health reads every file in the shared folder and says Good, Warning or Problem for each thing it finds: empty or unreadable files, entries changed after they were saved, a platform release that does not match its install, sync conflict copies, files dated in the future, no admin. It changes nothing.',
+          'Restore: choose a backup the nightly script made (a dated folder, or the zip) and it shows how the backup and the share differ. Then choose: Fill the gaps (adds missing files, replaces only damaged ones, never a good one), Replace from the backup (type RESTORE; every file that differs), or Restore into a new empty folder (this folder is not touched; then use Change data folder on each terminal). The whole share is restored, not parts.',
+          'Nothing is deleted. A file that is replaced is first kept in _before-restore-<time> in the shared folder, and a report is written to _health. Only an admin can restore.',
+        ] },
         { h: '0.72.2 · The PIN pad waits while it checks', who: 'Everyone who signs in', list: [
           'Checking a PIN can take a few seconds on the shared folder. Once six digits are in, the pad shows "Checking your PIN…" and takes nothing more until the check is done, so a second PIN cannot be started by mistake. After a wrong PIN the pad is empty and ready again.',
         ] },
@@ -370,5 +375,5 @@ table{border-collapse:collapse;width:100%}td{border-top:1px solid gainsboro;padd
   FP.editor.help = help;
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-help'] = '0.72.2';
+  (window.FP.modules = window.FP.modules || {})['fp-help'] = '0.73.0';
 })();

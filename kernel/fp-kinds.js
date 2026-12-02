@@ -323,5 +323,5 @@
     look, formLook, mainStructure,
   };
 
-  (window.FP.modules = window.FP.modules || {})['fp-kinds'] = '0.72.2';
+  (window.FP.modules = window.FP.modules || {})['fp-kinds'] = '0.73.0';
 })();

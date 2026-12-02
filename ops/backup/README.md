@@ -24,7 +24,7 @@ The platform's data folder lives on a shared drive on one PC (the host). These s
 
 ## Restore
 
-Stop using the platform. Copy a dated folder's contents from `C:\FPBackups\<date>_<time>` (or unzip a zip from SharePoint) back into the shared folder. Let each PC reconnect. Practise this once on a spare folder.
+**Easiest: in the editor, Admin > Health > Restore the whole share from a backup** (choose the dated folder or the zip; it shows what differs and keeps a copy of anything it replaces). By hand, if the editor cannot start: stop using the platform. Copy a dated folder's contents from `C:\FPBackups\<date>_<time>` (or unzip a zip from SharePoint) back into the shared folder. Let each PC reconnect. Practise this once on a spare folder.
 
 ## Things to remember
 

@@ -38,11 +38,11 @@ block = re.search(r'(<script src="fp-[a-z-]+\.js"></script>\n)+', kt)
 test_load = re.findall(r'<script src="(fp-[a-z-]+)\.js"></script>', block.group(0))
 files['shell-kernel-test.html'] = (kt[:block.start()] + '<!-- Written by the installer: it loads whichever release runs (releases.js) through boot.js. Don\'t edit. -->\n'
     + "<script>window.FP_PAGE = 'test';</script>\n<script src=\"releases.js\"></script>\n<script src=\"boot.js\"></script>\n" + kt[block.end():]).encode()
-for m in set(kernel + ['fp-map', 'fp-editor', 'fp-form-editor', 'fp-help', 'fp-stress', 'fp-admin'] + test_load):
+for m in set(kernel + ['fp-map', 'fp-editor', 'fp-form-editor', 'fp-help', 'fp-stress', 'fp-health', 'fp-admin'] + test_load):
     assert ("['%s'] = '%s'" % (m, version)).encode() in files[m + '.js'], m
 manifest = {
     'version': version,
-    'load': {'launcher': kernel, 'editor': kernel + ['fp-map', 'fp-editor', 'fp-form-editor', 'fp-help', 'fp-stress', 'fp-admin'], 'test': test_load},
+    'load': {'launcher': kernel, 'editor': kernel + ['fp-map', 'fp-editor', 'fp-form-editor', 'fp-help', 'fp-stress', 'fp-health', 'fp-admin'], 'test': test_load},
     'data': {'entry': int(re.search(r'FP.ENTRY_VERSION = (\d+)', files['fp-entry.js'].decode()).group(1))},
     'files': {n: hashlib.sha256(b).hexdigest() for n, b in files.items()},
 }

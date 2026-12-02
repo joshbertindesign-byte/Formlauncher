@@ -168,7 +168,7 @@
   function injectCss() { if (document.getElementById('fp-admin-css')) return; const s = el('style'); s.id = 'fp-admin-css'; s.textContent = CSS; document.head.appendChild(s); }
 
   // People, sites and terminals are on the editor's map (0.41); their settings open from it (FP.editor.places).
-  const SECTIONS = [['launchers', 'Launchers'], ['updates', 'Updates'], ['records', 'Records'], ['due', 'Responsibility'], ['email', 'Email'], ['speed', 'Speed'], ['packs', 'Packs'], ['cleanup', 'Clean-up'], ['test', 'Test folder'], ['stress', 'Stress test'], ['purge', 'Purge all data']];
+  const SECTIONS = [['launchers', 'Launchers'], ['updates', 'Updates'], ['records', 'Records'], ['due', 'Responsibility'], ['email', 'Email'], ['speed', 'Speed'], ['packs', 'Packs'], ['cleanup', 'Clean-up'], ['health', 'Health'], ['test', 'Test folder'], ['stress', 'Stress test'], ['purge', 'Purge all data']];
   const NEVER = /^$never/;
   const set = (label, help, node) => { const w = el('div', 'ffe-set'); const h = el('span', null, label + ' '); if (help) h.appendChild(el('em', null, '· ' + help)); w.append(h, node); return w; };
   const ago = iso => {
@@ -398,7 +398,7 @@
       },
       right(prev) {
         header(prev, 'About updates');
-        prev.appendChild(side('A new version of the platform comes as a release zip (kernel-0.72.2.zip). Put it in the data folder\'s updates folder (or use + put a release zip) and install it here. Installing checks every file, writes the release to runtime, and switches every page to it; each terminal reloads by itself once nothing unsaved is on its screen.',
+        prev.appendChild(side('A new version of the platform comes as a release zip (kernel-0.73.0.zip). Put it in the data folder\'s updates folder (or use + put a release zip) and install it here. Installing checks every file, writes the release to runtime, and switches every page to it; each terminal reloads by itself once nothing unsaved is on its screen.',
           el('h4', null, 'Going back'), `The three newest releases are kept. Using an older one switches every terminal back the same way. This editor runs ${FP.version}.`));
       },
     });
@@ -685,6 +685,117 @@
       }
     }
     return out;
+  }
+
+  /* ---------- Health (0.73): check the data folder, restore the whole share from a backup ---------- */
+  const healthState = {};
+  async function healthPart(again) {
+    const st = healthState;
+    const wrap = el('div');
+    const status = el('p', 'ffe-note fpa-health-status');
+    const busyBtns = [];
+    const run = async (label, fn) => {   // one thing at a time; the buttons go quiet meanwhile
+      busyBtns.forEach(b => { b.disabled = true; });
+      status.textContent = label;
+      try { return await fn(); }
+      finally { status.textContent = ''; busyBtns.forEach(b => { b.disabled = false; }); }
+    };
+    const progress = what => (n, total, path) => { status.textContent = `${what}… ${n} of ${total}${path ? ' · ' + path : ''}`; };
+    const mkbtn = (text, cls, fn) => { const b = btn(text, cls, fn); busyBtns.push(b); return b; };
+
+    // 1. The check.
+    const c1 = el('div', 'fpa-card fpa-health-check');
+    const h1 = el('div', 'fpa-ch'); h1.append(FP.icons.tile({ glyph: 'check', shape: 'place', fill: 'plain', size: 32 }), el('b', null, 'Check the data folder'));
+    c1.appendChild(h1);
+    c1.appendChild(el('p', 'ffe-note', 'Reads every file in the shared folder and says whether it is healthy: nothing is changed. It looks for empty or unreadable files, entries changed after they were saved, a runtime that does not match its install, sync conflict copies, files dated in the future, and a missing admin. Run it after a power cut, a sync, or when something looks wrong.'));
+    const checkBtn = mkbtn(st.check ? 'Check again' : 'Check the data folder', 'primary fpa-tall fpa-health-go', () => act(() => run('Checking', async () => { st.check = await FP.health.check({ progress: progress('Checking') }); }), null, again));
+    c1.appendChild(checkBtn);
+    if (st.check) {
+      const r = st.check;
+      const line = el('div', 'fpa-duty-row fpa-health-sum');
+      line.dataset.worst = r.worst;
+      line.append(pill(r.worst === 'good' ? 'Good' : r.worst === 'warn' ? 'Warnings' : 'Problems', r.worst === 'good' ? 'good' : r.worst === 'warn' ? 'warn' : 'bad'),
+        el('span', 'what', `${r.files} files, ${(r.bytes / 1048576).toFixed(1)} MB, ${r.lines} entries · ${r.counts.problem} problem${r.counts.problem === 1 ? '' : 's'}, ${r.counts.warn} warning${r.counts.warn === 1 ? '' : 's'} · checked ${new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`));
+      c1.appendChild(line);
+      const order = { problem: 0, warn: 1, good: 2 };
+      r.items.slice().sort((a, b) => order[a.level] - order[b.level]).forEach(i => {
+        const row = el('div', 'fpa-duty-row fpa-health-item'); row.dataset.level = i.level;
+        row.append(pill(i.level === 'good' ? 'Good' : i.level === 'warn' ? 'Warning' : 'Problem', i.level === 'good' ? 'good' : i.level === 'warn' ? 'warn' : 'bad'), el('span', 'nm', i.area), el('span', 'what', i.text + (i.path ? ` (${i.path})` : '')));
+        c1.appendChild(row);
+      });
+      if (r.worst === 'problem') c1.appendChild(el('p', 'ffe-note', 'A problem file can be put back from a backup: use "Fill the gaps" below. It replaces only damaged files and keeps a copy of each.'));
+    }
+    wrap.appendChild(c1);
+
+    // 2. Restore.
+    const c2 = el('div', 'fpa-card fpa-health-restore');
+    const h2 = el('div', 'fpa-ch'); h2.append(FP.icons.tile({ glyph: 'refresh', shape: 'place', fill: 'plain', size: 32 }), el('b', null, 'Restore the whole share from a backup'));
+    c2.appendChild(h2);
+    c2.appendChild(el('p', 'ffe-note', 'Point this at a backup the nightly script made: a dated folder (for example C:\\FPBackups\\2026-12-02_020000) or the zip from SharePoint. It first shows how the backup and this folder differ; nothing is copied until you choose a way below. Close the launchers on other computers first. A file that is replaced is first kept in _before-restore-<time> inside this folder.'));
+    if (!window.showDirectoryPicker || !window.showOpenFilePicker) c2.appendChild(el('div', 'fpe-warn', 'This browser cannot choose folders or files. Use Microsoft Edge.'));
+    const pickRow = el('div', 'fpa-row');
+    const choose = (kind) => () => act(() => run('Reading the backup', async () => {
+      let src;
+      if (kind === 'dir') { const h = await window.showDirectoryPicker({ mode: 'read' }); src = await FP.health.fromDir(h); }
+      else { const [fh] = await window.showOpenFilePicker({ types: [{ description: 'Backup zip', accept: { 'application/zip': ['.zip'] } }] }); src = await FP.health.fromZip(await fh.getFile()); }
+      st.src = src; st.report = null;
+      st.plan = await FP.health.compare(src, { progress: progress('Comparing') });
+    }).catch(e => { if (e && e.name === 'AbortError') return null; throw e; }), null, again);
+    pickRow.append(mkbtn('Choose a backup folder…', 'small fpa-tall fpa-health-dir', choose('dir')), mkbtn('Choose a backup zip…', 'small fpa-tall fpa-health-zip', choose('zip')));
+    c2.appendChild(pickRow);
+    if (st.plan) {
+      const p = st.plan;
+      const sum = el('div', 'fpa-duty-row fpa-health-plan');
+      sum.append(el('span', 'nm', p.backup), el('span', 'what', `newest day in the backup: ${p.newestBackup || 'none'} · in this folder: ${p.newestLive || 'none'}`));
+      c2.appendChild(sum);
+      [['Only in the backup (missing here)', p.onlyBackup.length], ['Differ from the backup', p.differ.length], ['  of those, damaged here', p.damaged.length], ['Only here (the backup does not have them; never removed)', p.onlyLive.length], ['The same', p.same]].forEach(([k, v]) => {
+        const row = el('div', 'fpa-duty-row'); row.append(el('span', 'nm', k.trim()), el('span', 'what', String(v))); c2.appendChild(row);
+      });
+      if (p.differ.length) {
+        const pre = el('p', 'ffe-note', 'Files that differ: ' + p.differ.slice(0, 8).join(', ') + (p.differ.length > 8 ? ` and ${p.differ.length - 8} more` : '') + '. A day file that differs usually means entries were saved here after the backup was made.');
+        c2.appendChild(pre);
+      }
+      const go = (mode, extra) => async () => {
+        const r = await act(() => run('Restoring', () => FP.health.restore(st.src, Object.assign({ mode, plan: st.plan, progress: progress('Restoring') }, extra || {}))), null, null);
+        if (!r) return;
+        st.report = r; st.plan = null;
+        if (mode !== 'new') { st.check = await run('Checking again', () => FP.health.check({ progress: progress('Checking') })).catch(() => null); }
+        toast(r.verified ? `Restored: ${r.copied} added, ${r.replaced} replaced.` : `Restored, but ${r.problems.length} file${r.problems.length === 1 ? '' : 's'} did not read back the same.`, !r.verified);
+        again();
+      };
+      // 2a gaps
+      const o1 = el('div', 'fpa-duty-row fpa-health-opt');
+      o1.append(el('span', 'nm', 'Fill the gaps (safest)'), el('span', 'what', `Adds the ${p.onlyBackup.length} missing file${p.onlyBackup.length === 1 ? '' : 's'} and replaces the ${p.damaged.length} damaged one${p.damaged.length === 1 ? '' : 's'}. Never replaces a good file, so entries saved after the backup stay.`));
+      o1.appendChild(mkbtn('Fill the gaps', 'small fpa-tall fpa-health-gaps', () => { if (!(p.onlyBackup.length + p.damaged.length)) { toast('There are no gaps to fill.'); return; } if (confirm(`Add ${p.onlyBackup.length} missing and replace ${p.damaged.length} damaged file(s) from the backup?`)) go('gaps')(); }));
+      c2.appendChild(o1);
+      // 2b new folder
+      const o2 = el('div', 'fpa-duty-row fpa-health-opt');
+      o2.append(el('span', 'nm', 'Restore into a new empty folder'), el('span', 'what', 'Copies the whole backup into an empty folder you make on the shared drive. This folder is not touched. Then point the terminals at the new folder (Change data folder).'));
+      o2.appendChild(mkbtn('Choose the empty folder…', 'small fpa-tall fpa-health-new', async () => {
+        let h; try { h = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { if (e && e.name === 'AbortError') return; toast(e.message, true); return; }
+        if (confirm(`Copy the whole backup (${p.onlyBackup.length + p.differ.length + p.same} files) into "${h.name}"?`)) go('new', { target: h })();
+      }));
+      c2.appendChild(o2);
+      // 2c replace
+      const o3 = el('div', 'fpa-duty-row fpa-health-opt');
+      o3.append(el('span', 'nm', 'Replace from the backup'), el('span', 'what', `Adds the missing files and replaces all ${p.differ.length} that differ. Entries saved after the backup, in those files, are lost from here (a copy of each is kept in _before-restore-<time>).`));
+      const ti = input('', { placeholder: 'type RESTORE', autocomplete: 'off' });
+      const rb = mkbtn('Replace from the backup', 'small fpa-tall fpa-danger fpa-health-replace', () => {
+        if (ti.value.trim() !== 'RESTORE') { toast('Type RESTORE in the box first.', true); return; }
+        if (confirm('Replace files in this folder with the backup\'s? A copy of each replaced file is kept.')) go('replace')();
+      });
+      o3.append(ti, rb);
+      c2.appendChild(o3);
+    }
+    if (st.report) {
+      const r = st.report;
+      const done = el('div', 'fpa-duty-row fpa-health-done');
+      done.append(pill(r.verified ? 'Restored' : 'Check the report', r.verified ? 'good' : 'bad'),
+        el('span', 'what', `${r.mode === 'new' ? 'Into a new folder' : r.mode === 'gaps' ? 'Gaps filled' : 'Replaced'}: ${r.copied} added, ${r.replaced} replaced${r.keptAside ? `, ${r.keptAside} kept in ${r.asideFolder}` : ''}${r.leftAlone ? `; ${r.leftAlone} file${r.leftAlone === 1 ? '' : 's'} only here, left alone` : ''}. Every file was read back${r.verified ? ' and matches' : `; ${r.problems.length} did not: ${r.problems.slice(0, 3).join('; ')}`}.${r.mode === 'new' ? ' Now use Change data folder on each terminal to point it at the new folder.' : ' Reload the editor and the launchers.'}`));
+      c2.appendChild(done);
+    }
+    wrap.append(c2, status);
+    return wrap;
   }
 
   /* ---------- Purge all data (0.44.5) ----------
@@ -1323,7 +1434,7 @@
     if (!shown.some(([k]) => k === section)) section = shown[0][0];
     const recState = {};
     const packState = {};
-    const BUILD = { launchers: launchersPart, updates: updatesPart, records: again => recordsPart(again, recState), due: duePart, email: emailPart, speed: speedPart, packs: again => packsPart(again, packState), cleanup: cleanupPart, purge: purgePart, stress: stressPart, test: testPart };
+    const BUILD = { launchers: launchersPart, updates: updatesPart, records: again => recordsPart(again, recState), due: duePart, email: emailPart, speed: speedPart, packs: again => packsPart(again, packState), cleanup: cleanupPart, health: healthPart, purge: purgePart, stress: stressPart, test: testPart };
     let seq = 0;
     async function paint() {
       tabs.replaceChildren(...shown.map(([k, t]) => btn(t, k === section ? 'on' : '', () => { section = k; try { localStorage.setItem('fpa-section', k); } catch (_) { /* best effort */ } if (opts.onSection) opts.onSection(k); paint(); })));
@@ -2397,5 +2508,5 @@
   FP.editor.places = { pane: places };
 
   /* Registered last, so a module that failed partway never reports as loaded. */
-  (window.FP.modules = window.FP.modules || {})['fp-admin'] = '0.72.2';
+  (window.FP.modules = window.FP.modules || {})['fp-admin'] = '0.73.0';
 })();
