@@ -8,8 +8,8 @@ not see it in the code, I say so.
 
 One platform replaces a family of separate apps (production terminal, QC, holding, returns). Everything is a **form** that
 saves **entries** into **structures**, and any form can be published as its own **launcher**. There is **no server software**: it
-is HTML and JavaScript running in Edge from a shared Windows folder on an always-on host PC (mapped as a drive on every terminal; see `docs/DEPLOYMENT.md`), with JSON
-files for storage and no third-party libraries.
+is HTML and JavaScript (today running in Edge, and planned to run inside a C# WebView2 shell; see `docs/roadmap/shell.md`) over a shared Windows folder on an always-on host PC (mapped as a drive on every terminal; see `docs/DEPLOYMENT.md`), with JSON
+files for storage today. These technology choices are current, not mandated: native code, other formats and Microsoft components are allowed where they do a job better (`CLAUDE.md`, "Technology").
 
 ## The pieces
 

@@ -1,6 +1,14 @@
 # Form Platform: notes for anyone (human or agent) working in this repository
 
-A no-server, browser-only forms and data platform: HTML and JavaScript run in Edge from a shared folder, with JSON files for storage and no third-party libraries. Source is `kernel/`; the end-user package is `dist/`.
+A forms and data platform with no application server: today the program is HTML and JavaScript (the **web layer**, `kernel/`) over a shared folder of JSON files, and it is moving into a **C# desktop shell** that hosts it in Microsoft WebView2 and does the native Windows work (see "Shell" below and `docs/roadmap/shell.md`). The end-user package is `dist/`.
+
+## Technology (decided 2 Dec 2026: nothing here is a fixed constraint)
+
+HTML, JavaScript and JSON are what the platform is built from **today**, not rules. The owner has decided the program may use native Windows code (C#), other file formats and Microsoft components (WebView2) wherever they do a job better. Do not refuse or redesign a change just because it is not HTML, JavaScript or JSON, and do not treat "browser-only", "runs from `file://`", "must work in Edge" or "no third-party libraries" in older documents as binding. What still holds: no application server software; the shared folder on the host stays the live store; one implementation of each rule (do not duplicate logic in two languages without a test that ties them); the web layer keeps running in plain Edge as a fallback until the owner retires it; third-party code other than Microsoft's platform components still needs the owner's approval.
+
+## Shell (decided direction, planned)
+
+The owner approved a C# shell with WebView2 (2 Dec 2026), gated on the scan data collector test. The PowerShell collector kits are scrapped (no terminal runs them): collectors are built new, in the shell, with one JavaScript entry-builder. Plan, order and open items: `docs/roadmap/shell.md`.
 
 ## Deployment (decided, do not relitigate)
 

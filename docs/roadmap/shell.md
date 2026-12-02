@@ -128,7 +128,7 @@ If any of 1 to 4 fails for a reason IT will not change, the shell approach stops
 
 ## 7. Effect on decided and planned things
 
-- **`CLAUDE.md` and `docs/DEPLOYMENT.md`** stay true (shared folder on an always-on host; no application server). They need one added line once the shell is approved: terminals run the shell, which still reads the share. "No server" still holds: host mode runs scheduled work; it does not serve anything.
+- **`CLAUDE.md`, `README.md`, `docs/DEPLOYMENT.md`, `docs/HOW-IT-WORKS.md`** were reworded on 2 Dec 2026 so that HTML, JavaScript, JSON, "browser-only" and "no third-party libraries" are current choices, not constraints. The text that follows was written before that and is kept as the first reading. They stay true (shared folder on an always-on host; no application server). They need one added line once the shell is approved: terminals run the shell, which still reads the share. "No server" still holds: host mode runs scheduled work; it does not serve anything.
 - **Reports** (`reports.md`): the PDF channel becomes `PrintToPdf` in the shell (host mode), not Edge headless. The "run a report on a schedule" caller no longer needs an open browser.
 - **Email** (`responsibility-center-email.md`): the sender is a host-mode job of the shell. Ownership question 5 stays (who maintains it).
 - **Terminal setup app** and **bridge kits**: the first-run wizard and the collectors move into the shell as above; the kit rules (read-only in the ERP, no administrator rights, DPAPI credentials, idle-only clicks, anything that removes data keeps a copy) carry over unchanged.

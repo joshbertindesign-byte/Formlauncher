@@ -11,10 +11,9 @@ Production data and plant-specific names stay out of this folder (see `CLAUDE.md
 | Path | What it is | State |
 |---|---|---|
 | `Setup-Terminal.ps1` | Run once on each PC: records what the PC is (screens, printers, network, ERP/Excel/Edge), asks what the PC does, sets up each job, and saves a record in `registered\<PC name>.json` | **Draft, not yet run on a real PC** |
-| `rack-logger/` | The rack logger: reads new rack serials off the ERP's Production warehouse list and writes them into the Goal Tracker workbook. Includes purge/restore with an audit trail, a Finished Goods cross-check and a health log. See `rack-logger/README.md` | Running on one floor PC since 30 Nov 2026. Setup, Finished Goods check and health log are new (1 Dec 2026) and **untested** |
+| ~~`rack-logger/`~~ | **Removed 2 Dec 2026.** The PowerShell rack logger never ran on a terminal and is scrapped; the ERP feed is rebuilt in the C# shell (`docs/roadmap/shell.md`, `docs/roadmap/erp-rack-feed.md`). The old code is in git history | Removed |
 | `scan-station/` | The scan station role: exports the profile scanner's database and files to the platform. Findings, the export contract (what the script writes, what the converter must read) and open questions. The verified export script still has to be copied in | **Documented, script not in the repo yet** |
-| `tools/ErpMap.ps1` | Read-only: writes down what the ERP's main window shows to Windows accessibility (used to teach the logger to log in and open lists) | Used |
-| `tools/TabTest.ps1` | Read-only (presses Refresh only): checks whether a list can be read while its tab is behind another tab | Used, 1 Dec 2026 |
+| ~~`tools/`~~ | `ErpMap.ps1` and `TabTest.ps1` removed 2 Dec 2026 with the rack logger (in git history). `FINDINGS.md` keeps what they showed | Removed |
 | `SHARE-ACCESS.md` | Connecting a PC to the shared folder: preparing the host (share account, permissions, fixed IP), connecting a terminal, proving hidden scripts reach the share at login, and every error met on the way | ERP floor PC connected, 1 Dec 2026 |
 | `FINDINGS.md` | What was learned about the ERP, its rack tags (the QR code and barcode scans), printing and the floor workflow, including what did not work | Kept up to date |
 | `docs/roadmap/terminal-setup.md` | The plan: terminal self-registration, rack logger next steps, text alerts, email, badges, site map | Agreed direction, not built |
@@ -25,7 +24,7 @@ Production data and plant-specific names stay out of this folder (see `CLAUDE.md
 2. Copy this whole folder onto the shared drive (or a USB stick, for a PC that can't reach the share).
 3. On the PC, open a **normal** PowerShell window (not "Run as administrator") and type:
    `powershell -ExecutionPolicy Bypass -File "<where the folder is>\Setup-Terminal.ps1"`
-4. Answer the questions. For a rack logger PC it walks you through the ERP login, picking the warehouses, and installing.
+4. Answer the questions. The rack logger option was removed (2 Dec 2026).
 5. If it says the record was saved to Documents instead, copy that file into the `registered` folder on the shared drive.
 
 To refresh a PC's record without changing anything: add `-RecordOnly` to the line in step 3.

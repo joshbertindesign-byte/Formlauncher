@@ -6,7 +6,7 @@ Status: **Agreed direction (Nov–Dec 2026). Partly built.** The scripts and wha
 
 | Piece | State |
 |---|---|
-| Rack logger (`ops/terminal-setup/rack-logger/`) | Logging on one ERP floor PC since 30 Nov 2026. Auto-restart of its hidden ERP copy worked on 1 Dec. Purge/restore with audit trail worked on 1 Dec. `-Setup` (warehouses by ID), the Finished Goods cross-check and the health log were written on 1 Dec and are **untested** |
+| ~~Rack logger~~ (`ops/terminal-setup/rack-logger/`, **removed 2 Dec 2026**: it never ran on a terminal; rebuilt in the shell, see `shell.md`). Older note: | Logging on one ERP floor PC since 30 Nov 2026. Auto-restart of its hidden ERP copy worked on 1 Dec. Purge/restore with audit trail worked on 1 Dec. `-Setup` (warehouses by ID), the Finished Goods cross-check and the health log were written on 1 Dec and are **untested** |
 | ERP floor PC ↔ shared folder | **Connected 1 Dec 2026** by IP address, as a standard-user share account; read, write, reconnect at login and a hidden login script tested (`ops/terminal-setup/SHARE-ACCESS.md`). Host's fixed address is a hand-set stopgap until IT adds a reservation |
 | Goal Tracker opens maximized | Written 1 Dec 2026 (taskbar launcher and logger start-up), **untested** |
 | `Setup-Terminal.ps1` | **Draft 0.1**, not run on a real PC |

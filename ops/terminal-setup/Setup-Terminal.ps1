@@ -79,7 +79,7 @@ $label = ''; $fpId = ''
 if (-not $RecordOnly) {
     Write-Host "`nWhat does this PC do? Type the numbers, separated by commas."
     Write-Host "  1  Operator terminal (the Form Platform in Edge)"
-    Write-Host "  2  Rack logger (ERP floor PC: logs racks into the Goal Tracker)"
+    Write-Host "  2  ERP floor PC (planned - the rack logger is being rebuilt in the shell)"
     Write-Host "  3  Scan PC export (planned - see docs/roadmap/scan-import.md)"
     Write-Host "  4  Outlook mail export (planned, opt-in - see docs/roadmap/terminal-setup.md)"
     $defRoles = if ($old) { ($old.roles -join ',') } else { '' }
@@ -95,24 +95,6 @@ $results = [ordered]@{}
 foreach ($r in $roles) {
     if ($RecordOnly) { break }
     switch ($r) {
-        'rack-logger' {
-            Write-Host "`n=== Rack logger ==="
-            $src = Join-Path $Here 'rack-logger'
-            foreach ($f in 'RackLogger.ps1', 'OpenGoalTracker.ps1', 'OpenGoalTracker.vbs') {
-                Copy-Item (Join-Path $src $f) (Join-Path $Docs $f) -Force
-                Unblock-File (Join-Path $Docs $f) -ErrorAction SilentlyContinue
-            }
-            Write-Host "Copied the rack logger into $Docs."
-            $rl = Join-Path $Docs 'RackLogger.ps1'
-            Write-Host "Step 1 of 3: the ERP login the logger uses to restart its hidden ERP copy."
-            & $rl -SetErpLogin
-            Write-Host "Step 2 of 3: which warehouses. In the ERP open Warehouse Management, put the Warehouses tab in front and click once inside the list."
-            Read-Host 'Press Enter when that list is showing'
-            & $rl -Setup
-            Write-Host "Step 3 of 3: install (starts at Windows login, watchdog every 5 minutes)."
-            & $rl -Install
-            $results[$r] = 'set up'
-        }
         'operator-terminal' { Write-Host "`nOperator terminal: open the Form Platform in Edge on this PC; it registers itself in the app (Admin lists it)."; $results[$r] = 'nothing to install' }
         default { Write-Host "`n$r is planned but not built yet - recorded only."; $results[$r] = 'planned' }
     }

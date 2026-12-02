@@ -19,7 +19,7 @@ scripts, the bridge kits and the documentation. Unzip it and you have the share.
    runtime\               the platform (one folder per release; releases.js says which one runs)
    updates\               kernel-X.Y.Z.zip, the same release as an update file for Admin > Updates
    packs\                 the Test pack (made-up data, for a TEST folder only)
-   terminal-setup\        START HERE for setting up a PC: README.md, Setup-Terminal.ps1, rack logger, scan station, tools
+   terminal-setup\        START HERE for setting up a PC: README.md, Setup-Terminal.ps1, scan station notes, findings
    host-tools\backup\     the nightly backup scripts for the host PC
    host-tools\bridges\    the plan and README template for the bridge kits (scan, ERP)
    docs\                  how it works, deployment, testing, roadmaps, change notes

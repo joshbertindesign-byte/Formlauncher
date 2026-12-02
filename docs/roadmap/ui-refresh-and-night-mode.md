@@ -36,7 +36,7 @@ names. Every screen works in day and night mode.
   A new file means adding it to both lists. Going back to an older release is already supported.
 - UI preferences already live in `localStorage` with try/catch ("best effort"), per terminal.
 - Print has its own CSS (`@media print`, `@page`). Charts and some controls set colours from code.
-- No third-party libraries and it must work from `file://`, so no CDN fonts or icon sets.
+- No third-party libraries and it works from `file://`, so no CDN fonts or icon sets (a current choice, not a fixed rule: see `CLAUDE.md` "Technology"; the shell will serve the pages from a private address).
 
 ## Steps
 

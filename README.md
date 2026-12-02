@@ -1,6 +1,6 @@
 # Form Platform
 
-A forms and data platform that runs in Edge from a shared Windows folder on an always-on host PC (see `docs/DEPLOYMENT.md`): no server software, no third-party libraries.
+A forms and data platform that runs from a shared Windows folder on an always-on host PC (see `docs/DEPLOYMENT.md`) with no application server. Today it is HTML and JavaScript in Edge; it is moving into a C# desktop shell that hosts it in WebView2 (`docs/roadmap/shell.md`). The web technology is a current choice, not a rule.
 
 | Folder | What it is |
 |---|---|

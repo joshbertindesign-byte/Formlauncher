@@ -2,7 +2,7 @@
 
 The shared folder on the host PC is the whole deployment. One zip, `FormPlatform-Share-<version>.zip`, holds all of it, so setting up a site is: link the share, unzip into it, open `terminal-setup`, read its README.
 
-## Layout (share layout 1)
+## Layout (share layout 2; 2 = rack logger and ERP tools removed from terminal-setup/)
 
 | Path | What | Source in the repository |
 |---|---|---|
@@ -10,7 +10,7 @@ The shared folder on the host PC is the whole deployment. One zip, `FormPlatform
 | `launch.html`, `runtime/` | The platform, one folder per release | built by `build-package.js` into `dist/<ver>/` |
 | `updates/kernel-X.Y.Z.zip` | The same release as an update file | `dist/kernel-<ver>.zip` |
 | `packs/` | Test pack (test folders only) | `dist/<ver>/packs/` |
-| `terminal-setup/` | Setting up each PC: README, `Setup-Terminal.ps1`, rack logger, scan station, tools | `ops/terminal-setup/` (not `registered/`, credentials or per-PC settings) |
+| `terminal-setup/` | Setting up each PC: README, `Setup-Terminal.ps1`, scan station notes, findings | `ops/terminal-setup/` (not `registered/`, credentials or per-PC settings) |
 | `host-tools/backup/`, `host-tools/bridges/` | The host's backup scripts; bridge kit plans | `ops/backup/`, `ops/bridges/` |
 | `docs/`, `docs/samples/` | Documentation and sanitized samples | `docs/` |
 | `data/ library/ users/ sites/ media/ outbox/ status/ schedule/ _stats/ _clock/ _changes/` | Data containers, empty in the zip; the platform fills them | none |

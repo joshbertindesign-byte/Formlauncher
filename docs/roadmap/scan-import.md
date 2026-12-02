@@ -52,7 +52,7 @@ The media library is for documents people choose in forms: each file is register
 3. **Extend the script** to copy scan files and overlays into `scans/` with a manifest; exclude `scans/` from the nightly backup and set up its own retention.
 4. **Schedule it** with catch-up, once IT agrees, and the delivery step to the host share.
 5. **Spec snapshots** and the derived specs history.
-6. **Later, optional:** thumbnails, then pins on the nominal outline. Image processing stays future work. Library rule: no third-party libraries in the kernel; a pinned, listed, fingerprinted classic script is the only allowed exception, and a server-side function is the better home for anything large.
+6. **Later, optional:** thumbnails, then pins on the nominal outline. Image processing stays future work. Library rule (current): no third-party libraries in the web layer; a pinned, listed, fingerprinted classic script is the only allowed exception, and native code in the shell is now an option too, and a server-side function is the better home for anything large.
 
 ## Open questions
 

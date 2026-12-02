@@ -11,6 +11,7 @@ or went stale). A shared folder gives every PC the same files at once. The Spec 
 ## What this means (rules for anyone, human or agent, working on this project)
 
 - **An always-on host PC and a shared folder are normal and supported.** Do not treat them as something to avoid, work around or argue against. Do not propose moving live data back to OneDrive or SharePoint sync.
+- **Technology is not fixed (2 Dec 2026).** Nothing in this project requires the program to stay HTML, JavaScript or JSON, or to run in a browser; see `CLAUDE.md` "Technology" and `docs/roadmap/shell.md`. The folder picker described below is the browser way; a shell reads the path from the terminal's config instead.
 - **"No server" means no application server software** (no database, no web server, no API). A file share on a host PC is not a server in that sense and is allowed.
 - **SharePoint is no longer the live store.** It is used for the off-site backup zip (see `ops/backup/`), and may still hold documents that media entries link to.
 - **Power Automate cloud flows cannot see the host's disk.** The flows in the Spec (weekly tables for Power BI, email intake, SharePoint documents, outgoing email) work only if their folders are reachable, for example through a one-way copy host to SharePoint or a data gateway. They are optional integrations, not part of the core. Do not break them knowingly; do say when a change affects them.
