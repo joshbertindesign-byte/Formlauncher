@@ -1,14 +1,16 @@
 # Roadmap: Wrapping the program in a shell (migration plan)
 
-Status: **Plan for the owner's decision (2 Dec 2026). Nothing is built.** The owner decided to wrap the program in a "VB shell" to give it broader access to local files and to native Windows scripting. The other agent's **scan data collector test** is the gate: the migration starts only if it succeeds (Phase 0). This document says what I understand by "the shell", how much of the program is better placed in it, and how to move it in steps that never leave the plant without a working terminal.
+> **Owner decisions, 2 Dec 2026:** the shell is **C#**, not C# (every "C#" below means C#). **WebView2 is acceptable.** The WebView2 runtime is on no terminal today and will be **distributed from the share folder**. **One JavaScript entry-builder** for collectors. **Collectors move earlier** in the order (section 5). The scan test's design and results live in the terminal data folder just below the top-level BavarianApps share folder; that location is on the owner's share, not in this repository, so the gate criteria in 5.1 still need to be matched against it.
 
-## 1. What I assume "the VB shell" is (please confirm)
+Status: **Plan for the owner's decision (2 Dec 2026). Nothing is built.** The owner decided to wrap the program in a "the shell" to give it broader access to local files and to native Windows scripting. The other agent's **scan data collector test** is the gate: the migration starts only if it succeeds (Phase 0). This document says what I understand by "the shell", how much of the program is better placed in it, and how to move it in steps that never leave the plant without a working terminal.
 
-**A small Windows desktop program written in Visual Basic (VB.NET, .NET Framework 4.8, which ships with Windows 10 and 11, so nothing is installed for it) that opens one window and shows the platform's own pages inside it, using Microsoft's WebView2 (the same Edge engine the program runs in today).** It gives those pages a narrow, controlled set of Windows abilities the browser cannot have.
+## 1. What I assume "the C# shell" is (please confirm)
 
-Not assumed: VBScript or an HTA. An HTA runs in the old Internet Explorer engine, which cannot run this program's modern JavaScript, and Microsoft is retiring it. If "VB shell" meant something else, tell me before the gate.
+**A small Windows desktop program written in C# (C#, .NET Framework 4.8, which ships with Windows 10 and 11, so nothing is installed for it) that opens one window and shows the platform's own pages inside it, using Microsoft's WebView2 (the same Edge engine the program runs in today).** It gives those pages a narrow, controlled set of Windows abilities the browser cannot have.
 
-**Where I differ from "rewrite the entire program to live in a shell", and why (the owner decides at the gate):** "living in the shell" should mean **the program runs inside the shell**, not **is rewritten in VB**. The program is about 27,000 lines of JavaScript in 36 modules, an editor, a form runtime, formulas, reports and 89 automated tests that drive the real pages. Almost none of it needs a native language. Only a thin layer touches the outside world (section 3). Rewriting the rest in VB would cost months, lose the test suite, and make a program the owner cannot read harder to maintain, for no new ability. The shell takes over everything a browser cannot do; the pages keep everything they already do well.
+Not assumed: C#Script or an HTA. An HTA runs in the old Internet Explorer engine, which cannot run this program's modern JavaScript, and Microsoft is retiring it. If "the shell" meant something else, tell me before the gate.
+
+**Where I differ from "rewrite the entire program to live in a shell", and why (the owner decides at the gate):** "living in the shell" should mean **the program runs inside the shell**, not **is rewritten in C#**. The program is about 27,000 lines of JavaScript in 36 modules, an editor, a form runtime, formulas, reports and 89 automated tests that drive the real pages. Almost none of it needs a native language. Only a thin layer touches the outside world (section 3). Rewriting the rest in C# would cost months, lose the test suite, and make a program the owner cannot read harder to maintain, for no new ability. The shell takes over everything a browser cannot do; the pages keep everything they already do well.
 
 ## 2. How much belongs in the shell (the answer, in short)
 
@@ -36,7 +38,7 @@ The reason it is so small: the program was built with one folder layer (`FP.fold
 | **Backup** (`ops/backup/backup-fp.ps1` and its scheduled task) | **Shell, host mode** | Same job, one program, one log, one heartbeat; also lets Admin > Health show "last backup" directly (the check in the roadmap it could not do). |
 | **Scheduled duties and reports** (the weekly exceptions report at Monday 07:00) | **Split, host mode** | Today a duty runs only where a launcher happens to be open. In host mode the shell runs the platform in a hidden window on the host, runs the due reports, makes the PDF and queues the email, with no browser left open. The report engine stays in JavaScript: one implementation. |
 | **Collectors** (scan station export, ERP rack logger, `docs/roadmap/bridge-kits.md`) | **Shell, jobs** | Reading the Access database, watching the ERP window and writing entries is native work already done in PowerShell. A shell job gets one install, one config, one log, credentials in the Windows store (DPAPI) and a health check shown in Admin. The proven PowerShell kits stay until the shell versions match them on the same sample data (Phase 5). |
-| **Terminal setup** (`Setup-Terminal.ps1`, "Terminal setup app") | **Shell, first-run wizard** | A real window with questions instead of a black console (the owner asked whether PowerShell could do a wizard: VB can, natively). It checks the share connection, registers the PC, creates the shortcut and the start-at-logon entry. |
+| **Terminal setup** (`Setup-Terminal.ps1`, "Terminal setup app") | **Shell, first-run wizard** | A real window with questions instead of a black console (the owner asked whether PowerShell could do a wizard: C# can, natively). It checks the share connection, registers the PC, creates the shortcut and the start-at-logon entry. |
 | **Diagnostics** (the browser console nobody sees) | **Shell** | A log file per terminal and a crash note on the share (`_logs/<terminal>/`), a heartbeat, so a terminal that has gone wrong can be seen from Admin. |
 | **System facts** (screens, printers, OS, adapters, clock sync) | **Shell** | The page cannot read them; Admin > Terminals and Health could show them. |
 | **Non-keyboard devices** (serial scales, other readers) | **Shell** (when needed) | A barcode wedge already works as a keyboard. A serial or USB device can be read natively and handed to the page as an event. |
@@ -57,7 +59,7 @@ The reason it is so small: the program was built with one folder layer (`FP.fold
 
 ### 3.3 Decisions inside "Split"
 
-- **Entry building must stay in one place.** A collector in VB that writes entries must produce exactly what `FP.entry.build` produces (the hash chain, ID rules, `v` and `clockAt` fields). Two ways: **(a)** the shell job hands raw rows to a hidden page that uses the real JavaScript converter; or **(b)** a VB port checked against **golden files** made by the JavaScript. I recommend **(a)** while collectors are few: one implementation, nothing to drift.
+- **Entry building must stay in one place.** A collector in C# that writes entries must produce exactly what `FP.entry.build` produces (the hash chain, ID rules, `v` and `clockAt` fields). Two ways: **(a)** the shell job hands raw rows to a hidden page that uses the real JavaScript converter; or **(b)** a C# port checked against **golden files** made by the JavaScript. I recommend **(a)** while collectors are few: one implementation, nothing to drift.
 - **The outbox** (entries waiting to save, in IndexedDB today) can move to a file on the PC, so a profile reset cannot lose them. Optional, Phase 3.
 - **Reading files.** The shell maps the data folder to a private web address (`https://fp.local/`) so images and PDFs load straight from the share with no copying through the page. Writes go through the bridge.
 
@@ -89,7 +91,8 @@ Each phase ends in something that works on its own, is verified before the next 
 | **2. The file bridge** | `FP.files` gets its second backend (shell). A **contract test** runs every `FP.files` call against both backends (the in-memory fake folder, and a real folder through the shell) and they must agree. "Choose data folder" disappears when the shell is present; Admin > Health restore lists backups directly. | Contract tests in CI; `l194` and the pack tests run on both backends | Switch the terminal's config back to the browser backend |
 | **3. Setup and print** | First-run wizard (replaces `Setup-Terminal.ps1`'s questions), mapping a PC to its placeholder terminal; silent print and PDF. | Wizard on a clean PC; a printed and a PDF report compared | Run the old script |
 | **4. Host mode** | On the host: backup, the email sender, scheduled reports through a hidden page. | A scheduled report arrives as a PDF by email with nobody signed in; the backup matches the PowerShell one | The old backup script and task stay until it has run 30 nights clean |
-| **5. Collectors** | The scan station job first (the test), then the ERP rack logger. Each runs **in parallel** with its PowerShell kit on the same sample data until the output is identical, then replaces it. | Identical CSV and entries against the kit's `sample/`; a week side by side | The PowerShell kit |
+| **1b. Collectors (moved up, owner decision)** | The scan station job first, right after the carrier, using the single JavaScript entry-builder; then the ERP rack logger. See Phase 5 for the parallel-run rule, which still applies. | as Phase 5 | the PowerShell kit |
+| **5. Collectors (detail)** | The scan station job first (the test), then the ERP rack logger. Each runs **in parallel** with its PowerShell kit on the same sample data until the output is identical, then replaces it. | Identical CSV and entries against the kit's `sample/`; a week side by side | The PowerShell kit |
 | **6. Retire** | Remove what the shell replaced: the browser-only first-tap full screen on shell terminals, PowerShell kits, the old setup questions. | A release in which nothing depends on them | Previous release |
 
 ### 5.1 What the gate test must show (so the decision rests on evidence)
@@ -107,17 +110,17 @@ If any of 1 to 4 fails for a reason IT will not change, the shell approach stops
 
 ### 5.2 Phase 0 spikes (each a few hours, written up)
 
-1. **WebView2 present and working** on every kind of terminal, including the ERP floor PC; loads `launch.html` from the share; IndexedDB survives a restart; camera and print work.
+1. **WebView2 present and working** on every kind of terminal. It is **not installed on any terminal today**: the plan is to ship Microsoft's standalone runtime installer (or the fixed-version runtime, which needs no admin install) in the share under `terminal-setup/`, and have setup install it. Spike: confirm this works without administrator rights, or what IT must approve, including the ERP floor PC; loads `launch.html` from the share; IndexedDB survives a restart; camera and print work.
 2. **UNC write and watch:** atomic append to the share from the shell, and whether `FileSystemWatcher` works over SMB here (it is unreliable on some shares, so polling stays as the fallback).
-3. **Build and run:** build the VB program in CI (a Windows runner with the .NET SDK), run the unsigned result on a locked-down PC, note AppLocker, SmartScreen and antivirus behaviour. Ask IT about code signing.
+3. **Build and run:** build the C# program in CI (a Windows runner with the .NET SDK), run the unsigned result on a locked-down PC, note AppLocker, SmartScreen and antivirus behaviour. Ask IT about code signing.
 4. **Touch and keyboard:** our on-screen keyboard, focus and scrolling (`fp-keyboard`) behave the same in WebView2 as in Edge on a real touch terminal.
 5. **Local copy and update:** the shell runs from `%LOCALAPPDATA%` (a program run straight from a network share meets extra Windows security prompts); how a terminal picks up a new shell version from the share.
 
 ## 6. How it is built, tested and shipped
 
-- **Repository:** `shell/` (the VB.NET solution), `shell/tests/` (unit tests of the bridge: path checks, atomic append, the allow-list). The web layer stays in `kernel/`.
+- **Repository:** `shell/` (the C# solution), `shell/tests/` (unit tests of the bridge: path checks, atomic append, the allow-list). The web layer stays in `kernel/`.
 - **CI:** a new Windows job builds the shell and runs its unit tests. The existing Linux regression keeps testing the pages. A **contract test** (section 5, Phase 2) ties the two together. Full UI of the shell is checked by a manual checklist on a real PC, because a hosted window cannot be driven reliably in CI.
-- **What I can and cannot verify here:** this cloud session has no .NET and no Windows. I can write and review the VB code, run the page tests and the contract test against the fake folder, and build in CI; **I cannot run the shell itself**. Every release that includes the shell says plainly which checks ran on a Windows PC and which did not.
+- **What I can and cannot verify here:** this cloud session has no .NET and no Windows. I can write and review the C# code, run the page tests and the contract test against the fake folder, and build in CI; **I cannot run the shell itself**. Every release that includes the shell says plainly which checks ran on a Windows PC and which did not.
 - **Shipping:** the share zip gets a `shell/` folder (the program and its config template) and the layout number goes up (`docs/SHARE-LAYOUT.md`); setup copies the program to each PC's own app folder; the web program keeps updating through Admin > Updates, and the shell updates by comparing its version with the one on the share (a handshake on `apiVersion`).
 - **Staged rollout:** one terminal first, then the office PCs, then the floor. Edge stays a supported fallback for at least two releases after every terminal runs the shell.
 
@@ -137,7 +140,7 @@ If any of 1 to 4 fails for a reason IT will not change, the shell approach stops
 | **The shell becomes a single point of failure**: a bug in it affects every terminal | One terminal at a time; Edge fallback kept; the bridge small and unit-tested; the shell does **not** contain business rules |
 | **IT blocks an unsigned program** | Settled in the gate and spike 3 before any real work; code signing if IT asks |
 | **"No third-party libraries"**: WebView2 is Microsoft's component (a runtime that ships with Edge, plus two small DLLs in the shell) | The owner decides whether a first-party Microsoft component is acceptable (I recommend yes: it **is** the Edge engine the program already depends on) |
-| **Drift between the VB converter and the JavaScript one** | Recommendation 3.3(a): one converter, in JavaScript, used by the shell jobs |
+| **Drift between the C# converter and the JavaScript one** | Recommendation 3.3(a): one converter, in JavaScript, used by the shell jobs |
 | **Maintenance by a non-programmer** | Keep the shell small and boring; plain-language runbooks; the shell has a self-test and a log you can read |
 | **Access driver bitness, ERP automation fragility** | Both are already known from the PowerShell work (`FINDINGS.md`); ported only after the parallel run |
 | **Security**: a page that can ask the shell for files is a larger target | The allow-list in section 4, review before each phase, and no way to start programs |
@@ -145,9 +148,9 @@ If any of 1 to 4 fails for a reason IT will not change, the shell approach stops
 
 ## 9. Decisions I need
 
-1. **Is "VB shell" a VB.NET program hosting the existing pages in WebView2**, as in section 1? And is "the program lives in the shell" meant as **runs inside it** (my recommendation) or **is rewritten in it**?
+1. **Is "the shell" a C# program hosting the existing pages in WebView2**, as in section 1? And is "the program lives in the shell" meant as **runs inside it** (my recommendation) or **is rewritten in it**?
 2. **Is Microsoft's WebView2 acceptable** as a platform component?
 3. **IT:** will an unsigned (or signed) desktop program that is copied to the PC's own app folder be allowed to run, and is the WebView2 runtime on every terminal including the ERP PC?
-4. **Entry conversion** for collectors: one JavaScript converter used by the shell (3.3 a), or a VB port with golden-file tests (3.3 b)?
+4. **Entry conversion** for collectors: one JavaScript converter used by the shell (3.3 a), or a C# port with golden-file tests (3.3 b)?
 5. **Order after the gate:** I propose carrier, file bridge, setup and print, host mode, collectors. Should collectors come earlier because the scan test is already running?
 6. **The gate test:** can I read its design and results (where do they live) so Phase 0 criteria and the shell's collector job use the same ones?
