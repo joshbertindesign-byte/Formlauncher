@@ -64,9 +64,37 @@ meta = {
     'builtFrom': commit,
     'builtOn': datetime.date.today().isoformat(),
     'emptyDataFolders': EMPTY,
-    'files': len(files) + 1,
+    'files': len(files) + 1,   # SHARE-VERSION.json itself is added below
 }
 files['SHARE-VERSION.json'] = (json.dumps(meta, indent=2) + '\n').encode()
+
+# the manifest: which paths are program and which are data (docs/share-manifest.json); the update installer and Admin > Health use it too
+MAN = json.load(open(os.path.join(REPO, 'docs/share-manifest.json')))
+files['share-manifest.json'] = (json.dumps(MAN, indent=2) + '\n').encode()
+
+def kind_of(path):
+    """'program' or 'data' by the longest matching manifest entry; None when nothing matches. Root folders starting with _ are data."""
+    best, kind = -1, None
+    for k in ('program', 'data'):
+        for e in MAN[k]:
+            hit = path.startswith(e) if e.endswith('/') else path == e
+            if hit and len(e) > best:
+                best, kind = len(e), k
+    if kind is None and path.split('/')[0].startswith('_'):
+        kind = 'data'
+    return kind
+
+for arc in sorted(files):
+    k = kind_of(arc)
+    if k is None:
+        sys.exit('not in share-manifest.json (add it as program or data): ' + arc)
+    if k == 'data':
+        sys.exit('a file in the package is in a DATA folder (a zip must never carry data): ' + arc)
+for d in EMPTY:
+    if kind_of(d + '/') != 'data':
+        sys.exit('empty data container is not a DATA entry in share-manifest.json: ' + d)
+if MAN.get('layout') != layout.get('layout'):
+    sys.exit('share-manifest.json layout %s differs from docs/share-layout.json %s' % (MAN.get('layout'), layout.get('layout')))
 
 # refuse anything that looks like production data or a secret
 for arc in files:

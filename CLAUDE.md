@@ -8,7 +8,9 @@ HTML, JavaScript and JSON are what the platform is built from **today**, not rul
 
 ## Shell (decided direction, planned)
 
-The owner approved a C# shell with WebView2 (2 Dec 2026), gated on the scan data collector test. The PowerShell collector kits are scrapped (no terminal runs them): collectors are built new, in the shell, with one JavaScript entry-builder. Plan, order and open items: `docs/roadmap/shell.md`.
+The owner approved a **C#** shell hosting the web layer in WebView2 (decided 2 Dec, language confirmed and plan approved 3 Dec 2026). Small native tools (the scan copier, `ops/scan-copier/`, plain C) stay as separate programs that the shell installs and supervises through their contracts. The PowerShell collector kits are scrapped: collectors are built new, with one JavaScript entry-builder. Plan, order and open items: `docs/roadmap/shell.md` (what belongs where) and `docs/roadmap/shell-rollout.md` (the approved step-by-step plan: terminal setup rework, updates in three rings, one-time administrator setup per PC, PC-wide files in `%ProgramData%\FormPlatform\` so any Windows account can use a terminal).
+
+**Update rule (decided 3 Dec 2026):** once terminals run the shell, **never unzip a share zip over a live share.** A live share is updated only by a program update installed from Admin, which can touch only paths the manifest (`docs/share-manifest.json`) lists as program, never data. The complete share zip is for a first install and for rebuilding a lost share. Every path in the share must be in the manifest.
 
 ## Deployment (decided, do not relitigate)
 

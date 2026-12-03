@@ -1,6 +1,6 @@
 # Step-by-step plan: the shell on every terminal, terminal setup, and updates
 
-Status: **Plan for the owner's approval (2 Dec 2026). Nothing is built.** Owner answer to decision 1 (3 Dec): two small programs on each PC (the stub plus a folder per shell version) are acceptable **as long as they live at the top level of the share and can be copied to the terminal.** That is now a design rule (see "Portable program" below). This turns `docs/roadmap/shell.md` (what belongs in the shell, and why) into ordered steps. It covers the two things the owner raised: **terminal setup must be reworked because every terminal now installs the application**, and **updates must be installed by an app, because a master zip can no longer be unzipped over the share while terminal data has to survive.**
+Status: **APPROVED by the owner on 3 Dec 2026** (shell language **C#**; automatic updates in rings; one-time administrator setup per PC; the scan collector has run on the real scanning PC, the README saying otherwise is stale). **Step 1 started 3 Dec: the manifest and the builder's check are built (see "Step 1 progress"); the shell itself is not built.** Owner answer to decision 1 (3 Dec): two small programs on each PC (the stub plus a folder per shell version) are acceptable **as long as they live at the top level of the share and can be copied to the terminal.** That is now a design rule (see "Portable program" below). This turns `docs/roadmap/shell.md` (what belongs in the shell, and why) into ordered steps. It covers the two things the owner raised: **terminal setup must be reworked because every terminal now installs the application**, and **updates must be installed by an app, because a master zip can no longer be unzipped over the share while terminal data has to survive.**
 
 ## 1. The problem in one picture
 
@@ -36,6 +36,30 @@ With the shell there is a **third place: each PC.** It holds the installed shell
 2. **The shell folder must be writable by normal accounts so the updater can work without an administrator.** Risk to decide with IT: a program folder that any account can change means any account could replace the program. Mitigation: the updater checks every file against the share's checksums before it switches, the shell refuses to start a version whose checksums do not match `shell/releases.json`, and the PCs are terminals on a closed share, not general-purpose machines. The stricter alternative, an update service that runs with higher rights, is more to build and to maintain, and is left out unless IT requires it.
 3. **The check scripts must be re-run as a different account** on one terminal, to show the shared folder works for both (Step 3 test).
 4. **Setup and the shell never assume `C:\Users\<name>`**: they ask Windows for the folder (found on the second terminal, where the Desktop was not under the profile name).
+
+
+## Update rings (chosen 3 Dec 2026)
+
+The owner asked me to choose a ring structure that suits the size of the deployment: a single plant with a handful of terminals (the tests so far touched PRODUCTSTERM1, QUALITYCONTROL, PRODUCTION and the host). Many rings would just slow every update, so **three rings**, assigned in Admin by terminal or terminal group:
+
+| Ring | Who | Gets a new shell version | Why |
+|---|---|---|---|
+| **0 Test** | The one test terminal (today PRODUCTSTERM1) | Immediately when released | A place to see it fail first, on purpose |
+| **1 Office** | Terminals where a hiccup does not stop production (quality control, office, any spare) | After **1 working day** with Ring 0 healthy | Real use, low cost of a mistake |
+| **2 Floor** | Production terminals, the ERP floor PC, the scan PC | After **3 more working days** with Ring 1 healthy | These must not go down mid-shift, so they go last |
+
+Rules for all rings:
+- **Healthy** means every terminal in the earlier ring reported in on the new version (heartbeat), had no crash note, and nobody pressed **Hold**. A ring never gets a version while the one before it is unhealthy; the owner is told in Admin which terminal and why.
+- **Hold** stops the rollout where it is; terminals already on the new version can be sent back to the previous one (each PC keeps it).
+- **Lock** pins any single terminal to its current version (for example during a long run).
+- **Quiet window:** an update starts only when the terminal is idle (no unsaved form, no one signed in for a few minutes) and, for Ring 2, inside a window the owner sets (default outside shifts). A terminal that never goes idle is updated at its next restart.
+- **The host PC** is in Ring 2 but with its own quiet window, because when it restarts it pauses backups, email and reports for everyone.
+- Wait times and ring membership are settings in Admin, not code, so they can be changed as the plant grows (add a ring, change a wait) without a release.
+- A **web-program** update (Admin > Updates, as today) is separate: it is picked up by every terminal the moment it is installed, as now. Only the **shell** version moves in rings.
+
+## Step 1 progress (3 Dec 2026)
+
+Built: `docs/share-manifest.json` (every path of the share is **program** or **data**; longest match wins; root folders starting with `_` are data) and its copy at the share root; `build-share.py` now refuses a zip in which a path is not listed, in which anything is in a DATA folder, or whose manifest layout differs from `docs/share-layout.json` (checked both ways by hand: removing `docs/` from the manifest, and marking `docs/roadmap/` as data, each stopped the build with a clear message). Share layout is **4**. Not yet built: `fp-health` reading the manifest (Admin > Health reporting an incomplete or old layout), the `shell/`, `webview2/` and `FormPlatform.exe` items themselves (they exist in the manifest so the first release can add them without another layout change).
 
 ## 2. What stays, what changes
 
@@ -144,5 +168,5 @@ Still open:
 
 - **FINDING, 3 Dec 2026 (corrected): the first PC tried has Smart App Control on, and it is the only one: every other managed terminal has it off, so this is not a plan risk.** The message seen ("This file was blocked because files of this type from the internet can be dangerous") is Windows' mark on files that came from a download; it was put on the check zip when it was downloaded. Fix: unblock the zip (right-click, Properties, tick Unblock, OK) before unzipping. Files copied from the share by setup do not carry that mark. Decision: do not turn Smart App Control off; run the check on a terminal where it is already off, so the result matches the other terminals. Signing stays a separate option for later, not needed now. Clarified by the owner: this PC is their own, bought new and set up by them, so it came with Smart App Control on; it is not an IT-managed terminal and is not a test of one. **Lesson for setup (Step 3):** a brand-new PC set up from scratch, not by IT's process, will have Smart App Control on and will refuse an unsigned shell. The setup wizard should check for it and say so plainly, and `terminal-setup/READ ME.txt` must say that a new terminal needs IT's managed setup (or signing, if that is ever chosen) first.
 
-- **Rings** (which terminals get an update first): explained to the owner on 3 Dec, answer pending. My proposal: the test terminal, then the office PCs, then the floor, with a fixed waiting time between them and a stop button.
+- ~~Rings~~ **Decided 3 Dec: the three-ring structure above** (the owner delegated the choice).
 - **WebView2 runtime without administrator rights:** the owner has said an unsigned program is allowed. A test is ready: `ops/terminal-setup/WebView2-Check/` (in the share as `terminal-setup/WebView2-Check/`). Not yet run on a real PC.

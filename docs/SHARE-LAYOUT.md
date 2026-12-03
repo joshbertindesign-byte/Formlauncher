@@ -2,7 +2,7 @@
 
 The shared folder on the host PC is the whole deployment. One zip, `FormPlatform-Share-<version>.zip`, holds all of it, so setting up a site is: link the share, unzip into it, open `terminal-setup`, read its README.
 
-## Layout (share layout 3; 2 = rack logger and ERP tools removed from terminal-setup/; 3 = terminal-setup/WebView2-Check/ added)
+## Layout (share layout 4; 2 = rack logger and ERP tools removed from terminal-setup/; 3 = terminal-setup/WebView2-Check/ added; 4 = `share-manifest.json` added, listing every path as program or data)
 
 | Path | What | Source in the repository |
 |---|---|---|
@@ -15,11 +15,14 @@ The shared folder on the host PC is the whole deployment. One zip, `FormPlatform
 | `docs/`, `docs/samples/` | Documentation and sanitized samples | `docs/` |
 | `data/ library/ users/ sites/ media/ outbox/ status/ schedule/ _stats/ _clock/ _changes/` | Data containers, empty in the zip; the platform fills them | none |
 | `terminal-setup/registered/` | Where each PC's record is saved by the setup script | none |
+| `share-manifest.json` | Which paths are program (an update may replace them) and which are data (never): the update installer and Admin > Health use it | `docs/share-manifest.json` |
 | `SHARE-VERSION.json` | Platform release, share layout number, build commit | made by the builder |
 
 Production data, people, passwords and plant-specific names are never in the zip. The builder refuses credential files and per-PC records.
 
 ## Rules
+
+0. **Every path in the share must be listed in `docs/share-manifest.json` as program or data.** `build-share.py` refuses a zip with an unlisted path, or with anything in a data folder.
 
 1. **Any change that affects the shape of the share** (a new or moved folder, a script moved or renamed, a new container, a changed set-up step) means: bump `docs/share-layout.json`, rebuild, and send the owner the **complete** share zip, not a partial one.
 2. A platform-only release is still built as a complete share zip; the owner may instead use `updates/kernel-X.Y.Z.zip` in Admin > Updates on a live share.

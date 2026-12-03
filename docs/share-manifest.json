@@ -1,0 +1,31 @@
+{
+  "what": "Which paths of the share are PROGRAM (an update may replace them) and which are DATA (an update must never touch them). The longest matching entry wins. Any root folder whose name starts with an underscore is DATA. A path that matches nothing is a mistake.",
+  "layout": 4,
+  "program": [
+    "launch.html",
+    "runtime/",
+    "updates/",
+    "packs/",
+    "READ ME FIRST.txt",
+    "SHARE-VERSION.json",
+    "share-manifest.json",
+    "terminal-setup/",
+    "host-tools/",
+    "docs/",
+    "shell/",
+    "webview2/",
+    "FormPlatform.exe"
+  ],
+  "data": [
+    "data/",
+    "library/",
+    "users/",
+    "sites/",
+    "media/",
+    "outbox/",
+    "status/",
+    "schedule/",
+    "launchers/",
+    "terminal-setup/registered/"
+  ]
+}
