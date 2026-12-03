@@ -4,16 +4,18 @@ The platform's data folder lives on a shared drive on one PC (the host). These s
 
 | File | What it does |
 |---|---|
-| `backup-fp.ps1` | The real backup. Copies the data folder into a dated folder on the host's disk (`C:\FPBackups\<date>_<time>`), optionally puts one zip of that copy into a folder OneDrive syncs to SharePoint, removes copies older than 30 days, and writes each run (and any failure) to `backup-history.txt` in the backup folder. |
+| `backup-fp.ps1` | The real backup (version 3). Copies the data folder into a dated folder on the host's disk (`C:\FPBackups\<date>_<time>`; the `scans` folder is left out). If an upload folder is set **and reachable**, it also puts one zip of that copy there (the off-site copy, via OneDrive to SharePoint). If the upload folder cannot be reached the local copy still stands, the run is marked a **warning**, and the next night tries again. Removes copies older than 30 days, writes each run to `backup-history.txt`, and writes `backup-status.json` (ok / warning / error) in the backup folder. Exit code 0 ok, 2 warning (no upload), 1 failed. |
+| `backup-settings.json` | **Your settings, kept next to the script and never replaced by an update:** `{ "Source": "C:\\BavarianApps", "Destination": "C:\\FPBackups", "UploadFolder": "<the OneDrive-synced folder, or empty>", "KeepDays": 30 }`. Every line is optional. This file holds your own paths, so it is not in the repository or the zip. |
 | `backup-test.bat` | A one-off test: copies the data folder under your user folder and says which step failed. Proves the copy works; it is on the same disk, so it is not a backup. |
 
 ## Set up (on the host PC)
 
 1. Save `backup-fp.ps1` as `C:\Scripts\backup-fp.ps1`. If it was downloaded as `.txt`, turn on File Explorer > View > Show > File name extensions and rename it.
-2. Open it in Notepad (right-click > Open with, not double-click). Edit the lines at the top:
-   - `$Source`: the shared folder (default `C:\BavarianApps`).
-   - `$Destination`: where the dated copies go (default `C:\FPBackups`; a different disk is safer).
-   - `$UploadFolder`: a folder that OneDrive syncs to SharePoint, for the off-site zip. Leave `''` to skip it. Stray quote marks from "Copy as path" are removed by the script.
+2. Create `C:\Scripts\backup-settings.json` (Notepad; it must be saved as `.json`, not `.txt`) with only the settings you need to change:
+   - `Source`: the shared folder (default `C:\BavarianApps`).
+   - `Destination`: where the dated copies go (default `C:\FPBackups`; a different disk is safer).
+   - `UploadFolder`: a folder that OneDrive syncs to SharePoint, for the off-site zip. Leave it out or `""` to keep local copies only. Stray quote marks from "Copy as path" are removed by the script. Remember to write each backslash twice in JSON (`C:\\Users\\...`).
+   Updating the script later never changes this file.
 3. Run it once by hand from an **administrator** PowerShell window: `powershell -ExecutionPolicy Bypass -File C:\Scripts\backup-fp.ps1`. Then read the last lines of `backup-history.txt`: **Copy OK**, **Zip placed for upload**, **Done.**
 4. Schedule it (administrator PowerShell, one line). Runs at 2 AM as the signed-in user:
 
