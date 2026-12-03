@@ -7,7 +7,7 @@ param(
     [string]$FixedRuntimeCab = '',      # Part B: the fixed-version WebView2 runtime (.cab file from Microsoft)
     [string]$WebView2DllFolder = '',    # Part C: folder with Microsoft.Web.WebView2.Core.dll, ...WinForms.dll, WebView2Loader.dll
     [string]$EvergreenInstaller = '',   # Part D (installs for this user!): MicrosoftEdgeWebview2Setup.exe
-    [string]$ReportFolder = "$env:USERPROFILE\Desktop"
+    [string]$ReportFolder = ''
 )
 $ErrorActionPreference = 'Continue'
 $lines = New-Object System.Collections.ArrayList
@@ -148,6 +148,10 @@ if ($EvergreenInstaller) {
 
 Say ""
 Say "Send this whole text back. Nothing here was changed on the share."
+if (-not $ReportFolder -or -not (Test-Path $ReportFolder)) {
+    try { $ReportFolder = [Environment]::GetFolderPath('Desktop') } catch { }
+    if (-not $ReportFolder -or -not (Test-Path $ReportFolder)) { $ReportFolder = $work }
+}
 try {
     $rep = Join-Path $ReportFolder ("WebView2-check-$($env:COMPUTERNAME)-$(Get-Date -Format 'yyyyMMdd-HHmm').txt")
     Set-Content -Path $rep -Value $lines -Encoding UTF8 -ErrorAction Stop
