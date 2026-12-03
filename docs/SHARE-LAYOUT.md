@@ -15,6 +15,7 @@ The shared folder on the host PC is the whole deployment. One zip, `FormPlatform
 | `docs/`, `docs/samples/` | Documentation and sanitized samples | `docs/` |
 | `data/ library/ users/ sites/ media/ outbox/ status/ schedule/ _stats/ _clock/ _changes/` | Data containers, empty in the zip; the platform fills them | none |
 | `terminal-setup/registered/` | Where each PC's record is saved by the setup script | none |
+| `docs/SHARE-PERMISSIONS.md` | Who may write what (a request for IT) | `docs/` |
 | `share-manifest.json` | Which paths are program (an update may replace them) and which are data (never): the update installer and Admin > Health use it | `docs/share-manifest.json` |
 | `SHARE-VERSION.json` | Platform release, share layout number, build commit | made by the builder |
 
