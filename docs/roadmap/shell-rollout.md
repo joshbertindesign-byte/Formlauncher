@@ -1,6 +1,6 @@
 # Step-by-step plan: the shell on every terminal, terminal setup, and updates
 
-Status: **Plan for the owner's approval (2 Dec 2026). Nothing is built.** This turns `docs/roadmap/shell.md` (what belongs in the shell, and why) into ordered steps. It covers the two things the owner raised: **terminal setup must be reworked because every terminal now installs the application**, and **updates must be installed by an app, because a master zip can no longer be unzipped over the share while terminal data has to survive.**
+Status: **Plan for the owner's approval (2 Dec 2026). Nothing is built.** Owner answer to decision 1 (3 Dec): two small programs on each PC (the stub plus a folder per shell version) are acceptable **as long as they live at the top level of the share and can be copied to the terminal.** That is now a design rule (see "Portable program" below). This turns `docs/roadmap/shell.md` (what belongs in the shell, and why) into ordered steps. It covers the two things the owner raised: **terminal setup must be reworked because every terminal now installs the application**, and **updates must be installed by an app, because a master zip can no longer be unzipped over the share while terminal data has to survive.**
 
 ## 1. The problem in one picture
 
@@ -38,10 +38,12 @@ Each step says what is built, how it is checked, what the owner does, and how to
 - **Done when:** the gate is met or the approach is rethought. **Undo:** nothing was changed.
 
 ### Step 1. Share layout 3 (making room, no behaviour change)
-- **Built:** `docs/share-layout.json` goes to 3. New top-level folders on the share: `shell/` (releases of the shell), `webview2/` (Microsoft's runtime installer), `installers/` (the first-install files, see Step 3). A `share-manifest.json` is added at the share root; it lists every path as **program** or **data** (the list in section 1), and is the one source the updater and the health check use. `fp-health` learns the manifest, so Admin > Health reports a share whose layout is old or incomplete.
+- **Built:** `docs/share-layout.json` goes to 3. New top-level items on the share: `FormPlatform.exe` (the stub), `shell/` (releases of the shell), `webview2/` (Microsoft's runtime, as a copyable folder), and the setup program (Step 3), all at the top level so a PC can be set up by copying them. A `share-manifest.json` is added at the share root; it lists every path as **program** or **data** (the list in section 1), and is the one source the updater and the health check use. `fp-health` learns the manifest, so Admin > Health reports a share whose layout is old or incomplete.
 - **Checked by:** `build-share.py` refuses a zip that puts anything from the data list into a program folder (and the reverse); a test for the manifest; the existing health tests; the full share zip is built and opened.
 - **Owner does:** nothing yet. Layout 3 arrives with the first complete zip after the shell exists; until then layout 2 stays.
 - **Undo:** layout 2 remains valid; the manifest only adds information.
+
+**Portable program (rule from the owner, 3 Dec 2026).** The stub and every shell version are plain files that sit at the top level of the share (`FormPlatform.exe`, `shell\<ver>\`) and work after being **copied** to a PC: no installer, no registry entries, no administrator rights, no files outside the PC's own program folder. Copying the folder by hand (File Explorer or USB) is a supported way to set up or repair a PC, and the setup wizard does exactly that copy. Anything the program needs from outside (the WebView2 runtime) is also a plain folder on the share (`webview2\`, the fixed-version runtime, which is copied the same way). The share path is read from `terminal.json` or the setup wizard, never baked into the program.
 
 ### Step 2. The updater (before any second terminal runs the shell)
 This is the first piece of real shell code, because every later step depends on being able to update PCs without visiting each one.
@@ -106,7 +108,7 @@ Step 2 comes before Step 3 on purpose: the first PC that is set up should alread
 
 ## 6. Decisions I need from the owner
 
-1. **Is the stub plus a version folder per shell version acceptable** (two small programs on each PC), so updates never replace a running program?
+1. ~~Is the stub plus a version folder per shell version acceptable?~~ **Answered 3 Dec: yes, if both live at the top level of the share and can be copied to the terminal.** Built that way (Portable program, above).
 2. **Should updates apply automatically** (at a safe moment) **or wait for each terminal's supervisor to press "Update"?** I recommend automatic after the test ring is happy, with a lock that holds a terminal on its version.
 3. **Rings:** test terminal, then office, then floor, set in Admin. Is that the right order?
 4. **Where does the setup program run from?** From the share is simplest, but Windows may show extra security prompts for a program started off a network path; the spike will say. The fallback is the owner copying it to each PC by USB.
