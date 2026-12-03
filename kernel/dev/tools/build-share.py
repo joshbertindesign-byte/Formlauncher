@@ -50,7 +50,7 @@ add_tree('host-tools/backup/', os.path.join(REPO, 'ops/backup'))
 add_tree('host-tools/bridges/', os.path.join(REPO, 'ops/bridges'))
 add_tree('docs/', os.path.join(REPO, 'docs'))
 # the data containers: empty on purpose (zip directory entries)
-EMPTY = ['data', 'library', 'users', 'sites', 'media', 'outbox', 'status', 'schedule', '_stats', '_clock', '_changes', 'terminal-setup/registered']
+EMPTY = [e.rstrip('/') for e in json.load(open(os.path.join(REPO, 'docs/share-manifest.json')))['data']]   # every DATA folder the manifest lists, created empty
 
 try:
     commit = subprocess.check_output(['git', '-C', REPO, 'rev-parse', '--short', 'HEAD'], text=True).strip()
