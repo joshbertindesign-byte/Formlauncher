@@ -39,3 +39,8 @@ This is the test behind the open question in `docs/roadmap/shell-rollout.md`: **
 - **Anything BLOCKED or FAILED:** the text names what stopped it; that is the question for IT.
 
 Do not run this on a PC while someone is in the middle of a job: Part C opens a small window for a few seconds.
+
+## Double-click launchers
+
+- `Run-Part-A.bat`: Part A only, no downloads needed.
+- `Run-Part-C.bat`: Part C, opens a small WebView2 window using the runtime already on the PC. Needs the three Microsoft files in `files\` (`Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll`, `WebView2Loader.dll`). The zip sent to the owner on 3 Dec 2026 includes them (Microsoft.Web.WebView2 1.0.4370.26 from nuget.org, with Microsoft's licence file); they are **not** kept in the repository.
