@@ -2,7 +2,7 @@
 
 The shared folder on the host PC is the whole deployment. One zip, `FormPlatform-Share-<version>.zip`, holds all of it, so setting up a site is: link the share, unzip into it, open `terminal-setup`, read its README.
 
-## Layout (share layout 2; 2 = rack logger and ERP tools removed from terminal-setup/)
+## Layout (share layout 3; 2 = rack logger and ERP tools removed from terminal-setup/; 3 = terminal-setup/WebView2-Check/ added)
 
 | Path | What | Source in the repository |
 |---|---|---|

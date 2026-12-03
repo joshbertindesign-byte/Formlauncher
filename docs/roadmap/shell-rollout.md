@@ -37,11 +37,11 @@ Each step says what is built, how it is checked, what the owner does, and how to
 - **Owner does:** hands over the scan test's design and results (they live in terminal data just below the top-level BavarianApps share folder; this repository has none of it), and asks IT the two questions: unsigned or signed program, and the WebView2 runtime.
 - **Done when:** the gate is met or the approach is rethought. **Undo:** nothing was changed.
 
-### Step 1. Share layout 3 (making room, no behaviour change)
-- **Built:** `docs/share-layout.json` goes to 3. New top-level items on the share: `FormPlatform.exe` (the stub), `shell/` (releases of the shell), `webview2/` (Microsoft's runtime, as a copyable folder), and the setup program (Step 3), all at the top level so a PC can be set up by copying them. A `share-manifest.json` is added at the share root; it lists every path as **program** or **data** (the list in section 1), and is the one source the updater and the health check use. `fp-health` learns the manifest, so Admin > Health reports a share whose layout is old or incomplete.
+### Step 1. Share layout 4 (making room, no behaviour change)
+- **Built:** `docs/share-layout.json` goes to 4 (3 was used on 3 Dec for the WebView2 check folder). New top-level items on the share: `FormPlatform.exe` (the stub), `shell/` (releases of the shell), `webview2/` (Microsoft's runtime, as a copyable folder), and the setup program (Step 3), all at the top level so a PC can be set up by copying them. A `share-manifest.json` is added at the share root; it lists every path as **program** or **data** (the list in section 1), and is the one source the updater and the health check use. `fp-health` learns the manifest, so Admin > Health reports a share whose layout is old or incomplete.
 - **Checked by:** `build-share.py` refuses a zip that puts anything from the data list into a program folder (and the reverse); a test for the manifest; the existing health tests; the full share zip is built and opened.
-- **Owner does:** nothing yet. Layout 3 arrives with the first complete zip after the shell exists; until then layout 2 stays.
-- **Undo:** layout 2 remains valid; the manifest only adds information.
+- **Owner does:** nothing yet. Layout 4 arrives with the first complete zip after the shell exists; until then layout 3 stays.
+- **Undo:** layout 3 remains valid; the manifest only adds information.
 
 **Portable program (rule from the owner, 3 Dec 2026).** The stub and every shell version are plain files that sit at the top level of the share (`FormPlatform.exe`, `shell\<ver>\`) and work after being **copied** to a PC: no installer, no registry entries, no administrator rights, no files outside the PC's own program folder. Copying the folder by hand (File Explorer or USB) is a supported way to set up or repair a PC, and the setup wizard does exactly that copy. Anything the program needs from outside (the WebView2 runtime) is also a plain folder on the share (`webview2\`, the fixed-version runtime, which is copied the same way). The share path is read from `terminal.json` or the setup wizard, never baked into the program.
 
@@ -75,7 +75,7 @@ This is the first piece of real shell code, because every later step depends on 
 - **Undo:** uninstall removes the PC's program folder, shortcut and startup entry, and leaves `terminal.json`, the outbox and the share alone (a "remove everything" choice is separate and asks twice).
 
 ### Step 4. First complete zip and the update path in practice
-- **Built:** a complete share zip at layout 3, containing the web program, the shell, the setup program, the WebView2 installer and an empty set of data containers. A first **program update zip** is built from the same files.
+- **Built:** a complete share zip at layout 4, containing the web program, the shell, the setup program, the WebView2 installer and an empty set of data containers. A first **program update zip** is built from the same files.
 - **Owner does, with the existing share:** do **not** unzip over it. Open Admin > Updates and install the program update zip. Then run setup on the test PC. (For a brand-new share, unzip the complete zip once, as today.)
 - **Checked by:** installing the program update zip on a copy of the live share with data in it and comparing every data file before and after (the Health check already does this kind of comparison); the full regression before the owner says go (`CLAUDE.md`).
 - **Undo:** the update installer keeps the previous program files the way `runtime/` keeps releases, so Admin can go back.
@@ -95,7 +95,7 @@ This is the first piece of real shell code, because every later step depends on 
 ## 4. Order and dependencies
 
 ```
-0 gate -> 1 layout 3 -> 2 updater -> 3 setup -> 4 first full zip -> 5 collectors -> 6 file bridge -> 7 print/PDF/host -> 8 retire
+0 gate -> 1 layout 4 -> 2 updater -> 3 setup -> 4 first full zip -> 5 collectors -> 6 file bridge -> 7 print/PDF/host -> 8 retire
 ```
 
 Step 2 comes before Step 3 on purpose: the first PC that is set up should already be able to update itself. Step 5 (collectors) may run beside Step 6 if the scan test shows the collector can write through the current folder backend; if not, 6 comes first.
@@ -119,4 +119,4 @@ Answered by the owner on 3 Dec 2026:
 Still open:
 
 - **Rings** (which terminals get an update first): explained to the owner on 3 Dec, answer pending. My proposal: the test terminal, then the office PCs, then the floor, with a fixed waiting time between them and a stop button.
-- **WebView2 runtime without administrator rights:** the owner has said an unsigned program is allowed; whether the runtime can be installed per user without administrator rights is still for the spike and IT.
+- **WebView2 runtime without administrator rights:** the owner has said an unsigned program is allowed. A test is ready: `ops/terminal-setup/WebView2-Check/` (in the share as `terminal-setup/WebView2-Check/`). Not yet run on a real PC.
