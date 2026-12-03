@@ -118,5 +118,7 @@ Answered by the owner on 3 Dec 2026:
 
 Still open:
 
+- **FINDING, 3 Dec 2026: Smart App Control blocked the WebView2 check on a real terminal.** This puts the owner's "an unsigned program will be allowed" decision at risk: Smart App Control (a Windows 11 feature) is designed to refuse programs that are not signed with a certificate Microsoft trusts, and it has no per-program exception list. What exactly it blocked (the script, the launcher, or a step inside it) is not yet known; the exact message is needed. Options to decide: (1) code-sign the shell with a publicly trusted certificate; (2) turn Smart App Control off on the terminals (Windows allows turning it off; turning it on again later needs a Windows reset); (3) a managed policy from IT that allows the program (App Control for Business). Until one is chosen, **the shell cannot be relied on to start on Windows 11 terminals with Smart App Control on**, and the gate in `shell.md` 5.1 (item 4) is not met for this PC.
+
 - **Rings** (which terminals get an update first): explained to the owner on 3 Dec, answer pending. My proposal: the test terminal, then the office PCs, then the floor, with a fixed waiting time between them and a stop button.
 - **WebView2 runtime without administrator rights:** the owner has said an unsigned program is allowed. A test is ready: `ops/terminal-setup/WebView2-Check/` (in the share as `terminal-setup/WebView2-Check/`). Not yet run on a real PC.
