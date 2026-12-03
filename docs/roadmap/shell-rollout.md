@@ -14,10 +14,28 @@ With the shell there is a **third place: each PC.** It holds the installed shell
 | Place | Holds | Replaced by an update? |
 |---|---|---|
 | **The share** | The web program (`runtime/`), the shell's release files (new: `shell/`), the WebView2 installer (new: `webview2/`), docs, and all the data containers | Program parts yes, data parts never |
-| **Each PC** (`%LOCALAPPDATA%\FormPlatform\`) | The installed shell (one folder per version), `terminal.json` (this PC's identity and options), a local outbox, logs, credentials (Windows-encrypted) | The shell's version folders yes; `terminal.json`, outbox, logs and credentials never |
+| **Each PC** (`%ProgramData%\FormPlatform\`, shared by every Windows account; was `%LOCALAPPDATA%`) | The installed shell (one folder per version), `terminal.json` (this PC's identity and options), a local outbox, logs, credentials (Windows-encrypted) | The shell's version folders yes; `terminal.json`, outbox, logs and credentials never |
 | **The host PC** | Everything on the share plus the host-mode jobs (backup, email sender, scheduled reports), which are the same shell program running in host mode | Same as a terminal |
 
 **The rule that fixes the update problem: an update may only add or replace files in the program list. It can never write, delete or overwrite anything in the data list or the PC's own data, and the updater enforces that, so a bad zip cannot damage data.** The master zip then has one job: the first install of a new share (and rebuilding a lost one). It is never the way to update.
+
+## Any Windows account on a terminal (owner requirement, 3 Dec 2026)
+
+**Any Windows account of the client's may use any terminal.** Two terminals tested so far have different Windows users and one has a profile folder that does not match its user name, which is exactly why nothing may depend on one account's folder. So everything that belongs to the **PC** (not to a person) goes in one machine-wide place, and the Windows account is only "who is sitting there": the platform's own people and PINs decide who does what.
+
+| What | Where | Why |
+|---|---|---|
+| Stub, shell versions, WebView2 fixed-runtime fallback | `%ProgramData%\FormPlatform\` (one folder, same for every account) | One copy, one update, whoever signs in |
+| `terminal.json` (identity, site, group, share path), local outbox, logs | `%ProgramData%\FormPlatform\` | A PC's identity and unsaved entries must not vanish or split when a different account signs in. This also means they must **not** live in the browser's storage (IndexedDB), which is per account |
+| WebView2 working data (cache, cookies) | Each account's own `%LOCALAPPDATA%` (WebView2 does this by itself) | Throw-away; the platform keeps nothing important there |
+| Start-at-sign-in entry | The all-users Startup folder | Starts for every account |
+| Credentials (mail, databases) | Windows-encrypted for the **machine**, or only on the host under a dedicated account | A per-account key would make one account's saved password unreadable to another |
+
+**What this changes in the plan:**
+1. **Setup needs an administrator once per PC** (to create `%ProgramData%\FormPlatform\`, give every account permission to use it, and add the all-users startup entry). Using the shell, and updating it, still need **no** administrator: the tests so far show a normal account can run a program and open a WebView2 window with no administrator rights. This replaces the earlier "setup never needs administrator rights" idea; the owner or IT runs setup once per terminal, like mapping the drive.
+2. **The shell folder must be writable by normal accounts so the updater can work without an administrator.** Risk to decide with IT: a program folder that any account can change means any account could replace the program. Mitigation: the updater checks every file against the share's checksums before it switches, the shell refuses to start a version whose checksums do not match `shell/releases.json`, and the PCs are terminals on a closed share, not general-purpose machines. The stricter alternative, an update service that runs with higher rights, is more to build and to maintain, and is left out unless IT requires it.
+3. **The check scripts must be re-run as a different account** on one terminal, to show the shared folder works for both (Step 3 test).
+4. **Setup and the shell never assume `C:\Users\<name>`**: they ask Windows for the folder (found on the second terminal, where the Desktop was not under the profile name).
 
 ## 2. What stays, what changes
 
@@ -63,7 +81,7 @@ This is the first piece of real shell code, because every later step depends on 
 - **What `terminal-setup/` becomes:** a short folder holding `READ ME.txt` (one page), `FormPlatformSetup.exe` (the stub plus the setup wizard), the WebView2 installer (from `webview2/`), and `SHARE-ACCESS.md` (still needed to connect a PC to the share). The old per-role scripts are gone. The notes that are findings and not setup (`FINDINGS.md`, the scan station notes and contract) move to `docs/terminals/`, which also goes in the zip.
 - **What the wizard does on a new PC (no administrator rights; each step is shown first):**
   1. Checks it can reach the share (by mapped drive or by network path and the share account), and writes to it.
-  2. Installs the WebView2 runtime for this user if it is missing (from the share), and the shell into `%LOCALAPPDATA%\FormPlatform\`.
+  2. Installs the WebView2 runtime for this user if it is missing (from the share), and the shell into `%ProgramData%\FormPlatform\` (one copy for every Windows account; this is the one step that needs an administrator, once per PC, see "Any Windows account").
   3. **Shows the pending terminals** (created beforehand in Admin) and lets the person pick one, so no ID or site is typed. This is the "create a terminal in Admin" idea from `docs/roadmap/terminal-setup-app.md`, which is built here, together with the claim file that lets Admin show a terminal as claimed.
   4. Writes `terminal.json` on the PC (terminal ID, site, group, share path, the screen to use, whether this PC runs jobs) and the claim file on the share.
   5. Makes the shortcut and the start-at-sign-in entry, sets power and sleep options, and checks the Windows clock.
