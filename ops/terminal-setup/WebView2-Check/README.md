@@ -29,6 +29,8 @@ This is the test behind the open question in `docs/roadmap/shell-rollout.md`: **
 5. The result is shown on screen and saved to a text file on the Desktop (the double-click launcher also saves `check-output.txt` in this folder, errors included). Send the file, or a photo of the screen; you do not need to copy text.
 6. To clean up: delete `%LOCALAPPDATA%\FormPlatformCheck`. (If you ran Part D, the runtime stays installed for that user; it can be removed in Apps and features.)
 
+**First result (3 Dec 2026, a managed terminal):** Part A passed: runtime 158.0.4370.45 already installed for the whole PC, no update policy, no AppLocker rules, a program runs from the user's own folder, not an administrator, full PowerShell. So Part C can be run **without** the fixed-runtime `.cab`: give only `-WebView2DllFolder`.
+
 ## How to read the results
 
 - **Part A "Run a program from %LOCALAPPDATA%" = ok:** the shell can live in the user's own folder.

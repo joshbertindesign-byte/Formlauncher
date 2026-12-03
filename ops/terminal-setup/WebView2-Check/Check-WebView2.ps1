@@ -65,7 +65,8 @@ try {
 try {
     $ap = Get-AppLockerPolicy -Effective -ErrorAction Stop
     $n = @($ap.RuleCollections).Count
-    Result 'AppLocker policy' 'SET' "$n rule collection(s) in force. Ask IT to allow %LOCALAPPDATA%\FormPlatform\ if a program is blocked."
+    if ($n -eq 0) { Result 'AppLocker policy' 'none' 'No AppLocker rules in force.' }
+    else { Result 'AppLocker policy' 'SET' "$n rule collection(s) in force. Ask IT to allow %LOCALAPPDATA%\FormPlatform\ if a program is blocked." }
 } catch { Result 'AppLocker policy' 'none' 'Not readable or not set.' }
 
 Say ""
@@ -90,8 +91,8 @@ if ($FixedRuntimeCab) {
 } else { Result 'Fixed runtime' 'SKIPPED' 'Give -FixedRuntimeCab "<path to the .cab>" to test this part.' }
 
 Say ""
-Say "--- Part C: open a real WebView2 window using the fixed runtime (needs Part B and the three WebView2 DLLs) ---"
-if ($fixedDir -and $WebView2DllFolder) {
+Say "--- Part C: open a real WebView2 window (uses the fixed runtime from Part B if given, otherwise the installed one; needs the three WebView2 DLLs) ---"
+if (($fixedDir -or $found) -and $WebView2DllFolder) {
     $core = Join-Path $WebView2DllFolder 'Microsoft.Web.WebView2.Core.dll'
     $wf   = Join-Path $WebView2DllFolder 'Microsoft.Web.WebView2.WinForms.dll'
     $ldr  = Join-Path $WebView2DllFolder 'WebView2Loader.dll'
@@ -109,7 +110,9 @@ if ($fixedDir -and $WebView2DllFolder) {
             $wv.Dock = 'Fill'; $form.Controls.Add($wv)
             $form.Show()
             $data = Join-Path $work 'userdata'
-            $t = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync($fixedDir, $data, $null)
+            $browserFolder = $null
+            if ($fixedDir) { $browserFolder = $fixedDir }
+            $t = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync($browserFolder, $data, $null)
             $until = (Get-Date).AddSeconds(30)
             while (-not $t.IsCompleted -and (Get-Date) -lt $until) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
             if (-not $t.IsCompleted -or $t.IsFaulted) { throw "environment not created: $($t.Exception.InnerException.Message)" }
@@ -130,7 +133,7 @@ if ($fixedDir -and $WebView2DllFolder) {
             $form.Close()
         } catch { Result 'WebView2 window opens and runs a page' 'FAILED' $_.Exception.Message }
     }
-} else { Result 'WebView2 window' 'SKIPPED' 'Give -FixedRuntimeCab and -WebView2DllFolder to test this part.' }
+} else { Result 'WebView2 window' 'SKIPPED' 'Give -WebView2DllFolder (the three Microsoft files) to test this part; add -FixedRuntimeCab to use the fixed runtime instead of the installed one.' }
 
 Say ""
 Say "--- Part D: the Evergreen installer, run WITHOUT administrator rights (this INSTALLS the runtime for this user) ---"
