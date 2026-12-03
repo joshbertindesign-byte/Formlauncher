@@ -7,7 +7,7 @@ param(
     [string]$FixedRuntimeCab = '',      # Part B: the fixed-version WebView2 runtime (.cab file from Microsoft)
     [string]$WebView2DllFolder = '',    # Part C: folder with Microsoft.Web.WebView2.Core.dll, ...WinForms.dll, WebView2Loader.dll
     [string]$EvergreenInstaller = '',   # Part D (installs for this user!): MicrosoftEdgeWebview2Setup.exe
-    [string]$ReportFolder = [Environment]::GetFolderPath('MyDocuments')
+    [string]$ReportFolder = "$env:USERPROFILE\Desktop"
 )
 $ErrorActionPreference = 'Continue'
 $lines = New-Object System.Collections.ArrayList
@@ -18,9 +18,15 @@ New-Item -ItemType Directory -Path $work -Force -ErrorAction SilentlyContinue | 
 
 Say "WebView2 / no-administrator check, $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 Say "PC $env:COMPUTERNAME, user $env:USERNAME"
-$id = [Security.Principal.WindowsIdentity]::GetCurrent()
-$isAdmin = ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-Say "Windows $([Environment]::OSVersion.Version), 64-bit OS: $([Environment]::Is64BitOperatingSystem), PowerShell $($PSVersionTable.PSVersion)"
+$lm = 'unknown'
+try { $lm = [string]$ExecutionContext.SessionState.LanguageMode } catch { }
+Say "PowerShell $($PSVersionTable.PSVersion), language mode: $lm  (ConstrainedLanguage means IT limits what scripts may do; Parts B and C cannot run then)"
+$isAdmin = $false
+try {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $isAdmin = ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+} catch { Say "Could not tell if this is an administrator window: $($_.Exception.Message)" }
+try { Say "Windows $([Environment]::OSVersion.Version), 64-bit OS: $([Environment]::Is64BitOperatingSystem)" } catch { Say "Windows version not readable here: $($_.Exception.Message)" }
 Say ""
 if ($isAdmin) { Result 'Running as administrator?' 'WARNING' 'YES. Close this window and run it in a normal PowerShell window, or the answers mean nothing.' }
 else { Result 'Running as administrator?' 'ok' 'No (this is what we want to test).' }

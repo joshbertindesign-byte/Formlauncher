@@ -26,7 +26,7 @@ This is the test behind the open question in `docs/roadmap/shell-rollout.md`: **
 3. Then Parts B and C:
    `powershell -ExecutionPolicy Bypass -File "<share>\terminal-setup\WebView2-Check\Check-WebView2.ps1" -FixedRuntimeCab "<path to the .cab>" -WebView2DllFolder "<folder with the three files>"`
 4. Only if you want to test Part D, add `-EvergreenInstaller "<path to MicrosoftEdgeWebview2Setup.exe>"`.
-5. The result is shown on screen and saved to a text file in Documents. Send the whole text back.
+5. The result is shown on screen and saved to a text file on the Desktop (the double-click launcher also saves `check-output.txt` in this folder, errors included). Send the file, or a photo of the screen; you do not need to copy text.
 6. To clean up: delete `%LOCALAPPDATA%\FormPlatformCheck`. (If you ran Part D, the runtime stays installed for that user; it can be removed in Apps and features.)
 
 ## How to read the results
