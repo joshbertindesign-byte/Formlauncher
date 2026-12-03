@@ -32,6 +32,17 @@ CSV export: check it against the old script BEFORE you switch over
                                    Send me anything that says DIFFERENT.
   7  Export-Once                   The real thing, once: writes the CSV files, remembers how far it got, sends them to the share.
 
+  8  Status                        Prints the health of everything (see CONTRACT.md). Nothing is changed.
+
+What is new in 0.3
+  - The export no longer saves the same data again. It remembers every row it exported (exported-rows.txt in the notes
+    folder) and writes only rows that are new or whose content changed. The FIRST run after upgrading re-sends one
+    overlap day once, because it has nothing remembered yet; after that, quiet runs write no files at all.
+  - The scans CSV has two more columns at the end: imageFile and tlsFile, the scanner's file names for that scan.
+  - Only one copy of the program runs at a time. A second one says so and stops (exit code 3).
+  - The scanner copy reports its health in copier-status.json (also copied to the share, in _state\scanner-copy.json).
+  - The written contract (settings, file formats, exit codes) is in CONTRACT.md.
+
 Switching over from the old script (only after step 6 looks right)
   - To carry on exactly where the old script stopped, copy its file  ...\_state\last-export.json  into
     %LOCALAPPDATA%\FpScanCopy\  before the first real export. Without it, the export starts at export_start.
@@ -46,7 +57,7 @@ Safety
   Licence key files and the scanner software's settings are never copied: only .png and .tls files are.
 
 Where it keeps its notes (always run it as the same Windows user)
-  %LOCALAPPDATA%\FpScanCopy\   log.txt, copied.txt, baseline.txt, last-export.json, heartbeat.json, csv-outbox, export-test
+  %LOCALAPPDATA%\FpScanCopy\   log.txt, copied.txt, baseline.txt, last-export.json, heartbeat.json, exported-rows.txt, copier-status.json, csv-outbox, export-test
   The export's heartbeat is also copied to the share, in a _state folder beside the CSV files, like the old script's.
   To start over, delete that folder (then do step 1 again).
 

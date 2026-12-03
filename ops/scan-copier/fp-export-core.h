@@ -6,6 +6,10 @@
  *   - countInStats is 1 for Pass and Fail, else 0;
  *   - a variant scan row is dropped only when a base scan row exists for the same part and time;
  *   - one CSV per data day (the first ten characters of the time); every field quoted; CRLF line ends.
+ * Added in 0.3:
+ *   - the scans file gets two columns at the END: imageFile and tlsFile (the scanner's file names for that scan);
+ *   - a LEDGER of what was already exported: a row is written only if it is new or its content changed since it was
+ *     exported. Nothing already exported is saved again.
  */
 #ifndef FP_EXPORT_CORE_H
 #define FP_EXPORT_CORE_H
@@ -80,14 +84,54 @@ static size_t fm_slot(FpMap *m, const char *k) { size_t i = fp_hash(k) & (m->cap
 static void fm_put(FpMap *m, const char *k, double v, int nul) { size_t i = fm_slot(m, k); if (!m->k[i]) { m->k[i] = strdup(k); m->n++; } m->v[i] = v; m->nul[i] = (char)nul; }
 static int fm_get(FpMap *m, const char *k, double *v, int *nul) { size_t i = fm_slot(m, k); if (!m->k[i]) return 0; *v = m->v[i]; *nul = m->nul[i]; return 1; }
 
+
+/* ---- the ledger: what has already been exported (key -> hash of the exact CSV row) ---- */
+typedef unsigned long long fp_u64;
+typedef struct { char **k; fp_u64 *h; size_t cap, n; } FpLedger;
+static fp_u64 fp_fnv64(const char *s, size_t n) { fp_u64 h = 1469598103934665603ULL; for (size_t i = 0; i < n; i++) { h ^= (unsigned char)s[i]; h *= 1099511628211ULL; } return h; }
+static void fl_init(FpLedger *l) { l->cap = 1024; l->n = 0; l->k = (char **)calloc(l->cap, sizeof(char *)); l->h = (fp_u64 *)calloc(l->cap, sizeof(fp_u64)); }
+static void fl_free(FpLedger *l) { for (size_t i = 0; i < l->cap; i++) free(l->k[i]); free(l->k); free(l->h); l->k = NULL; l->h = NULL; l->cap = l->n = 0; }
+static size_t fl_slot(FpLedger *l, const char *k) { size_t i = fp_hash(k) & (l->cap - 1); while (l->k[i] && strcmp(l->k[i], k)) i = (i + 1) & (l->cap - 1); return i; }
+static int fl_get(FpLedger *l, const char *k, fp_u64 *h) { size_t i = fl_slot(l, k); if (!l->k[i]) return 0; *h = l->h[i]; return 1; }
+static void fl_put(FpLedger *l, const char *k, fp_u64 h) {
+  if ((l->n + 1) * 2 > l->cap) {
+    FpLedger g; g.cap = l->cap * 2; g.n = 0; g.k = (char **)calloc(g.cap, sizeof(char *)); g.h = (fp_u64 *)calloc(g.cap, sizeof(fp_u64));
+    for (size_t i = 0; i < l->cap; i++) if (l->k[i]) { size_t j = fl_slot(&g, l->k[i]); g.k[j] = l->k[i]; g.h[j] = l->h[i]; g.n++; }
+    free(l->k); free(l->h); *l = g;
+  }
+  size_t i = fl_slot(l, k); if (!l->k[i]) { l->k[i] = strdup(k); l->n++; } l->h[i] = h;
+}
+/* File format: one line per row, "key<TAB>16 hex digits". A missing file is an empty ledger. */
+static void fp_ledger_load(FpLedger *l, const char *path) {
+  FILE *f = fopen(path, "r"); if (!f) return; static char line[8192];
+  while (fgets(line, sizeof line, f)) { char *t = strchr(line, '\t'); if (!t) continue; *t = 0; fp_u64 h = strtoull(t + 1, NULL, 16); fl_put(l, line, h); }
+  fclose(f);
+}
+/* Saves the ledger, dropping keys whose time (the last 19 characters) is before minTs (an ISO time), which can never be read again. */
+static int fp_ledger_save(FpLedger *l, const char *path, const char *minTs) {
+  char tmp[1024]; snprintf(tmp, sizeof tmp, "%s.tmp", path); FILE *f = fopen(tmp, "w"); if (!f) return 0;
+  for (size_t i = 0; i < l->cap; i++) if (l->k[i]) {
+    size_t n = strlen(l->k[i]); if (minTs && n >= 19 && memcmp(l->k[i] + n - 19, minTs, 19) < 0) continue;
+    fprintf(f, "%s\t%016llx\n", l->k[i], l->h[i]);
+  }
+  if (fclose(f) != 0) return 0;
+  remove(path);
+  return rename(tmp, path) == 0;
+}
+
 /* ---- input rows (strings are UTF-8, never NULL) and output files ---- */
 typedef struct { char *part, *tool, *pass; FpTs ts; double v[5]; char nul[5]; } FpSample;   /* v: actual, nominal, delta, upper, lower */
 typedef struct { char *part, *scanner, *comment; FpTs ts; double actual; char nActual; } FpScan;
 typedef struct { char day[16]; FpBuf text; long rows; } FpFile;
-typedef struct { FpFile *s; int ns; FpFile *c; int nc; long sRead, sWritten, dupSkipped, cWritten; fp_i64 maxKey; } FpOut;
+typedef struct { FpFile *s; int ns; FpFile *c; int nc; long sRead, sWritten, dupSkipped, cWritten, sSeen, cSeen; fp_i64 maxKey; } FpOut;
 
 static const char *FP_SAMPLE_HEAD[13] = { "rowId", "scanId", "part", "variant", "tool", "timestamp", "actual", "nominal", "delta", "lowerLimit", "upperLimit", "passFail", "countInStats" };
-static const char *FP_SCAN_HEAD[7] = { "scanId", "part", "variant", "timestamp", "scanner", "infoActual", "comment" };
+static const char *FP_SCAN_HEAD[9] = { "scanId", "part", "variant", "timestamp", "scanner", "infoActual", "comment", "imageFile", "tlsFile" };
+/* The scanner names its files "{part name} {M-d-yyyy} {H,m,s}.png" and ".tls" (no zero padding). */
+static void fp_file_names(const FpTs *t, const char *name, char *png, char *tls, size_t n) {
+  snprintf(png, n, "%s %d-%d-%d %d,%d,%d.png", name, t->mo, t->d, t->y, t->h, t->mi, t->s);
+  snprintf(tls, n, "%s %d-%d-%d %d,%d,%d.tls", name, t->mo, t->d, t->y, t->h, t->mi, t->s);
+}
 
 static FpFile *fp_file(FpFile **arr, int *n, const char *day, const char **head, int nh) {
   for (int i = 0; i < *n; i++) if (!strncmp((*arr)[i].day, day, 10)) return &(*arr)[i];
@@ -96,7 +140,8 @@ static FpFile *fp_file(FpFile **arr, int *n, const char *day, const char **head,
 }
 static const char *FP_SCANNER_BLANK[] = { "+++", "Change default...", NULL };
 
-static void fp_build(FpSample *S, long nS, FpScan *C, long nC, int digits, FpOut *o) {
+/* fileCols: add the imageFile and tlsFile columns to the scans file. led: the ledger of what was already exported, or NULL to write everything. */
+static void fp_build(FpSample *S, long nS, FpScan *C, long nC, int digits, int fileCols, FpLedger *led, FpOut *o) {
   memset(o, 0, sizeof *o); o->sRead = nS;
   FpMap base; fm_init(&base, (size_t)nS);
   char b[512], v[512], key[1200], ts[24];
@@ -115,7 +160,10 @@ static void fp_build(FpSample *S, long nS, FpScan *C, long nC, int digits, FpOut
     snprintf(rowId, sizeof rowId, "%s|%s|%s", r->part, r->tool, ts); snprintf(scanId, sizeof scanId, "%s|%s", b, ts);
     for (int k = 0; k < 5; k++) fp_num(r->v[k], r->nul[k], digits, n[k]);
     const char *f[13] = { rowId, scanId, b, v, r->tool, ts, n[0], n[1], n[2], n[4], n[3], r->pass, cnt };
-    FpFile *F = fp_file(&o->s, &o->ns, ts, FP_SAMPLE_HEAD, 13); fb_row(&F->text, f, 13); F->rows++; o->sWritten++;
+    FpBuf row = { 0 }; fb_row(&row, f, 13);
+    if (led) { char lk[1500]; snprintf(lk, sizeof lk, "S|%s", rowId); fp_u64 h = fp_fnv64(row.s, row.n), old;
+      if (fl_get(led, lk, &old) && old == h) { o->sSeen++; free(row.s); continue; } fl_put(led, lk, h); }
+    FpFile *F = fp_file(&o->s, &o->ns, ts, FP_SAMPLE_HEAD, 13); fb_add(&F->text, row.s, row.n); free(row.s); F->rows++; o->sWritten++;
   }
   fm_free(&base);
   FpMap bs; fm_init(&bs, (size_t)nC);
@@ -127,9 +175,13 @@ static void fp_build(FpSample *S, long nS, FpScan *C, long nC, int digits, FpOut
     if (v[0] && fm_get(&bs, key, &d, &nn)) continue;
     char *sc = fp_clean(r->scanner); for (int k = 0; FP_SCANNER_BLANK[k]; k++) if (fp_ieq(sc, FP_SCANNER_BLANK[k])) { sc[0] = 0; break; }
     char *cm = fp_clean(r->comment), act[48], scanId[600]; fp_num(r->actual, r->nActual, digits, act); snprintf(scanId, sizeof scanId, "%s|%s", b, ts);
-    const char *f[7] = { scanId, b, v, ts, sc, act, cm };
-    FpFile *F = fp_file(&o->c, &o->nc, ts, FP_SCAN_HEAD, 7); fb_row(&F->text, f, 7); F->rows++; o->cWritten++;
-    free(sc); free(cm);
+    char png[700], tls[700]; fp_file_names(&r->ts, r->part, png, tls, sizeof png);
+    const char *f[9] = { scanId, b, v, ts, sc, act, cm, png, tls }; int nf = fileCols ? 9 : 7;
+    FpBuf row = { 0 }; fb_row(&row, f, nf); int skip = 0;
+    if (led) { char lk[700]; snprintf(lk, sizeof lk, "C|%s", scanId); fp_u64 h = fp_fnv64(row.s, row.n), old;
+      if (fl_get(led, lk, &old) && old == h) { o->cSeen++; skip = 1; } else fl_put(led, lk, h); }
+    if (!skip) { FpFile *F = fp_file(&o->c, &o->nc, ts, FP_SCAN_HEAD, nf); fb_add(&F->text, row.s, row.n); F->rows++; o->cWritten++; }
+    free(row.s); free(sc); free(cm);
   }
   fm_free(&bs);
 }

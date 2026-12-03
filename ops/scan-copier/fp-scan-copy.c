@@ -1,4 +1,4 @@
-/* Form Platform scan copier (version 0.1).
+/* Form Platform scan copier (version 0.3).
  *
  * Copies NEW scanner files (.png and .tls by default) from the scanning PC's local folder to the shared folder.
  * It only ever COPIES. It never moves, changes or deletes anything in the source folder.
@@ -17,6 +17,11 @@
  * Version 0.2 adds the CSV export (replaces the PowerShell export script): see fp-export-core.h for the rules, which were
  * ported from that script and checked against a real export file. The export reads a TEMPORARY COPY of the Access file,
  * never the original, writes the CSVs to a local outbox, then delivers them to the share the same careful way.
+ *
+ * Version 0.3: the export no longer re-saves old data (a ledger of what was exported, see fp-export-core.h); the scans file
+ * has imageFile and tlsFile columns; only one copy of the program may run per state folder (a named mutex); the scanner
+ * copy writes a status file (copier-status.json, also copied to the share's _state folder); "--status" prints the health
+ * of everything as JSON; exit codes are fixed. All of it is written up in CONTRACT.md.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -34,7 +39,10 @@ typedef unsigned long long u64;
 
 static char SRC[MAX_PATH], DST[MAX_PATH], STATE[MAX_PATH], EXTS[128] = "png,tls";
 static char MDB[MAX_PATH] = "C:\\Users\\Public\\DOC\\DOC.mdb", CSVDST[MAX_PATH], EXPSTART[32];
-static int STABLE = 60, INTERVAL = 60, EXPINT = 15, OVERLAP = 1, DIGITS = 5;
+static int STABLE = 60, INTERVAL = 60, EXPINT = 15, OVERLAP = 1, DIGITS = 5, FILECOLS = 1;
+#define FP_VERSION "0.3"
+/* exit codes: 0 fine, 1 problems found, 2 not set up or bad settings, 3 already running, 4 share unreachable */
+static char statusPath[MAX_PATH], ledgerPath[MAX_PATH];
 static FILE *logFile;
 
 static void L(const char *f, ...) {
@@ -69,6 +77,7 @@ static void readIni(const char *path) {
     else if (!_stricmp(k, "export_interval_minutes")) EXPINT = atoi(v);
     else if (!_stricmp(k, "overlap_days")) OVERLAP = atoi(v);
     else if (!_stricmp(k, "round_digits")) DIGITS = atoi(v);
+    else if (!_stricmp(k, "file_columns")) FILECOLS = atoi(v) != 0;
   }
   fclose(f);
 }
@@ -165,14 +174,41 @@ static void walk(const char *rel, int depth, Stats *st) {
   FindClose(h);
 }
 static void deliverOutbox(void);
+static void isoLocal(char *o, size_t n) { SYSTEMTIME s; GetLocalTime(&s); snprintf(o, n, "%04d-%02d-%02dT%02d:%02d:%02d", s.wYear, s.wMonth, s.wDay, s.wHour, s.wMinute, s.wSecond); }
+static void putFile(const char *path, const char *text) {
+  char tmp[MAX_PATH]; snprintf(tmp, sizeof tmp, "%s.tmp", path); FILE *f = fopen(tmp, "wb"); if (!f) return;
+  fwrite(text, 1, strlen(text), f); fclose(f); DeleteFileA(path); MoveFileExA(tmp, path, 0);
+}
+/* The scanner-copy status: written locally after every copy pass, and copied best-effort to <csv folder>\_state\scanner-copy.json. */
+static void writeStatus(const char *status, int reach, long copied, long failed, long conflict, long fresh, const char *msg) {
+  char now[32], last[32] = "", js[1200]; isoLocal(now, sizeof now);
+  if (copied == 0) { size_t n; char *x = fp_slurp(statusPath, &n); if (x) { char *k = strstr(x, "\"lastCopyAt\""); if (k) { char *q = strchr(k + 12, ':'); if (q) { q = strchr(q, '"'); if (q && strlen(q + 1) >= 19) { memcpy(last, q + 1, 19); last[19] = 0; } } } free(x); } }
+  else snprintf(last, sizeof last, "%s", now);
+  snprintf(js, sizeof js, "{\r\n    \"version\":  \"%s\",\r\n    \"time\":  \"%s\",\r\n    \"status\":  \"%s\",\r\n    \"shareReachable\":  %s,\r\n    \"copied\":  %ld,\r\n    \"failed\":  %ld,\r\n    \"conflicts\":  %ld,\r\n    \"waitingTooNew\":  %ld,\r\n    \"lastCopyAt\":  \"%s\",\r\n    \"message\":  \"%s\"\r\n}",
+    FP_VERSION, now, status, reach ? "true" : "false", copied, failed, conflict, fresh, last, msg);
+  putFile(statusPath, js);
+  if (CSVDST[0] && GetFileAttributesA(CSVDST) != INVALID_FILE_ATTRIBUTES) { char d[MAX_PATH], f[MAX_PATH]; snprintf(d, sizeof d, "%s\\_state", CSVDST); makeDirs(d); snprintf(f, sizeof f, "%s\\scanner-copy.json", d); putFile(f, js); }
+}
+/* One copy of the program per state folder. Returns 1 if this is the only one (the lock is then held until exit). */
+static HANDLE lockMutex(void) {
+  char name[96]; unsigned h = 5381; for (const char *p = STATE; *p; p++) h = h * 33 + (unsigned char)tolower((unsigned char)*p);
+  snprintf(name, sizeof name, "Global\\FpScanCopy_%08x", h);
+  HANDLE m = CreateMutexA(NULL, FALSE, name);
+  if (!m) { snprintf(name, sizeof name, "Local\\FpScanCopy_%08x", h); m = CreateMutexA(NULL, FALSE, name); }
+  if (m && GetLastError() == ERROR_ALREADY_EXISTS) { CloseHandle(m); return NULL; }
+  return m ? m : (HANDLE)1;                                     /* if no lock can be made at all, run rather than stop */
+}
 static int pass(void) {
   Stats st; memset(&st, 0, sizeof st); NOW = nowFt();
-  if (MODE_COPY && GetFileAttributesA(DST) == INVALID_FILE_ATTRIBUTES) { L("The share folder is not reachable: %s. Nothing copied; will try again.", DST); return 1; }
+  if (MODE_COPY && GetFileAttributesA(DST) == INVALID_FILE_ATTRIBUTES) { L("The share folder is not reachable: %s. Nothing copied; will try again.", DST); writeStatus("error", 0, 0, 0, 0, 0, "The share folder is not reachable. Files wait and are sent when it is back."); return 4; }
   walk("", 0, &st);
   char tb[40]; showTime(BASE, tb, sizeof tb);
   if (MODE_COPY) {
     if (st.copied || st.failed || st.conflict) L("pass done: copied %ld (%llu bytes), failed %ld, conflicts %ld, still too new %ld", st.copied, st.bytes, st.failed, st.conflict, st.fresh);
-    return st.failed ? 1 : 0;
+    if (st.failed) writeStatus("error", 1, st.copied, st.failed, st.conflict, st.fresh, "Some files could not be copied. They will be tried again.");
+    else if (st.conflict) writeStatus("warning", 1, st.copied, st.failed, st.conflict, st.fresh, "A file of the same name but a different size is already on the share. It was left alone.");
+    else writeStatus("ok", 1, st.copied, st.failed, st.conflict, st.fresh, "Working.");
+    return (st.failed || st.conflict) ? 1 : 0;
   }
   printf("\n  DRY RUN. Nothing was copied or changed.\n  Share folder reachable: %s (%s)\n  Looked at %ld files in %s\n  Not scanner files (other types): %ld\n  At or before the baseline (%s), never copied: %ld\n  Already copied: %ld\n  Too new, still being written: %ld\n  WOULD COPY NOW: %ld files, %llu bytes\n",
          GetFileAttributesA(DST) != INVALID_FILE_ATTRIBUTES ? "YES" : "NO", DST, st.seen, SRC, st.wanted_ext_skipped, BASE ? tb : "none set", st.old, st.already, st.fresh, st.would, st.bytes);
@@ -263,7 +299,7 @@ static void growC(FpScan **a, long *cap, long n) { if (n == *cap) { *cap = *cap 
 
 /* test = 1: start from export_start, write to the export-test folder, change no state, deliver nothing. */
 static int runExport(int test) {
-  char stamp[32], isoNow[32], tmpMdb[MAX_PATH], cutText[40], sql[700], hb[1500]; int rc = 1, copied = 0;
+  char stamp[32], isoNow[32], tmpMdb[MAX_PATH], cutText[40], sql[700], hb[1500]; int rc = 1, copied = 0; FpLedger led = { 0 };
   FpTs start; if (!fp_parse_ts(EXPSTART, &start)) { L("export_start in the settings is missing or not a date like 2026-11-01. Export not run."); return 2; }
   start.h = start.mi = start.s = 0;
   FpSample *S = NULL; long ns = 0, capS = 0; FpScan *C = NULL; long nc = 0, capC = 0; FpOut o; int built = 0;
@@ -298,18 +334,20 @@ static int runExport(int test) {
     r->part = odbcStr(st, 1); odbcTs(st, 2, &r->ts); r->scanner = odbcStr(st, 3); odbcDbl(st, 4, &r->actual, &r->nActual); r->comment = odbcStr(st, 5);
   }
   SQLFreeHandle(SQL_HANDLE_STMT, st);
-  fp_build(S, ns, C, nc, DIGITS, &o); built = 1;
+  fl_init(&led); if (!test) fp_ledger_load(&led, ledgerPath);
+  fp_build(S, ns, C, nc, DIGITS, FILECOLS, test ? NULL : &led, &o); built = 1;
   { int files = 0; const char *dir = test ? testDir : outboxDir; makeDirs((char *)dir);
     writeFiles(dir, "samples", o.s, o.ns, stamp, &files); writeFiles(dir, "scans", o.c, o.nc, stamp, &files);
     FpTs mx = { 0 }; char lastTs[32] = "";
     if (o.maxKey > 0) { fp_i64 k = o.maxKey; mx.s = (int)(k % 100); k /= 100; mx.mi = (int)(k % 100); k /= 100; mx.h = (int)(k % 100); k /= 100; mx.d = (int)(k % 100); k /= 100; mx.mo = (int)(k % 100); k /= 100; mx.y = (int)k; }
     if (havePrev && (o.maxKey == 0 || fp_key(&prev) > o.maxKey)) mx = prev;
     if (mx.y) fp_iso(&mx, lastTs);
+    if (!test) { FpTs keep = fp_sub_days(cutoff, 1); char kt[32]; fp_iso(&keep, kt); fp_ledger_save(&led, ledgerPath, kt); }
     if (!test && lastTs[0]) { char js[300]; snprintf(js, sizeof js, "{\r\n    \"lastTimestamp\":  \"%s\",\r\n    \"lastRun\":  \"%s\"\r\n}", lastTs, isoNow); writeText(statePath, js, strlen(js)); }
-    L("Done. Sample rows read %ld, written %ld, duplicate variant rows skipped %ld, scan rows %ld, files %d%s.", ns, o.sWritten, o.dupSkipped, o.cWritten, files, test ? ", written to the export-test folder" : "");
+    L("Done. Sample rows read %ld, written %ld, already exported %ld, duplicate variant rows skipped %ld, scan rows written %ld (already exported %ld), files %d%s.", ns, o.sWritten, o.sSeen, o.dupSkipped, o.cWritten, o.cSeen, files, test ? ", written to the export-test folder" : "");
     if (test) printf("  Test files are in %s\n", testDir);
-    snprintf(hb, sizeof hb, "{\r\n    \"time\":  \"%s\",\r\n    \"status\":  \"ok\",\r\n    \"scriptVersion\":  2,\r\n    \"readFrom\":  \"%04d-%02d-%02dT%02d:%02d:%02d\",\r\n    \"sampleRowsRead\":  %ld,\r\n    \"sampleRowsWritten\":  %ld,\r\n    \"duplicateVariantRowsSkipped\":  %ld,\r\n    \"scanRowsWritten\":  %ld,\r\n    \"filesWritten\":  %d,\r\n    \"lastTimestamp\":  \"%s\"\r\n}",
-      isoNow, cutoff.y, cutoff.mo, cutoff.d, cutoff.h, cutoff.mi, cutoff.s, ns, o.sWritten, o.dupSkipped, o.cWritten, files, lastTs);
+    snprintf(hb, sizeof hb, "{\r\n    \"time\":  \"%s\",\r\n    \"status\":  \"ok\",\r\n    \"scriptVersion\":  2,\r\n    \"readFrom\":  \"%04d-%02d-%02dT%02d:%02d:%02d\",\r\n    \"sampleRowsRead\":  %ld,\r\n    \"sampleRowsWritten\":  %ld,\r\n    \"alreadyExportedSkipped\":  %ld,\r\n    \"duplicateVariantRowsSkipped\":  %ld,\r\n    \"scanRowsWritten\":  %ld,\r\n    \"filesWritten\":  %d,\r\n    \"lastTimestamp\":  \"%s\"\r\n}",
+      isoNow, cutoff.y, cutoff.mo, cutoff.d, cutoff.h, cutoff.mi, cutoff.s, ns, o.sWritten, o.sSeen + o.cSeen, o.dupSkipped, o.cWritten, files, lastTs);
     if (!test) heartbeat(hb);
   }
   rc = 0; goto done;
@@ -324,6 +362,7 @@ done:
   for (long i = 0; i < ns; i++) { free(S[i].part); free(S[i].tool); free(S[i].pass); } free(S);
   for (long i = 0; i < nc; i++) { free(C[i].part); free(C[i].scanner); free(C[i].comment); } free(C);
   if (built) fp_out_free(&o);
+  fl_free(&led);
   if (!test && rc == 0) deliverOutbox();
   return rc;
 }
@@ -350,6 +389,44 @@ static int compareDirs(const char *a, const char *b) { (void)a; (void)b; return 
 static char outboxDir[MAX_PATH], testDir[MAX_PATH], statePath[MAX_PATH], heartPath[MAX_PATH];
 #endif
 
+/* ---- --status: one JSON document, nothing else on the screen. Exit 0 healthy, 1 needs attention, 2 not set up. ---- */
+static long ageMinutes(const char *path) {
+  WIN32_FILE_ATTRIBUTE_DATA d; if (!GetFileAttributesExA(path, GetFileExInfoStandard, &d)) return -1;
+  u64 w = ft64(d.ftLastWriteTime), n = nowFt(); return n > w ? (long)((n - w) / 600000000ULL) : 0;
+}
+static char *rawJson(const char *path) {                       /* file contents with trailing white space removed, or NULL */
+  size_t n; char *x = fp_slurp(path, &n); if (!x) return NULL; while (n && isspace((unsigned char)x[n - 1])) x[--n] = 0; return x;
+}
+static int jsonStr(const char *j, const char *key, char *out, size_t cap) {
+  char pat[64]; snprintf(pat, sizeof pat, "\"%s\"", key); const char *k = strstr(j, pat); if (!k) return 0;
+  const char *c = strchr(k + strlen(pat), ':'); if (!c) return 0; const char *q = strchr(c, '"'); if (!q) return 0; q++;
+  size_t i = 0; while (*q && *q != '"' && i + 1 < cap) out[i++] = *q++; out[i] = 0; return 1;
+}
+static int showStatus(const char *outbox, const char *heart) {
+  char prob[1600] = "", tmp[200]; int np = 0;
+#define PROB(...) do { snprintf(tmp, sizeof tmp, __VA_ARGS__); size_t l = strlen(prob); snprintf(prob + l, sizeof prob - l, "%s\"%s\"", np++ ? ", " : "", tmp); } while (0)
+  u64 b; int setup = readBase(&b);
+  HANDLE m = lockMutex(); int running = (m == NULL); if (m && m != (HANDLE)1) CloseHandle(m);
+  char *cs = rawJson(statusPath), *hbj = rawJson(heart); long ca = ageMinutes(statusPath), ha = ageMinutes(heart), waiting = 0;
+  char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\*.csv", outbox); WIN32_FIND_DATAA f; HANDLE h = FindFirstFileA(pat, &f);
+  if (h != INVALID_HANDLE_VALUE) { do waiting++; while (FindNextFileA(h, &f)); FindClose(h); }
+  char v[64];
+  if (!setup) PROB("not set up: no baseline (run the setup step first)");
+  else {
+    if (!running) PROB("the watcher is not running");
+    if (!cs) PROB("no scanner-copy status yet");
+    else { if (jsonStr(cs, "status", v, sizeof v) && strcmp(v, "ok")) PROB("scanner copy status is %s", v); if (ca > 10) PROB("scanner copy has not reported for %ld minutes", ca); }
+    if (EXPSTART[0]) {
+      if (!hbj) PROB("no export heartbeat yet");
+      else { if (jsonStr(hbj, "status", v, sizeof v) && strcmp(v, "ok")) PROB("export status is %s", v); if (ha > 3L * EXPINT + 5) PROB("export has not reported for %ld minutes", ha); }
+      if (waiting) PROB("%ld CSV file(s) waiting to be delivered to the share", waiting);
+    }
+  }
+  printf("{\n  \"version\": \"%s\",\n  \"running\": %s,\n  \"setupDone\": %s,\n  \"scannerCopy\": %s,\n  \"scannerCopyAgeMinutes\": %ld,\n  \"export\": %s,\n  \"exportAgeMinutes\": %ld,\n  \"csvFilesWaiting\": %ld,\n  \"problems\": [%s]\n}\n",
+         FP_VERSION, running ? "true" : "false", setup ? "true" : "false", cs ? cs : "null", ca, EXPSTART[0] && hbj ? hbj : "null", ha, waiting, prob);
+  free(cs); free(hbj); return !setup ? 2 : np ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
   char exe[MAX_PATH], ini[MAX_PATH]; GetModuleFileNameA(NULL, exe, MAX_PATH);
   char *s = strrchr(exe, '\\'); if (s) *s = 0;
@@ -359,17 +436,20 @@ int main(int argc, char **argv) {
   readIni(ini); chop(SRC); chop(DST); chop(STATE);
   const char *opt = argc > 1 ? argv[1] : "";
   int init = !strcmp(opt, "--init"), copy = !strcmp(opt, "--copy"), watch = !strcmp(opt, "--watch");
-  int expo = !strcmp(opt, "--export"), expTest = !strcmp(opt, "--export-test"), cmp = !strcmp(opt, "--compare");
+  int stat = !strcmp(opt, "--status"), expo = !strcmp(opt, "--export"), expTest = !strcmp(opt, "--export-test"), cmp = !strcmp(opt, "--compare");
   if (cmp) { if (argc < 4) { printf("Use: --compare FIRST_FOLDER SECOND_FOLDER\n"); return 2; } return compareDirs(argv[2], argv[3]); }
-  if (argc > 1 && !init && !copy && !watch && !expo && !expTest && strcmp(opt, "--dry-run")) { printf("Unknown option %s. Use: --dry-run (default), --init, --copy, --watch, --export, --export-test, --compare\n", opt); return 2; }
+  if (argc > 1 && !init && !copy && !watch && !expo && !expTest && !stat && strcmp(opt, "--dry-run")) { printf("Unknown option %s. Use: --dry-run (default), --init, --copy, --watch, --export, --export-test, --status, --compare\n", opt); return 2; }
   makeDirs(STATE);
   snprintf(copiedPath, sizeof copiedPath, "%s\\copied.txt", STATE); snprintf(basePath, sizeof basePath, "%s\\baseline.txt", STATE); snprintf(logPath, sizeof logPath, "%s\\log.txt", STATE);
-  logFile = fopen(logPath, "a");
+  snprintf(statusPath, sizeof statusPath, "%s\\copier-status.json", STATE); snprintf(ledgerPath, sizeof ledgerPath, "%s\\exported-rows.txt", STATE);
+  if (!stat) logFile = fopen(logPath, "a");
   chop(MDB); chop(CSVDST); if (!CSVDST[0]) snprintf(CSVDST, sizeof CSVDST, "%s", DST);
   snprintf(outboxDir, sizeof outboxDir, "%s\\csv-outbox", STATE); snprintf(testDir, sizeof testDir, "%s\\export-test", STATE);
   snprintf(statePath, sizeof statePath, "%s\\last-export.json", STATE); snprintf(heartPath, sizeof heartPath, "%s\\heartbeat.json", STATE);
+  if (stat) return showStatus(outboxDir, heartPath);
   if (expTest) return runExport(1);
-  if (expo) { makeDirs(outboxDir); return runExport(0); }
+  if (expo || copy || watch) { if (!lockMutex()) { L("Another copy of this program is already running for %s. This one stops.", STATE); return 3; } }
+  if (expo) { makeDirs(outboxDir); return runExport(0) == 0 ? 0 : 1; }
   if (!DST[0]) { L("No dest= in %s. Nothing to do.", ini); return 2; }
   if (GetFileAttributesA(SRC) == INVALID_FILE_ATTRIBUTES) { L("The source folder is not there: %s", SRC); return 2; }
   if (init) {

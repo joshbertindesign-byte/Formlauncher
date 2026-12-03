@@ -15,5 +15,6 @@ export_interval_minutes=15
 ; csv_dest=\\SERVER\Share\somewhere    (optional; default is the same folder as dest)
 ; overlap_days=1                        (re-read this many days back each run, like the old script)
 ; round_digits=5
+; file_columns=1                       (1 = scans CSV gets imageFile and tlsFile columns at the end; 0 = leave them out)
 
 ; state=C:\some\folder      (optional; default is the user's own FpScanCopy folder)

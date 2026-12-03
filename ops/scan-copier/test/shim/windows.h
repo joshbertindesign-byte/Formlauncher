@@ -23,6 +23,7 @@ typedef struct { DWORD dwFileAttributes; FILETIME ftLastWriteTime; DWORD nFileSi
 #define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
 #define INVALID_HANDLE_VALUE ((HANDLE)-1)
 #define GetFileExInfoStandard 0
+#define ERROR_ALREADY_EXISTS 183
 static void P2U(const char *w, char *u) { if (w[1] == ':') w += 2; size_t i = 0; for (; w[i]; i++) u[i] = w[i] == '\\' ? '/' : w[i]; u[i] = 0; }
 static FILETIME toFt(time_t t) { uint64_t v = ((uint64_t)t + 11644473600ULL) * 10000000ULL; FILETIME f = { (DWORD)v, (DWORD)(v >> 32) }; return f; }
 static DWORD GetLastError(void) { return (DWORD)errno; }
@@ -46,6 +47,12 @@ static HANDLE FindFirstFileA(const char *pat, WIN32_FIND_DATAA *f) { char u[MAX_
 static BOOL FindNextFileA(HANDLE h, WIN32_FIND_DATAA *f) { return nextF((FindH *)h, f); }
 static BOOL FindClose(HANDLE h) { closedir(((FindH *)h)->d); free(h); return 1; }
 
+#include <sys/file.h>
+#include <fcntl.h>
+/* a named mutex, stood in for by a lock on a file in /tmp (held until the handle is closed or the process ends) */
+static HANDLE CreateMutexA(void *a, BOOL own, const char *name) { char p[300]; snprintf(p, sizeof p, "/tmp/fpshim-mutex-%s", name); for (char *c = p + 5; *c; c++) if (*c == '\\') *c = '_';
+  int fd = open(p, O_CREAT | O_RDWR, 0666); if (fd < 0) return NULL; if (flock(fd, LOCK_EX | LOCK_NB)) errno = ERROR_ALREADY_EXISTS; else errno = 0; return (HANDLE)(intptr_t)(fd + 1); }
+static BOOL CloseHandle(HANDLE h) { close((int)(intptr_t)h - 1); return 1; }
 static FILE *shim_fopen(const char *w, const char *m) { char u[MAX_PATH]; P2U(w, u); return fopen(u, m); }
 #define fopen shim_fopen
 #endif

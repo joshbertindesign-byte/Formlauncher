@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
     { (char *)"PartA DatAA", (char *)"x", (char *)"dup of base scan", t1, 1, 0 },   /* base scan exists: dropped */
     { (char *)"PartC DatBB", (char *)"Change default...", (char *)"say \"hi\", ok", t2, 2, 1 },  /* only a variant: kept */
   };
-  FpOut o; fp_build(rows, 6, scans, 3, 5, &o);
+  FpOut o; fp_build(rows, 6, scans, 3, 5, 0, NULL, &o);
   checks++; if (o.sWritten != 5 || o.dupSkipped != 1 || o.ns != 2 || o.nc != 2 || o.cWritten != 2) { fails++; printf("FAIL counts: written %ld dup %ld files %d/%d scans %ld\n", o.sWritten, o.dupSkipped, o.ns, o.nc, o.cWritten); }
   EQ(o.s[0].day, "2026-11-02"); EQ(o.s[1].day, "2026-11-03");
   EQ(o.s[0].text.s,
@@ -66,6 +66,29 @@ int main(int argc, char **argv) {
     "\"PartC|2026-11-03T09:00:01\",\"PartC\",\"DatBB\",\"2026-11-03T09:00:01\",\"\",\"\",\"say \"\"hi\"\", ok\"\r\n");
   checks++; if (o.maxKey != 20261103090001LL) { fails++; printf("FAIL maxKey %lld\n", o.maxKey); }
   fp_out_free(&o);
+
+  /* 0.3: image and tls file names, the extra columns, and the ledger (nothing already exported is saved again) */
+  { char png[200], tls[200]; FpTs t0 = T(2026, 12, 3, 5, 12, 22); fp_file_names(&t0, "502", png, tls, 200); EQ(png, "502 12-3-2026 5,12,22.png"); EQ(tls, "502 12-3-2026 5,12,22.tls");
+    t0 = T(2026, 12, 2, 12, 48, 23); fp_file_names(&t0, "V819", png, tls, 200); EQ(png, "V819 12-2-2026 12,48,23.png"); }
+  { FpScan one[] = { { (char *)"PartA", (char *)"MV-01", (char *)"first", T(2026, 12, 3, 5, 12, 22), 0, 1 } };
+    FpOut a, b2, c2; FpLedger L; fl_init(&L);
+    fp_build(rows, 6, one, 1, 5, 1, &L, &a);
+    checks++; if (a.sWritten != 5 || a.cWritten != 1) { fails++; printf("FAIL ledger first run: %ld %ld\n", a.sWritten, a.cWritten); }
+    EQ(a.c[0].text.s, "\"scanId\",\"part\",\"variant\",\"timestamp\",\"scanner\",\"infoActual\",\"comment\",\"imageFile\",\"tlsFile\"\r\n"
+       "\"PartA|2026-12-03T05:12:22\",\"PartA\",\"\",\"2026-12-03T05:12:22\",\"MV-01\",\"\",\"first\",\"PartA 12-3-2026 5,12,22.png\",\"PartA 12-3-2026 5,12,22.tls\"\r\n");
+    fp_build(rows, 6, one, 1, 5, 1, &L, &b2);                       /* the same rows again: nothing is written */
+    checks++; if (b2.sWritten != 0 || b2.cWritten != 0 || b2.ns != 0 || b2.nc != 0 || b2.sSeen != 5 || b2.cSeen != 1) { fails++; printf("FAIL ledger second run wrote %ld/%ld seen %ld/%ld\n", b2.sWritten, b2.cWritten, b2.sSeen, b2.cSeen); }
+    one[0].comment = (char *)"first, edited"; rows[1].v[0] = 0.8;       /* a changed comment and a changed measurement are written again, and only those */
+    fp_build(rows, 6, one, 1, 5, 1, &L, &c2);
+    checks++; if (c2.sWritten != 1 || c2.cWritten != 1 || c2.sSeen != 4) { fails++; printf("FAIL ledger changed rows: %ld %ld seen %ld\n", c2.sWritten, c2.cWritten, c2.sSeen); }
+    rows[1].v[0] = 0.85;
+    const char *lp = "/tmp/fp-ledger-test.txt"; checks++;
+    if (!fp_ledger_save(&L, lp, "2026-01-01T00:00:00")) { fails++; printf("FAIL ledger save\n"); }
+    FpLedger L2; fl_init(&L2); fp_ledger_load(&L2, lp); checks++; if (L2.n != L.n) { fails++; printf("FAIL ledger reload %zu vs %zu\n", L2.n, L.n); }
+    fp_ledger_save(&L2, lp, "2026-12-01T00:00:00");                      /* the November rows are older than the limit and are dropped; the December scan stays */
+    FpLedger L3; fl_init(&L3); fp_ledger_load(&L3, lp); checks++; if (L3.n != 1) { fails++; printf("FAIL ledger prune kept %zu\n", L3.n); }
+    remove(lp); fp_out_free(&a); fp_out_free(&b2); fp_out_free(&c2); fl_free(&L); fl_free(&L2); fl_free(&L3);
+  }
   printf("unit checks: %d, failures: %d\n", checks, fails);
 
   /* optional: rebuild a real export file from its own rows */
@@ -82,7 +105,7 @@ int main(int argc, char **argv) {
       s->part = strdup(f[0]); s->part[l - sl] = 0; s->tool = strdup(f[4]); s->pass = strdup(f[11]); fp_parse_ts(f[5], &s->ts);
       int idx[5] = { 6, 7, 8, 10, 9 }; for (int k = 0; k < 5; k++) { if (!f[idx[k]][0]) s->nul[k] = 1; else s->v[k] = strtod(f[idx[k]], NULL); }
     }
-    FpOut so; fp_build(R, ns, NULL, 0, 5, &so);
+    FpOut so; fp_build(R, ns, NULL, 0, 5, 0, NULL, &so);
     FILE *rf = fopen(argv[a + 1], "rb"); fseek(rf, 0, SEEK_END); long rl = ftell(rf); fseek(rf, 0, SEEK_SET); char *orig = (char *)malloc(rl + 1); fread(orig, 1, rl, rf); fclose(rf); orig[rl] = 0;
     int same = so.ns == 1 && so.s[0].text.n == (size_t)rl && !memcmp(so.s[0].text.s, orig, rl);
     printf("sample: %ld rows read, %ld written, %ld duplicate variants dropped, %d file(s); rebuilt file is %s the original (%zu against %ld bytes)\n",
