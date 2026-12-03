@@ -1,0 +1,20 @@
+; Copy this file to fp-scan-copy.ini (same folder as fp-scan-copy.exe) and fill it in.
+; Lines starting with ; are ignored.
+
+; --- scanner files (.png and .tls) ---
+source=C:\Users\Public\DOC\Samples
+dest=\\SERVER\Share\terminal-data\Scanner
+extensions=png,tls
+stable_seconds=60
+interval_seconds=60
+
+; --- CSV export from the Access file (leave export_start out to switch the export off) ---
+mdb=C:\Users\Public\DOC\DOC.mdb
+export_start=2026-01-01
+export_interval_minutes=15
+; csv_dest=\\SERVER\Share\somewhere    (optional; default is the same folder as dest)
+; overlap_days=1                        (re-read this many days back each run, like the old script)
+; round_digits=5
+; file_columns=1                       (1 = scans CSV gets imageFile and tlsFile columns at the end; 0 = leave them out)
+
+; state=C:\some\folder      (optional; default is the user's own FpScanCopy folder)
