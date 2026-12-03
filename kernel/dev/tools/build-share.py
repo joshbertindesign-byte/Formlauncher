@@ -46,6 +46,13 @@ add_file('READ ME FIRST.txt', os.path.join(REPO, 'kernel/dev/tools/SHARE-README.
 # the terminal set-up kit (PowerShell), the host's scripts, the bridge kits, documents and samples
 bad = lambda rel: rel.startswith('registered/') or rel.endswith('.cred') or rel == '.gitignore' or re.search(r'RackLogger_config_.*\.json$', rel)
 add_tree('terminal-setup/', os.path.join(REPO, 'ops/terminal-setup'), bad)
+# the setup program (the build tested by the Windows CI job; put it in ops/setup/ first) and the scan copier it installs.
+# Each is added only when present, so a share zip can still be built without them.
+for arc, rel in (('terminal-setup/FormPlatformSetup.exe', 'ops/setup/FormPlatformSetup.exe'),
+                 ('terminal-setup/scan-station/fp-scan-copy.exe', 'ops/scan-copier/fp-scan-copy.exe'),
+                 ('terminal-setup/scan-station/CONTRACT.md', 'ops/scan-copier/CONTRACT.md')):
+    if os.path.isfile(os.path.join(REPO, rel)):
+        add_file(arc, os.path.join(REPO, rel))
 add_tree('host-tools/backup/', os.path.join(REPO, 'ops/backup'))
 add_tree('host-tools/bridges/', os.path.join(REPO, 'ops/bridges'))
 add_tree('docs/', os.path.join(REPO, 'docs'))

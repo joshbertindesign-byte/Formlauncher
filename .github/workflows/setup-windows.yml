@@ -1,0 +1,39 @@
+# The setup program (ops/setup): builds FormPlatformSetup.exe with the C# compiler that ships in Windows and runs its tests on a
+# clean Windows machine, including a start-to-finish run of the REAL scan copier against a fake share and a fake scanner folder.
+# Why here: the owner's own PC runs endpoint security that blocks new unsigned programs like this one, so the tests run on a
+# machine that has none. Results: the run's log. The built program is attached as the "FormPlatformSetup" download.
+# This is NOT the platform regression (regression.yml) and says nothing about the web layer.
+name: Setup program (Windows)
+
+on:
+  push:
+    branches: ['**', '!ci-test-map']
+    paths: ['ops/setup/**', 'ops/scan-copier/fp-scan-copy.exe', '.github/workflows/setup-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build FormPlatformSetup.exe and the tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File ops/setup/build.ps1
+
+      - name: Test (fake share, real copier)
+        shell: powershell
+        run: |
+          & "$PWD\ops\setup\out\SetupTests.exe" "$PWD\ops\scan-copier\fp-scan-copy.exe"
+          exit $LASTEXITCODE
+
+      - name: Keep the built program
+        uses: actions/upload-artifact@v4
+        with:
+          name: FormPlatformSetup
+          path: ops/setup/FormPlatformSetup.exe
+          if-no-files-found: error
