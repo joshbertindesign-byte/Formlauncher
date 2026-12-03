@@ -60,7 +60,7 @@ try {
     Copy-Item "$env:WINDIR\System32\whoami.exe" $probe -Force -ErrorAction Stop
     $out = & $probe 2>&1
     if ($LASTEXITCODE -eq 0) { Result 'Run a program from %LOCALAPPDATA%' 'ok' "ran as $out" }
-    else { Result 'Run a program from %LOCALAPPDATA%' 'BLOCKED' "exit code $LASTEXITCODE: $out" }
+    else { Result 'Run a program from %LOCALAPPDATA%' 'BLOCKED' "exit code ${LASTEXITCODE}, output: $out" }
 } catch { Result 'Run a program from %LOCALAPPDATA%' 'BLOCKED' $_.Exception.Message }
 try {
     $ap = Get-AppLockerPolicy -Effective -ErrorAction Stop
