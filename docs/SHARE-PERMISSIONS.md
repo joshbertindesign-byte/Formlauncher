@@ -36,11 +36,11 @@ Use an **elevated** PowerShell window on the host (right-click Start > Terminal 
    ```powershell
    New-LocalUser -Name "<admin share account>" -Password (Read-Host "Password" -AsSecureString) -PasswordNeverExpires
    ```
-3. **Share level: both accounts get Change** (the folder permissions below do the fine work, and the stricter one wins):
+3. **Share level: the new admin account gets Change too.** There are only **two accounts in total**: `<share account>` (the one every terminal already uses; you made it earlier, so it already has Change) and `<admin share account>` (the new one from step 2, for the admin terminal only). The folder permissions below do the fine work, and the stricter of the two gates wins:
    ```powershell
    Grant-SmbShareAccess -Name "<share>" -AccountName "<admin share account>" -AccessRight Change -Force
    ```
-   (`<share account>` already has Change.)
+   Nothing to do for `<share account>` here; it was set up before.
 4. **Operator account: read the program, modify only the data folders.** Take away its broad grant, give it read on everything, then modify on each data folder listed in `share-manifest.json` (the share zip creates all of them empty):
    ```powershell
    $root = "C:\<folder>"
