@@ -106,11 +106,17 @@ Step 2 comes before Step 3 on purpose: the first PC that is set up should alread
 - Changed: `kernel/fp-updates.js` (program updates), `kernel/fp-health.js` (manifest check), `build-share.py` (manifest, `shell/`, `webview2/`, a program-update zip), `docs/SHARE-LAYOUT.md`, `docs/share-layout.json`, the READ ME in the zip, and `CLAUDE.md` (the update rule: **never unzip a share zip over a live share; install a program update from Admin**).
 - CI: a Windows job builds the shell and runs its unit tests (checksums, data-list refusal, path checks); the Linux regression keeps testing the pages. I cannot run the shell here (no .NET, no Windows), so every release says which checks ran on a real PC.
 
-## 6. Decisions I need from the owner
+## 6. Decisions
 
-1. ~~Is the stub plus a version folder per shell version acceptable?~~ **Answered 3 Dec: yes, if both live at the top level of the share and can be copied to the terminal.** Built that way (Portable program, above).
-2. **Should updates apply automatically** (at a safe moment) **or wait for each terminal's supervisor to press "Update"?** I recommend automatic after the test ring is happy, with a lock that holds a terminal on its version.
-3. **Rings:** test terminal, then office, then floor, set in Admin. Is that the right order?
-4. **Where does the setup program run from?** From the share is simplest, but Windows may show extra security prompts for a program started off a network path; the spike will say. The fallback is the owner copying it to each PC by USB.
-5. **IT:** the same questions as before (unsigned or signed program; the WebView2 runtime without administrator rights), because Steps 2 and 3 depend on them.
-6. **Where are the scan test notes?** They are on the share, not in this repository; I need them before Step 5 and to settle the gate.
+Answered by the owner on 3 Dec 2026:
+
+1. **Two small programs on each PC (stub plus a folder per shell version):** yes, if both live at the top level of the share and can be copied to a terminal (Portable program, Step 2).
+2. **Updates apply automatically**, at a safe moment, with a lock that holds a terminal on its version.
+3. **Extra Windows security steps** when the setup program is started from the share are acceptable.
+4. **An unsigned program will be allowed** (so code signing is not needed for now; AppLocker and antivirus behaviour are still checked in the spike).
+5. **Scan test notes:** coming soon from the owner.
+
+Still open:
+
+- **Rings** (which terminals get an update first): explained to the owner on 3 Dec, answer pending. My proposal: the test terminal, then the office PCs, then the floor, with a fixed waiting time between them and a stop button.
+- **WebView2 runtime without administrator rights:** the owner has said an unsigned program is allowed; whether the runtime can be installed per user without administrator rights is still for the spike and IT.
