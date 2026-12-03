@@ -41,27 +41,41 @@ Use an **elevated** PowerShell window on the host (right-click Start > Terminal 
    Grant-SmbShareAccess -Name "<share>" -AccountName "<admin share account>" -AccessRight Change -Force
    ```
    Nothing to do for `<share account>` here; it was set up before.
-4. **Operator account: read the program, modify only the data folders.** Take away its broad grant, give it read on everything, then modify on each data folder listed in `share-manifest.json` (the share zip creates all of them empty):
+4. **First find your two folders.** The share's **top folder** (what the share points at, `<top>`) may hold more than the platform. The **platform folder** (`<platform>`) is the one that contains `runtime`, `data`, `library` and `users`: it is the folder chosen in "Choose data folder", and it can be one level below the top. Find it:
    ```powershell
-   $root = "C:\<folder>"
-   icacls $root /remove:g "<share account>"
-   icacls $root /grant "<share account>:(OI)(CI)RX"
-   $data = 'data','library','users','sites','media','outbox','status','schedule','launchers','_terminals','_health','_stats','_clock','_changes','terminal-setup\registered'
-   foreach ($d in $data) { icacls "$root\$d" /grant "<share account>:(OI)(CI)M" }
+   Get-ChildItem "<top>" -Directory -Recurse -Depth 2 | Where-Object { $_.Name -in 'runtime','library' } | Select-Object -ExpandProperty FullName
    ```
-5. **Admin account: modify everything:**
+   Everything below uses `$top` and `$root` (the platform folder). **Do not run anything on `$top` that removes the operator account's write access before you have given it back where it is needed** (see the next step); other folders next to the platform (for example scanner or terminal data) may be written by the terminals too.
+5. **Operator account: read the program, modify only the data folders.** In the platform folder, give modify to every folder except the program ones (this also covers data folders not listed here), create any listed data folder that is missing, then give modify back on any other folder under `$top` that terminals write to (for example scanner output):
    ```powershell
-   icacls $root /grant "<admin share account>:(OI)(CI)M"
+   $top  = "C:\<top>"
+   $root = "C:\<top>\<platform>"
+   icacls $top /remove:g "<share account>"
+   icacls $top /grant "<share account>:(OI)(CI)RX"
+   foreach ($d in 'data','library','users','sites','media','outbox','status','schedule','launchers','_terminals','_health','_stats','_clock','_changes') {
+     if (-not (Test-Path "$root\$d")) { New-Item -ItemType Directory -Path "$root\$d" | Out-Null }
+   }
+   $program = 'runtime','updates','packs','terminal-setup','host-tools','docs','shell','webview2'
+   Get-ChildItem $root -Directory | Where-Object { $_.Name -notin $program } | ForEach-Object { icacls $_.FullName /grant "<share account>:(OI)(CI)M" }
+   if (-not (Test-Path "$root\terminal-setup\registered")) { New-Item -ItemType Directory -Path "$root\terminal-setup\registered" | Out-Null }
+   icacls "$root\terminal-setup\registered" /grant "<share account>:(OI)(CI)M"
+   # other folders under $top that terminals write to (name them; example: scanner output)
+   # icacls "$top\<folder>" /grant "<share account>:(OI)(CI)M"
    ```
-6. **Check:** `icacls $root` and `icacls "$root\runtime"` (the operator account should show only RX; the admin account M), and `Get-SmbShareAccess -Name "<share>"`.
-7. **On the admin terminal:** it must connect with the admin account. Windows keeps **one login per host per session**, so first remove the old connection, then connect again:
+   Note that `icacls $top /remove:g` removes the account's write access to **every** folder under `$top` at once, which is why the last line matters: any sibling folder a terminal writes to must be given modify again, or it will say "access denied".
+7. **Admin account: modify everything under the top folder:**
+   ```powershell
+   icacls $top /grant "<admin share account>:(OI)(CI)M"
+   ```
+8. **Check:** `icacls $root` and `icacls "$root\runtime"` (the operator account should show only RX; the admin account M), and `Get-SmbShareAccess -Name "<share>"`.
+9. **On the admin terminal:** it must connect with the admin account. Windows keeps **one login per host per session**, so first remove the old connection, then connect again:
    ```powershell
    net use <letter>: /delete
    cmdkey /delete:<host IP>
    cmdkey /add:<host IP> /user:<host>\<admin share account> /pass
    net use <letter>: \\<host IP>\<share> /persistent:yes
    ```
-8. **Test from an operator terminal:** saving a form works; creating a file in `runtime\` is **refused**.
+10. **Test from an operator terminal:** saving a form works; creating a file in `runtime\` is **refused**.
 
 **A new data folder** (a later release adds one to the manifest) needs its permission set the same way as in step 4, because a normal account can no longer create it with rights. Until the host's setup program applies the manifest's data list by itself (planned: host setup, run as an administrator on the host after a program update), a release that adds a data folder says so, and the owner runs the one `icacls` line it gives. The share zip always creates every listed data folder empty.
 
