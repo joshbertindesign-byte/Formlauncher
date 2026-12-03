@@ -3,7 +3,8 @@
 
 ; --- scanner files (.png and .tls) ---
 source=C:\Users\Public\DOC\Samples
-dest=\\SERVER\Share\terminal-data\Scanner
+; the scanner files go INSIDE the platform's data folder, in its scans folder (share layout 5), so the platform can read them
+dest=\\SERVER\Share\<platform folder>\scans
 extensions=png,tls
 stable_seconds=60
 interval_seconds=60
@@ -12,7 +13,8 @@ interval_seconds=60
 mdb=C:\Users\Public\DOC\DOC.mdb
 export_start=2026-01-01
 export_interval_minutes=15
-; csv_dest=\\SERVER\Share\somewhere    (optional; default is the same folder as dest)
+; the CSVs and their _state status copies also go inside the data folder, in its inbox folder
+csv_dest=\\SERVER\Share\<platform folder>\inbox
 ; overlap_days=1                        (re-read this many days back each run, like the old script)
 ; round_digits=5
 ; file_columns=1                       (1 = scans CSV gets imageFile and tlsFile columns at the end; 0 = leave them out)

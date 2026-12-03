@@ -12,7 +12,7 @@
 
 | Folder | What it is | Operator terminals | Admin terminal | Notes |
 |---|---|---|---|---|
-| `data\`, `library\`, `users\`, `sites\`, `media\`, `outbox\`, `status\`, `schedule\`, `launchers\`, and every root folder starting with `_` (for example `_terminals\`, `_stats\`, `_clock\`, `_changes\`, `_health\`) | Data | **Modify** (read, create, change, no delete of the folder itself) | Modify | New data folders appear at the root as features arrive; the rule is "starts with an underscore, or listed as data in the manifest" |
+| `data\`, `library\`, `users\`, `sites\`, `media\`, `outbox\`, `status\`, `schedule\`, `launchers\`, `inbox\`, `scans\`, and every root folder starting with `_` (for example `_terminals\`, `_stats\`, `_clock\`, `_changes\`, `_health\`) | Data | **Modify** (read, create, change, no delete of the folder itself) | Modify | New data folders appear at the root as features arrive; the rule is "starts with an underscore, or listed as data in the manifest" |
 | `terminal-setup\registered\` | Each PC's record | Modify | Modify | Data inside a program folder |
 | `runtime\`, `updates\`, `shell\`, `webview2\`, `packs\`, `launch.html`, `FormPlatform.exe` | Program | **Read only** | **Modify** | The change the owner asked for |
 | `terminal-setup\`, `host-tools\`, `docs\`, `READ ME FIRST.txt`, `SHARE-VERSION.json`, `share-manifest.json` | Program (kit and documents) | Read only | Modify | |
@@ -52,7 +52,7 @@ Use an **elevated** PowerShell window on the host (right-click Start > Terminal 
    $root = "C:\<top>\<platform>"
    icacls $top /remove:g "<share account>"
    icacls $top /grant "<share account>:(OI)(CI)RX"
-   foreach ($d in 'data','library','users','sites','media','outbox','status','schedule','launchers','_terminals','_health','_stats','_clock','_changes') {
+   foreach ($d in 'data','library','users','sites','media','outbox','status','schedule','launchers','inbox','scans','_terminals','_health','_stats','_clock','_changes') {
      if (-not (Test-Path "$root\$d")) { New-Item -ItemType Directory -Path "$root\$d" | Out-Null }
    }
    $program = 'runtime','updates','packs','terminal-setup','host-tools','docs','shell','webview2'

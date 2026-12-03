@@ -24,7 +24,8 @@ try {
   New-Item -ItemType Directory -Force -Path $target | Out-Null
 
   # /E all subfolders, retry a busy file twice. Exit codes 0 to 7 are success.
-  robocopy $Source $target /E /R:2 /W:5 /NFL /NDL /NP /LOG:"$Destination\last-backup.log" | Out-Null
+  # /XD scans: the scanner images (scans\) are large and have their own retention, so they are left out of this copy and zip.
+  robocopy $Source $target /E /XD scans /R:2 /W:5 /NFL /NDL /NP /LOG:"$Destination\last-backup.log" | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "The copy had errors (robocopy exit $LASTEXITCODE). See $Destination\last-backup.log" }
   Note "Copy OK: $target"
 

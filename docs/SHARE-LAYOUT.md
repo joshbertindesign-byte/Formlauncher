@@ -2,7 +2,7 @@
 
 The shared folder on the host PC is the whole deployment. One zip, `FormPlatform-Share-<version>.zip`, holds all of it, so setting up a site is: link the share, unzip into it, open `terminal-setup`, read its README.
 
-## Layout (share layout 4; 2 = rack logger and ERP tools removed from terminal-setup/; 3 = terminal-setup/WebView2-Check/ added; 4 = `share-manifest.json` added, listing every path as program or data)
+## Layout (share layout 5; 2 = rack logger and ERP tools removed from terminal-setup/; 3 = terminal-setup/WebView2-Check/ added; 4 = `share-manifest.json` added, listing every path as program or data; 5 = `inbox/` and `scans/` data folders added for the scan copier's CSVs and scanner files)
 
 | Path | What | Source in the repository |
 |---|---|---|
@@ -13,7 +13,8 @@ The shared folder on the host PC is the whole deployment. One zip, `FormPlatform
 | `terminal-setup/` | Setting up each PC: README, `Setup-Terminal.ps1`, scan station notes, findings | `ops/terminal-setup/` (not `registered/`, credentials or per-PC settings) |
 | `host-tools/backup/`, `host-tools/bridges/` | The host's backup scripts; bridge kit plans | `ops/backup/`, `ops/bridges/` |
 | `docs/`, `docs/samples/` | Documentation and sanitized samples | `docs/` |
-| `data/ library/ users/ sites/ media/ outbox/ status/ schedule/ _stats/ _clock/ _changes/` | Data containers, empty in the zip; the platform fills them | none |
+| `data/ library/ users/ sites/ media/ outbox/ status/ schedule/ launchers/ _terminals/ _health/ _stats/ _clock/ _changes/` | Data containers, empty in the zip; the platform fills them | none |
+| `inbox/`, `scans/` | Data containers for the scan copier (`ops/scan-copier`): CSVs go to `inbox/` (with its `_state/` status copies), scanner `.png` and `.tls` files to `scans/`. `scans/` is left out of the nightly backup copy (`ops/backup/backup-fp.ps1`) | none |
 | `terminal-setup/registered/` | Where each PC's record is saved by the setup script | none |
 | `docs/SHARE-PERMISSIONS.md` | Who may write what (a request for IT) | `docs/` |
 | `share-manifest.json` | Which paths are program (an update may replace them) and which are data (never): the update installer and Admin > Health use it | `docs/share-manifest.json` |
