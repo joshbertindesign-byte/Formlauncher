@@ -13,6 +13,8 @@ This is the test behind the open question in `docs/roadmap/shell-rollout.md`: **
 | C | Does a real WebView2 window open and run a page from that folder? | Same folder |
 | D | Can the **Evergreen** installer run without administrator rights? | **Installs the runtime for this user.** Only run on purpose |
 
+**If Windows says "This file was blocked because files of this type from the internet can be dangerous":** the zip was marked when it was downloaded. Right-click the **zip**, Properties, tick **Unblock**, OK, and unzip again. (Or in PowerShell: `Get-ChildItem "<folder>" -Recurse | Unblock-File`.) Files copied from the share do not carry the mark. A PC with Smart App Control **On** may still refuse; that is not typical of the managed terminals, so use one where it is off.
+
 ## Steps (on one real terminal, as the normal user, NOT "Run as administrator")
 
 1. Download from Microsoft (a PC with internet, for example your own) and put on the share, next to this folder, in a folder named `WebView2-Check\files`:
