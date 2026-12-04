@@ -769,15 +769,12 @@
     const foot = el('div', 'fpe-foot');
     const note = input('', { placeholder: 'What changed (kept with the version)' });
     const publishBtn = btn(isNew ? 'Publish' : 'Publish a new version', 'primary');
-    const trialBtn = btn('Publish as trial', 'ghost');
-    trialBtn.title = 'A new version that only launchers pinned to it use; everyone else stays on the current one';
     const revertBtn = btn('Undo changes', 'ghost');
     // Compact: how many problems are left (they're marked on the map); tapping it goes to the first one.
     const fixChip = btn('', 'fpe-fix', () => { if (ctx.goToProblem) ctx.goToProblem(); });
     fixChip.hidden = true;
     if (compact) foot.appendChild(fixChip);
     foot.append(note, publishBtn);
-    if (kind === 'form') foot.appendChild(trialBtn);
     if (!isNew) foot.appendChild(revertBtn);
     const discardBtn = btn('Throw away the draft', 'ghost');
     discardBtn.title = 'Delete the draft kept for this; the published version (if any) stays as it is';
@@ -806,7 +803,6 @@
       else box.textContent = dirty ? 'No problems: ready to publish.' : 'No problems.';
       probs.appendChild(box);
       publishBtn.disabled = !!p.length || !dirty;
-      trialBtn.disabled = !!p.length || !dirty;
       if (compact) {
         fixChip.hidden = !p.length;
         fixChip.textContent = `✗ ${p.length} to fix`;
@@ -858,8 +854,8 @@
     sitesRow.appendChild(await sitesPicker(draft, () => ctx.changed()));
 
     // Tabs
-    // A form's map is its Edit tab: the whole form as one outline you edit in place.
-    const TABS = [['edit', 'Edit'], ['history', 'History']].concat(compact ? [] : [['uses', kind === 'form' ? 'Map' : 'Used by']]);
+    // A form's map is its Edit tab: the whole form as one outline you edit in place. (The separate "Map" tab of a form was cut in the Dec 2026 trim; structures and functions keep "Used by".)
+    const TABS = [['edit', 'Edit'], ['history', 'History']].concat(compact || kind === 'form' ? [] : [['uses', 'Used by']]);
     function paintTabs() {
       tabs.replaceChildren(...TABS.filter(([k]) => !(isNew && k === 'history')).map(([k, t]) => btn(t, k === tab ? 'on' : '', () => { tab = k; paintTabs(); paintBody(); })));
       if (!compact) return;
@@ -887,7 +883,6 @@
             [`v${d.version}${d.trial ? ' trial' : ''}${d.retired ? ' retired' : ''}${doc && d.version === doc.version ? ' (current)' : ''}`, d.publishedBy ? d.publishedBy.name : '?', FP.identity.label(d.terminalId), new Date(d.publishedAt).toLocaleString(), d.note || ''].forEach(v => tr.appendChild(el('td', null, v)));
             const td = el('td');
             if (doc && d.version !== doc.version && !d.trial) td.appendChild(btn('Restore', 'small', () => act(`Restore v${d.version}`, async () => { await FP.defs.restore(kind, id, d.version); return reopen(`Restored version ${d.version} as a new version.`); })));
-            if (d.trial && (!doc || d.version > doc.version)) td.appendChild(btn('Promote', 'small', () => act(`Promote v${d.version}`, async () => { await FP.defs.promote(kind, id, d.version); return reopen(`Trial version ${d.version} is now the current version.`); })));
             tr.appendChild(td); tbl.appendChild(tr);
           });
           body.appendChild(tbl);
@@ -895,12 +890,7 @@
       } else {
         const mapHost = el('div');
         body.appendChild(mapHost);
-        if (kind === 'form') {
-          // The map of the form as it stands in the editor, published or not. Tapping a field or button goes to it.
-          const goEdit = focus => { ctx.focus = focus; tab = 'edit'; paintTabs(); paintBody(); };
-          FP.map.render(mapHost, id, { doc: { id, version: base == null ? 'new' : `${base}, editing`, def: tidy(draft, kind) }, onOpen: other => (other === id ? null : opts.open && opts.open('form', other)), onField: n => goEdit({ field: n }), onButton: n => goEdit({ button: n }) });
-        }
-        else if (kind === 'structure' || kind === 'function') {
+        if (kind === 'structure' || kind === 'function') {
           const list = FP.map.usedBy(kind, id);
           const tbl = el('table', 'fpe-table');
           const hr = el('tr'); ['Where', 'What', 'How'].forEach(h => hr.appendChild(el('th', null, h))); tbl.appendChild(hr);
@@ -917,29 +907,28 @@
       catch (e) { toast(`${what} failed: ${(e && e.message) || e || "unknown problem"}`, true); }
     }
     function reopen(message) { dirty = false; if (opts.reopen) opts.reopen(kind, id); return message; }
-    async function publish(trial) {
+    async function publish() {
       if (lastProblems.length) return;
-      publishBtn.disabled = trialBtn.disabled = true;
+      publishBtn.disabled = true;
       try {
         // Signed out meanwhile (12 hours, or another window): sign in here and carry on with the publish.
         if (FP.users && !(await FP.users.current())) { toast('You are signed out. Sign in to publish; your changes are kept.', true); await FP.users.gate({ title: 'Editor' }); if (FP.editor.showUser) await FP.editor.showUser(); }
         // A form that scrolls on a terminal that runs it (0.44): a warning, not a block; some forms are meant to scroll.
         if (kind === 'form' && FP.editor.screenFit) {
           const over = (await FP.editor.screenFit(tidy(draft, kind), id).catch(() => [])).filter(x => x.spare < 0);
-          if (over.length && !confirm(`${draft.title || id} scrolls on ${over.map(x => `${x.id} (${x.w}×${x.h}) by ${-x.spare} px`).join(', ')}.\n\nCompact spacing (the form's settings, with nothing picked), panels or smaller sizes can make it fit. Publish anyway?`)) { publishBtn.disabled = trialBtn.disabled = false; recheck(); return; }
+          if (over.length && !confirm(`${draft.title || id} scrolls on ${over.map(x => `${x.id} (${x.w}×${x.h}) by ${-x.spare} px`).join(', ')}.\n\nCompact spacing (the form's settings, with nothing picked), panels or smaller sizes can make it fit. Publish anyway?`)) { publishBtn.disabled = false; recheck(); return; }
         }
-        const r = await FP.defs.publish(kind, id, tidy(draft, kind), { basedOn: base, note: note.value.trim() || (isNew ? 'Created in the editor' : 'Edited in the editor'), trial });
+        const r = await FP.defs.publish(kind, id, tidy(draft, kind), { basedOn: base, note: note.value.trim() || (isNew ? 'Created in the editor' : 'Edited in the editor') });
         dirty = false; touched = false; clearTimeout(draftTimer); draftTimer = null;
         await FP.defs.drafts.remove(kind, id).catch(() => {});
         window.dispatchEvent(new CustomEvent('fp-drafts'));
-        toast(`Published ${label} ${id} version ${r.doc.version}${trial ? ' as a trial' : ''}.`);
+        toast(`Published ${label} ${id} version ${r.doc.version}.`);
         const clash = retirable ? clashText(kind, nameOfDraft(), id) : '';
         if (clash && (isNew || nameOfDraft() !== (doc ? String((kind === 'form' ? doc.def.title : doc.def.label) || '').trim() : ''))) toast(clash, false, 7000);
         if (opts.onPublished) opts.onPublished(r.doc); else if (opts.reopen) opts.reopen(kind, id);
       } catch (e) { toast(`Not published: ${e.message}`, true); recheck(); }
     }
-    publishBtn.onclick = () => publish(false);
-    trialBtn.onclick = () => publish(true);
+    publishBtn.onclick = () => publish();
     revertBtn.onclick = async () => {
       if (dirty && !confirm(`Undo every change, back to version ${doc.version} as published? The draft is thrown away.`)) return;
       clearTimeout(draftTimer); draftTimer = null; touched = false; dirty = false;

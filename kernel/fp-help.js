@@ -20,86 +20,6 @@
   const TYPE_TEXT = { text: 'text', name: 'a name (letters, digits, _)', number: 'a number', integer: 'a whole number', boolean: 'yes or no', choice: 'one of a list', formula: 'a formula', texts: 'a list of words', target: 'source.value', list: 'a list', map: 'names and values', any: 'see the note', control: 'a kind of field', form: 'a form\'s name', options: 'a list of options' };
 
   /* ---------- The chapters, as plain data ---------- */
-  /* What changed (0.72): short, plain, and who each change is for. Newest first. */
-  function changedChapter() {
-    return {
-      id: 'changed', title: 'What changed',
-      intro: 'What is different in the last ten releases, in plain words. Each says who it is for: builders make the forms in the editor; operators fill them in on a terminal.',
-      blocks: [
-        { h: '0.74 · Reports', who: 'Admins and publishers (people who build); anyone can see a printed report', list: [
-          'Admin > Reports makes and runs reports. A report is a set of sections: a table read from a structure (this week\'s items, a filter, grouped by line, with totals), or a form or board shown as it is. When you run it you choose the week or date.',
-          'Run shows the report on screen and Print prints it (always in the day look). Every run is kept under Recent runs, with the week it was for.',
-          'A report is published and versioned like a form, so you can change it any time and see which version made which run. Sending it by email or as a PDF, and running it from a form or a center\'s duty, come in later releases. The Test pack has a sample, Weekly production.',
-        ] },
-        { h: '0.73 · Check the data folder, and restore from a backup', who: 'Admins', list: [
-          'Admin > Health reads every file in the shared folder and says Good, Warning or Problem for each thing it finds: empty or unreadable files, entries changed after they were saved, a platform release that does not match its install, sync conflict copies, files dated in the future, no admin. It changes nothing.',
-          'Restore: choose a backup the nightly script made (a dated folder, or the zip) and it shows how the backup and the share differ. Then choose: Fill the gaps (adds missing files, replaces only damaged ones, never a good one), Replace from the backup (type RESTORE; every file that differs), or Restore into a new empty folder (this folder is not touched; then use Change data folder on each terminal). The whole share is restored, not parts.',
-          'Nothing is deleted. A file that is replaced is first kept in _before-restore-<time> in the shared folder, and a report is written to _health. Only an admin can restore.',
-        ] },
-        { h: '0.72.2 · The PIN pad waits while it checks', who: 'Everyone who signs in', list: [
-          'Checking a PIN can take a few seconds on the shared folder. Once six digits are in, the pad shows "Checking your PIN…" and takes nothing more until the check is done, so a second PIN cannot be started by mistake. After a wrong PIN the pad is empty and ready again.',
-        ] },
-        { h: '0.72 · One clock for every terminal', who: 'Everyone (it works by itself); admins see the details', list: [
-          'Terminals now follow the host PC\'s clock instead of their own, so entries, due times and alerts agree even if a terminal\'s own clock is wrong. A terminal checks the host at start-up, every five minutes and when you come back to its window. It is on by default; an admin can switch it off (Admin > Speed > Clock).',
-          'If a terminal\'s own clock is more than a minute off, it still saves normally. Each entry it saves carries a note ("this terminal\'s clock was 4 min off; host time was used"), shown in the record and in Admin > Records, and an admin gets an alert that clears itself when the clock is right.',
-          'Admin > Speed > Clock shows each terminal\'s difference from the host and flags the ones more than a minute off, so IT can fix them.',
-          'It needs the host PC\'s own clock to be right (Windows time sync). On a test folder that is using the test clock, the test clock wins.',
-        ] },
-        { h: '0.71 · Keyboard at the bottom, and a typing card', who: 'Operators on a terminal', list: [
-          'The number pad now comes up along the bottom of the screen, like the text keyboard, instead of at the right. It is wide and low, three rows of keys: 7 8 9, 4 5 6 and 1 2 3 0, with Backspace, Clear, plus or minus, the point and Next at the right.',
-          'The form scrolls the box you are typing in to the middle of the space left above the keyboard, so you can see it and its name.',
-          'If the keyboard still hides the box (a very short screen, a tall box), the top of the keyboard turns into a typing card: the box\'s name, what you have typed in large letters, its unit and any message, with Back and Next. It goes away by itself as soon as the box is in view.',
-          'A form set to always show the keyboard keeps a thin bar at the bottom while no box is selected, and opens the full keys when you tap a box.',
-        ] },
-        { h: '0.70 · Email groundwork', who: 'Admins', list: [
-          'Admin has a new Email tab: the list of domains email may go to (only admins can change it; every change is kept in its history) and a read-only list of email jobs waiting to go. Nothing is sent yet: a sender script on the host will deliver them, and it is not built yet.',
-          'A person can have an email address (Admin > People, optional). It must be a single plain address in an approved domain; it is never shown on the sign-in screen.',
-          'An address only counts if its domain is on the list exactly: a similar-looking domain does not match.',
-        ] },
-        { h: '0.69 · Full screen on a terminal', who: 'Admins set it; operators see a Full screen button', list: [
-          'Full screen (Admin, next to View, on a terminal or a terminal group) can be set to Full screen on the first tap. The first tap anywhere on the launcher then fills the screen; the tap still does what it was meant to do. A page cannot go full screen on its own, so the first tap does it.',
-          'If someone leaves full screen (Esc or F11), the next tap goes back in.',
-          'Every terminal has a Full screen / Exit full screen button on the launcher bar, whatever the setting says. It is hidden where the browser cannot do full screen.',
-          'The editor never goes full screen on its own.',
-        ] },
-        { h: '0.68 · Change the data folder', who: 'Supervisors and admins on a terminal; admins in the editor', list: [
-          'If the data folder moved or was renamed, a terminal that still remembers the old one now says so ("The data folder is not there any more") and offers Choose the data folder again.',
-          'The Tap Start screen has Choose a different data folder, so a stale folder no longer traps the terminal.',
-          'On the launcher, supervisors and above have a quiet Change data folder button next to Reconnect; in the editor, Admin has a Data folder card (Test folder pane) with Choose a different folder (admins).',
-          'The terminal ID and site are kept when you choose the same data in its new place; anything waiting to save goes into the new folder.',
-        ] },
-        { h: '0.67 · Retiring terminals and sites', who: 'Admins; operators only see a plain card on a retired terminal', list: [
-          'Retire this terminal (Admin, the terminal) takes it out of use without deleting it: its record stays, with who retired it and when, and its past entries keep naming it.',
-          'A retired terminal\'s ID can never be used again: setting up another device with it is refused.',
-          'A retired terminal that is switched on shows one card saying it was retired, and no forms.',
-          'Reinstate (admins) brings a terminal or a site back from the Retired shelf on the map.',
-          'A site can be retired only when no active terminal or group is still at it; the message says which.',
-          'A terminal is never moved to another site from Admin: its site is chosen on that terminal. Terminals and sites can still be renamed.',
-        ] },
-        { h: '0.66 · The new look', who: 'Builders and operators', list: [
-          'Colour shows the kind of data: green is Runs, amber is Inventory, blue is Records, red is Cases, violet is Orders, grey is Lists. A form takes the colour of the structure it mainly saves to.',
-          'Shape shows the kind of thing: a rounded square is a form, a hexagon is a structure, a circle is a function. Terminals and sites stay plain.',
-          'A field shows whether it writes or only shows: a filled tile writes data, a dashed tile only shows it, and an arrow chip names the structure it writes to or reads from.',
-          'In the editor, checks go quiet when everything is right and turn red, with the fix underneath, when something is wrong. Show all checks brings back a tick on every row.',
-          'On the operator screens the targets are larger (48 to 56 px), what you type is bigger, and Save says clearly what was saved. Admin and Help look the same as the editor now.',
-        ] },
-        { h: '0.65 · Retiring definitions', who: 'Builders and admins; operators only see a replaced form open its replacement', list: [
-          'Retire takes a form, a structure or a function out of use without deleting it: its history, old records and Restore all keep working. Retire stays off while anything active still uses it, and says what.',
-          'Replaced by (on a form) names the form that takes over: a terminal or shortcut that opens the retired form opens the new one instead, with a one-line note.',
-          'Reinstate (admins) brings a retired definition back, after the usual publish checks.',
-          'Show retired, on the map, in Find and in every picker, brings retired definitions back into view; they are hidden otherwise.',
-          'Duplicate as new form copies a form under a new name; for each structure and function you choose Share (the default) or Copy.',
-          'The Unused finder, in Admin › Clean-up, lists what nothing uses and offers a Retire button for each.',
-        ] },
-        { h: '0.64 · Night mode', who: 'Builders and operators', list: [
-          'The Night button in the header of the launcher and the editor makes the screen dark; it then reads Day, and a tap goes back.',
-          'The choice is saved on that terminal, because the lighting belongs to the place, not the person. The launcher and the editor on it share the choice.',
-          'Printing and Save as PDF always use day colours, so a printed record is the same in both modes. The drawing pad keeps a white surface, so signatures stay clear.',
-        ] },
-      ],
-    };
-  }
-
   function mediaChapter() {
     return {
       id: 'media', title: 'Media',
@@ -243,7 +163,7 @@
     };
   }
 
-  const chapters = () => [fieldsChapter(), changedChapter(), formChapter(), subformsChapter(), placesChapter(), mediaChapter(), formulasChapter(), checksChapter()];
+  const chapters = () => [fieldsChapter(), formChapter(), subformsChapter(), placesChapter(), mediaChapter(), formulasChapter(), checksChapter()];
 
   /* ---------- Drawing ---------- */
   const CSS = `
