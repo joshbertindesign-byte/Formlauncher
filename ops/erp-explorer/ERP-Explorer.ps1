@@ -70,7 +70,7 @@ function Invoke-Sql($sql, $parameters, $max) {
     $da = New-Object System.Data.SqlClient.SqlDataAdapter($cmd)
     $ds = New-Object System.Data.DataSet
     [void]$da.Fill($ds, 0, $max, 'result')
-    $ds.Tables['result']
+    ,$ds.Tables['result']
   } finally { $cn.Close() }
 }
 function Show-Result($title, $table, [switch]$AsCsv) {
@@ -78,13 +78,22 @@ function Show-Result($title, $table, [switch]$AsCsv) {
   $slug = (($title -replace '[^A-Za-z0-9]+', '-').Trim('-'))
   if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40) }
   $txt = Join-Path $OutDir "$stamp-$slug.txt"
-  $count = if ($table) { $table.Rows.Count } else { 0 }
-  $body = if ($count) { ($table | Format-Table -AutoSize -Wrap | Out-String -Width 220).TrimEnd() } else { '(no rows)' }
+  $cols = @(); if ($table) { $cols = @($table.Columns | ForEach-Object { $_.ColumnName }) }
+  $rows = @()
+  if ($table) {
+    foreach ($r in $table.Rows) {
+      $o = [ordered]@{}
+      foreach ($c in $cols) { $v = $r[$c]; $o[$c] = if ($v -is [DBNull]) { '' } else { $v } }
+      $rows += [PSCustomObject]$o
+    }
+  }
+  $count = $rows.Count
+  $body = if ($count) { ($rows | Format-Table -AutoSize -Wrap | Out-String -Width 220).TrimEnd() } else { '(no rows)' }
   $text = "$title`r`n$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  -  $count row(s) (capped)`r`n`r`n$body`r`n"
   [IO.File]::WriteAllText($txt, $text, [Text.UTF8Encoding]::new($false))
   Write-Host $text
   Write-Host "Saved: $txt" -ForegroundColor DarkGray
-  if ($AsCsv -and $count) { $csv = [IO.Path]::ChangeExtension($txt, '.csv'); $table | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8; Write-Host "Saved: $csv" -ForegroundColor DarkGray }
+  if ($AsCsv -and $count) { $csv = [IO.Path]::ChangeExtension($txt, '.csv'); $rows | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8; Write-Host "Saved: $csv" -ForegroundColor DarkGray }
 }
 function Cols-Of($t) { @($t.Columns | ForEach-Object { $_.ColumnName }) }
 
