@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
+using System.Runtime.InteropServices;
 using System.Xml;
 
 namespace FpTrackerFeed
@@ -415,6 +416,8 @@ ORDER BY r.FirstIn DESC";
             return string.Format(US, "{0}  racks {1} (counted {2}, doomed {3}); sql {4} ms, total {5} ms", genText, racks.Count, good.Count, doomedRacks.Count, sqlMs, sw.ElapsedMilliseconds);
         }
 
+        [DllImport("kernel32.dll")] static extern bool FreeConsole();
+
         static int Main(string[] args)
         {
             for (int i = 0; i < args.Length; i++)
@@ -423,6 +426,7 @@ ORDER BY r.FirstIn DESC";
                 switch (a)
                 {
                     case "--once": Once = true; break;
+                    case "--console": break;
                     case "--data-dir": DataDir = v; i++; break;
                     case "--snapshot": SnapshotPath = v; i++; break;
                     case "--dataforms": DataForms = v; i++; break;
@@ -436,6 +440,7 @@ ORDER BY r.FirstIn DESC";
                     default: Console.Error.WriteLine("Unknown option " + args[i]); return 2;
                 }
             }
+            if (!Once && !args.Contains("--console")) FreeConsole();   // the feed runs unattended: drop the console window a scheduled task would otherwise show
             if (TemplateDir == null) TemplateDir = AppDomain.CurrentDomain.BaseDirectory;
             Tz = TimeZoneInfo.FindSystemTimeZoneById("Central Standard Time");
             Ser = new JavaScriptSerializer(); Ser.MaxJsonLength = int.MaxValue; Ser.RecursionLimit = 100;
