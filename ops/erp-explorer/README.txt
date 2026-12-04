@@ -7,7 +7,8 @@ RUN IT ON THE ERP PC (the PC that can reach the SQL server), as the Windows user
     powershell -NoProfile -ExecutionPolicy Bypass -File .\ERP-Explorer.ps1
 Copy the folder to that PC's local disk first (copy, not move). A numbered menu appears:
     1 set up the connection (once)      2 test it      3 list tables      4 find a word      5 columns of a table
-    6 peek at a table's first rows      7 run my own SELECT
+    6 peek at a table's first rows      7 run my own SELECT      8 list the databases this login can see
+    Do not know the database name? Leave it blank in step 1, then use 8 to see which databases the login can open, and set up again with the right one.
 
 SAFETY
   - Use the SELECT-only login you were given. Option 2 checks the login is in no role that can write and warns in red if it is.

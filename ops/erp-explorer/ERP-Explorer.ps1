@@ -14,7 +14,7 @@
 #     them out of the repository.
 # Run:  powershell -NoProfile -ExecutionPolicy Bypass -File .\ERP-Explorer.ps1        (a numbered menu)
 # Or one step at a time: -Setup | -Test | -Tables | -Find word | -Columns table | -Peek table | -Query "SELECT ..."  [-Rows 100] [-Csv]
-param([switch]$Setup, [switch]$Test, [switch]$Tables, [string]$Find = '', [string]$Columns = '', [string]$Peek = '', [string]$Query = '', [int]$Rows = 50, [switch]$Csv)
+param([switch]$Setup, [switch]$Test, [switch]$Databases, [switch]$Tables, [string]$Find = '', [string]$Columns = '', [string]$Peek = '', [string]$Query = '', [int]$Rows = 50, [switch]$Csv)
 
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
@@ -27,7 +27,7 @@ if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Path 
 function Save-Connection {
   Write-Host 'Connection set-up. Nothing typed here is shown on the screen again or saved in the repository.' -ForegroundColor Cyan
   $server = (Read-Host 'SQL Server name (for example SERVER or SERVER\INSTANCE)').Trim()
-  $db = (Read-Host 'Database name').Trim()
+  $db = (Read-Host 'Database name (press Enter if you do not know it: option 8 then lists what this login can see)').Trim()
   $mode = Read-Host 'Sign in with 1 = a SQL login and password, 2 = this Windows account  [1]'
   $c = [ordered]@{ Server = $server; Database = $db; Windows = ($mode -eq '2'); User = ''; Password = $null; TrustCert = $false }
   if (-not $c.Windows) { $c.User = (Read-Host 'Login name').Trim(); $c.Password = Read-Host 'Password' -AsSecureString }
@@ -40,7 +40,7 @@ function Open-Connection {
   if (-not (Test-Path -LiteralPath $ConnFile)) { throw 'No connection saved yet. Choose the set-up option first.' }
   $c = Import-Clixml -LiteralPath $ConnFile
   $b = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
-  $b['Data Source'] = $c.Server; $b['Initial Catalog'] = $c.Database; $b['Connect Timeout'] = 10
+  $b['Data Source'] = $c.Server; $b['Connect Timeout'] = 10; if ($c.Database) { $b['Initial Catalog'] = $c.Database }
   $b['Application Name'] = 'FP-ERP-Explorer'; $b['Application Intent'] = 'ReadOnly'
   if ($c.TrustCert) { $b['TrustServerCertificate'] = $true }
   if ($c.Windows) { $b['Integrated Security'] = $true }
@@ -98,6 +98,9 @@ function Do-Test {
   if ($writes.Count) { Write-Host ("WARNING: this login is NOT read-only (it is in: {0}). Ask for a SELECT-only login before using it on live data." -f ($writes -join ', ')) -ForegroundColor Red }
   else { Write-Host 'Good: this login is in no role that can write (db_datawriter, db_owner, sysadmin). Individual table permissions are not checked here.' -ForegroundColor Green }
 }
+function Do-Databases {
+  Show-Result 'Databases this login can see' (Invoke-Sql "SELECT name, state_desc, create_date FROM sys.databases ORDER BY name" $null 200) -AsCsv:$Csv
+}
 function Do-Tables {
   $q = "SELECT s.name AS [schema], t.name AS [table], SUM(p.rows) AS row_count FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) GROUP BY s.name, t.name ORDER BY SUM(p.rows) DESC"
   Show-Result 'Tables with row counts' (Invoke-Sql $q $null 2000) -AsCsv:$Csv
@@ -130,11 +133,12 @@ function Do-Query($q, $n) {
 # ---------- run ----------
 function Guard($sb) { try { & $sb } catch { Write-Host ("Could not do that: " + $_.Exception.Message) -ForegroundColor Red } }
 
-$any = $Setup -or $Test -or $Tables -or $Find -or $Columns -or $Peek -or $Query
+$any = $Setup -or $Test -or $Databases -or $Tables -or $Find -or $Columns -or $Peek -or $Query
 if ($any) {
   Guard {
     if ($Setup) { Save-Connection }
     if ($Test) { Do-Test }
+    if ($Databases) { Do-Databases }
     if ($Tables) { Do-Tables }
     if ($Find) { Do-Find $Find }
     if ($Columns) { Do-Columns $Columns }
@@ -154,6 +158,7 @@ while ($true) {
   Write-Host '  5  Show the columns of one table'
   Write-Host '  6  Peek at the first rows of one table'
   Write-Host '  7  Run my own SELECT'
+  Write-Host '  8  List the databases this login can see (if you do not know the database name)'
   Write-Host '  0  Quit'
   $c = Read-Host 'Choose'
   Guard {
@@ -165,6 +170,7 @@ while ($true) {
       '5' { Do-Columns (Read-Host 'Table (name or schema.name)') }
       '6' { Do-Peek (Read-Host 'Table (name or schema.name)') $Rows }
       '7' { Do-Query (Read-Host 'SELECT') $Rows }
+      '8' { Do-Databases }
       '0' { exit 0 }
       default { Write-Host 'Choose a number from the list.' }
     }
