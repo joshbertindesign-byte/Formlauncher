@@ -42,7 +42,7 @@ jobs:
           if ($subsystem -ne 2) { throw 'This is not a windowless program.' }
           Get-FileHash "$PWD\ops\scan-copier\fp-scan-copy-BACKGROUND-TEST.exe" -Algorithm SHA256 | Format-List Hash
 
-      - name: Smoke test (no settings: it must stop quickly, with nothing on screen)
+      - name: "Smoke test (no settings, so it must stop quickly)"
         shell: powershell
         run: |
           $p = Start-Process -FilePath "$PWD\ops\scan-copier\fp-scan-copy-BACKGROUND-TEST.exe" -PassThru
