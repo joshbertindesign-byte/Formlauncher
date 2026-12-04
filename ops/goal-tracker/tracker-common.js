@@ -16,7 +16,7 @@ const FPT = (function () {
     const el = document.getElementById('stale');
     const check = () => {
       const mins = (Date.now() - D.generatedEpoch) / 60000;
-      if (mins > 3) { el.style.display = 'block'; el.className = mins > 10 ? 'bad' : ''; el.textContent = 'These numbers are ' + Math.round(mins) + ' minutes old. The ERP feed on the host PC may have stopped.'; }
+      if (mins > 1) { el.style.display = 'block'; el.className = mins > 3 ? 'bad' : ''; el.textContent = 'These numbers are ' + (mins < 2 ? 'over a minute' : Math.round(mins) + ' minutes') + ' old. The ERP feed on the host PC may have stopped.'; }
       else el.style.display = 'none';
     };
     check(); setInterval(check, 15000);

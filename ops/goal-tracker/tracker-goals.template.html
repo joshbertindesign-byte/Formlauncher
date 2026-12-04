@@ -2,34 +2,54 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="30">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goal Tracker</title>
 <style>
 /*CSS*/
-  .main { display:grid; grid-template-columns:1.5fr 1fr; gap:20px; align-items:start; }
-  .goal { padding:16px 0; border-top:1px solid var(--line); }
-  .goal:first-of-type { border-top:0; padding-top:2px; }
-  .g1 { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .gnum { font-weight:700; font-size:20px; }
-  .gname { color:var(--mute); font-size:14px; }
-  .g1 .status { margin-left:auto; }
-  .g3 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
-  .made { font-size:26px; font-weight:600; } .made small { font-size:15px; font-weight:400; color:var(--mute); }
-  .left { font-size:14px; color:var(--mute); text-align:right; } .left b { color:var(--ink); font-size:16px; }
-  .gnote { font-size:12px; color:var(--mute); margin-top:2px; }
-  .drow { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--line); font-size:14px; align-items:flex-start; }
-  .drow:first-of-type { border-top:0; padding-top:0; }
-  .dno { font-weight:700; width:62px; font-variant-numeric:tabular-nums; }
-  .dwhat { flex:1; } .dwhat .why { color:#9b3a30; font-weight:600; } .dtime { color:var(--mute); white-space:nowrap; font-size:13px; }
-  .reasons { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+  .stats { display:flex; gap:34px; flex-wrap:wrap; align-items:baseline; margin:0 4px 16px; font-size:15px; color:var(--mute); }
+  .stats b { font-size:26px; color:var(--ink); font-weight:600; margin-right:6px; }
+  .stats .bad b { color:var(--red); }
+  .conn { margin-left:auto; font-size:13px; padding:6px 14px; border-radius:20px; border:1px solid #cdd6e2; background:#fff; cursor:pointer; color:#3a4b60; }
+  .conn.ok { border-color:#bfe3cf; background:#eaf7f0; color:#1b7a47; cursor:default; }
+  .conn.warn { border-color:#f0d28a; background:#fff3d6; color:#7a4d00; font-weight:600; }
+  .card { background:#fff; border-radius:14px; box-shadow:0 1px 2px rgba(18,38,63,.06), 0 6px 18px rgba(18,38,63,.06); margin-bottom:18px; overflow:hidden; }
+  .card h2 { margin:0; padding:14px 18px 4px; }
+  .card h2 small { font-weight:400; color:var(--mute); font-size:13px; margin-left:8px; }
+  .cur { border:2px solid var(--teal); }
+  .cur .none { padding:16px 18px 20px; color:var(--mute); font-size:15px; }
+  .tabs { display:flex; gap:4px; margin:0 4px; }
+  .tab { font:inherit; font-size:15px; font-weight:600; padding:10px 20px; border:0; border-radius:12px 12px 0 0; background:#dbe4ef; color:#46586d; cursor:pointer; }
+  .tab.on { background:#fff; color:var(--ink); box-shadow:0 -2px 8px rgba(18,38,63,.06); }
+  .tab .n { display:inline-block; min-width:22px; padding:0 7px; margin-left:7px; border-radius:11px; background:#fff; color:#46586d; font-size:12px; line-height:20px; text-align:center; }
+  .tab.on .n { background:#e6eef7; }
+  .tab.bad .n { background:#fde7e4; color:#8a2a20; }
+  .panel { border-top-left-radius:0; }
+  .row { display:grid; align-items:center; border-bottom:1px solid #e3eaf3; min-height:60px; grid-template-columns:70px minmax(110px,1.1fr) 104px minmax(170px,1.3fr) 130px 108px minmax(120px,1.3fr) 64px; }
+  .row > div { padding:6px 8px; min-width:0; }
+  .rhead { min-height:34px; font-size:11px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); font-weight:600; }
+  .rno { font-weight:700; font-variant-numeric:tabular-nums; font-size:16px; }
+  .rpart b { font-size:15px; } .rpart span { color:var(--mute); font-size:13px; }
+  .row.dm .rno, .row.dm .rpart { color:#9b3a30; text-decoration:line-through; text-decoration-color:rgba(155,58,48,.5); }
+  .why { font-size:11px; color:#9b3a30; font-weight:600; display:block; text-decoration:none; }
+  .gp { font-size:12px; color:var(--mute); }
+  .gp .bar { height:10px; background:#e8edf4; border-radius:5px; overflow:hidden; margin-top:4px; }
+  .gp .bar i { display:block; height:100%; border-radius:5px; }
+  .gp .c { font-size:17px; font-weight:700; color:var(--ink); } .gp .c small { font-size:12px; color:var(--mute); font-weight:400; }
+  .gp .done { color:#1b7a47; font-weight:600; }
+  .row input, .row select { width:100%; font:inherit; font-size:14px; color:var(--ink); background:#f6f9fc; border:1px solid #cdd8e5; border-radius:6px; padding:7px 8px; outline:0; }
+  .row input:focus, .row select:focus { border-color:var(--teal); background:#f1f9fb; }
+  .row select.sched { color:#8693a3; font-style:italic; }
+  .ro { font-size:14px; color:#25384d; min-height:20px; word-break:break-word; } .ro.empty { color:#a3afbd; }
+  .edit { font:inherit; font-size:12px; font-weight:600; padding:5px 10px; border-radius:6px; border:1px solid #cdd6e2; background:#fff; color:#3a4b60; cursor:pointer; }
+  .saved { color:var(--green); font-weight:700; font-size:13px; opacity:0; transition:opacity .3s; } .saved.on { opacity:1; }
+  .new { display:inline-block; font-size:10px; font-weight:700; padding:1px 8px; border-radius:10px; background:var(--teal); color:#fff; margin-left:6px; vertical-align:2px; }
+  .more { padding:12px 18px; font-size:13px; color:var(--mute); }
+  .reasons { display:flex; flex-wrap:wrap; gap:6px; padding:4px 18px 10px; }
   .reasons .chip { background:#fde7e4; color:#8a2a20; }
-  .recent { margin-top:20px; }
-  .recent th { text-align:left; font-size:11px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); font-weight:600; padding:0 8px 8px 0; }
-  .recent td { padding:8px 8px 8px 0; border-top:1px solid var(--line); font-size:14px; white-space:nowrap; }
-  .recent tr.dm td { color:#9b3a30; text-decoration:line-through; text-decoration-color:rgba(155,58,48,.45); }
-  .tag { font-size:11px; font-weight:700; padding:2px 8px; border-radius:12px; background:#fde7e4; color:#8a2a20; }
-  .mono { font-variant-numeric:tabular-nums; font-weight:600; }
+  .grow { display:grid; grid-template-columns:34px 1fr 200px 120px; align-items:center; border-bottom:1px solid #e3eaf3; min-height:58px; }
+  .grow > div { padding:6px 8px; }
+  .box { width:24px; height:24px; border:2px solid #7f93a8; border-radius:5px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px; margin-left:8px; }
+  .box.done { background:var(--green); border-color:var(--green); }
 </style>
 </head>
 <body>
@@ -39,52 +59,195 @@
 </div>
 <div id="stale"></div>
 <div class="wrap">
-  <div class="kpis" id="kpis"></div>
-  <div class="main">
-    <div class="card" id="goals"></div>
-    <div>
-      <div class="card" id="doomed"></div>
-      <div class="card recent" id="recent"></div>
-    </div>
-  </div>
+  <div class="stats" id="stats"></div>
+  <div class="card cur" id="cur"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="card panel" id="panel"></div>
   <div class="foot" id="foot"></div>
 </div>
 <script>
 /*COMMON*/
 const D = /*DATA*/null;
 FPT.header(D);
-const { fmt, esc, sw, cls, label } = FPT;
+const { fmt, esc, sw } = FPT;
+const store = (() => { try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return localStorage; } catch (_) { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; } })();
+const T = D.totals, NOW = Date.now(), FRESH = (D.currentMinutes || 20) * 60000;
+const LS_KEY = 'fpt-notes', LS_Q = 'fpt-queue', LS_TERM = 'fpt-term', LS_SEQ = 'fpt-seq', LS_TAB = 'fpt-tab', LS_UNLOCK = 'fpt-unlock', LS_SCROLL = 'fpt-scroll';
+const lsGet = (k, d) => { try { return JSON.parse(store.getItem(k)) || d; } catch (_) { return d; } };
+const local = lsGet(LS_KEY, {});            // what this terminal typed: shown at once, until the feed has it
+const unlocked = lsGet(LS_UNLOCK, {});      // stale racks opened with Edit: serial -> time it locks again
+const lineNames = D.lineNames, ops = D.operators || [];
+function effective(r) {
+  const l = local[r.serial];
+  if (l && (!r.notesAt || l.at > r.notesAt)) return { operator: l.operator, line: l.line, notes: l.notes };
+  return { operator: r.operator || '', line: r.lineTyped ? r.line : '', notes: r.notes || '' };
+}
+const allRacks = () => [].concat(D.racks.production, D.racks.fg, D.racks.unassigned, D.racks.doomed);
+const isFresh = r => !r.doomed && NOW - r.atEpoch < FRESH && r.loc === D.plant;
+const isOpen = r => isFresh(r) || (unlocked[r.serial] && unlocked[r.serial] > NOW);
 
-const T = D.totals, met = D.goals.filter(g => g.finished).length;
-document.getElementById('kpis').innerHTML =
-  '<div class="card kpi"><div class="lab">Racks made</div><div class="val">' + fmt(T.racks) + '</div><div class="note">' + fmt(T.pieces) + ' pieces &middot; ' + fmt(T.feet) + ' ft</div></div>' +
-  '<div class="card kpi"><div class="lab">Goals finished</div><div class="val">' + met + ' <small>of ' + D.goals.length + '</small></div><div class="note">profile / colour goals</div></div>' +
-  '<div class="card kpi' + (T.doomed > 0 ? ' bad' : '') + '"><div class="lab">Doomed</div><div class="val">' + fmt(T.doomed) + '</div><div class="note">racks voided after booking in</div></div>' +
-  '<div class="card kpi"><div class="lab">Unmatched racks</div><div class="val">' + fmt(D.other.racks) + '</div><div class="note">made, but no goal set</div></div>';
+/* ---------- summary line ---------- */
+document.getElementById('stats').innerHTML =
+  '<span><b>' + fmt(T.racks) + '</b>racks made</span><span><b>' + D.goals.filter(g => g.finished).length + ' of ' + D.goals.length + '</b>goals finished</span>' +
+  '<span class="' + (T.doomed > 0 ? 'bad' : '') + '"><b>' + fmt(T.doomed) + '</b>doomed</span><span>' + fmt(T.pieces) + ' pieces &middot; ' + fmt(T.feet) + ' ft</span>' +
+  '<button class="conn" id="conn" type="button"></button>';
 
-let gh = '<h2>Goals <span>made vs. goal quantity</span></h2>';
-D.goals.forEach(g => {
-  const p = g.target > 0 ? g.made / g.target * 100 : 0, k = cls(p);
-  gh += '<div class="goal"><div class="g1">' + sw(g.colour) + '<span class="gnum">' + esc(g.number) + '</span><span class="gname">' + esc(g.name) + '</span>' +
-    (g.length ? '<span class="chip">' + esc(g.length) + '</span>' : '') + '<span class="chip">' + esc(g.colour) + '</span>' +
-    '<span class="status st-' + k + '">' + (g.finished ? 'Finished' : label(p)) + '</span></div>' +
-    '<div class="bar"><div class="fill f-' + k + '" data-w="' + Math.min(p, 100) + '"></div></div>' +
-    '<div class="g3"><div class="made">' + fmt(g.made) + ' <small>of ' + fmt(g.target) + ' racks &middot; ' + Math.round(p) + '%</small></div>' +
-    '<div class="left">' + (g.finished ? 'Finished ' + esc(g.finishedAt) : '<b>' + fmt(g.remaining) + '</b> to go') + '</div></div>' +
-    '<div class="gnote">Counting since ' + esc(g.countFrom) + (g.note ? ' &middot; ' + esc(g.note) : '') + '</div></div>';
+/* ---------- one rack row ---------- */
+function goalCell(r) {
+  const g = r.goal >= 0 ? D.goals[r.goal] : null;
+  if (!g) return '<div class="gp">no goal for this part</div>';
+  const p = g.target > 0 ? g.made / g.target * 100 : 0, col = g.finished ? '#2a9d62' : (p >= 70 ? '#1f8fa0' : '#e29a1f');
+  return '<div class="gp"><span class="c">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + '</small></span> ' + (g.finished ? '<span class="done">goal met</span>' : fmt(g.remaining) + ' to go') +
+    '<div class="bar"><i style="width:' + Math.min(p, 100) + '%;background:' + col + '"></i></div></div>';
+}
+function rackRow(r, tag) {
+  const e = effective(r), open = isOpen(r);
+  const when = esc(r.time) + (r.doomed ? '<span class="why">' + esc(r.reason || 'doomed') + '</span>' : (r.loc && r.loc !== D.plant ? '<span class="gp">' + esc(r.loc) + '</span>' : ''));
+  const ro = (v, ph) => '<div class="ro ' + (v ? '' : 'empty') + '">' + (v ? esc(v) : ph) + '</div>';
+  const cells = open
+    ? '<div><input class="f-op" list="ops" maxlength="40" placeholder="operator" value="' + esc(e.operator) + '"></div>' +
+      '<div><select class="f-line' + (!e.line && r.line ? ' sched' : '') + '"><option value="">' + (r.line ? esc(r.line) + ' (sched.)' : '–') + '</option>' + lineNames.map(n => '<option' + (n === e.line ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>' +
+      '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><span class="saved">✓</span></div>'
+    : '<div>' + ro(e.operator, '–') + '</div><div>' + ro(e.line || r.line, '–') + '</div><div>' + ro(e.notes, '') + '</div><div><button class="edit" type="button" data-edit="' + esc(r.serial) + '">Edit</button></div>';
+  return '<div class="row ' + (r.doomed ? 'dm' : '') + '" data-serial="' + esc(r.serial) + '"><div class="rno">#' + esc(r.serial) + '</div>' +
+    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (tag || '') + '</div>' +
+    '<div style="font-size:13px;color:var(--mute)">' + when + '</div>' + goalCell(r) + cells + '</div>';
+}
+const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked</div><div>Goal</div><div>Operator</div><div>Line</div><div>Notes</div><div></div></div>';
+
+/* ---------- current rack(s): the newest scans, open for typing; they move down into the list when they get old ---------- */
+const fresh = D.racks.production.filter(isFresh).slice(0, 4);
+document.getElementById('cur').innerHTML = '<h2>Current rack <small>scanned in the last ' + (D.currentMinutes || 20) + ' minutes; type Operator, Line and Notes, they save by themselves</small></h2>' +
+  (fresh.length ? HEAD + fresh.map((r, i) => rackRow(r, i === 0 ? '<span class="new">NEWEST</span>' : '')).join('')
+    : '<div class="none">No rack scanned into ' + esc(D.plant) + ' in the last ' + (D.currentMinutes || 20) + ' minutes. The next rack you scan shows up here.</div>');
+
+/* ---------- tabs ---------- */
+const TABS = [
+  { id: 'production', name: 'Production', n: D.counts.production, note: 'racks now in ' + D.plant },
+  { id: 'doomed', name: 'Doomed', n: D.counts.doomed, bad: true, note: 'voided racks, with the reason typed at the ERP; never counted' },
+  { id: 'unassigned', name: 'Unassigned', n: D.counts.unassigned, note: 'labels printed but not yet scanned into a warehouse; they do not count yet' },
+  { id: 'fg', name: 'Finished Goods', n: D.counts.fg, note: 'racks that have moved on; they still count toward the goals' },
+  { id: 'goals', name: 'Goals', n: D.goals.length, note: 'all goals' }
+];
+let tab = store.getItem(LS_TAB); if (!TABS.some(t => t.id === tab)) tab = 'production';
+function drawTabs() {
+  document.getElementById('tabs').innerHTML = TABS.map(t => '<button type="button" class="tab ' + (t.id === tab ? 'on ' : '') + (t.bad && t.n ? 'bad' : '') + '" data-tab="' + t.id + '">' + t.name + '<span class="n">' + t.n + '</span></button>').join('');
+}
+function drawPanel() {
+  const t = TABS.find(x => x.id === tab); let h = '<h2>' + esc(t.name) + '<small>' + esc(t.note) + '</small></h2>';
+  if (tab === 'goals') {
+    D.goals.forEach(g => {
+      const p = g.target > 0 ? g.made / g.target * 100 : 0, col = g.finished ? '#2a9d62' : (p >= 70 ? '#1f8fa0' : '#e29a1f');
+      h += '<div class="grow"><div><div class="box ' + (g.finished ? 'done' : '') + '">' + (g.finished ? '✓' : '') + '</div></div><div>' + sw(g.colour) + ' <b style="font-size:17px">' + esc(g.number) + '</b> ' + (g.length ? '<span class="chip">' + esc(g.length) + '</span> ' : '') + '<span class="chip">' + esc(g.colour) + '</span>' +
+        '<div class="gp">' + esc(g.name) + (g.note ? ' &middot; ' + esc(g.note) : '') + ' &middot; since ' + esc(g.countFrom) + '</div></div>' +
+        '<div class="gp"><div class="bar"><i style="width:' + Math.min(p, 100) + '%;background:' + col + '"></i></div></div>' +
+        '<div class="gp" style="text-align:right"><span class="c">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + '</small></span><br>' + (g.finished ? '<span class="done">done ' + esc(g.finishedAt) + '</span>' : fmt(g.remaining) + ' to go') + '</div></div>';
+    });
+    if (D.other.racks > 0) h += '<div class="more">' + fmt(D.other.racks) + ' more racks made with no goal listed</div>';
+  } else {
+    const list = D.racks[tab].filter(r => !(tab === 'production' && isFresh(r) && fresh.includes(r)));
+    if (tab === 'doomed' && D.reasons.length) h += '<div class="reasons">' + D.reasons.map(r => '<span class="chip">' + esc(r.reason) + ' &times; ' + r.n + '</span>').join('') + '</div>';
+    h += list.length ? HEAD + list.map(r => rackRow(r)).join('') : '<div class="more">' + (tab === 'production' ? 'No other racks in ' + esc(D.plant) + ' right now.' : 'Nothing here.') + '</div>';
+    if (D.counts[tab] > D.racks[tab].length) h += '<div class="more">Showing the latest ' + D.racks[tab].length + ' of ' + D.counts[tab] + '.</div>';
+  }
+  document.getElementById('panel').innerHTML = h + '<datalist id="ops">' + ops.map(o => '<option value="' + esc(o) + '">').join('') + '</datalist>';
+}
+drawTabs(); drawPanel();
+document.getElementById('tabs').addEventListener('click', ev => { const b = ev.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; store.setItem(LS_TAB, tab); drawTabs(); drawPanel(); });
+
+/* ---------- Edit button: opens an old rack for 5 minutes ---------- */
+function openEdit(ev) {
+  const b = ev.target.closest('[data-edit]'); if (!b) return;
+  unlocked[b.dataset.edit] = Date.now() + 5 * 60000; store.setItem(LS_UNLOCK, JSON.stringify(unlocked));
+  const row = b.closest('.row'), r = allRacks().find(x => x.serial === b.dataset.edit); if (!r) return;
+  const tmp = document.createElement('div'); tmp.innerHTML = rackRow(r); row.replaceWith(tmp.firstChild);
+  const again = document.querySelector('.row[data-serial="' + CSS.escape(b.dataset.edit) + '"] .f-op'); if (again) again.focus();
+}
+['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', openEdit));
+
+/* ---------- saving: the platform's own entry format, into <DataForms>\data\rack-notes\<date>\<terminal>.jsonl ---------- */
+let rootDir = null, busy = false, editing = 0;
+const idb = () => new Promise((ok, no) => { const q = indexedDB.open('fpt-tracker', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const idbGet = async k => { const d = await idb(); return new Promise(ok => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
+const idbSet = async (k, v) => { const d = await idb(); return new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; }); };
+const termId = () => { let t = store.getItem(LS_TERM); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); store.setItem(LS_TERM, t); } return t; };
+const p2 = n => String(n).padStart(2, '0');
+function setConn(state, text) { const b = document.getElementById('conn'); b.className = 'conn ' + state; b.textContent = text; }
+
+async function haveAccess(ask) {
+  if (!rootDir) return false;
+  let perm = 'prompt'; try { perm = await rootDir.queryPermission({ mode: 'readwrite' }); } catch (_) { }
+  if (perm !== 'granted' && ask) { try { perm = await rootDir.requestPermission({ mode: 'readwrite' }); } catch (_) { } }
+  return perm === 'granted';
+}
+async function pickFolder() {
+  if (typeof window.showDirectoryPicker !== 'function') { alert('This browser cannot save to the shared folder. Use Microsoft Edge.'); return; }
+  try {
+    const h = await window.showDirectoryPicker({ id: 'fp-data', mode: 'readwrite' });
+    try { await h.getDirectoryHandle('data'); } catch (_) { alert('Please choose the DataForms folder (the one that contains "data").'); return; }
+    rootDir = h; try { await idbSet('root', h); } catch (_) { }
+    await flushQueue(); refreshConn();
+  } catch (_) { }
+}
+async function refreshConn() {
+  if (await haveAccess(false)) setConn('ok', 'Saving to ' + rootDir.name + ' ✓');
+  else if (rootDir) setConn('warn', 'Click to allow saving');
+  else setConn('warn', 'Click to choose the data folder');
+}
+document.getElementById('conn').addEventListener('click', async () => {
+  if (rootDir && await haveAccess(true)) { await flushQueue(); refreshConn(); } else if (!rootDir || !(await haveAccess(false))) await pickFolder();
 });
-document.getElementById('goals').innerHTML = gh;
-FPT.animateBars();
 
-let dh = '<h2>Doomed <span>' + (T.doomed > D.doomed.length ? 'latest ' + D.doomed.length + ' of ' + T.doomed : T.doomed + ' this period') + '</span></h2>';
-if (D.reasons.length) dh += '<div class="reasons">' + D.reasons.map(r => '<span class="chip">' + esc(r.reason) + ' &times; ' + r.n + '</span>').join('') + '</div>';
-dh += D.doomed.length ? D.doomed.map(d => '<div class="drow"><span class="dno">#' + esc(d.serial) + '</span><span class="dwhat">' + sw(d.colour) + ' <b>' + esc(d.number) + '</b> ' + esc(d.length) + ' ' + esc(d.colour) + '<br><span class="why">' + esc(d.reason) + '</span></span><span class="dtime">' + esc(d.time) + '</span></div>').join('') : '<div class="empty">Nothing doomed in this period.</div>';
-document.getElementById('doomed').innerHTML = dh;
+async function appendEntry(serial, v, at) {
+  const now = new Date(at), y = now.getFullYear(), mo = p2(now.getMonth() + 1), d = p2(now.getDate());
+  const seq = (+store.getItem(LS_SEQ) || 0) + 1; store.setItem(LS_SEQ, seq);
+  const term = termId(), entryId = term + '-' + y + mo + d + '-' + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + '-' + String(seq).padStart(4, '0');
+  const obj = { v: 6, entryId, entry: 'rack-notes.note', item: { structure: 'rack-notes', id: serial }, refs: {}, form: { id: 'goal-tracker', version: null }, writtenAt: now.toISOString(), terminalId: term, site: D.site || undefined, userId: null, corrects: null, submissionId: 'S-' + entryId, commit: true, values: { operator: v.operator, line: v.line, notes: v.notes } };
+  const dir = await (await (await rootDir.getDirectoryHandle('data')).getDirectoryHandle('rack-notes', { create: true })).getDirectoryHandle(y + '-' + mo + '-' + d, { create: true });
+  const fh = await dir.getFileHandle(term + '.jsonl', { create: true });
+  const size = (await fh.getFile()).size, w = await fh.createWritable({ keepExistingData: true });
+  await w.seek(size); await w.write(JSON.stringify(obj) + '\n'); await w.close();
+}
+async function flushQueue() {
+  if (busy || !(await haveAccess(false))) return; busy = true;
+  try {
+    let q = lsGet(LS_Q, []);
+    while (q.length) { const x = q[0]; await appendEntry(x.serial, x.values, x.at); q.shift(); store.setItem(LS_Q, JSON.stringify(q)); }
+  } catch (e) { setConn('warn', 'Could not save: ' + (e && e.message || e)); } finally { busy = false; }
+}
+function queueSave(serial, values) {
+  const at = Date.now(), q = lsGet(LS_Q, []); q.push({ serial, values, at }); store.setItem(LS_Q, JSON.stringify(q));
+  local[serial] = Object.assign({ at: new Date(at).toISOString() }, values); store.setItem(LS_KEY, JSON.stringify(local));
+  return flushQueue().then(refreshConn);
+}
 
-document.getElementById('recent').innerHTML = '<h2>Latest racks <span>line comes from this week&rsquo;s schedule</span></h2><table><tr><th>Serial</th><th>Profile</th><th>Colour</th><th>Line</th><th>Booked</th></tr>' +
-  D.recent.map(r => '<tr class="' + (r.doomed ? 'dm' : '') + '"><td class="mono">#' + esc(r.serial) + '</td><td><b>' + esc(r.number) + '</b> ' + esc(r.length) + '</td><td>' + sw(r.colour) + ' ' + esc(r.colour) + '</td><td>' + esc(r.line || '–') + '</td><td>' + esc(r.time) + (r.doomed ? ' <span class="tag">DOOMED</span>' : '') + '</td></tr>').join('') + '</table>';
+[document.getElementById('cur'), document.getElementById('panel')].forEach(box => {
+  box.addEventListener('focusin', () => editing++);
+  box.addEventListener('focusout', async ev => {
+    editing = Math.max(0, editing - 1);
+    const row = ev.target.closest && ev.target.closest('.row[data-serial]'); if (!row || !row.querySelector('.f-op')) return;
+    const serial = row.dataset.serial, r = allRacks().find(x => x.serial === serial), cur = effective(r);
+    const v = { operator: row.querySelector('.f-op').value.trim(), line: row.querySelector('.f-line').value, notes: row.querySelector('.f-notes').value.trim() };
+    if (v.operator === cur.operator && v.line === cur.line && v.notes === cur.notes) return;
+    await queueSave(serial, v);
+    const m = row.querySelector('.saved'); if (m) { m.classList.add('on'); setTimeout(() => m.classList.remove('on'), 2500); }
+  });
+  box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') ev.target.blur(); });
+});
 
-document.getElementById('foot').innerHTML = 'Racks count when they are first scanned into ' + esc(D.plant) + '. Doomed (voided) racks are shown here and never counted toward a goal. Read-only view of the ERP.';
+/* ---------- reload for fresh numbers (the host rebuilds this file every ~10 s), but never while someone is typing ---------- */
+window.scrollTo(0, +store.getItem(LS_SCROLL) || 0);
+setInterval(() => {
+  if (editing || busy || document.activeElement.matches('input,select')) return;
+  store.setItem(LS_SCROLL, window.scrollY); location.reload();
+}, 10000);
+
+(async function init() {
+  try { rootDir = await idbGet('root') || null; } catch (_) { rootDir = null; }
+  await refreshConn(); await flushQueue();
+})();
+
+document.getElementById('foot').innerHTML = 'A rack counts when it is first scanned into ' + esc(D.plant) + ' or Finished Goods; doomed racks and unassigned labels never count. Operator, Line and Notes you type are saved to the shared data folder in the platform&rsquo;s entry format; every terminal picks them up within a minute.';
 </script>
 </body>
 </html>
