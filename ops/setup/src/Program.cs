@@ -67,13 +67,14 @@ namespace FormPlatform.Setup
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (o.ContainsKey("screens")) return new Wizard(c).Snapshot(o["screens"]);
             if (o.ContainsKey("undo")) { List<StepResult> rs = ScanRole.Undo(c); MessageBox.Show(rs.Count > 0 ? rs[rs.Count - 1].Message : "Done."); return 0; }
             Application.Run(new Wizard(c));
             return 0;
         }
 
         static readonly List<string> ValueFlags = new List<string> {
-            "platform", "programdata", "copier", "mdb", "samples", "export-start", "name", "pc", "share-user", "share-password-env", "stable-seconds" };
+            "platform", "programdata", "copier", "mdb", "samples", "export-start", "name", "pc", "share-user", "share-password-env", "stable-seconds", "screens" };
 
         // --helper install|uninstall <stage> <installDir> <stateDir> <logDir> <resultFile>
         static int RunHelper(List<string> a)

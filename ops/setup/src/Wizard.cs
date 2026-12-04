@@ -166,13 +166,18 @@ namespace FormPlatform.Setup
 
         void FinishRun()
         {
+            if (ApplyOutcome()) Show(pDone);
+        }
+
+        /// <summary>Updates the run page and the done page after a run. Returns true when nothing failed.</summary>
+        bool ApplyOutcome()
+        {
             string logWhere = ScanRole.SaveLog(c);
             StepResult last = results.Count > 0 ? results[results.Count - 1] : null;
             if (!lastFailed)
             {
                 lblDone.Text = "This PC is set up as a scan station.\r\n\r\nThe copier is running and will start by itself when this Windows user signs in. An administrator can now match \"" + c.TerminalName + "\" to a terminal in Admin.\r\n\r\n" + logWhere;
-                Show(pDone);
-                return;
+                return true;
             }
             btnBack1.Enabled = true; btnInstall.Enabled = true; btnInstall.Text = "Try again"; btnCloseRun.Visible = true;
             if (last != null && last.NeedsCredentials)
@@ -181,6 +186,49 @@ namespace FormPlatform.Setup
                 credBox.Visible = true;
             }
             else lblRunNote.Text = "Setup stopped at a problem (in red). Fix what it says, then press Try again. " + logWhere;
+            return false;
+        }
+
+        // ---- screenshots (for the "Try it" CI workflow and for the documentation) ----
+        void Snap(Panel p, string dir, string name)
+        {
+            Show(p);
+            Application.DoEvents();
+            using (Bitmap bmp = new Bitmap(Width, Height))
+            {
+                DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
+                bmp.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
+        /// <summary>Walks through the pages, runs the steps once and saves a picture of each page plus the transcript. Returns 0 fine, 1 a step failed.</summary>
+        public int Snapshot(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(10, 10);
+            Show();
+            Application.DoEvents();
+            try
+            {
+                Snap(pName, dir, "1-what-is-this-pc");
+                Snap(pScan, dir, "2-scanner-software");
+                results.Clear(); list.Items.Clear(); lastFailed = false;
+                ScanRole.Run(c, delegate(StepResult r) { AddRow(r); });
+                bool ok = ApplyOutcome();
+                Snap(pRun, dir, "3-check-and-install");
+                if (ok) { Show(pDone); Snap(pDone, dir, "4-finished"); }
+                File.WriteAllText(Path.Combine(dir, "transcript.txt"), c.LogText.ToString());
+                return ok ? 0 : 1;
+            }
+            catch (Exception e)
+            {
+                File.WriteAllText(Path.Combine(dir, "screenshot-error.txt"), e.ToString());
+                File.WriteAllText(Path.Combine(dir, "transcript.txt"), c.LogText.ToString());
+                return 1;
+            }
+            finally { Close(); }
         }
 
         // ---- page 4: done ----
