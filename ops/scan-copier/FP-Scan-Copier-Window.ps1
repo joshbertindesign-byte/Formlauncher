@@ -20,7 +20,7 @@ Add-Type -AssemblyName System.Drawing
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Exe  = Join-Path $Here 'fp-scan-copy.exe'
 $IniPath = Join-Path $Here 'fp-scan-copy.ini'
-$WindowVersion = '0.2 prototype'
+$WindowVersion = '0.3 prototype'
 $ExeNames = @('fp-scan-copy', 'fp-scan-copy-BACKGROUND-TEST')
 
 # ---- settings (read the same ini the copier reads) ----
@@ -151,7 +151,7 @@ if ($Check) { $s = Get-ScanStatus (Get-Ini); Write-Output ("{0}: {1}" -f $s.Leve
 # ---- the window ----
 $colors = @{ green = [Drawing.Color]::FromArgb(46, 160, 67); amber = [Drawing.Color]::FromArgb(230, 150, 0); red = [Drawing.Color]::FromArgb(205, 50, 50) }
 $form = New-Object Windows.Forms.Form
-$form.Text = 'Scan copier'; $form.StartPosition = 'CenterScreen'; $form.ClientSize = New-Object Drawing.Size(560, 380)
+$form.Text = ('Scan copier  (window ' + $WindowVersion + ')'); $form.StartPosition = 'CenterScreen'; $form.ClientSize = New-Object Drawing.Size(560, 380)
 $form.FormBorderStyle = 'FixedSingle'; $form.MaximizeBox = $false; $form.Font = New-Object Drawing.Font('Segoe UI', 11)
 $band = New-Object Windows.Forms.Panel; $band.Location = '0,0'; $band.Size = '560,110'; $form.Controls.Add($band)
 $head = New-Object Windows.Forms.Label; $head.Location = '16,14'; $head.Size = '528,84'; $head.ForeColor = [Drawing.Color]::White
