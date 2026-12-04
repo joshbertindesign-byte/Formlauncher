@@ -434,7 +434,14 @@ int main(int argc, char **argv) {
   const char *lad = getenv("LOCALAPPDATA"); snprintf(STATE, sizeof STATE, "%s\\FpScanCopy", lad ? lad : ".");
   snprintf(SRC, sizeof SRC, "C:\\Users\\Public\\DOC\\Samples");
   readIni(ini); chop(SRC); chop(DST); chop(STATE);
+#ifdef FP_BACKGROUND
+  /* The "background" test build (linked as a Windows program, so it has no window at all): started with no option it
+   * just keeps copying, as "--watch" does. Its notes go to log.txt in the state folder, as always. Needs a baseline,
+   * like --watch does, so it can never send a backlog. */
+  const char *opt = argc > 1 ? argv[1] : "--watch";
+#else
   const char *opt = argc > 1 ? argv[1] : "";
+#endif
   int init = !strcmp(opt, "--init"), copy = !strcmp(opt, "--copy"), watch = !strcmp(opt, "--watch");
   int stat = !strcmp(opt, "--status"), expo = !strcmp(opt, "--export"), expTest = !strcmp(opt, "--export-test"), cmp = !strcmp(opt, "--compare");
   if (cmp) { if (argc < 4) { printf("Use: --compare FIRST_FOLDER SECOND_FOLDER\n"); return 2; } return compareDirs(argv[2], argv[3]); }
