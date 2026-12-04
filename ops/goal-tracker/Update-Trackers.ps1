@@ -91,6 +91,7 @@ function Read-RackNotes {
 # One query: every rack first booked into Production or Finished Goods since the start, plus racks still unassigned (label printed, not scanned in)
 # that were made by an ERP user who scanned into Production lately (the ERP does not say which plant a pending rack belongs to).
 $SQL = @"
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 WITH abil AS (SELECT ID_Warehouse FROM dbo.Warehouses WHERE WarehouseName IN (@loc, @fg)),
 mine AS (
   SELECT c.Warehouse_ID, MIN(c.EntranceTime) AS FirstIn

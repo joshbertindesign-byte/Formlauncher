@@ -4,7 +4,7 @@
 #   .\Install-TrackerFeed.ps1 -Remove    remove the tasks (the feed script itself is not touched)
 # Tasks for this user only (no administrator rights, no new account, no password):
 #   "FP Tracker Feed - at sign-in" : 30 seconds after this user signs in, start the feed hidden.
-#   "FP Tracker Feed - watchdog"   : every 5 minutes, start it again if it is not running (the feed allows only one copy, so this is harmless when it is running).
+#   "FP Tracker Feed - watchdog"   : every 5 minutes (Check-TrackerFeed.ps1): start the feed if it is not running, and restart it if it is running but has not written for 3 minutes (hung).
 # Like the scan copier guard, it runs only while this user is signed in: after a power cut the PC must sign this user in again.
 # Run it from the folder that holds Update-Trackers.ps1 on THIS PC's own disk (not a network path).
 param([switch]$Status, [switch]$Remove, [string]$DataDir = 'C:\BavarianApps\GoalTracker')
@@ -43,7 +43,9 @@ Register-ScheduledTask -TaskName $T1 -Trigger $logon -Action $a -Principal $prin
 # the watchdog needs a trigger that starts NOW: a logon trigger with repetition only starts repeating after the next logon, so it never ran
 $wd = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
 $wdLogon = New-ScheduledTaskTrigger -AtLogOn -User $user; $wdLogon.Delay = 'PT2M'
-Register-ScheduledTask -TaskName $T2 -Trigger @($wd, $wdLogon) -Action $a -Principal $principal -Settings $settings -Force | Out-Null
+$check = Join-Path $Here 'Check-TrackerFeed.ps1'
+$a2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$check`" -DataDir `"$DataDir`""
+Register-ScheduledTask -TaskName $T2 -Trigger @($wd, $wdLogon) -Action $a2 -Principal $principal -Settings $settings -Force | Out-Null
 
 Write-Output "Installed for $user, using $Feed."
 Show-Status
