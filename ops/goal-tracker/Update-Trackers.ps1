@@ -193,7 +193,7 @@ function Build-All {
   $unmatched = @()
   foreach ($r in ($good | Where-Object { $_.At -ge $monday -and $_.At -lt $weekEnd } | Sort-Object At)) {
     $cand = @($needs | Where-Object { $_.Key -eq $r.Key })
-    if (-not $cand.Count) { $unmatched += $r; continue }
+    if (-not $cand.Count) { $r.Line = $r.LineTyped; $unmatched += $r; continue }
     if ($r.LineTyped) { $onLine = @($cand | Where-Object { $_.Line -eq $r.LineTyped }); if ($onLine.Count) { $cand = $onLine } }
     $dow = $r.At.ToString('ddd', $us)
     $pick = $cand | Where-Object { $_.Days -contains $dow } | Select-Object -First 1
@@ -235,6 +235,42 @@ function Build-All {
   }
   $unOut = @($unmatched | Group-Object Key | ForEach-Object { $f = $_.Group[0]; $l = $_.Group | Sort-Object At | Select-Object -Last 1
       [ordered]@{ number = $f.Number; name = $f.Name; length = $f.Len; colour = $f.Colour; racks = $_.Count; last = (When $l.At) } } | Sort-Object { -$_.racks })
+  # ---------- today: what each line is actually running, against its needs, and what is next ----------
+  function NeedOut($n, $extra) {
+    $o = [ordered]@{ number = $n.Number; name = $n.Name; length = $n.Length; colour = $n.Colour; planned = $n.Planned; made = @($n.Racks).Count; days = (@($n.Days) -join ' ') ; trial = $n.Trial }
+    foreach ($k in $extra.Keys) { $o[$k] = $extra[$k] }; $o
+  }
+  $todayIdx = ([int]$nowLocal.DayOfWeek + 6) % 7
+  $nextNeeds = @(); $nj = 0
+  foreach ($n in @($sched.nextWeek.needs)) {
+    if (-not $n) { continue }
+    $nj++; $p = $profiles[(Norm $n.number)]
+    $nextNeeds += [PSCustomObject]@{ Id = $nj; Line = if ($n.line) { [string]$n.line } else { 'No line yet' }; Number = [string]$n.number; Length = [string]$n.length; Colour = [string]$n.colour
+      Name = if ($p) { ([string]$p.labelName).Trim() } else { '' }; Planned = if ($null -ne $n.racks) { [double]$n.racks } else { $null }; Days = @($n.days); Priority = $n.priority; Trial = [bool]$n.trial; Racks = @() }
+  }
+  $nextWeekLabel = if ($sched.nextWeek.weekStart) { ([DateTime]::ParseExact([string]$sched.nextWeek.weekStart, 'yyyy-MM-dd', $us)).ToString('MMM d', $us) } else { '' }
+  $todayRacks = @($good | Where-Object { $_.At.Date -eq $nowLocal.Date })
+  $todayOut = @()
+  foreach ($ln in ($lineNames | Where-Object { $_ -ne 'No line yet' })) {
+    $groups = @($todayRacks | Where-Object { $_.Line -eq $ln } | Group-Object Key | ForEach-Object { [PSCustomObject]@{ Key = $_.Name; Racks = $_.Group; Last = ($_.Group | Sort-Object At | Select-Object -Last 1) } } | Sort-Object { $_.Last.At } -Descending)
+    $runKeys = @(); $running = @()
+    foreach ($g in $groups) {
+      $f = $g.Last; $need = $needs | Where-Object { $_.Line -eq $ln -and $_.Key -eq $g.Key } | Select-Object -First 1
+      if ($need) { $runKeys += $g.Key }
+      $running += [ordered]@{ number = $f.Number; name = $f.Name; length = $f.Len; colour = $f.Colour; today = $g.Racks.Count; last = (When $f.At)
+        matched = [bool]$need; planned = $(if ($need) { $need.Planned } else { $null }); week = $(if ($need) { @($need.Racks).Count } else { $null }) }
+    }
+    $open = @($needs | Where-Object { $_.Line -eq $ln -and ($null -eq $_.Planned -or @($_.Racks).Count -lt $_.Planned) -and ($runKeys -notcontains $_.Key) } | Sort-Object { [int]$_.Priority }, Id)
+    $ahead = @($open | Where-Object { @($_.Days | Where-Object { [Array]::IndexOf($dayNames, $_) -ge $todayIdx }).Count -gt 0 })
+    $pick = if ($ahead.Count) { $ahead[0] } elseif ($open.Count) { $open[0] } else { $null }
+    $nw = @($nextNeeds | Where-Object { $_.Line -eq $ln } | Sort-Object { [int]$_.Priority }, Id)
+    $next = $null
+    if ($pick) { $next = NeedOut $pick @{ nextWeek = $false } } elseif ($nw.Count) { $next = NeedOut $nw[0] @{ nextWeek = $true } }
+    $nwOut = if ($nw.Count -and $pick) { NeedOut $nw[0] @{ more = $nw.Count - 1 } } else { $null }
+    $lo = $lineOut | Where-Object { $_.name -eq $ln } | Select-Object -First 1
+    $todayOut += [ordered]@{ line = $ln; state = $lo.state; stateText = $lo.stateText; running = $running; next = $next; nextWeekFirst = $nwOut; scheduled = @($needs | Where-Object { $_.Line -eq $ln }).Count }
+  }
+  $noLine = @($todayRacks | Where-Object { -not $_.Line } | Group-Object Key | ForEach-Object { $f = ($_.Group | Sort-Object At | Select-Object -Last 1); [ordered]@{ number = $f.Number; name = $f.Name; length = $f.Len; colour = $f.Colour; today = $_.Count; last = (When $f.At) } })
   $last = $good | Select-Object -First 1
   $lastText = $null
   if ($last) { $mins = [int]($nowLocal - $last.At).TotalMinutes; $lastText = if ($mins -lt 2) { 'just now' } elseif ($mins -lt 90) { "$mins min ago" } elseif ($mins -lt 2880) { '{0} h ago' -f [int]($mins / 60) } else { $last.At.ToString('MMM d', $us) } }
@@ -245,6 +281,7 @@ function Build-All {
     title = if ($sched.title) { [string]$sched.title } else { 'Weekly Schedule' }; plant = $Location; sample = [bool]$sched.sample
     sub = ('{0}  {2}  week of {1}' -f $Location, $monday.ToString('MMM d', $us), [char]0x00B7); generated = $genText; generatedEpoch = $epoch; lastBooked = $lastText; activeHours = $ActiveHours
     days = $dayOut; lines = $lineOut; unscheduled = $unOut
+    today = $todayOut; todayNoLine = $noLine; todayText = $nowLocal.ToString('dddd MMM d', $us); nextWeekLabel = $nextWeekLabel
     totals = [ordered]@{ planned = [double](($needs | Where-Object { $null -ne $_.Planned } | Measure-Object Planned -Sum).Sum); made = [double](($needs | ForEach-Object { $_.Racks.Count } | Measure-Object -Sum).Sum)
       lines = $LineCount; running = $running; needs = @($needs | Where-Object { $null -ne $_.Planned }).Count; needsDone = $needsDone; offSchedule = $unmatched.Count }
   }

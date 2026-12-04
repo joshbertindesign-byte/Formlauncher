@@ -2,11 +2,30 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="30">
+<meta http-equiv="refresh" content="10">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weekly Schedule</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f8fa0'/%3E%3Crect x='11' y='16' width='42' height='38' rx='5' fill='%23fff'/%3E%3Crect x='11' y='16' width='42' height='11' rx='5' fill='%23123a4a'/%3E%3Crect x='19' y='9' width='5' height='13' rx='2.5' fill='%23fff'/%3E%3Crect x='40' y='9' width='5' height='13' rx='2.5' fill='%23fff'/%3E%3Cg fill='%231f8fa0'%3E%3Crect x='17' y='32' width='8' height='7' rx='1.5'/%3E%3Crect x='28' y='32' width='8' height='7' rx='1.5'/%3E%3Crect x='39' y='32' width='8' height='7' rx='1.5'/%3E%3Crect x='17' y='43' width='8' height='7' rx='1.5'/%3E%3C/g%3E%3Crect x='28' y='43' width='8' height='7' rx='1.5' fill='%23e29a1f'/%3E%3C/svg%3E">
 <style>
 /*CSS*/
+  .tcard { margin-bottom:20px; padding:6px 10px 10px; }
+  .tcard h2 { margin:10px 8px 6px; } .tcard h2 small { font-weight:400; color:var(--mute); font-size:13px; margin-left:8px; }
+  .tt { width:100%; border-collapse:collapse; table-layout:fixed; }
+  .tt th { text-align:left; font-size:11px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); font-weight:600; padding:6px 10px; }
+  .tt td { vertical-align:top; padding:10px; border-top:1px solid var(--line); }
+  .tt tr.quiet td { opacity:.55; }
+  .run { margin-bottom:10px; } .run:last-child { margin-bottom:0; }
+  .rl { display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:15px; }
+  .rl b { font-size:17px; } .rl .cnt { margin-left:auto; font-weight:700; font-size:20px; } .rl .cnt small { font-weight:400; font-size:12px; color:var(--mute); }
+  .rs { font-size:12px; color:var(--mute); margin-top:3px; }
+  .rs.warn { color:#9a6200; font-weight:600; }
+  .pb { height:10px; background:#e8edf4; border-radius:5px; overflow:hidden; margin-top:5px; } .pb i { display:block; height:100%; border-radius:5px; }
+  .nowtag { font-size:10px; font-weight:700; padding:1px 8px; border-radius:10px; background:var(--teal); color:#fff; margin-left:2px; }
+  .nx { background:#f4f7fb; border:1px solid #dde6f0; border-radius:10px; padding:8px 10px; }
+  .nx.wk { background:#fff7e6; border-color:#f0d28a; }
+  .nx .lab { font-size:11px; letter-spacing:.6px; text-transform:uppercase; font-weight:700; color:#5a6c80; margin-bottom:4px; } .nx.wk .lab { color:#9a6200; }
+  .nx2 { font-size:12px; color:var(--mute); margin-top:6px; }
+  .none { color:var(--mute); font-size:14px; }
   .grid { padding:6px 10px 10px; overflow:hidden; }
   .grid table { table-layout:fixed; }
   .grid th { text-align:left; font-size:12px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); font-weight:600; padding:12px 10px 10px; }
@@ -39,6 +58,7 @@
 <div id="stale"></div>
 <div class="wrap">
   <div class="kpis" id="kpis"></div>
+  <div class="card tcard" id="today"></div>
   <div class="card grid" id="grid"></div>
   <div class="legend" id="legend"></div>
   <div class="card" id="un" style="margin-top:20px"></div>
@@ -56,6 +76,31 @@ document.getElementById('kpis').innerHTML =
   '<div class="card kpi"><div class="lab">Lines running now</div><div class="val">' + T.running + ' <small>of ' + T.lines + '</small></div><div class="note">a rack booked in the last ' + D.activeHours + ' h</div></div>' +
   '<div class="card kpi"><div class="lab">Needs finished</div><div class="val">' + T.needsDone + ' <small>of ' + T.needs + '</small></div><div class="note">scheduled profile / colour needs</div></div>' +
   '<div class="card kpi' + (T.offSchedule > 0 ? '' : '') + '"><div class="lab">Off schedule</div><div class="val">' + fmt(T.offSchedule) + '</div><div class="note">racks made that match no need</div></div>';
+
+/* ---------- today: what each line is really running, against its need, and what is next ---------- */
+const part = x => sw(x.colour) + ' <b>' + esc(x.number) + '</b> <span>' + esc(x.length) + ' ' + esc(x.colour) + '</span>';
+const nextBox = (n, wk) => '<div class="nx ' + (wk ? 'wk' : '') + '"><div class="lab">' + (wk ? 'Next up for next week' + (D.nextWeekLabel ? ' (' + esc(D.nextWeekLabel) + ')' : '') : 'Next up') + '</div><div class="rl">' + part(n) + (n.trial ? ' <span class="chip">trial</span>' : '') + (n.planned != null ? '<span class="cnt">' + fmt(n.planned) + ' <small>racks</small></span>' : '') + '</div>' +
+  (n.name ? '<div class="rs">' + esc(n.name) + '</div>' : '') + (!wk && n.days ? '<div class="rs">scheduled ' + esc(n.days) + (n.made ? ' &middot; ' + n.made + ' made so far' : '') + '</div>' : '') + '</div>';
+let th = '<h2>Today <small>' + esc(D.todayText) + ' &mdash; what is actually running, against the need</small></h2><table class="tt"><colgroup><col style="width:11%"><col style="width:46%"><col style="width:43%"></colgroup><tr><th>Line</th><th>Running today</th><th>Next up</th></tr>';
+D.today.forEach(L => {
+  const quiet = !L.running.length && !L.next && !L.scheduled;
+  th += '<tr class="' + (quiet ? 'quiet' : '') + '"><td><div class="lname">' + esc(L.line) + '</div><div class="lstat"><span class="status st-' + L.state + '">' + esc(L.stateText) + '</span></div></td><td>';
+  if (L.running.length) L.running.forEach((r, i) => {
+    th += '<div class="run"><div class="rl">' + part(r) + (i === 0 ? '<span class="nowtag">LATEST</span>' : '') + '<span class="cnt">' + r.today + ' <small>made today</small></span></div>';
+    if (r.matched && r.planned != null) {
+      const p = r.planned > 0 ? r.week / r.planned * 100 : 0, col = p >= 100 ? '#2a9d62' : (p >= 70 ? '#1f8fa0' : '#e29a1f');
+      th += '<div class="pb"><i style="width:' + Math.min(p, 100) + '%;background:' + col + '"></i></div><div class="rs">' + fmt(r.week) + ' of ' + fmt(r.planned) + ' needed this week &middot; last rack ' + esc(r.last) + '</div>';
+    } else th += '<div class="rs ' + (r.matched ? '' : 'warn') + '">' + (r.matched ? 'on the schedule, no quantity set' : 'not on this line&rsquo;s schedule') + ' &middot; last rack ' + esc(r.last) + '</div>';
+    th += '</div>';
+  }); else th += '<div class="none">Nothing made on this line today yet</div>';
+  th += '</td><td>';
+  if (L.next) th += nextBox(L.next, L.next.nextWeek); else th += '<div class="none">' + (L.scheduled ? 'Everything scheduled is done' : 'Nothing scheduled') + '</div>';
+  if (L.nextWeekFirst) th += '<div class="nx2">Next week: <b>' + esc(L.nextWeekFirst.number) + '</b> ' + esc(L.nextWeekFirst.length) + ' ' + esc(L.nextWeekFirst.colour) + (L.nextWeekFirst.planned != null ? ' &middot; ' + fmt(L.nextWeekFirst.planned) + ' racks' : '') + (L.nextWeekFirst.more ? ' (+' + L.nextWeekFirst.more + ' more)' : '') + '</div>';
+  th += '</td></tr>';
+});
+th += '</table>';
+if (D.todayNoLine.length) th += '<h2 style="margin-top:14px">Made today, no line known <small>no line typed and not on any line&rsquo;s schedule</small></h2><table class="tt"><colgroup><col style="width:57%"><col></colgroup>' + D.todayNoLine.map(r => '<tr><td><div class="rl">' + part(r) + '</div><div class="rs">' + esc(r.name) + '</div></td><td><span class="cnt" style="font-weight:700;font-size:20px">' + r.today + ' <small style="font-size:12px;color:var(--mute);font-weight:400">made today &middot; last ' + esc(r.last) + '</small></span></td></tr>').join('') + '</table>';
+document.getElementById('today').innerHTML = th;
 
 let h = '<table><colgroup><col style="width:9%">' + D.days.map(() => '<col>').join('') + '<col style="width:17%"></colgroup><tr><th>Line</th>' +
   D.days.map(d => '<th class="' + (d.today ? 'today' : '') + '">' + esc(d.dow) + '<small>' + esc(d.date) + (d.today ? ' &middot; today' : '') + '</small></th>').join('') + '<th>Week</th></tr>';

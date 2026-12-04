@@ -38,3 +38,10 @@ RUN
   ... -Open Goals | Schedule | None          which windows to open   -EverySeconds 10   -ActiveHours 4 (a line is "Running" if a rack was booked within this)   -CurrentMinutes 20
   Install-TrackerFeed.ps1 [-Status | -Remove]   keep the feed running (sign-in task + 5-minute watchdog; per user, no admin rights)
 Needs the saved ERP connection (ERP-Explorer.ps1 option 1) for the same Windows user on the same PC.
+
+SCHEDULE: TODAY SECTION
+  The Weekly Schedule opens with "Today": per line, what is actually running today (racks made today, newest first). If it matches one of the line's
+  needs it shows a progress bar (made this week of needed); if not, only the count and "not on this line's schedule". "Next up" is the line's next
+  unfinished need (by priority, scheduled today or later); if the running part matches nothing it is the first need. When nothing is left this week
+  it shows "Next up for next week". Next week's needs go in schedule.json as "nextWeek": { "weekStart": "yyyy-mm-dd", "needs": [ same fields as needs ] }.
+  Racks with no line (none typed, not on any schedule) are listed under "Made today, no line known".
