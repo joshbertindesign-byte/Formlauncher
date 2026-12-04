@@ -49,21 +49,23 @@ function Ago($dt) {
 }
 function To-Date($s) { if ($s) { try { [datetime]$s } catch { $null } } else { $null } }
 
-# The newest scanner file (png / tls) in the scanner's own folder = when the last scan was taken. Looked up at most every 30 s.
-$script:scanCache = @{ at = [datetime]::MinValue; value = $null }
-function Newest-Scan($ini) {
-  if (((Get-Date) - $script:scanCache.at).TotalSeconds -lt 30) { return $script:scanCache.value }
-  $src = if ($ini.source) { $ini.source } else { 'C:\Users\Public\DOC\Samples' }
-  $exts = @(($(if ($ini.extensions) { $ini.extensions } else { 'png,tls' }) -split ',') | ForEach-Object { '.' + $_.Trim().ToLower() })
+# The newest scan file (png / tls) in a folder. Looked up at most every 30 s per folder (a folder can hold thousands).
+$script:newestCache = @{}
+function Newest-In($folder, $extensions) {
+  if (-not $folder) { return $null }
+  $c = $script:newestCache[$folder]
+  if ($c -and ((Get-Date) - $c.at).TotalSeconds -lt 30) { return $c.value }
+  $exts = @(($(if ($extensions) { $extensions } else { 'png,tls' }) -split ',') | ForEach-Object { '.' + $_.Trim().ToLower() })
   $v = $null
-  if (Test-Path -LiteralPath $src) {
-    $f = Get-ChildItem -LiteralPath $src -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $exts -contains $_.Extension.ToLower() } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($f) { $v = $f.LastWriteTime }
-  }
-  $script:scanCache = @{ at = (Get-Date); value = $v }
+  try {
+    if (Test-Path -LiteralPath $folder) {
+      $f = Get-ChildItem -LiteralPath $folder -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $exts -contains $_.Extension.ToLower() } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+      if ($f) { $v = $f.LastWriteTime }
+    }
+  } catch { $v = $null }
+  $script:newestCache[$folder] = @{ at = (Get-Date); value = $v }
   $v
 }
-
 # ---- what the light says ----
 # Returns @{ Level = green|amber|red; Headline = '...'; Facts = @(...); Actions = @(...) }
 function Get-ScanStatus($ini) {
@@ -73,12 +75,17 @@ function Get-ScanStatus($ini) {
   if (-not $baseline) { return @{ Level = 'red'; Headline = 'The copier has not been set up on this PC.'; Facts = @(); Actions = @('Do not press RESTART. Send help info to support.') } }
   $cs = Read-Json (Join-Path $ini.state 'copier-status.json')
   $ageCopy = Age-Minutes (Join-Path $ini.state 'copier-status.json')   # how long since the copier last looked
-  $lastCopied = if ($cs) { To-Date $cs.lastCopyAt } else { $null }      # when it last copied a scan to the share
-  $lastScan = Newest-Scan $ini                                          # when the scanner last made a file
+  $recorded = if ($cs) { To-Date $cs.lastCopyAt } else { $null }         # the copier's own record of its last copy
+  $lastScan = Newest-In $(if ($ini.source) { $ini.source } else { 'C:\Users\Public\DOC\Samples' }) $ini.extensions   # when the scanner last made a file
+  $onShare = Newest-In $ini.dest $ini.extensions                        # newest scan file on the share, whichever program put it there
+  $lastCopied = $recorded; if ($onShare -and (-not $lastCopied -or $onShare -gt $lastCopied)) { $lastCopied = $onShare }
   $facts = @()
   $facts += $(if ($lastScan) { "Last scan taken: $(Ago $lastScan) ($($lastScan.ToString('h:mm tt, ddd d MMM')))." } else { 'Last scan taken: not found in the scanner folder.' })
   $facts += $(if ($lastCopied) { "Last scan copied to the share: $(Ago $lastCopied)." } else { 'Last scan copied to the share: not recorded yet.' })
   $facts += $(if ($ageCopy -ne $null) { "The copier last checked: $(Ago ((Get-Date).AddMinutes(-$ageCopy)))." } else { 'The copier has not checked yet.' })
+  if (-not $running.Count -and $onShare -and (Mins-Since $onShare) -lt 15) {
+    return @{ Level = 'amber'; Headline = 'Files are still reaching the share, but not from this program.'; Facts = $facts; Actions = @('Another copier (for example the older script) seems to be doing the job. Do not press RESTART unless you want this program to take over.') }
+  }
   if (-not $running.Count) {
     return @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Facts = $facts; Actions = @('Press RESTART. If it is still red after a minute, press Send help info.') }
   }
