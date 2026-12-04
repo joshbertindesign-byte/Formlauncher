@@ -75,3 +75,13 @@ SCAN COPIER WINDOW (prototype, Dec 2026)
   It restarts the ordinary fp-scan-copy.exe --watch with no window, as the Windows user who opens it (use the same user every time).
   Send help info writes one file (status, settings, the end of the log) to the share's _state folder, so support can read it without asking you to describe anything.
   Closing the window does not stop the copier. Needs FP-Scan-Copier-Window.ps1 in the same folder.
+
+
+RESTART / POWER-CUT GUARD (Dec 2026)
+  Install-Autostart.ps1 makes Windows start the copier by itself: 45 seconds after this user signs in (it also opens the status window),
+  and every 5 minutes it checks the copier is running and starts it if not. It starts only fp-scan-copy.exe --watch; it never stops or touches scans.
+  Run it ONCE on the scan PC, from the LOCAL copy of this folder (not from the share), as the same Windows user that runs the copier:
+      powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Autostart.ps1
+  Check it:   ...\Install-Autostart.ps1 -Status      Remove it:   ...\Install-Autostart.ps1 -Remove
+  What the guard did is in guard-log.txt in %LOCALAPPDATA%\FpScanCopy. Needs FP-Scan-Copier-Guard.ps1 in the same folder.
+  After a power cut the PC must sign this user in again (the guard cannot run before sign-in): automatic sign-in is a Windows / IT setting.
