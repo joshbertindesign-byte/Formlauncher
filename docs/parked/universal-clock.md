@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: A universal clock
 
 Status: **Built in 0.72.0** (see `docs/UNIVERSAL-CLOCK.md`). All decisions made 25 Nov 2026. Raised 25 Nov 2026.

@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Terminal setup with PowerShell, the rack logger, and alerts by text and email
 
 Status: **Agreed direction (Nov–Dec 2026). Partly built.** The scripts and what was learned live in `ops/terminal-setup/`. This page is the plan. Like `scan-import.md`, it is sanitised: no warehouse names or IDs, serial numbers, printer names or plant paths.

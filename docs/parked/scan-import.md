@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Scan import (profile scanner data into the platform)
 
 Status: **Agreed direction (25 Nov 2026), not built.** Reviewed against the platform's decisions on 25 Nov 2026. This is a **sanitised** version: part numbers, scanner names and file paths from the original design handoff are replaced with generic names, because production data stays out of the repository (`CLAUDE.md`). The original handoff is kept outside the repository, in the owner's private workspace.

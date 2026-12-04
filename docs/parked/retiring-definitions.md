@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Retiring definitions
 
 Status: **Built in 0.65.0** (all five build steps; containers not covered), see `docs/RETIRING-DEFINITIONS.md`. Original status: Agreed (design decided). Proposed as a build step after the current editor work.

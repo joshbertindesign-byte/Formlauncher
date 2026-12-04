@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Terminal setup app (a script run on every new terminal) and "create a terminal" in Admin
 
 Status: **Reconciled with `docs/roadmap/terminal-setup.md` and `ops/terminal-setup/` (branch `terminal-setup`) on 1 Dec 2026. Not built in the platform.** Generic: no company names, drive names or credentials.

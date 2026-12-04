@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Wrapping the program in a shell (migration plan)
 
 > **Step-by-step plan (terminal setup rework, updates by an app, order): `docs/roadmap/shell-rollout.md`.**

@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Rack records from the ERP (rewritten around the rack logger's findings)
 
 Status: **Direction clear, details open (30 Nov to 1 Dec 2026). Not built in the platform.** Generic: no company names, part numbers, warehouse names or plant geometry. **Rewritten 1 Dec 2026** after another session built and ran the rack logger on the ERP floor PC (`ops/terminal-setup/rack-logger/`, findings in `ops/terminal-setup/FINDINGS.md`); the first version of this page assumed an ERP-written CSV and a label-based rack ID, which the findings show is not how the ERP works.

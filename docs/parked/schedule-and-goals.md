@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Goals, the uniform schedule sheet, the schedule display, and the schedule builder later
 
 Status: **Direction agreed and refined (owner, 1 Dec 2026): needs carry the quantity and the separate goal is retired. Details open. Nothing is built.** Generic: no company names, part numbers or plant geometry.

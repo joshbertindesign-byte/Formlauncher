@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Engineering order: UI refresh and day/night mode
 
 Status: **Release A (steps 1 to 6) built in 0.64.0**, see `docs/UI-REFRESH-RELEASE-A.md`. Release B (steps 7 to 11) built in 0.66.0, see `docs/UI-REFRESH-RELEASE-B.md`. Original status: Agreed direction (design decided). Reference mockup: `docs/design/ui-mockup.html`

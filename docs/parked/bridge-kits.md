@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Bridge kits (droppable, ready-to-use script folders for the ERP PC and the scan station)
 
 Status: **Proposed (owner, 30 Nov 2026). Not built.** Generic: no company names, paths or credentials.

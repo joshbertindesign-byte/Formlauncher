@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Reports (a report definition that can view, make a PDF, send an email, and later send a text)
 
 Status: **Build step 1 done in 0.74.0** (the `report` definition kind, `report-runs`, Admin > Reports: list, make, run with a week or date, print, history; a sample report in the Test pack). Steps 2 onward (email, callers, PDF, text) not built. Agreed direction (owner, 2 Dec 2026). Decided: a report is a library definition; sections can be an existing display form or a table straight from a structure; any form may run a report on save; PDF by the host with Edge headless (to test); the weekly report is Monday 07:00 to start and is adjustable because it is a definition. Still open: recipients (question 4). Replaces the idea that the weekly schedule report is special: it is one report among many.

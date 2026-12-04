@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Responsibility-center email
 
 Status: **Steps 1 and 2 built in 0.70.0 (`docs/EMAIL-GROUNDWORK.md`); step 3 onward proposed. Design handed over 25 Nov 2026; reality-checked against kernel 0.69.0 below. Decisions marked open need the owner.** The handoff text follows the reality check, with the parts that changed since it was written corrected and marked.

@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Data health check and restore from backup
 
 Status: **Built in 0.73.0** (Admin > Health): the check, and restore of the whole share in three ways (fill the gaps, replace, into a new empty folder), admin only; the owner chose whole-share restore and admin only. Not built: running the check by itself on opening, restoring from a terminal, partial or point-in-time restore, streaming of very large zips. Raised Raised after the SharePoint folder lost data and the platform moved to a shared drive with nightly backups (`ops/backup/`).

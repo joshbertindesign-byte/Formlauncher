@@ -1,3 +1,5 @@
+> **PARKED (3 Dec 2026): not a plan.** Kept for reference only. No long-term roadmap until the one-terminal trial has run; the only plan is docs/roadmap/rescope-first-terminal.md. Features come back only when the trial needs them.
+
 # Roadmap: Retiring terminals and sites
 
 Status: **Built in 0.67.0**, see `docs/RETIRING-TERMINALS-AND-SITES.md`. Original status: Agreed (design decided). Follows `docs/RETIRING-DEFINITIONS.md` (0.65.0), which left containers such as terminals and sites out.
