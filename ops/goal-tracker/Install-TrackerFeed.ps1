@@ -40,10 +40,10 @@ $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $user; $logon.Delay = 'PT30S'
 Register-ScheduledTask -TaskName $T1 -Trigger $logon -Action $a -Principal $principal -Settings $settings -Force | Out-Null
 
-$wd = New-ScheduledTaskTrigger -AtLogOn -User $user
-$wd.Repetition = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
-$wd.Delay = 'PT2M'
-Register-ScheduledTask -TaskName $T2 -Trigger $wd -Action $a -Principal $principal -Settings $settings -Force | Out-Null
+# the watchdog needs a trigger that starts NOW: a logon trigger with repetition only starts repeating after the next logon, so it never ran
+$wd = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+$wdLogon = New-ScheduledTaskTrigger -AtLogOn -User $user; $wdLogon.Delay = 'PT2M'
+Register-ScheduledTask -TaskName $T2 -Trigger @($wd, $wdLogon) -Action $a -Principal $principal -Settings $settings -Force | Out-Null
 
 Write-Output "Installed for $user, using $Feed."
 Show-Status
