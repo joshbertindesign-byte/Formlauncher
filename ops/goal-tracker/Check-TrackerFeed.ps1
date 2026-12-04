@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $log = Join-Path $DataDir 'feed-log.txt'
 function Say($m) { Add-Content -LiteralPath $log -Value ('{0}  watchdog: {1}' -f (Get-Date).ToString('s'), $m) -Encoding UTF8 }
 $me = "$($env:USERDOMAIN)\$($env:USERNAME)"
-$procs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'Update-Trackers\.ps1' -and $_.CommandLine -match '-Watch' })
+$procs = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'FpTrackerFeed.exe' -or ($_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Update-Trackers\.ps1' -and $_.CommandLine -match '-Watch') })
 $statusFile = Join-Path $DataDir 'feed-status.json'
 $age = if (Test-Path -LiteralPath $statusFile) { ((Get-Date) - (Get-Item -LiteralPath $statusFile).LastWriteTime).TotalSeconds } else { [double]::MaxValue }
 if (-not $procs.Count) { Say 'feed not running; starting it'; Start-ScheduledTask -TaskName $Task; exit 0 }

@@ -7,7 +7,7 @@
 #   "FP Tracker Feed - watchdog"   : every 5 minutes (Check-TrackerFeed.ps1): start the feed if it is not running, and restart it if it is running but has not written for 3 minutes (hung).
 # Like the scan copier guard, it runs only while this user is signed in: after a power cut the PC must sign this user in again.
 # Run it from the folder that holds Update-Trackers.ps1 on THIS PC's own disk (not a network path).
-param([switch]$Status, [switch]$Remove, [string]$DataDir = 'C:\BavarianApps\GoalTracker')
+param([switch]$Status, [switch]$Remove, [switch]$UseExe, [string]$DataDir = 'C:\BavarianApps\GoalTracker')
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -33,9 +33,13 @@ if (-not (Test-Path -LiteralPath $Feed)) { throw "Update-Trackers.ps1 is not bes
 if ($Here.StartsWith('\\')) { throw "This folder is a network path ($Here). Copy the folder to this PC's own disk and run the installer from there." }
 $user = "$($env:USERDOMAIN)\$($env:USERNAME)"
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Days 3650)
+$settings = New-ScheduledTaskSettingsSet -Priority 4 -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Days 3650)
 $arg = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Feed`" -Watch -Open None -DataDir `"$DataDir`""
-$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+$exe = Join-Path $Here 'FpTrackerFeed.exe'
+if ($UseExe) {
+  if (-not (Test-Path -LiteralPath $exe)) { throw "FpTrackerFeed.exe is not beside this script (build it with csharp\build.ps1)." }
+  $a = New-ScheduledTaskAction -Execute $exe -Argument "--data-dir `"$DataDir`""
+} else { $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg }
 
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $user; $logon.Delay = 'PT30S'
 Register-ScheduledTask -TaskName $T1 -Trigger $logon -Action $a -Principal $principal -Settings $settings -Force | Out-Null

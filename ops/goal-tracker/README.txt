@@ -45,3 +45,13 @@ SCHEDULE: TODAY SECTION
   unfinished need (by priority, scheduled today or later); if the running part matches nothing it is the first need. When nothing is left this week
   it shows "Next up for next week". Next week's needs go in schedule.json as "nextWeek": { "weekStart": "yyyy-mm-dd", "needs": [ same fields as needs ] }.
   Racks with no line (none typed, not on any schedule) are listed under "Made today, no line known".
+
+WHY THE FEED USED TO STALL (4 Dec 2026)
+  Scheduled tasks created from PowerShell default to priority 7 (below normal, low I/O priority). On a memory-starved host that left the feed
+  paged out for minutes at start and stalled it later. Install-TrackerFeed.ps1 now sets priority 4. Check-TrackerFeed.ps1 (the 5-minute watchdog)
+  restarts a feed that is gone or has not written for 3 minutes.
+
+COMPILED FEED (optional, tested 4 Dec 2026)
+  csharp\FpTrackerFeed.cs is a port of Update-Trackers.ps1 -Watch that uses ~20-40 MB instead of ~100 MB and a 1-2 s cycle. Same inputs, same output files.
+  Build: csharp\build.ps1 (the C# compiler that ships with Windows). Install it with: Install-TrackerFeed.ps1 -UseExe (the exe sits beside the scripts).
+  New unsigned exes may be quarantined by SentinelOne and IT's C# approval scope is unconfirmed: ask IT before using it for real.

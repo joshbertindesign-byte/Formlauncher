@@ -365,10 +365,11 @@ if ($Watch) {
   $created = $false; $mutex = New-Object System.Threading.Mutex($true, ('Local\FpErpTrackerFeed-' + ($DataDir.ToLowerInvariant() -replace '[^a-z0-9]', '_')), [ref]$created)
   if (-not $created) { Write-Output 'The tracker feed is already running for this Windows user.'; exit 3 }
 }
+Register-EngineEvent -SourceIdentifier PowerShell.Exiting -Action { Add-Content -LiteralPath (Join-Path $DataDir 'feed-log.txt') -Value ('{0}  feed process exiting normally (console closed, sign-out or shutdown)' -f (Get-Date).ToString('s')) } | Out-Null
 $first = $true
 do {
   $began = Get-Date
-  try { Write-Output (Build-All); if ($first) { Log 'started'; Open-Windows; $first = $false } }
+  try { $out = Build-All; Write-Output $out; if ($out -match 'total (\d+) ms' -and [int]$Matches[1] -gt 30000) { Log ('slow cycle: ' + $out + '; free MB ' + [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)) }; if ($first) { Log 'started'; Open-Windows; $first = $false } }
   catch {
     $msg = $_.Exception.Message
     Log ('ERROR ' + $msg); Write-Warning $msg

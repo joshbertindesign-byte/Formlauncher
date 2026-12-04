@@ -1,0 +1,469 @@
+// FpTrackerFeed: compiled replacement for Update-Trackers.ps1 -Watch (same inputs, same output files).
+// Why: the PowerShell loop needs ~100 MB and minutes to start on a memory-starved host and was stalling or being killed; this uses a few MB and starts at once.
+// READ-ONLY on the ERP (one SELECT per cycle, READ UNCOMMITTED). Build: build.ps1 (the .NET Framework C# compiler already on Windows; C# 5).
+// Usage: FpTrackerFeed.exe [--once] [--data-dir D] [--snapshot F] [--dataforms D] [--location N] [--fg N] [--every 10] [--active-hours 4] [--lines 9] [--current-minutes 20] [--template-dir D]
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.SqlClient;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Xml;
+
+namespace FpTrackerFeed
+{
+    class Rack
+    {
+        public string Serial, Number, Name, Len, Colour, Reason, Loc, Tab, Key, Line = "", Operator = "", NoteText = "", NotesAt = "", LineTyped = "";
+        public double Pieces, Feet;
+        public DateTime At, ChangedAt;
+        public long AtEpoch;
+        public bool Doomed, Counted;
+    }
+
+    class Need
+    {
+        public int Id;
+        public string Line, Number, Length, Colour, Name, Key;
+        public double? Planned;
+        public List<string> Days = new List<string>();
+        public int Priority;
+        public bool Trial;
+        public List<Rack> Racks = new List<Rack>();
+    }
+
+    class Note { public string Operator, Line, Notes, At, By; }
+
+    static class Program
+    {
+        static readonly CultureInfo US = new CultureInfo("en-US");
+        static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+        static string DataDir = @"C:\BavarianApps\GoalTracker", SnapshotPath = @"C:\BavarianApps\ErpSnapshot\erp-profiles.json", DataForms = @"C:\BavarianApps\DataForms";
+        static string Location = "Production Abilene", FinishedGoods = "Finished Goods Abilene", TemplateDir;
+        static int EverySeconds = 10, LineCount = 9, CurrentMinutes = 20;
+        static double ActiveHours = 4;
+        static bool Once;
+        static Mutex FeedMutex;   // static so it is never collected while the feed runs
+        static TimeZoneInfo Tz;
+        static JavaScriptSerializer Ser;
+        static readonly string[] DayNames = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+
+        const string Sql = @"SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+WITH abil AS (SELECT ID_Warehouse FROM dbo.Warehouses WHERE WarehouseName IN (@loc, @fg)),
+mine AS (
+  SELECT c.Warehouse_ID, MIN(c.EntranceTime) AS FirstIn
+  FROM dbo.WarehouseChronicles c
+  WHERE c.StoredInWarehouse_ID IN (SELECT ID_Warehouse FROM abil) AND c.EntranceTime >= @start
+  GROUP BY c.Warehouse_ID),
+users AS (
+  SELECT DISTINCT c.WarehouseUser_ID
+  FROM dbo.WarehouseChronicles c JOIN dbo.Warehouses l ON l.ID_Warehouse = c.StoredInWarehouse_ID
+  WHERE l.WarehouseName = @loc AND c.EntranceTime >= @userStart),
+pend AS (
+  SELECT w.ID_Warehouse AS Warehouse_ID, w.EntranceTime AS FirstIn
+  FROM dbo.Warehouses w
+  WHERE w.WarehouseName LIKE '%Virtu%' AND w.StoredInWarehouse_ID IS NULL AND w.EntranceTime >= @start
+    AND w.WarehouseUser_ID IN (SELECT WarehouseUser_ID FROM users)),
+allr AS (
+  SELECT Warehouse_ID, FirstIn, 1 AS Made FROM mine
+  UNION ALL
+  SELECT p.Warehouse_ID, p.FirstIn, 0 FROM pend p WHERE p.Warehouse_ID NOT IN (SELECT Warehouse_ID FROM mine))
+SELECT w.SerialNr, a.Number, r.FirstIn, r.Made, cur.WarehouseName AS CurLoc, w.doomed AS Doomed, w.DoomedReason, w.EntranceTime AS ChangedAt,
+       ln.VarArtNo AS Len, cl.VarArtNo AS Col
+FROM allr r
+JOIN dbo.Warehouses w ON w.ID_Warehouse = r.Warehouse_ID AND w.WarehouseName LIKE '%Virtu%'
+LEFT JOIN dbo.Warehouses cur ON cur.ID_Warehouse = w.StoredInWarehouse_ID
+OUTER APPLY (SELECT TOP 1 c2.Article_ID FROM dbo.WarehouseChronicles c2 WHERE c2.Warehouse_ID = w.ID_Warehouse ORDER BY c2.EntranceTime) fa
+LEFT JOIN dbo.Articles a ON a.ID_Article = fa.Article_ID
+LEFT JOIN dbo.WarehouseVirtuShipsCharact ln ON ln.Warehouse_ID = w.ID_Warehouse AND ln.Characteristic_ID = 2
+LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse AND cl.Characteristic_ID = 3
+ORDER BY r.FirstIn DESC";
+
+        // ---------- helpers ----------
+        static string Norm(object s) { return s == null ? "" : Convert.ToString(s, CultureInfo.InvariantCulture).Trim().ToLowerInvariant(); }
+        static string S(object o) { return o == null ? "" : Convert.ToString(o, CultureInfo.InvariantCulture); }
+        static double? N(object o)
+        {
+            if (o == null) return null; double d;
+            return double.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? (double?)d : null;
+        }
+        static object G(object d, string k) { var m = d as Dictionary<string, object>; object v; return (m != null && m.TryGetValue(k, out v)) ? v : null; }
+        static List<object> L(object o)
+        {
+            var r = new List<object>(); var a = o as System.Collections.IEnumerable;
+            if (a == null || o is string) return r;
+            foreach (var x in a) r.Add(x); return r;
+        }
+        static double LenInches(string code) { var m = Regex.Match(code ?? "", "^\\s*([\\d.]+)\\s*\""); return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0; }
+        static DateTime FromUtc(DateTime v) { return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(v, DateTimeKind.Utc), Tz); }
+        static long EpochOf(DateTime v) { return (long)(DateTime.SpecifyKind(v, DateTimeKind.Utc) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
+        static string When(DateTime d) { return d.ToString("ddd h:mm tt", US); }
+        static Dictionary<string, object> O(params object[] kv)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
+            return d;
+        }
+        static void WriteAtomic(string path, string text)
+        {
+            string tmp = path + ".tmp"; File.WriteAllText(tmp, text, Utf8);
+            if (File.Exists(path)) { try { File.Replace(tmp, path, null); } catch { File.Copy(tmp, path, true); File.Delete(tmp); } } else File.Move(tmp, path);
+        }
+        static void Log(string m)
+        {
+            try
+            {
+                string f = Path.Combine(DataDir, "feed-log.txt");
+                File.AppendAllText(f, DateTime.Now.ToString("s") + "  " + m + Environment.NewLine, Encoding.UTF8);
+                if (new FileInfo(f).Length > 200 * 1024) { var lines = File.ReadAllLines(f); File.WriteAllLines(f, lines.Skip(Math.Max(0, lines.Length - 300)).ToArray(), Encoding.UTF8); }
+            }
+            catch { }
+        }
+
+        // ---------- cached files ----------
+        static readonly Dictionary<string, KeyValuePair<long, object>> Cache = new Dictionary<string, KeyValuePair<long, object>>();
+        static T Cached<T>(string path, Func<string, T> load)
+        {
+            long t = File.GetLastWriteTimeUtc(path).Ticks; KeyValuePair<long, object> c;
+            if (!Cache.TryGetValue(path, out c) || c.Key != t) { c = new KeyValuePair<long, object>(t, load(path)); Cache[path] = c; }
+            return (T)c.Value;
+        }
+
+        // ---------- ERP connection (saved by ERP-Explorer.ps1: Export-Clixml, password protected for this Windows user) ----------
+        static SqlConnection OpenErp()
+        {
+            string file = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", @"FpErp\connection.xml");
+            var doc = new XmlDocument(); doc.Load(file);
+            var vals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (XmlElement e in doc.GetElementsByTagName("*")) { string n = e.GetAttribute("N"); if (n != "" && !vals.ContainsKey(n)) vals[n] = e.InnerText; }
+            Func<string, string> g = k => { string v; return vals.TryGetValue(k, out v) ? v : ""; };
+            var b = new SqlConnectionStringBuilder();
+            b.DataSource = g("Server"); b.ConnectTimeout = 10; b.ApplicationName = "FP-Goal-Tracker";
+            if (g("Database") != "") b.InitialCatalog = g("Database");
+            if (g("TrustCert").ToLowerInvariant() == "true") b.TrustServerCertificate = true;
+            if (g("Windows").ToLowerInvariant() == "true") b.IntegratedSecurity = true;
+            else
+            {
+                string hex = g("Password").Trim(); var bytes = new byte[hex.Length / 2];
+                for (int i = 0; i < bytes.Length; i++) bytes[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+                b.UserID = g("User"); b.Password = Encoding.Unicode.GetString(ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser));
+            }
+            var cn = new SqlConnection(b.ConnectionString); cn.Open(); return cn;
+        }
+
+        // ---------- operator notes typed on the trackers (platform-format entries) ----------
+        static readonly Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>> NoteFiles = new Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>>();
+        static Dictionary<string, Note> ReadRackNotes()
+        {
+            var map = new Dictionary<string, Note>();
+            string root = Path.Combine(DataForms, @"data\rack-notes");
+            if (!Directory.Exists(root)) return map;
+            foreach (string f in Directory.GetFiles(root, "*.jsonl", SearchOption.AllDirectories))
+            {
+                var fi = new FileInfo(f); string stamp = fi.LastWriteTimeUtc.Ticks + ":" + fi.Length;
+                KeyValuePair<string, List<KeyValuePair<string, Note>>> c;
+                if (NoteFiles.TryGetValue(f, out c) && c.Key == stamp) continue;
+                string[] lines; try { lines = File.ReadAllLines(f, Utf8); } catch { continue; }
+                var rows = new List<KeyValuePair<string, Note>>();
+                foreach (string ln in lines)
+                {
+                    if (ln.Trim() == "") continue; object e; try { e = Ser.DeserializeObject(ln); } catch { continue; }
+                    object commit = G(e, "commit"); object id = G(G(e, "item"), "id");
+                    if (!(commit is bool) || !(bool)commit || S(G(e, "entry")) != "rack-notes.note" || id == null) continue;
+                    var v = G(e, "values");
+                    rows.Add(new KeyValuePair<string, Note>(S(id), new Note { Operator = S(G(v, "operator")), Line = S(G(v, "line")), Notes = S(G(v, "notes")), At = S(G(e, "writtenAt")), By = S(G(e, "terminalId")) }));
+                }
+                NoteFiles[f] = new KeyValuePair<string, List<KeyValuePair<string, Note>>>(stamp, rows);
+            }
+            foreach (var kv in NoteFiles.Values) foreach (var r in kv.Value)
+                { Note old; if (!map.TryGetValue(r.Key, out old) || string.CompareOrdinal(r.Value.At, old.At) > 0) map[r.Key] = r.Value; }
+            return map;
+        }
+
+        static string Page(string template, object data)
+        {
+            string css = Cached<string>(Path.Combine(TemplateDir, "tracker.css"), p => File.ReadAllText(p, Utf8));
+            string common = Cached<string>(Path.Combine(TemplateDir, "tracker-common.js"), p => File.ReadAllText(p, Utf8));
+            string tpl = Cached<string>(Path.Combine(TemplateDir, template), p => File.ReadAllText(p, Utf8));
+            string json = Ser.Serialize(data).Replace("<", "\\u003c");
+            return tpl.Replace("/*CSS*/", css).Replace("/*COMMON*/", common).Replace("/*DATA*/null", json);
+        }
+
+        static Dictionary<string, object> NeedOut(Need n, Dictionary<string, object> extra)
+        {
+            var o = O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "days", string.Join(" ", n.Days.ToArray()), "trial", n.Trial);
+            foreach (var kv in extra) o[kv.Key] = kv.Value; return o;
+        }
+
+        // ---------- one cycle ----------
+        static string BuildAll()
+        {
+            var sw = Stopwatch.StartNew();
+            var profiles = Cached<Dictionary<string, object>>(SnapshotPath, p =>
+            {
+                var h = new Dictionary<string, object>();
+                foreach (var x in L(G(Ser.DeserializeObject(File.ReadAllText(p, Utf8)), "profiles"))) h[Norm(G(x, "number"))] = x;
+                return h;
+            });
+            object goalDoc = Cached<object>(Path.Combine(DataDir, "goals.json"), p => Ser.DeserializeObject(File.ReadAllText(p, Utf8)));
+            object sched = Cached<object>(Path.Combine(DataDir, "schedule.json"), p => Ser.DeserializeObject(File.ReadAllText(p, Utf8)));
+            int curMin = N(G(goalDoc, "currentMinutes")).HasValue ? (int)N(G(goalDoc, "currentMinutes")).Value : CurrentMinutes;
+            Func<string, object> prof = num => { object v; return profiles.TryGetValue(Norm(num), out v) ? v : null; };
+
+            DateTime nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Tz);
+            DateTime monday = S(G(sched, "weekStart")) != "" ? DateTime.ParseExact(S(G(sched, "weekStart")), "yyyy-MM-dd", US) : nowLocal.Date.AddDays(-(((int)nowLocal.DayOfWeek + 6) % 7));
+            DateTime startLocal = monday;
+            var goalList = L(G(goalDoc, "goals"));
+            foreach (var g in goalList) if (S(G(g, "countFrom")) != "") { var d = DateTime.ParseExact(S(G(g, "countFrom")), "yyyy-MM-dd", US); if (d < startLocal) startLocal = d; }
+            DateTime startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(startLocal, DateTimeKind.Unspecified), Tz);
+
+            var table = new DataTable();
+            using (var cn = OpenErp())
+            using (var cmd = cn.CreateCommand())
+            {
+                cmd.CommandText = Sql; cmd.CommandTimeout = 30;
+                cmd.Parameters.AddWithValue("@loc", Location); cmd.Parameters.AddWithValue("@fg", FinishedGoods);
+                cmd.Parameters.AddWithValue("@start", startUtc); cmd.Parameters.AddWithValue("@userStart", DateTime.UtcNow.AddDays(-30));
+                new SqlDataAdapter(cmd).Fill(table);
+            }
+            long sqlMs = sw.ElapsedMilliseconds;
+
+            var notes = ReadRackNotes();
+            var racks = new List<Rack>();
+            foreach (DataRow r in table.Rows)
+            {
+                string num = S(r["Number"]), len = S(r["Len"]), col = S(r["Col"]); object p = prof(num); string colName = col;
+                if (p != null) foreach (var c in L(G(p, "colours"))) if (Norm(G(c, "code")) == Norm(col) && S(G(c, "name")) != "") { colName = S(G(c, "name")); break; }
+                double pieces = (p != null && N(G(p, "piecesPerRack")).HasValue) ? N(G(p, "piecesPerRack")).Value : 0;
+                bool doomed = (r["Doomed"] is bool) && (bool)r["Doomed"];
+                string reason = r["DoomedReason"] is DBNull ? "" : S(r["DoomedReason"]).Trim();
+                string loc = r["CurLoc"] is DBNull ? "" : S(r["CurLoc"]);
+                bool made = Convert.ToInt32(r["Made"]) == 1;
+                string tab = doomed ? "doomed" : loc == Location ? "production" : loc == FinishedGoods ? "fg" : loc == "" ? "unassigned" : "other";
+                string serial = S(r["SerialNr"]).Trim(); Note n; notes.TryGetValue(serial, out n);
+                var rk = new Rack
+                {
+                    Serial = serial, Number = num, Name = p != null ? S(G(p, "labelName")).Trim() : "", Len = len, Colour = colName, Pieces = pieces, Feet = pieces * LenInches(len) / 12,
+                    At = FromUtc((DateTime)r["FirstIn"]), AtEpoch = EpochOf((DateTime)r["FirstIn"]), Doomed = doomed, Reason = reason, ChangedAt = FromUtc((DateTime)r["ChangedAt"]),
+                    Loc = loc, Tab = tab, Counted = made && !doomed, Key = Norm(num) + "|" + Norm(len) + "|" + Norm(colName)
+                };
+                if (n != null) { rk.Operator = n.Operator; rk.NoteText = n.Notes; rk.NotesAt = n.At; rk.LineTyped = n.Line; }
+                racks.Add(rk);
+            }
+            var good = racks.Where(x => x.Counted).ToList();
+
+            // ---------- schedule ----------
+            var needs = new List<Need>(); int ni = 0;
+            foreach (var n in L(G(sched, "needs")))
+            {
+                ni++; object p = prof(S(G(n, "number")));
+                var nd = new Need { Id = ni, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
+                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0,
+                    Trial = G(n, "trial") is bool && (bool)G(n, "trial") };
+                foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d));
+                nd.Key = Norm(nd.Number) + "|" + Norm(nd.Length) + "|" + Norm(nd.Colour); needs.Add(nd);
+            }
+            DateTime weekEnd = monday.AddDays(7);
+            var unmatched = new List<Rack>();
+            foreach (var r in good.Where(x => x.At >= monday && x.At < weekEnd).OrderBy(x => x.At))
+            {
+                var cand = needs.Where(x => x.Key == r.Key).ToList();
+                if (cand.Count == 0) { r.Line = r.LineTyped; unmatched.Add(r); continue; }
+                if (r.LineTyped != "") { var onLine = cand.Where(x => x.Line == r.LineTyped).ToList(); if (onLine.Count > 0) cand = onLine; }
+                string dow = r.At.ToString("ddd", US);
+                var pick = cand.FirstOrDefault(x => x.Days.Contains(dow)) ?? cand[0];
+                pick.Racks.Add(r); r.Line = pick.Line;
+            }
+            var used = new HashSet<string>();
+            foreach (var n in needs) { foreach (var d in n.Days) used.Add(d); foreach (var r in n.Racks) used.Add(r.At.ToString("ddd", US)); }
+            foreach (var r in unmatched) used.Add(r.At.ToString("ddd", US));
+            var cols = new List<int>(); for (int i = 0; i < 7; i++) if (i < 5 || used.Contains(DayNames[i])) cols.Add(i);
+            var dayOut = cols.Select(c => { var d = monday.AddDays(c); return (object)O("dow", DayNames[c], "date", d.ToString("MMM d", US), "today", d == nowLocal.Date, "past", d < nowLocal.Date); }).ToList();
+
+            var lineNames = Enumerable.Range(1, LineCount).Select(i => "Line " + i).ToList();
+            if (needs.Any(x => x.Line == "No line yet")) lineNames.Add("No line yet");
+            var lineOut = new List<Dictionary<string, object>>(); int running = 0, needsDone = 0;
+            foreach (string ln in lineNames)
+            {
+                var mine = needs.Where(x => x.Line == ln).OrderBy(x => x.Priority).ThenBy(x => x.Id).ToList();
+                var needOut = new List<object>(); double plannedSum = 0; int madeSum = 0; DateTime? lastAt = null;
+                foreach (var n in mine)
+                {
+                    var cells = new List<object>();
+                    foreach (int c in cols)
+                    {
+                        var d = monday.AddDays(c); string dn = DayNames[c];
+                        int made = n.Racks.Count(x => x.At.Date == d); bool planned = n.Days.Contains(dn);
+                        cells.Add(planned || made > 0 ? (object)O("planned", planned, "made", made) : null);
+                    }
+                    var lastRack = n.Racks.OrderBy(x => x.At).LastOrDefault();
+                    if (lastRack != null && (!lastAt.HasValue || lastRack.At > lastAt.Value)) lastAt = lastRack.At;
+                    if (n.Planned.HasValue) { plannedSum += n.Planned.Value; if (n.Racks.Count >= n.Planned.Value) needsDone++; }
+                    madeSum += n.Racks.Count;
+                    needOut.Add(O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "trial", n.Trial, "cells", cells));
+                }
+                string state = "idle", stateText = "Idle";
+                if (lastAt.HasValue && (nowLocal - lastAt.Value).TotalHours <= ActiveHours) { state = "run"; stateText = "Running"; running++; }
+                else if (mine.Any(x => x.Days.Contains(nowLocal.ToString("ddd", US)))) { state = "today"; stateText = "Scheduled today"; }
+                else if (mine.Count == 0) stateText = "Nothing scheduled";
+                lineOut.Add(O("name", ln, "state", state, "stateText", stateText, "planned", plannedSum, "made", madeSum, "needs", needOut));
+            }
+            var unOut = unmatched.GroupBy(x => x.Key).Select(gp => { var f = gp.First(); var l = gp.OrderBy(x => x.At).Last(); return O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "racks", gp.Count(), "last", When(l.At)); })
+                .OrderByDescending(x => (int)x["racks"]).Cast<object>().ToList();
+
+            // ---------- today: what each line is running, against its needs, and what is next ----------
+            int todayIdx = ((int)nowLocal.DayOfWeek + 6) % 7;
+            var nextNeeds = new List<Need>(); int nj = 0;
+            foreach (var n in L(G(G(sched, "nextWeek"), "needs")))
+            {
+                if (n == null) continue; nj++; object p = prof(S(G(n, "number")));
+                var nd = new Need { Id = nj, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
+                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial") };
+                foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d)); nextNeeds.Add(nd);
+            }
+            string nextWeekStart = S(G(G(sched, "nextWeek"), "weekStart"));
+            string nextWeekLabel = nextWeekStart != "" ? DateTime.ParseExact(nextWeekStart, "yyyy-MM-dd", US).ToString("MMM d", US) : "";
+            var todayRacks = good.Where(x => x.At.Date == nowLocal.Date).ToList();
+            var todayOut = new List<object>();
+            foreach (string ln in lineNames.Where(x => x != "No line yet"))
+            {
+                var groups = todayRacks.Where(x => x.Line == ln).GroupBy(x => x.Key).Select(gp => new { Key = gp.Key, Racks = gp.ToList(), Last = gp.OrderBy(x => x.At).Last() }).OrderByDescending(x => x.Last.At).ToList();
+                var runKeys = new HashSet<string>(); var runOut = new List<object>();
+                foreach (var gp in groups)
+                {
+                    var f = gp.Last; var need = needs.FirstOrDefault(x => x.Line == ln && x.Key == gp.Key); if (need != null) runKeys.Add(gp.Key);
+                    runOut.Add(O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Racks.Count, "last", When(f.At), "matched", need != null, "planned", need != null ? need.Planned : null, "week", need != null ? (object)need.Racks.Count : null));
+                }
+                var open = needs.Where(x => x.Line == ln && (!x.Planned.HasValue || x.Racks.Count < x.Planned.Value) && !runKeys.Contains(x.Key)).OrderBy(x => x.Priority).ThenBy(x => x.Id).ToList();
+                var ahead = open.Where(x => x.Days.Any(d => Array.IndexOf(DayNames, d) >= todayIdx)).ToList();
+                var pickN = ahead.Count > 0 ? ahead[0] : (open.Count > 0 ? open[0] : null);
+                var nw = nextNeeds.Where(x => x.Line == ln).OrderBy(x => x.Priority).ThenBy(x => x.Id).ToList();
+                object next = null;
+                if (pickN != null) next = NeedOut(pickN, O("nextWeek", false)); else if (nw.Count > 0) next = NeedOut(nw[0], O("nextWeek", true));
+                object nwOut = (nw.Count > 0 && pickN != null) ? NeedOut(nw[0], O("more", nw.Count - 1)) : null;
+                var lo = lineOut.First(x => (string)x["name"] == ln);
+                todayOut.Add(O("line", ln, "state", lo["state"], "stateText", lo["stateText"], "running", runOut, "next", next, "nextWeekFirst", nwOut, "scheduled", needs.Count(x => x.Line == ln)));
+            }
+            var noLine = todayRacks.Where(x => x.Line == "").GroupBy(x => x.Key).Select(gp => { var f = gp.OrderBy(x => x.At).Last(); return (object)O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Count(), "last", When(f.At)); }).ToList();
+
+            var lastRk = good.FirstOrDefault(); string lastText = null;
+            if (lastRk != null)
+            {
+                int mins = (int)(nowLocal - lastRk.At).TotalMinutes;
+                lastText = mins < 2 ? "just now" : mins < 90 ? mins + " min ago" : mins < 2880 ? (int)(mins / 60) + " h ago" : lastRk.At.ToString("MMM d", US);
+            }
+            long epoch = EpochOf(DateTime.UtcNow); string genText = nowLocal.ToString("MMM d, h:mm:ss tt", US); string dot = "\u00B7";
+
+            var schedData = O("title", S(G(sched, "title")) != "" ? S(G(sched, "title")) : "Weekly Schedule", "plant", Location, "sample", G(sched, "sample") is bool && (bool)G(sched, "sample"),
+                "sub", Location + "  " + dot + "  week of " + monday.ToString("MMM d", US), "generated", genText, "generatedEpoch", epoch, "lastBooked", lastText, "activeHours", ActiveHours,
+                "days", dayOut, "lines", lineOut, "unscheduled", unOut, "today", todayOut, "todayNoLine", noLine, "todayText", nowLocal.ToString("dddd MMM d", US), "nextWeekLabel", nextWeekLabel,
+                "totals", O("planned", needs.Where(x => x.Planned.HasValue).Sum(x => x.Planned.Value), "made", needs.Sum(x => x.Racks.Count), "lines", LineCount, "running", running, "needs", needs.Count(x => x.Planned.HasValue), "needsDone", needsDone, "offSchedule", unmatched.Count));
+            if (S(G(sched, "note")) != "") schedData["note"] = S(G(sched, "note"));
+
+            // ---------- goals ----------
+            var goalOut = new List<Dictionary<string, object>>(); var matched = new HashSet<string>();
+            foreach (var g in goalList)
+            {
+                object p = prof(S(G(g, "number")));
+                DateTime from = S(G(g, "countFrom")) != "" ? DateTime.ParseExact(S(G(g, "countFrom")), "yyyy-MM-dd", US) : monday;
+                string gn = Norm(G(g, "number")), gl = Norm(G(g, "length")), gc = Norm(G(g, "colour"));
+                var mine = good.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Len) == gl) && Norm(x.Colour) == gc && x.At >= from).OrderBy(x => x.At).ToList();
+                foreach (var m in mine) matched.Add(m.Serial);
+                double target = N(G(g, "racksTarget")) ?? 0; bool fin = mine.Count >= target && target > 0;
+                goalOut.Add(O("number", S(G(g, "number")), "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", S(G(g, "length")), "colour", S(G(g, "colour")),
+                    "target", target, "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
+                    "countFrom", from.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
+            }
+            var doomedRacks = racks.Where(x => x.Doomed).OrderByDescending(x => x.ChangedAt).ToList();
+            var reasons = doomedRacks.GroupBy(x => Regex.Replace(x.Reason.ToLowerInvariant(), "[^a-z0-9 ]", "").Trim()).OrderByDescending(gp => gp.Count()).Take(6)
+                .Select(gp => (object)O("reason", gp.First().Reason != "" ? gp.First().Reason : "no reason given", "n", gp.Count())).ToList();
+
+            Func<Rack, object> rackOut = x =>
+            {
+                int gi = -1;
+                for (int i = 0; i < goalOut.Count; i++) { var gg = goalOut[i]; if (Norm(gg["number"]) == Norm(x.Number) && (Norm(gg["length"]) == "" || Norm(gg["length"]) == Norm(x.Len)) && Norm(gg["colour"]) == Norm(x.Colour)) { gi = i; break; } }
+                return O("serial", x.Serial, "number", x.Number, "name", x.Name, "length", x.Len, "colour", x.Colour, "atEpoch", x.AtEpoch, "time", When(x.At), "loc", x.Loc, "doomed", x.Doomed,
+                    "reason", x.Reason, "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
+            };
+            var byTab = new Dictionary<string, List<Rack>>();
+            foreach (string k in new[] { "production", "fg", "unassigned", "doomed" }) byTab[k] = racks.Where(x => x.Tab == k).ToList();
+            var goalData = O("title", S(G(goalDoc, "title")) != "" ? S(G(goalDoc, "title")) : "Goal Tracker", "plant", Location, "sample", G(goalDoc, "sample") is bool && (bool)G(goalDoc, "sample"),
+                "sub", Location + "  " + dot + "  since " + startLocal.ToString("ddd MMM d", US), "generated", genText, "generatedEpoch", epoch, "lastBooked", lastText,
+                "site", S(G(goalDoc, "site")) != "" ? S(G(goalDoc, "site")) : null, "currentMinutes", curMin,
+                "totals", O("racks", good.Count, "pieces", good.Sum(x => x.Pieces), "feet", good.Sum(x => x.Feet), "doomed", doomedRacks.Count),
+                "goals", goalOut, "other", O("racks", good.Count(x => !matched.Contains(x.Serial))), "reasons", reasons,
+                "lineNames", Enumerable.Range(1, LineCount).Select(i => (object)("Line " + i)).ToList(),
+                "operators", notes.Values.Select(x => x.Operator).Where(x => x != "").Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Take(40).Cast<object>().ToList(),
+                "counts", O("production", byTab["production"].Count, "fg", byTab["fg"].Count, "unassigned", byTab["unassigned"].Count, "doomed", byTab["doomed"].Count),
+                "racks", O("production", byTab["production"].Select(rackOut).ToList(), "fg", byTab["fg"].Take(60).Select(rackOut).ToList(),
+                    "unassigned", byTab["unassigned"].Take(60).Select(rackOut).ToList(), "doomed", byTab["doomed"].Take(60).Select(rackOut).ToList()));
+
+            // ---------- write ----------
+            var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"),
+                "racks", racks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line)).ToList());
+            WriteAtomic(Path.Combine(DataDir, "erp-feed.json"), Ser.Serialize(feed));
+            WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", goalData));
+            WriteAtomic(Path.Combine(DataDir, "tracker-schedule.html"), Page("tracker-schedule.template.html", schedData));
+            WriteAtomic(Path.Combine(DataDir, "feed-status.json"), Ser.Serialize(O("ok", true, "at", nowLocal.ToString("s"), "racks", racks.Count, "sqlMs", sqlMs, "totalMs", sw.ElapsedMilliseconds, "error", null, "engine", "exe")));
+            return string.Format(US, "{0}  racks {1} (counted {2}, doomed {3}); sql {4} ms, total {5} ms", genText, racks.Count, good.Count, doomedRacks.Count, sqlMs, sw.ElapsedMilliseconds);
+        }
+
+        static int Main(string[] args)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = args[i].ToLowerInvariant(); string v = i + 1 < args.Length ? args[i + 1] : "";
+                switch (a)
+                {
+                    case "--once": Once = true; break;
+                    case "--data-dir": DataDir = v; i++; break;
+                    case "--snapshot": SnapshotPath = v; i++; break;
+                    case "--dataforms": DataForms = v; i++; break;
+                    case "--location": Location = v; i++; break;
+                    case "--fg": FinishedGoods = v; i++; break;
+                    case "--template-dir": TemplateDir = v; i++; break;
+                    case "--every": EverySeconds = int.Parse(v); i++; break;
+                    case "--lines": LineCount = int.Parse(v); i++; break;
+                    case "--current-minutes": CurrentMinutes = int.Parse(v); i++; break;
+                    case "--active-hours": ActiveHours = double.Parse(v, CultureInfo.InvariantCulture); i++; break;
+                    default: Console.Error.WriteLine("Unknown option " + args[i]); return 2;
+                }
+            }
+            if (TemplateDir == null) TemplateDir = AppDomain.CurrentDomain.BaseDirectory;
+            Tz = TimeZoneInfo.FindSystemTimeZoneById("Central Standard Time");
+            Ser = new JavaScriptSerializer(); Ser.MaxJsonLength = int.MaxValue; Ser.RecursionLimit = 100;
+            Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal;
+            if (!Once)
+            {
+                bool created; FeedMutex = new Mutex(true, "Local\\FpErpTrackerFeed-" + Regex.Replace(DataDir.ToLowerInvariant(), "[^a-z0-9]", "_"), out created);
+                if (!created) { Console.WriteLine("The tracker feed is already running for this Windows user."); return 3; }
+                AppDomain.CurrentDomain.ProcessExit += delegate { Log("feed exe exiting"); };
+            }
+            Log("exe started (" + (Once ? "once" : "watch") + ")");
+            do
+            {
+                var began = DateTime.Now;
+                try
+                {
+                    string o = BuildAll(); Console.WriteLine(o);
+                    var m = Regex.Match(o, "total (\\d+) ms"); if (m.Success && int.Parse(m.Groups[1].Value) > 30000) Log("slow cycle: " + o);
+                }
+                catch (Exception e)
+                {
+                    Log("ERROR " + e.Message);
+                    try { WriteAtomic(Path.Combine(DataDir, "feed-status.json"), Ser.Serialize(O("ok", false, "at", DateTime.Now.ToString("s"), "racks", null, "error", e.Message, "engine", "exe"))); } catch { }
+                    if (Once) { Console.Error.WriteLine(e); return 1; }
+                }
+                if (!Once) { double left = EverySeconds - (DateTime.Now - began).TotalSeconds; if (left > 0) Thread.Sleep((int)(left * 1000)); }
+            } while (!Once);
+            return 0;
+        }
+    }
+}
