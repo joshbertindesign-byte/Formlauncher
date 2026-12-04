@@ -20,7 +20,7 @@ Add-Type -AssemblyName System.Drawing
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Exe  = Join-Path $Here 'fp-scan-copy.exe'
 $IniPath = Join-Path $Here 'fp-scan-copy.ini'
-$WindowVersion = '0.1 prototype'
+$WindowVersion = '0.2 prototype'
 $ExeNames = @('fp-scan-copy', 'fp-scan-copy-BACKGROUND-TEST')
 
 # ---- settings (read the same ini the copier reads) ----
@@ -36,36 +36,66 @@ function Get-Ini {
 }
 function Age-Minutes($path) { if (Test-Path -LiteralPath $path) { [int]((Get-Date) - (Get-Item -LiteralPath $path).LastWriteTime).TotalMinutes } else { $null } }
 function Read-Text($path) { if (Test-Path -LiteralPath $path) { (Get-Content -LiteralPath $path -Raw) } else { $null } }
-function Json-Status($path) { $t = Read-Text $path; if ($t) { try { (ConvertFrom-Json $t).status } catch { $null } } else { $null } }
-function Say-Minutes($n) { if ($n -eq 1) { '1 minute' } else { "$n minutes" } }
+function Read-Json($path) { $t = Read-Text $path; if ($t) { try { ConvertFrom-Json $t } catch { $null } } else { $null } }
+function Mins-Since($dt) { if ($dt) { [int][Math]::Max(0, ((Get-Date) - $dt).TotalMinutes) } else { $null } }
+# "5 minutes ago", "2 hours 10 minutes ago", "3 days ago"
+function Ago($dt) {
+  $n = Mins-Since $dt; if ($n -eq $null) { return 'unknown' }
+  if ($n -lt 1) { return 'less than a minute ago' }
+  if ($n -eq 1) { return '1 minute ago' }
+  if ($n -lt 120) { return "$n minutes ago" }
+  if ($n -lt 2880) { $h = [int][Math]::Floor($n / 60); return "$h hours $($n % 60) minutes ago" }
+  "$([int][Math]::Floor($n / 1440)) days ago"
+}
+function To-Date($s) { if ($s) { try { [datetime]$s } catch { $null } } else { $null } }
+
+# The newest scanner file (png / tls) in the scanner's own folder = when the last scan was taken. Looked up at most every 30 s.
+$script:scanCache = @{ at = [datetime]::MinValue; value = $null }
+function Newest-Scan($ini) {
+  if (((Get-Date) - $script:scanCache.at).TotalSeconds -lt 30) { return $script:scanCache.value }
+  $src = if ($ini.source) { $ini.source } else { 'C:\Users\Public\DOC\Samples' }
+  $exts = @(($(if ($ini.extensions) { $ini.extensions } else { 'png,tls' }) -split ',') | ForEach-Object { '.' + $_.Trim().ToLower() })
+  $v = $null
+  if (Test-Path -LiteralPath $src) {
+    $f = Get-ChildItem -LiteralPath $src -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $exts -contains $_.Extension.ToLower() } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($f) { $v = $f.LastWriteTime }
+  }
+  $script:scanCache = @{ at = (Get-Date); value = $v }
+  $v
+}
 
 # ---- what the light says ----
-# Returns @{ Level = green|amber|red; Headline = '...'; Lines = @(...) }
+# Returns @{ Level = green|amber|red; Headline = '...'; Facts = @(...); Actions = @(...) }
 function Get-ScanStatus($ini) {
-  $lines = @()
   $running = @(Get-Process -Name $ExeNames -ErrorAction SilentlyContinue)
   $baseline = Test-Path -LiteralPath (Join-Path $ini.state 'baseline.txt')
-  if (-not (Test-Path -LiteralPath $Exe)) { return @{ Level = 'red'; Headline = 'The copier program is missing.'; Lines = @("fp-scan-copy.exe is not in $Here.", 'Photograph this window and send it to support.') } }
-  if (-not $baseline) { return @{ Level = 'red'; Headline = 'The copier has not been set up on this PC.'; Lines = @('Do not press RESTART. Send help info to support.') } }
-  $ageCopy = Age-Minutes (Join-Path $ini.state 'copier-status.json')
-  $stCopy  = Json-Status (Join-Path $ini.state 'copier-status.json')
+  if (-not (Test-Path -LiteralPath $Exe)) { return @{ Level = 'red'; Headline = 'The copier program is missing.'; Facts = @("fp-scan-copy.exe is not in $Here."); Actions = @('Photograph this window and send it to support.') } }
+  if (-not $baseline) { return @{ Level = 'red'; Headline = 'The copier has not been set up on this PC.'; Facts = @(); Actions = @('Do not press RESTART. Send help info to support.') } }
+  $cs = Read-Json (Join-Path $ini.state 'copier-status.json')
+  $ageCopy = Age-Minutes (Join-Path $ini.state 'copier-status.json')   # how long since the copier last looked
+  $lastCopied = if ($cs) { To-Date $cs.lastCopyAt } else { $null }      # when it last copied a scan to the share
+  $lastScan = Newest-Scan $ini                                          # when the scanner last made a file
+  $facts = @()
+  $facts += $(if ($lastScan) { "Last scan taken: $(Ago $lastScan) ($($lastScan.ToString('h:mm tt, ddd d MMM')))." } else { 'Last scan taken: not found in the scanner folder.' })
+  $facts += $(if ($lastCopied) { "Last scan copied to the share: $(Ago $lastCopied)." } else { 'Last scan copied to the share: not recorded yet.' })
+  $facts += $(if ($ageCopy -ne $null) { "The copier last checked: $(Ago ((Get-Date).AddMinutes(-$ageCopy)))." } else { 'The copier has not checked yet.' })
   if (-not $running.Count) {
-    $lines += 'Nothing is being copied right now.'
-    if ($ageCopy -ne $null) { $lines += "It last reported $(Say-Minutes $ageCopy) ago." }
-    $lines += 'Press RESTART. If it is still red after a minute, press Send help info.'
-    return @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Lines = $lines }
+    return @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Facts = $facts; Actions = @('Press RESTART. If it is still red after a minute, press Send help info.') }
   }
-  if ($ageCopy -eq $null) { return @{ Level = 'amber'; Headline = 'Running, but it has not reported yet.'; Lines = @('Wait two minutes. If it stays amber, press RESTART.') } }
-  if ($ageCopy -gt 10) { return @{ Level = 'red'; Headline = "Running, but silent for $(Say-Minutes $ageCopy)."; Lines = @('It may be stuck. Press RESTART.', 'If it is still red after a minute, press Send help info.') } }
-  if ($stCopy -and $stCopy -ne 'ok') { return @{ Level = 'amber'; Headline = "Running, but it reports a problem ($stCopy)."; Lines = @('The share may be unreachable. Press Send help info and tell support.') } }
+  if ($ageCopy -eq $null) { return @{ Level = 'amber'; Headline = 'Running, but it has not reported yet.'; Facts = $facts; Actions = @('Wait two minutes. If it stays amber, press RESTART.') } }
+  if ($ageCopy -gt 10) { return @{ Level = 'red'; Headline = "Running, but silent for $ageCopy minutes."; Facts = $facts; Actions = @('It may be stuck. Press RESTART. If it is still red after a minute, press Send help info.') } }
+  if ($cs -and $cs.status -and $cs.status -ne 'ok') { return @{ Level = 'amber'; Headline = "Running, but it reports a problem ($($cs.status))."; Facts = $facts; Actions = @('The share may be unreachable. Press Send help info and tell support.') } }
+  # Scans made well after the last copy that went across: they are waiting (or the copy is stuck).
+  if ($lastScan -and $lastCopied -and $lastScan -gt $lastCopied.AddMinutes(10)) {
+    return @{ Level = 'amber'; Headline = "Scans are waiting: the newest one was taken $(Ago $lastScan)."; Facts = $facts; Actions = @('If this stays amber for 10 minutes, press RESTART, then Send help info.') }
+  }
   if ($ini.export_start) {
     $ageExp = Age-Minutes (Join-Path $ini.state 'heartbeat.json')
     $limit = 3 * [int]$ini.export_interval_minutes + 5
-    if ($ageExp -ne $null -and $ageExp -gt $limit) { return @{ Level = 'amber'; Headline = "Copying files, but the data export is silent for $(Say-Minutes $ageExp)."; Lines = @('Press RESTART. If it stays amber, press Send help info.') } }
+    if ($ageExp -ne $null -and $ageExp -gt $limit) { return @{ Level = 'amber'; Headline = "Copying files, but the data export is silent for $ageExp minutes."; Facts = $facts; Actions = @('Press RESTART. If it stays amber, press Send help info.') } }
   }
-  @{ Level = 'green'; Headline = 'Working.'; Lines = @("The scan copier is running. Last check $(Say-Minutes $ageCopy) ago.", 'Nothing to do.') }
+  @{ Level = 'green'; Headline = 'Working.'; Facts = $facts; Actions = @('Nothing to do.') }
 }
-
 # ---- restart ----
 function Restart-Copier {
   Get-Process -Name $ExeNames -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
@@ -109,7 +139,7 @@ function Send-HelpInfo($ini) {
   "Done. The help info is on $where"
 }
 
-if ($Check) { $s = Get-ScanStatus (Get-Ini); Write-Output ("{0}: {1}" -f $s.Level.ToUpper(), $s.Headline); $s.Lines | ForEach-Object { Write-Output "  $_" }; exit 0 }
+if ($Check) { $s = Get-ScanStatus (Get-Ini); Write-Output ("{0}: {1}" -f $s.Level.ToUpper(), $s.Headline); ($s.Facts + $s.Actions) | ForEach-Object { Write-Output "  $_" }; exit 0 }
 
 # ---- the window ----
 $colors = @{ green = [Drawing.Color]::FromArgb(46, 160, 67); amber = [Drawing.Color]::FromArgb(230, 150, 0); red = [Drawing.Color]::FromArgb(205, 50, 50) }
@@ -129,7 +159,7 @@ $btnClose.Add_Click({ $form.Close() })
 
 function Show-Status($st) {
   $band.BackColor = $colors[$st.Level]; $head.Text = $st.Headline
-  $detail.Text = ($st.Lines -join "`r`n`r`n")
+  $detail.Text = (($st.Facts -join "`r`n") + "`r`n`r`n" + ($st.Actions -join "`r`n"))
 }
 $script:ini = Get-Ini
 function Refresh { $script:ini = Get-Ini; Show-Status (Get-ScanStatus $script:ini) }
@@ -137,10 +167,10 @@ function Refresh { $script:ini = Get-Ini; Show-Status (Get-ScanStatus $script:in
 if ($Demo) {
   # Made-up data: draw the window to a picture and stop. Nothing on this PC is read or changed.
   $fake = switch ($Demo) {
-    'ok'      { @{ Level = 'green'; Headline = 'Working.'; Lines = @('The scan copier is running. Last check 1 minute ago.', 'Nothing to do.') } }
-    'stopped' { @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Lines = @('Nothing is being copied right now.', 'It last reported 47 minutes ago.', 'Press RESTART. If it is still red after a minute, press Send help info.') } }
-    'silent'  { @{ Level = 'amber'; Headline = 'Copying files, but the data export is silent for 52 minutes.'; Lines = @('Press RESTART. If it stays amber, press Send help info.') } }
-    default   { @{ Level = 'green'; Headline = 'Working.'; Lines = @('The scan copier is running. Last check 2 minutes ago.', 'Nothing to do.') } }
+    'ok'      { @{ Level = 'green'; Headline = 'Working.'; Facts = @('Last scan taken: 6 minutes ago (7:58 AM, Fri 4 Dec).', 'Last scan copied to the share: 5 minutes ago.', 'The copier last checked: 1 minute ago.'); Actions = @('Nothing to do.') } }
+    'stopped' { @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Facts = @('Last scan taken: 2 minutes ago (8:30 AM, Fri 4 Dec).', 'Last scan copied to the share: 47 minutes ago.', 'The copier last checked: 47 minutes ago.'); Actions = @('Press RESTART. If it is still red after a minute, press Send help info.') } }
+    'silent'  { @{ Level = 'amber'; Headline = 'Scans are waiting: the newest one was taken 22 minutes ago.'; Facts = @('Last scan taken: 22 minutes ago (8:10 AM, Fri 4 Dec).', 'Last scan copied to the share: 1 hour 5 minutes ago.', 'The copier last checked: 1 minute ago.'); Actions = @('If this stays amber for 10 minutes, press RESTART, then Send help info.') } }
+    default   { @{ Level = 'green'; Headline = 'Working.'; Facts = @('Last scan taken: 6 minutes ago.'); Actions = @('Nothing to do.') } }
   }
   Show-Status $fake
   if ($Demo -eq 'help') { $result.Text = 'Done. The help info is on the share, in _state\help-SCANPC-20261204-0800.txt' }
