@@ -18,11 +18,6 @@ const start = require('./dummies/base.js');
     return { full, people: full.setup.people.map(p => `${p.name}:${p.roles.join('/')}:${p.pin}`), noPinPeople: noPin.setup.people.length, plainSetup: plain.setup === undefined };
   });
   A.say('made', JSON.stringify({ sites: made.full.setup.sites, groups: made.full.setup.groups, terminals: made.full.setup.terminals, people: made.people, noPinPeople: made.noPinPeople, plainSetup: made.plainSetup }));
-  // The Packs screen offers it.
-  await A.p.evaluate(async () => { document.body.innerHTML = '<div id="adm"></div>'; await FP.editor.admin(document.getElementById('adm'), { section: 'packs' }); });
-  await A.w(1200);
-  await A.p.click('.ffm-r:has-text("Make a pack…")'); await A.w(600);
-  A.say('make ui', await A.p.$eval('#adm', x => { const t = x.innerText.replace(/\n+/g, ' / '); const i = t.search(/Where the forms go · installed/i); return i < 0 ? t.slice(0, 300) : t.slice(i, i + 260); }));
   await A.b.close();
 
   // A fresh folder, not a test folder: everything but the people.

@@ -13,7 +13,6 @@
       "about": "The library: publishing, drafts, versions, retiring, packs, the Test pack, updates and releases",
       "smoke": [
         "l42",
-        "l66",
         "l150"
       ]
     },
@@ -53,7 +52,6 @@
       "about": "Due duties, responsibility centers, escalation ladders, alerts, the email groundwork",
       "smoke": [
         "l85",
-        "l93",
         "l185"
       ]
     },
@@ -447,24 +445,6 @@
     "l63": [
       "editor"
     ],
-    "l64": [
-      "core",
-      "admin",
-      "launcher"
-    ],
-    "l64b": [
-      "core",
-      "launcher"
-    ],
-    "l65": [
-      "core",
-      "admin",
-      "forms"
-    ],
-    "l66": [
-      "definitions",
-      "admin"
-    ],
     "l67": [
       "launcher",
       "forms"
@@ -527,11 +507,6 @@
       "admin",
       "launcher"
     ],
-    "l82": [
-      "admin",
-      "core",
-      "forms"
-    ],
     "l83": [
       "core"
     ],
@@ -574,11 +549,6 @@
       "media",
       "admin",
       "forms"
-    ],
-    "l93": [
-      "alerts",
-      "admin",
-      "launcher"
     ],
     "l100": [
       "core",
@@ -728,10 +698,6 @@
     "l186": [
       "alerts",
       "core"
-    ],
-    "l187": [
-      "admin",
-      "alerts"
     ],
     "l188": [
       "launcher",

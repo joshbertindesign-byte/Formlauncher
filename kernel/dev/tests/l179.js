@@ -31,38 +31,8 @@ const PACK = fs.readFileSync(path.join(__dirname, '../packs/test-pack/test-pack.
   await w(1500);
   const openAdmin = async sec => { await p.click('.fpe-adminbtn:not(.fpe-helpbtn)'); await w(1500); await p.locator(`button:text-is("${sec}")`).first().click(); await w(1500); await p.waitForFunction(() => !/Loading…/.test((document.querySelector('.fpa-body, .fpe-admin') || document.body).innerText), null, { timeout: 15000 }).catch(() => {}); await w(1500); };
 
-  // The Unused finder.
-  await openAdmin('Clean-up');
   const text = () => p.evaluate(() => { const r = document.querySelector('.ffm-r'); return r ? r.parentElement.parentElement.innerText : ''; });
-  let t = await text();
-  expect('finder heading', /Unused finder/i.test(t), t.slice(0, 300));
-  expect('orphan form listed', /Zz orphan form/.test(t), 'missing');
-  expect('orphan structure listed', /Zz orphan/.test(t) && /zz-orph/.test(t), 'missing');
-  expect('orphan function listed', /ZzOrphFn/.test(t), 'missing');
-  expect('why shown', /On no terminal or group/.test(t) && /No form saves to or reads it/.test(t), 'no why');
-  expect('launcher-named form excluded', !/Zz named form/.test(t), 'listed');
-  expect('kind groups', /Forms/i.test(t) && /Structures/i.test(t) && /Formulas/i.test(t), 'groups');
-  // Retire one.
-  const row = p.locator('.ffm-r:has-text("Zz orphan form")').first();
-  await row.click().catch(() => {}); await w(500);
-  await p.locator('button.small:text-is("Retire")').first().click(); await w(2500);
-  const st = await p.evaluate(() => ({ retired: (FP.defs.get('form', 'zz-orph-form') || {}).retired }));
-  expect('retired', st.retired === true, st);
-  t = await text();
-  expect('row disappeared', !/Zz orphan form/.test(t), 'still listed');
-  // Retire all shown in a group (confirmation lists names; the dialog is accepted).
-  let asked = '';
-  p.removeAllListeners('dialog'); p.on('dialog', d => { asked = d.message(); d.accept().catch(() => {}); });
-  await p.evaluate(async () => { await FP.defs.publish('structure', 'zz-orph2', { sites: ['all'], label: 'Zz orphan two', kind: 'list', roles: { active: 'active' }, itemId: { label: 'Id', made: 'entered' }, containers: { active: {} } }, { note: 'l179' }); });
-  await openAdmin('Clean-up');
-  const all = p.locator('.ffm-r:has-text("retire all")').first();
-  if (await all.count()) { await all.click(); await w(2500); }
-  else bad.push('no retire-all row');
-  expect('confirm lists names', /Zz orphan/.test(asked) && /Zz orphan two/.test(asked), asked);
-  const gone = await p.evaluate(() => ['zz-orph', 'zz-orph2'].map(i => (FP.defs.get('structure', i) || {}).retired));
-  expect('both structures retired', gone.every(Boolean), gone);
-  t = await text();
-  expect('structures group empties', !/Zz orphan two/.test(t), 'still listed');
+  let t;
 
   // Launchers: the shortcut to the retired form is flagged and repointed.
   await openAdmin('Launchers');

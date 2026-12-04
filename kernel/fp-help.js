@@ -180,7 +180,7 @@
           ['User', 'Fills in the forms of the terminal they are at.'],
           ['Supervisor', 'Fills in any form at the site; approves what waits for approval.'],
           ['Publisher', 'Makes and publishes forms, structures and functions, and their media; sets which forms each group and terminal has.'],
-          ['Admin', 'Everything: people and roles, sites, updates, records, clean-up.'],
+          ['Admin', 'Everything: people and roles, updates, records, health, reports.'],
         ] },
         { h: 'Terminal groups and terminals', list: [
           'A group is terminals at one site that run the same forms, e.g. Production presses: T01–T05. A terminal is in one group at most.',

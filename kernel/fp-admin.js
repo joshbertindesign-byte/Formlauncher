@@ -6,8 +6,8 @@
  *   Launcher files  one per launchable form, latest or pinned to a version; files whose form is gone
  *   Updates         the release running, the kept ones to go back to, release zips waiting in updates/
  *   Records         saved records of a structure, newest first: view as on paper, print, correct with a reason
- *   Packs (0.43)    definitions and starting records in one file: install one made elsewhere, or make one
- *   Clean-up        what is left from sessions (removed in 0.36): structures, forms and session types
+ *   (Packs, Clean-up, Responsibility, Email, Stress test and Purge were taken out in the 3 Dec 2026 trim; the pack
+ *   reader/installer below stays only as the tests' way to load sample data, FP.packs.)
  *
  * People, sites, terminal groups and terminals (0.41) are on the editor's map; FP.editor.places.pane
  * paints the settings of the one clicked.
@@ -111,15 +111,6 @@
   .fpa .fpa-fix .ffe-set input,.fpa .fpa-fix .ffe-set select{width:100%}
   .fpa .fpa-was{font-size:var(--fs-xs);color:var(--muted)}
 
-  /* responsibility rehearsal, test folder */
-  .fpa .fpa-reh{margin-top:var(--sp-5);padding-top:var(--sp-4);border-top:1px solid var(--line)}
-  .fpa .fpa-reh-clock{font-weight:700;font-size:var(--fs-entry);margin:var(--sp-2) 0;font-variant-numeric:tabular-nums}
-  .fpa .fpa-reh-state{display:flex;flex-direction:column;gap:6px}
-  .fpa .fpa-reh-slot,.fpa .fpa-reh-alert{padding:var(--sp-2) 10px;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--surface)}
-  .fpa .fpa-reh-slot.late{border-color:var(--warn);background:var(--k-inv-t)}.fpa .fpa-reh-slot.due{border-color:var(--accent);background:var(--accent-t)}
-  .fpa .fpa-reh-alert{border-color:var(--bad);background:var(--surface);font-weight:600}.fpa .fpa-reh-alert.acked{border-color:var(--line);font-weight:400}.fpa .fpa-reh-alert.done{background:var(--k-runs-t);border-color:var(--good);font-weight:400}
-  .fpa .fpa-reh-vps{display:flex;flex-direction:column;gap:6px}.fpa .fpa-reh-vps .fpa-row{flex-wrap:wrap;align-items:center}
-  .fpa .fpa-reh-steps{margin:0;padding-left:20px;line-height:1.6}
   .fpa .fpa-test{display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-start;max-width:760px}.fpa .fpa-test h3{margin-top:0}
   .fpa .fpa-test .fpa-state{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3);margin:0 0 var(--sp-2)}.fpa .fpa-test .fpa-state h3{margin:0;font-size:var(--fs-lg);font-weight:650;letter-spacing:0;text-transform:none;color:var(--fg)}
   .fpa.fpe .fpa-datafolder button.small{min-height:48px;padding:6px 18px}
@@ -168,7 +159,7 @@
   function injectCss() { if (document.getElementById('fp-admin-css')) return; const s = el('style'); s.id = 'fp-admin-css'; s.textContent = CSS; document.head.appendChild(s); }
 
   // People, sites and terminals are on the editor's map (0.41); their settings open from it (FP.editor.places).
-  const SECTIONS = [['launchers', 'Launchers'], ['updates', 'Updates'], ['records', 'Records'], ['due', 'Responsibility'], ['email', 'Email'], ['speed', 'Speed'], ['packs', 'Packs'], ['cleanup', 'Clean-up'], ['health', 'Health'], ['reports', 'Reports'], ['test', 'Test folder'], ['stress', 'Stress test'], ['purge', 'Purge all data']];
+  const SECTIONS = [['launchers', 'Launchers'], ['updates', 'Updates'], ['records', 'Records'], ['speed', 'Speed'], ['health', 'Health'], ['reports', 'Reports'], ['test', 'Test folder']];
   const NEVER = /^$never/;
   const set = (label, help, node) => { const w = el('div', 'ffe-set'); const h = el('span', null, label + ' '); if (help) h.appendChild(el('em', null, '· ' + help)); w.append(h, node); return w; };
   const ago = iso => {
@@ -598,95 +589,6 @@
     return wrap;
   }
 
-  /* ---------- Clean-up: what is left from sessions (removed in 0.36) ----------
-   * Session types are retired; structures that still name sessions get a new version without them (and, for
-   * a shift with a time table, a calculated value worked out from the save time by a function made from that
-   * table); forms that ask to read something every shift ask every 12 hours instead. Saved entries keep their
-   * old session references: nothing is rewritten. */
-  const hoursOf = t => { const [h, m] = String(t).split(':').map(Number); return Math.round((h + (m || 0) / 60) * 10000) / 10000; };
-  const quoteF = v => '"' + String(v).replace(/"/g, '""') + '"';   // a quote inside a formula's text is doubled
-  // A formula giving the row of a time table a time falls in: IF(AND(HOUR(at) >= 6, HOUR(at) < 14), "1", …).
-  function tableFormula(rows) {
-    return rows.reduceRight((rest, r) => {
-      const a = hoursOf(r.start), b = hoursOf(r.end);
-      const cond = a < b ? `AND(HOUR(at) >= ${a}, HOUR(at) < ${b})` : `OR(HOUR(at) >= ${a}, HOUR(at) < ${b})`;
-      return `IF(${cond}, ${quoteF(r.value)}, ${rest})`;
-    }, '""');
-  }
-  const capital = s => s.replace(/(^|[-_])([a-z])/g, (_, __, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '');
-  function leftovers() {
-    const types = FP.defs.list('session-type').filter(d => !d.retired);
-    const structures = FP.defs.list('structure').filter(d => !d.retired && d.def && d.def.sessions && Object.keys(d.def.sessions).length);
-    const forms = FP.defs.list('form').filter(d => !d.retired && Array.isArray(d.def && d.def.acknowledge) && d.def.acknowledge.some(a => a && a.every === 'shift'));
-    // A time table on a type a structure used as a fallback becomes a function and a calculated value.
-    const tableOf = name => { const t = FP.defs.get('session-type', name); const fb = t && t.def && t.def.fallback; return fb && fb.type === 'timeTable' && Array.isArray(fb.rows) && fb.rows.length ? fb.rows : null; };
-    const plans = structures.map(d => {
-      const calc = [];
-      Object.entries(d.def.sessions).forEach(([name, raw]) => {
-        const mode = raw && typeof raw === 'object' ? raw.mode : raw;
-        const rows = mode === 'fallback' ? tableOf(name) : null;
-        const taken = (d.def.containers && name in d.def.containers) || (d.def.calculated && name in d.def.calculated);
-        if (rows && !taken) calc.push({ name, rows, fn: capital(name) + 'At', formula: tableFormula(rows) });
-      });
-      return { doc: d, calc };
-    });
-    return { types, structures, forms, plans };
-  }
-  async function ensureFunction(c) {
-    let name = c.fn, k = 2;
-    for (;;) {
-      const d = FP.defs.get('function', name);
-      if (!d || d.retired) break;
-      if (d.def && d.def.formula === c.formula) return name;
-      name = c.fn + k++;
-    }
-    await FP.defs.publish('function', name, { label: `${c.name.replace(/^./, x => x.toUpperCase())} at a time`, output: 'text', inputs: [{ name: 'at', type: 'date' }], formula: c.formula, sites: ['all'] },
-      { note: `Made from the ${c.name} session type's time table (sessions were removed in 0.36)` });
-    return name;
-  }
-  async function fixStructure(plan, withCalc) {
-    const d = FP.defs.get('structure', plan.doc.id);
-    const def = JSON.parse(JSON.stringify(d.def));
-    delete def.sessions;
-    if (withCalc) for (const c of plan.calc) {
-      const fn = await ensureFunction(c);
-      def.calculated = Object.assign({}, def.calculated || {}, { [c.name]: { fn, inputs: { at: '$firstAt' } } });
-    }
-    await FP.defs.publish('structure', d.id, def, { basedOn: d.version, note: 'Sessions taken out (0.36)' + (withCalc && plan.calc.length ? `; ${plan.calc.map(c => c.name).join(', ')} worked out from the save time` : '') });
-  }
-  async function fixForm(doc) {
-    const d = FP.defs.get('form', doc.id);
-    const def = JSON.parse(JSON.stringify(d.def));
-    def.acknowledge.forEach(a => { if (a && a.every === 'shift') { a.every = 'hours'; a.hours = 12; } });
-    await FP.defs.publish('form', d.id, def, { basedOn: d.version, note: 'Read every 12 hours instead of every shift (0.36)' });
-  }
-  const retireType = doc => FP.defs.retire('session-type', doc.id, { basedOn: FP.defs.get('session-type', doc.id).version, note: 'Sessions were removed in 0.36' });
-
-  /* Records a sub-form saved on its own (0.40) that point at a master record that doesn't exist. */
-  async function subOrphans() {
-    const out = [];
-    const seen = new Set();
-    for (const d of FP.defs.list('form').filter(x => !x.retired && x.def && Array.isArray(x.def.subforms))) {
-      for (const sf of d.def.subforms) {
-        if (!sf || sf.saves !== 'own') continue;
-        for (const src of (Array.isArray(sf.sources) ? sf.sources : [])) {
-          if (!src || !src.structure || seen.has(`${d.id}|${sf.name}|${src.structure}`)) continue;
-          seen.add(`${d.id}|${sf.name}|${src.structure}`);
-          const data = await FP.current.load(src.structure).catch(() => null);
-          if (!data) continue;
-          for (const r of data.rows) {
-            if (!r.form || r.form.id !== d.id || r.form.sub !== sf.name) continue;
-            for (const [role, ref] of Object.entries(r.refs || {})) {
-              if (typeof ref !== 'string' || !FP.structures.get(role)) continue;
-              if (!(await FP.current.item(role, ref).catch(() => null))) out.push({ structure: src.structure, id: r.item.id, form: d.def.title || d.id, sub: sf.label || sf.name, role, ref, at: r.writtenAt, userId: r.userId });
-            }
-          }
-        }
-      }
-    }
-    return out;
-  }
-
   /* ---------- Health (0.73): check the data folder, restore the whole share from a backup ---------- */
   const healthState = {};
   async function healthPart(again) {
@@ -970,96 +872,8 @@
     return wrap;
   }
 
-  /* ---------- Purge all data (0.44.5) ----------
-   * Clears the data folder down to the people: every definition (forms, structures, functions, sub-forms
-   * with them, older kinds), drafts, every saved record (structures' items, submissions, read-first
-   * confirmations, approvals, sites, terminal groups and settings), what waits for approval, the terminal
-   * list, launcher files, and the signatures, photos and files forms captured. Kept: users and their
-   * sign-ins, the releases (runtime, updates, launch.html) and files you put in the media folder yourself. */
-  const PURGE_KEEP_DATA = new Set(['users', 'sign-ins']);
-  /* Purge works only on a folder marked as a test folder (0.45): a file with this name at its top, put there by
-   * hand in File Explorer. A production folder never has it, so its records can't be purged from the app. */
   const TEST_MARK = FP.folder.TEST_MARK;
   const isTestFolder = () => FP.folder.isTest();
-  const PURGE_DIRS = ['library', 'drafts', 'approvals', '_terminals', '_stats', 'launchers'];
-  async function purgeAll() {
-    if (!(await FP.users.can('admin'))) throw new Error('Only an admin can purge the data.');
-    if (!(await isTestFolder())) throw new Error(`Purge is off: this isn't marked as a test folder. Records here are kept for audit. On a test copy, put a file named "${TEST_MARK}" at the top of the folder first.`);
-    const st = FP.outbox.status();
-    if (st.pending > 0) throw new Error(`${st.pending} record${st.pending === 1 ? ' is' : 's are'} still waiting to save on this computer. Let them save first (the dot in the bar), then purge.`);
-    const root = FP.folder.handle;
-    if (!root) throw new Error('No data folder connected.');
-    const gone = { structures: 0, folders: 0, captured: 0 };
-    const rm = async (dir, name) => { try { await dir.removeEntry(name, { recursive: true }); return true; } catch (e) { if (e && e.name === 'NotFoundError') return false; throw e; } };
-    // Saved records: every structure's folder in data, but the people's.
-    const data = await FP.folder.dir(['data'], false).catch(() => null);
-    if (data) {
-      const names = [];
-      for await (const [name, h] of data.entries()) if (h.kind === 'directory' && !PURGE_KEEP_DATA.has(name)) names.push(name);
-      for (const n of names) if (await rm(data, n)) gone.structures++;
-    }
-    // Definitions, drafts, approvals, the terminal list, launcher files.
-    for (const n of PURGE_DIRS) if (await rm(root, n)) gone.folders++;
-    // What forms captured; files put in media by hand stay.
-    const media = await FP.folder.dir(['media'], false).catch(() => null);
-    if (media) for (const n of Object.values(FP.media.CAPTURE_DIRS)) if (await rm(media, n)) gone.captured++;
-    // Drafts must be gone: a folder OneDrive is still syncing can survive removeEntry, so take each one out too.
-    for (const d of await FP.defs.drafts.list().catch(() => [])) await FP.defs.drafts.remove(d.kind, d.id);
-    const left = await FP.defs.drafts.list().catch(() => []);
-    if (left.length) throw new Error(`Purged, but ${left.length} draft${left.length === 1 ? '' : 's'} couldn't be deleted (${left.map(d => d.id).join(', ')}). Close the editor on other computers and purge again.`);
-    // This computer's copies.
-    for (const k of ['defsCache', 'sitesCache']) await FP.kv.del(k).catch(() => {});
-    if (FP.current && FP.current.clearCache) FP.current.clearCache();
-    await FP.defs.load().catch(() => {});
-    window.dispatchEvent(new CustomEvent('fp-drafts'));   // the map's list of drafts
-    if (FP.editor.refreshMap) await FP.editor.refreshMap().catch(() => {});
-    return gone;
-  }
-  FP.editor.purgeAll = purgeAll;
-
-  async function purgePart(again) {
-    const testFolder = await isTestFolder();
-    return view({
-      build(a, box) {
-        a.head(box, 'Purge all data', testFolder ? 'for clearing out test data; it can\'t be undone' : 'off: this folder isn\'t marked as a test folder');
-        if (!testFolder) {
-          a.row(box, { key: 'purge-off', depth: 1, color: 'var(--d-n-42)', glyph: 'lock', title: () => 'Purge is off for this folder', sub: () => 'records here are kept for audit',
-            props: p => p.appendChild(el('p', 'ffe-note', 'Purge clears every record, and nothing in a production folder may be deleted. To use it on a test copy of the folder, mark that copy as a test folder (Admin > Test folder), then come back here.')) });
-          return;
-        }
-        a.row(box, { key: 'purge', depth: 1, color: 'var(--d-red-40)', glyph: 'alert', title: () => 'Purge all data…', sub: () => 'everything but the people', tags: () => [a.tag('can\'t be undone', 'var(--d-red-92)')],
-          props: p => {
-            const w = el('div', 'fpa-warn');
-            w.appendChild(el('b', null, 'This deletes from the data folder, for every terminal:'));
-            const ul = el('ul');
-            ['Every form, structure and function, older kinds and drafts', 'Every saved record: items of every structure, submissions, read-first confirmations, approval decisions', 'What waits for approval', 'Sites, terminal groups, terminal settings and the terminal list', 'Launcher files for single forms', 'Signatures, photos and files forms saved (media/signatures, photos, files)']
-              .forEach(t => ul.appendChild(el('li', null, t)));
-            w.appendChild(ul);
-            w.appendChild(el('b', null, 'Kept:'));
-            const ul2 = el('ul');
-            ['Users, their roles and PINs, and their sign-ins', 'Releases: runtime, updates and launch.html', 'Files you put in the media folder yourself (setup sheets, procedures…)'].forEach(t => ul2.appendChild(el('li', null, t)));
-            w.appendChild(ul2);
-            p.appendChild(w);
-            p.appendChild(el('p', 'ffe-note', 'Close the launchers on other computers first: one that still has records waiting to save writes them back afterwards. Each terminal is set up again (its ID and site) the next time its launcher opens.'));
-            const ti = input('', { placeholder: 'type PURGE', autocomplete: 'off' });
-            const go = btn('Purge all data', 'primary', () => {
-              if (ti.value.trim() !== 'PURGE') { FP.editor.ui.toast('Type PURGE in the box first.', true); return; }
-              if (!confirm('Purge all data? Every form, structure, record, site and terminal is deleted. Only the people are kept. This can\'t be undone.')) return;
-              go.disabled = true;
-              act(() => purgeAll(), g => `Purged: ${g.structures} structure${g.structures === 1 ? '' : 's'} of records, ${g.folders} folder${g.folders === 1 ? '' : 's'} of definitions and settings, ${g.captured} folder${g.captured === 1 ? '' : 's'} of captured files. The people are kept.`, again).then(() => { go.disabled = false; });
-            });
-            go.classList.add('fpa-danger');
-            const r = el('div', 'fpa-row'); r.append(ti, go);
-            p.appendChild(r);
-          } });
-      },
-      right(prev) {
-        header(prev, 'Purging');
-        prev.appendChild(side('Purge clears the data folder down to the people, for a fresh start after testing. There is no undo and no copy is kept: if OneDrive keeps version history or a recycle bin for the folder, that is the only way back.'));
-      },
-    });
-  }
-
 
   /* ---------- Packs (0.43): definitions and starting records in one file ----------
    * { fp: 'pack', v: 1, name, note, madeAt, kernel, definitions: [{ kind, id, def }], items: { structure: [{ id, values }] },
@@ -1356,230 +1170,6 @@
   }
   FP.packs = { read: readPack, plan: packPlan, install: installPack, make: makePack, isTestFolder };
 
-  async function packsPart(again, st) {
-    const structures = FP.defs.list('structure').filter(d => !d.retired && !FP.defs.isBuiltIn('structure', d.id));
-    let plan = null;
-    if (st.pack) plan = await packPlan(st.pack).catch(e => ({ error: e.message }));
-    return view({
-      build(a, box) {
-        a.head(box, 'Install a pack', 'definitions and starting records made elsewhere, in one file');
-        a.row(box, { key: 'pick', depth: 1, color: 'var(--d-blue-50)', glyph: 'box', tone: null, tags: () => (st.pack ? [pill(`${st.pack.definitions.length} definitions`), pill(`${Object.values(st.pack.items).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0)} items`)] : []), title: () => (st.pack ? `${st.pack.name || 'Pack'}` : 'Choose a pack file…'), sub: () => (st.pack ? `${st.pack.definitions.length} definitions · ${Object.values(st.pack.items).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0)} items${st.pack.note ? ' · ' + st.pack.note : ''}` : 'a .json file made with Make a pack'),
-          props: p => {
-            const i = input('', { type: 'file' }); i.accept = '.json,application/json';
-            i.onchange = async () => { const f = i.files && i.files[0]; if (!f) return; try { st.pack = readPack(await f.text()); again(); } catch (e) { toast(e.message, true); } };
-            p.appendChild(set('Pack file', 'made with Make a pack, here or in another data folder', i));
-          } });
-        if (plan && plan.error) box.appendChild(el('div', 'fpe-warn', plan.error));
-        if (plan && !plan.error) {
-          const tagOf = h => ({ new: ['new', 'var(--d-green-95)'], changed: ['replaces the one here', 'var(--d-amber-96)'], same: ['already here', 'var(--d-n-95)'], 'built-in': ['built in: skipped', 'var(--d-n-95)'] })[h];
-          PACK_KINDS.forEach(k => plan.defs.filter(d => d.kind === k).forEach(d => a.row(box, { key: `d:${k}/${d.id}`, depth: 2, shape: { function: 'function', structure: 'structure', form: 'form', report: 'form' }[k], glyph: { function: 'fn', structure: 'table', form: 'doc', report: 'doc' }[k], tone: k === 'form' ? FP.kinds.formLook(d.def).tone : null, color: { function: 'var(--d-violet-43)', structure: 'var(--d-teal-45)', form: 'var(--d-blue-50)', report: 'var(--d-blue-50)' }[k],
-            title: () => (d.def.title || d.def.label || d.id), sub: () => `${FP.defs.LABELS[k]} ${d.id}${d.cur ? ` · here: version ${d.cur.version}` : ''}`, tags: () => [a.tag(...tagOf(d.how))] })));
-          plan.items.forEach(it => a.row(box, { key: 'i:' + it.structure, depth: 2, color: 'var(--d-amber-47)', shape: 'structure', glyph: 'table', tone: null, title: () => `${it.structure}: ${it.all} item${it.all === 1 ? '' : 's'}`,
-            sub: () => (it.add.length ? `${it.add.length} new; ${it.all - it.add.length} already here (left as they are)` : 'all already here'), tags: () => [a.tag(it.add.length ? `${it.add.length} to add` : 'nothing to add', it.add.length ? 'var(--d-green-95)' : 'var(--d-n-95)')] }));
-          // Where the forms go (0.52): sites, groups, terminals, and people for a test folder.
-          const su = plan.setup;
-          const sTag = r => a.tag(...({ new: ['new', 'var(--d-green-95)'], changes: ['brought up to the pack', 'var(--d-amber-96)'], same: ['already here', 'var(--d-n-95)'], skipped: ['left out: not a test folder', 'var(--d-n-95)'] })[r.how]);
-          const setupRows = su.sites.length + su.groups.length + su.terminals.length + su.people.length + (su.centers || []).length;
-          if (setupRows) {
-            a.head(box, 'Where the forms go', su.test ? 'sites, terminal groups and terminals; people too, as this is a test folder' : 'sites, terminal groups and terminals; no people, as this isn\'t a test folder');
-            su.sites.forEach(r => a.row(box, { key: 's:' + r.x.id, depth: 2, color: 'var(--d-teal-45)', shape: 'place', glyph: 'pin', tone: null, title: () => r.x.name || r.x.id, sub: () => `site ${r.x.id}`, tags: () => [sTag(r)] }));
-            su.groups.forEach(r => a.row(box, { key: 'g:' + r.x.site + ':' + r.x.name, depth: 2, color: 'var(--d-n-48)', shape: 'place', glyph: 'screen', tone: null, title: () => r.x.name,
-              sub: () => [`group at ${r.x.site}`, `${(r.x.forms || []).length} forms`, (r.x.terminals || []).length ? (r.x.terminals || []).join(', ') : 'no terminals', r.x.homeForm && r.x.homeForm !== 'none' ? `home ${r.x.homeForm}` : null, r.x.view ? `${r.x.view} view` : null, r.x.signIn === 'supervisors' ? 'supervisors sign in' : null, r.diff && r.diff.length ? `changes ${r.diff.join(', ')}` : null].filter(Boolean).join(' · '),
-              tags: () => [sTag(r)] }));
-            su.terminals.forEach(r => a.row(box, { key: 't:' + r.id, depth: 2, color: 'var(--d-n-36)', shape: 'place', glyph: 'screen', tone: null, title: () => `${r.id}${r.x.name ? ' ' + r.x.name : ''}`,
-              sub: () => [`terminal${r.x.site ? ' at ' + r.x.site : ''}`, `${(r.x.forms || []).length} forms`, r.inGroup ? `in ${r.inGroup.name} here: its group's forms count` : null, r.diff && r.how === 'changes' ? `changes ${r.diff.join(', ')}` : null].filter(Boolean).join(' · '), tags: () => [sTag(r)] }));
-            su.people.forEach(r => a.row(box, { key: 'p:' + r.x.name, depth: 2, color: 'var(--d-violet-45)', glyph: 'user', tone: null, title: () => r.x.name, sub: () => `${(r.x.roles || ['user']).join(', ')}${r.x.pin ? ' · with the pack\'s PIN' : ' · PIN 918273, changed at first sign-in'}`, tags: () => [sTag(r)] }));
-            (su.centers || []).forEach(r => a.row(box, { key: 'c:' + r.x.name, depth: 2, color: 'var(--d-teal-45)', shape: 'place', glyph: 'pin', tone: null, title: () => r.x.name, sub: () => `responsibility center · ${(r.x.duties || []).length} dut${(r.x.duties || []).length === 1 ? 'y' : 'ies'}`, tags: () => [sTag(r)] }));
-          }
-          const setupN = su.sites.filter(r => r.how === 'new').length + su.groups.filter(r => r.how !== 'same').length + su.terminals.filter(r => r.how !== 'same').length + su.people.filter(r => r.how === 'new').length + (su.centers || []).filter(r => r.how === 'new').length;
-          const n = plan.defs.filter(d => d.how === 'new' || d.how === 'changed').length, m = plan.items.reduce((x, it) => x + it.add.length, 0);
-          a.addRow(box, '+install', n + m + setupN ? `+ install: ${n} definition${n === 1 ? '' : 's'}, ${m} item${m === 1 ? '' : 's'}${setupN ? `, ${setupN} site, group, terminal or person change${setupN === 1 ? '' : 's'}` : ''}` : '+ nothing to install: it is all here', 0, null, () => {
-            if (!(n + m + setupN)) return;
-            if (!confirm(`Install ${st.pack.name || 'the pack'}? ${n} definition${n === 1 ? ' is' : 's are'} published (a changed one gets a new version; History can go back) and ${m} item${m === 1 ? ' is' : 's are'} added, saved by you.`)) return;
-            act(() => installPack(st.pack), r => `Installed: ${r.defs} definition${r.defs === 1 ? '' : 's'} published, ${r.items} item${r.items === 1 ? '' : 's'} added${r.same ? `, ${r.same} already here` : ''}${r.setup ? `; ${r.setup.sites} site${r.setup.sites === 1 ? '' : 's'}, ${r.setup.groups} group${r.setup.groups === 1 ? '' : 's'}, ${r.setup.terminals} terminal${r.setup.terminals === 1 ? '' : 's'}${r.setup.people ? `, ${r.setup.people} ${r.setup.people === 1 ? 'person' : 'people'}` : ''}${r.setup.centers ? `, ${r.setup.centers} responsibility center${r.setup.centers === 1 ? '' : 's'}` : ''} set up` : ''}${r.library && (r.library.entries || r.library.tags) ? `; ${r.library.entries} media library entr${r.library.entries === 1 ? 'y' : 'ies'} added` : ''}.${r.library && r.library.notCarried.length ? ` Not carried (add the file to media/library by hand): ${r.library.notCarried.join(', ')}.` : ''}`, () => { st.pack = null; return again(); });
-          });
-        }
-        a.head(box, 'Make a pack', 'every form, structure and function published here, and the items of the structures you tick');
-        a.row(box, { key: 'make', depth: 1, color: 'var(--d-teal-45)', glyph: 'box', tone: null, tags: () => [pill(`${FP.defs.list().filter(d => PACK_KINDS.includes(d.kind) && !d.retired && !FP.defs.isBuiltIn(d.kind, d.id)).length} definitions`)], title: () => 'Make a pack…', sub: () => `${FP.defs.list().filter(d => PACK_KINDS.includes(d.kind) && !d.retired && !FP.defs.isBuiltIn(d.kind, d.id)).length} definitions`,
-          props: p => {
-            const name = input(st.name || '', { placeholder: 'e.g. Production pilot' });
-            name.oninput = () => { st.name = name.value; };
-            p.appendChild(set('Name', 'shown when someone installs it', name));
-            st.with = st.with || new Set();
-            const ticks = el('div', 'fpa-roles');
-            structures.forEach(d => { const l = el('label'); const c = input('', { type: 'checkbox' }); c.checked = st.with.has(d.id); c.onchange = () => { if (c.checked) st.with.add(d.id); else st.with.delete(d.id); }; l.append(c, document.createTextNode(d.def.label || d.id)); ticks.appendChild(l); });
-            p.appendChild(set('With the items of', 'starting records, like a profile list; records saved later are better left out', structures.length ? ticks : el('span', 'fpe-hint', 'No structures yet')));
-            // Where the forms go (0.52).
-            if (st.setup == null) st.setup = true;
-            const sl = el('label', 'ffe-check'); const sc = input('', { type: 'checkbox' }); sc.checked = st.setup; sc.onchange = () => { st.setup = sc.checked; again(); };
-            sl.append(sc, document.createTextNode('Sites, terminal groups and terminals, with their forms and settings'));
-            const pl = el('label', 'ffe-check'); const pc = input('', { type: 'checkbox' }); pc.checked = !!st.people; pc.disabled = !st.setup; pc.onchange = () => { st.people = pc.checked; again(); };
-            pl.append(pc, document.createTextNode('People, for a test folder: everyone gets the PIN below'));
-            const pin = input(st.pin || '', { placeholder: '6 digits', inputMode: 'numeric', autocomplete: 'off' }); pin.maxLength = 6; pin.oninput = () => { st.pin = pin.value; };
-            const sw = el('div'); sw.append(sl, pl); if (st.people) sw.appendChild(pin);
-            p.appendChild(set('Where the forms go', 'installed on another folder, it sets up the same sites, groups and terminals; people only go into a test folder', sw));
-            p.appendChild(btn('Download the pack', 'primary', () => act(async () => {
-              if (st.people && !/^\d{6}$/.test(String(st.pin || ''))) throw new Error('Give the people a 6-digit PIN for the test folder.');
-              const pack = await makePack({ name: st.name, structures: Array.from(st.with), setup: st.setup, people: st.people, pin: st.pin });
-              const blob = new Blob([JSON.stringify(pack, null, 1)], { type: 'application/json' });
-              const an = el('a'); an.href = URL.createObjectURL(blob); an.download = `${String(st.name || 'pack').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'pack'}.json`;
-              document.body.appendChild(an); an.click(); setTimeout(() => { URL.revokeObjectURL(an.href); an.remove(); }, 1000);
-              return pack;
-            }, pk => `Pack made: ${pk.definitions.length} definitions, ${Object.values(pk.items).reduce((x, l) => x + l.length, 0)} items.`)));
-          } });
-      },
-      right(prev) {
-        header(prev, 'Packs');
-        prev.appendChild(side('A pack carries forms, structures and functions, and the items of the structures you choose, from one data folder to another: a pilot built on a test folder, installed on the real one.',
-          el('h4', null, 'Installing'), 'Each definition is published here: a new one, or a new version of one that differs (History can go back). Items already here are left as they are; new ones are added as saved by you. Nothing is deleted.',
-          el('h4', null, 'Where the forms go'), 'A pack can carry its sites, terminal groups and terminals in no group, with their forms, home form, view and who signs in. Installing adds what isn\'t here and brings a group or terminal of the same name up to the pack\'s settings; a group keeps forms and terminals the pack doesn\'t name. Installing them takes an admin.',
-          el('h4', null, 'People'), 'Only into a folder marked as a test folder, each with the PIN the pack gives, so a pilot can be tried at once. In a real folder they are left out: people are added there one by one, each choosing their own PIN.',
-          el('h4', null, 'Not in a pack'), 'Media files, records saved since, and anyone\'s own PIN.'));
-      },
-    });
-  }
-
-  async function cleanupPart(again) {
-    const L = leftovers();
-    L.rules = [];   // media rules are gone (0.42)
-    L.orphans = await subOrphans().catch(() => []);
-    // Forms written the older ways (0.48): before sources, with a form-level Name of its saves, or Open / Apply buttons.
-    L.older = FP.defs.list('form').filter(d => !d.retired && d.def && (!Array.isArray(d.def.sources) || d.def.action));
-    L.opens = FP.defs.list('form').filter(d => !d.retired && d.def && (d.def.buttons || []).some(b => b && (b.action === 'open' || b.action === 'apply')));
-    // Forms set to home (before 0.51): the terminal or group picks its home form now.
-    L.homes = FP.defs.list('form').filter(d => !d.retired && d.def && d.def.home);
-    const hGroups = L.homes.length ? await FP.groups.list().catch(() => []) : [];
-    const hTerms = L.homes.length ? await FP.groups.terminals().catch(() => new Map()) : new Map();
-    const lone = id => !hGroups.some(g => g.terminals.includes(id));
-    const homeTargets = d => hGroups.filter(g => g.forms.includes(d.id) && g.homeForm == null).map(g => ({ kind: 'group', id: g.id, name: g.name }))
-      .concat(Array.from(hTerms.values()).filter(t => lone(t.id) && t.forms.includes(d.id) && t.homeForm == null).map(t => ({ kind: 'terminal', id: t.id, name: t.id + (t.name ? ' ' + t.name : '') })));
-    const moveHome = async d => {
-      const to = homeTargets(d);
-      for (const x of to) {
-        if (x.kind === 'group') await FP.groups.update(x.id, { homeForm: d.id });
-        else await FP.groups.setTerminal(x.id, { homeForm: d.id });
-        const g = hGroups.find(y => y.id === x.id); if (g) g.homeForm = d.id;
-        const t = hTerms.get(x.id); if (t && x.kind === 'terminal') t.homeForm = d.id;
-      }
-      const def = JSON.parse(JSON.stringify(d.def)); delete def.home;
-      await FP.defs.publish('form', d.id, def, { basedOn: d.version, note: `Home screen moved to ${to.length ? to.map(x => x.name).join(', ') : 'no terminal'} (0.51)` });
-      return to.length;
-    };
-    // The Unused finder (0.66): definitions nothing active uses. A form a launcher shortcut names counts as in use.
-    const named = new Set((await FP.launchers.list().catch(() => [])).map(f => f.form).filter(Boolean));
-    const U = (await FP.defs.unused().catch(() => [])).filter(u => !(u.kind === 'form' && named.has(u.id)));
-    const canRetire = !!(FP.users && await FP.users.can(FP.defs.publishRole).catch(() => false));
-    const retireOne = async u => { await FP.defs.retire(u.kind, u.id, { note: 'Unused: retired from Admin > Clean-up' }); };
-    const calcOn = new Map(L.plans.map(p => [p.doc.id, true]));
-    const none = !L.types.length && !L.structures.length && !L.forms.length && !L.rules.length && !L.orphans.length && !L.older.length && !L.opens.length && !L.homes.length;
-    return view({
-      build(a, box) {
-        if (none) { a.head(box, 'Nothing to clean up', 'nothing is left from sessions'); box.appendChild(el('p', 'ffe-note', 'No session types, no structures naming sessions, no forms reading something every shift, and no sub-form records left over.')); }
-        a.head(box, 'Unused finder', 'definitions nothing active uses: forms on no terminal and no shortcut, structures no form writes to, functions nothing calls');
-        if (!U.length) box.appendChild(el('p', 'ffe-note', 'Nothing unused.'));
-        [['form', 'Forms'], ['structure', 'Structures'], ['function', 'Formulas']].forEach(([kind, label]) => {
-          const rows = U.filter(u => u.kind === kind);
-          if (!rows.length) return;
-          a.head(box, label, `${rows.length} unused`);
-          rows.forEach(u => a.row(box, { key: 'u:' + kind + ':' + u.id, depth: 1, color: 'var(--d-n-66)', tone: null, shape: { form: 'form', structure: 'structure', function: 'function' }[kind], glyph: { form: 'doc', structure: 'table', function: 'fn' }[kind], tags: () => [pill('unused', null)], title: () => u.name,
-            sub: () => `${u.id} · ${u.why}`,
-            props: p => {
-              if (canRetire) p.appendChild(btn('Retire', 'small', () => act(() => retireOne(u), `${u.name} is retired.`, again)));
-              else p.appendChild(el('p', 'ffe-note', 'Only a publisher can retire it.'));
-            } }));
-          if (canRetire && rows.length > 1) a.addRow(box, '+retire:' + kind, `+ retire all ${rows.length} shown`, 0, null, () => {
-            if (!confirm(`Retire ${rows.length} ${label.toLowerCase()}? ${rows.map(u => u.name).join(', ')}. An admin can reinstate them.`)) return;
-            act(async () => {
-              let n = 0;
-              for (const u of rows) { try { await retireOne(u); n++; } catch (e) { if (!n) throw e; throw new Error(`${n} retired, then ${u.name}: ${e.message}`); } }
-              return n;
-            }, n => `${n} retired.`, again);
-          });
-        });
-        if (L.older.length) {
-          a.head(box, 'Older forms', 'written before sources, or naming their saves on the form: each gets a new version that saves the same way');
-          const upgradeOne = async d => {
-            const u = FP.sources.upgrade(d.def);
-            await FP.defs.publish('form', d.id, u.def, { basedOn: d.version, note: `Brought up to date (0.48): ${u.changes.join('; ')}` });
-          };
-          L.older.forEach(d => a.row(box, { key: 'o:' + d.id, depth: 1, color: 'var(--d-blue-50)', tone: null, glyph: 'doc', title: () => d.def.title || d.id,
-            sub: () => [!Array.isArray(d.def.sources) ? 'before sources' : null, d.def.action ? `its saves are named ${d.def.action} on the form` : null].filter(Boolean).join(' · '),
-            props: p => p.appendChild(btn('Bring it up to date', 'small', () => act(() => upgradeOne(d), `${d.def.title || d.id} is up to date.`, again))) }));
-          if (L.older.length > 1) a.addRow(box, '+older', `+ bring all ${L.older.length} up to date`, 0, null, () => act(async () => { let n = 0; for (const d of L.older) { await upgradeOne(d); n++; } return n; }, n => `${n} form${n === 1 ? '' : 's'} brought up to date.`, again));
-        }
-        if (L.homes.length) {
-          a.head(box, 'Forms set to show on the home screen', 'each terminal or group picks its home form now (0.51): this moves the setting there and takes it off the form');
-          L.homes.forEach(d => a.row(box, { key: 'h:' + d.id, depth: 1, color: 'var(--d-blue-50)', tone: null, glyph: 'doc', title: () => d.def.title || d.id,
-            sub: () => { const to = homeTargets(d); return to.length ? `becomes the home form of ${to.map(x => x.name).join(', ')}` : 'no terminal or group without a home form has it: just taken off the form'; },
-            props: p => p.appendChild(btn('Move it to its terminals', 'small', () => act(() => moveHome(d), n => `${d.def.title || d.id}: the home form of ${n} group${n === 1 ? '' : 's'} or terminal${n === 1 ? '' : 's'} now.`, again))) }));
-        }
-        if (L.opens.length) {
-          a.head(box, 'Open and Apply buttons', 'gone (0.48): these forms keep working, but can\'t be published again until each becomes a sub-form');
-          L.opens.forEach(d => a.row(box, { key: 'b:' + d.id, depth: 1, color: 'var(--d-amber-47)', tone: 'inv', glyph: 'alert', title: () => d.def.title || d.id,
-            sub: () => (d.def.buttons || []).filter(b => b && (b.action === 'open' || b.action === 'apply')).map(b => `${b.label || b.name} (${b.action === 'open' ? `opens ${b.form}` : 'apply'})`).join(', '),
-            props: p => p.appendChild(el('p', 'ffe-note', 'Open the form in the editor, add a sub-form for what the button opened (its fields, and where they save), and point the button at it. Apply buttons go: a sub-form hands its values back by itself.')) }));
-        }
-        if (L.orphans.length) {
-          a.head(box, 'Sub-form records', 'saved on their own, pointing at a record that was never saved');
-          const users = L.users || new Map();
-          L.orphans.forEach((o, i) => a.row(box, { key: 'or:' + i, depth: 1, color: 'var(--d-red-40)', title: () => `${o.structure} ${o.id}`,
-            sub: () => `from ${o.form} › ${o.sub} · points at ${o.ref} (${o.role}), not saved · ${new Date(o.at).toLocaleString()}${users.get(o.userId) ? ' · ' + users.get(o.userId) : ''}`,
-            props: p => p.appendChild(el('p', 'ffe-note', `This record was saved from the sub-form ${o.sub} while ${o.form} was open, and ${o.form} was never saved (or not yet: it may still be open on a terminal). Find it in Records › ${o.structure} to correct it, or save the ${o.role} record it points at.`)) }));
-        }
-        if (L.plans.length) {
-          a.head(box, 'Structures that still name sessions', 'each gets a new version without them');
-          L.plans.forEach(pl => {
-            const d = pl.doc;
-            a.row(box, { key: 's:' + d.id, depth: 1, color: 'var(--d-teal-45)', tone: null, shape: 'structure', glyph: 'table', title: () => (d.def.label || d.id),
-              sub: () => `${d.id} · ${Object.entries(d.def.sessions).map(([t, raw]) => `${t} (${raw && typeof raw === 'object' ? raw.mode : raw})`).join(', ')}${pl.calc.length && calcOn.get(d.id) ? ` · ${pl.calc.map(c => c.name).join(', ')} becomes a calculated value` : ''}`,
-              props: p => {
-                if (pl.calc.length) {
-                  const l = el('label', 'ffe-check'); const c = input('', { type: 'checkbox' }); c.checked = calcOn.get(d.id);
-                  c.onchange = () => { calcOn.set(d.id, c.checked); a.soft(); };
-                  l.append(c, document.createTextNode(`Keep ${pl.calc.map(x => x.name).join(' and ')} as a calculated value, worked out from when each item was first saved`));
-                  p.appendChild(l);
-                  pl.calc.forEach(x => p.appendChild(set(`${x.fn}(at)`, 'a function made from the old time table', el('code', 'fpe-hint', x.formula))));
-                }
-                p.appendChild(btn('Take the sessions out', 'small', () => act(() => fixStructure(pl, calcOn.get(d.id)), `${d.def.label || d.id} no longer names sessions.`, again)));
-              } });
-          });
-        }
-        if (L.forms.length) {
-          a.head(box, 'Forms that ask to read something every shift', 'every 12 hours instead');
-          L.forms.forEach(d => a.row(box, { key: 'f:' + d.id, depth: 1, color: 'var(--d-blue-50)', tone: null, glyph: 'doc', title: () => d.def.title || d.id,
-            sub: () => d.def.acknowledge.filter(x => x && x.every === 'shift').map(x => x.label || x.name).join(', '),
-            props: p => p.appendChild(btn('Read every 12 hours', 'small', () => act(() => fixForm(d), `${d.def.title || d.id} asks every 12 hours.`, again))) }));
-        }
-        if (L.types.length) {
-          a.head(box, 'Session types', 'retired: nothing uses them now');
-          L.types.forEach(d => a.row(box, { key: 't:' + d.id, depth: 1, color: 'var(--d-n-66)', retired: true, glyph: 'doc', title: () => d.id,
-            sub: () => [d.def.label, d.def.fallback && Array.isArray(d.def.fallback.rows) ? `time table ${d.def.fallback.rows.map(r => `${r.value} ${r.start}–${r.end}`).join(', ')}` : null, d.def.within ? `within ${d.def.within}` : null].filter(Boolean).join(' · '),
-            props: p => p.appendChild(btn('Retire it', 'small', () => act(() => retireType(d), `Session type ${d.id} is retired.`, again))) }));
-        }
-        if (L.structures.length + L.forms.length + L.types.length + L.rules.length) a.addRow(box, '+all', '+ clean up everything above', 0, null, () => {
-          const n = L.structures.length + L.forms.length + L.types.length + L.rules.length;
-          if (!confirm(`Clean up ${n} definition${n === 1 ? '' : 's'}? Each gets a new version (History can go back). Saved records are not changed.`)) return;
-          act(async () => {
-            for (const pl of L.plans) await fixStructure(pl, calcOn.get(pl.doc.id));
-            for (const d of L.forms) await fixForm(d);
-            for (const d of L.types) await retireType(d);
-            return n;
-          }, k => `${k} definition${k === 1 ? '' : 's'} cleaned up. Nothing is left from sessions.`, again);
-        });
-      },
-      right(prev) {
-        header(prev, 'What replaced sessions');
-        const dl = el('dl');
-        [['A run', 'An ordinary item of a Runs structure with a status (Running, Done). A form finds the run that is on with a source whose ID is "Found by a rule", e.g. the latest where AND(status = "Running", line = form.line); saving waits until one is running.'],
-          ['A shift', 'Worked out from when a save happened: HOUR(at) in a formula, or a calculated value on the structure. Clean-up turns an old shift time table into a function (ShiftAt) and a calculated value shift, worked out from when each item was first saved.'],
-          ['A lot', 'A value the form saves (a field, or a source of a Lots structure), like anything else.'],
-          ['Read every shift', 'Every so many hours (hours 12 for a 12-hour shift), or every day.']]
-          .forEach(([t, d]) => dl.append(el('dt', null, t), el('dd', null, d)));
-        prev.appendChild(side(dl, el('h4', null, 'Saved records'), 'Nothing saved is changed. Entries saved while sessions were on keep their shift, run and lot references, and the Records part shows them as they were.'));
-      },
-    });
-  }
-
   /* ---------- The page ---------- */
   async function admin(host, opts) {
     opts = opts || {};
@@ -1605,8 +1195,7 @@
     if (!section) { try { section = localStorage.getItem('fpa-section'); } catch (_) { section = null; } }
     if (!shown.some(([k]) => k === section)) section = shown[0][0];
     const recState = {};
-    const packState = {};
-    const BUILD = { launchers: launchersPart, updates: updatesPart, records: again => recordsPart(again, recState), due: duePart, email: emailPart, speed: speedPart, packs: again => packsPart(again, packState), cleanup: cleanupPart, health: healthPart, reports: reportsPart, purge: purgePart, stress: stressPart, test: testPart };
+    const BUILD = { launchers: launchersPart, updates: updatesPart, records: again => recordsPart(again, recState), speed: speedPart, health: healthPart, reports: reportsPart, test: testPart };
     let seq = 0;
     async function paint() {
       tabs.replaceChildren(...shown.map(([k, t]) => btn(t, k === section ? 'on' : '', () => { section = k; try { localStorage.setItem('fpa-section', k); } catch (_) { /* best effort */ } if (opts.onSection) opts.onSection(k); paint(); })));
@@ -1623,246 +1212,14 @@
 
   FP.editor.admin = admin;
 
-  /* ---------- Due (0.54): every form's schedules, and the checks missed in the last two weeks ----------
-   * A miss is kept for good; a supervisor can excuse it with a reason (it stays, marked excused). */
-  async function duePart(again) {
-    const box = el('div');
-    // Responsibility centers (0.56): each one's duties; then forms that still keep their own schedules.
-    const centers = FP.centers ? await FP.centers.list().catch(() => []) : [];
-    box.appendChild(el('h3', null, 'Responsibility centers'));
-    if (!centers.length) box.appendChild(el('p', 'ffe-note', 'None yet. On the map, People › Responsibility centers › + responsibility center (or + Add).'));
-    centers.forEach(c => {
-      const card = el('div', 'fpa-card');
-      const ch = el('div', 'fpa-ch'); ch.append(FP.icons.tile({ glyph: 'pin', shape: 'place', fill: 'plain', size: 32 }), el('b', null, c.name), pill(`${c.duties.length} dut${c.duties.length === 1 ? 'y' : 'ies'}`));
-      card.appendChild(ch);
-      if (!c.duties.length) card.appendChild(el('div', 'ffe-note', 'No duties.'));
-      c.duties.forEach(d => { const r = el('div', 'fpa-duty-row'); r.append(el('span', 'nm', d.name), el('span', 'what', `${FP.due.describe(d)} Done by ${(d.forms || []).map(formTitle).join(' or ')}.`)); card.appendChild(r); });
-      box.appendChild(card);
-    });
-    const users = await FP.users.list().catch(() => []);
-    const away = users.filter(u => u.active && u.awayFrom && (!u.awayTo || u.awayTo >= new Date().toISOString().slice(0, 10)));
-    if (away.length) box.appendChild(el('p', 'ffe-note', `Away (left out of every center): ${away.map(u => `${u.name} ${u.awayFrom}${u.awayTo ? ' to ' + u.awayTo : ' on'}${u.awayNote ? ' (' + u.awayNote + ')' : ''}`).join(' · ')}`));
-    const forms = FP.defs.list('form').filter(d => !d.retired && d.def && Array.isArray(d.def.due) && d.def.due.length);
-    if (forms.length) box.appendChild(el('h3', null, 'Forms with their own schedules (0.54): move them into a center from the form\'s settings'));
-    forms.forEach(d => {
-      const card = el('div', 'fpa-card');
-      const look = FP.kinds.formLook(d.def);
-      const ch = el('div', 'fpa-ch'); ch.append(FP.icons.tile({ glyph: look.glyph, tone: look.tone, size: 32 }), el('b', null, d.def.title || d.id));
-      card.appendChild(ch);
-      d.def.due.forEach(sc => { const r = el('div', 'fpa-duty-row'); r.append(el('span', 'nm', sc.name), el('span', 'what', FP.due.describe(sc))); card.appendChild(r); });
-      box.appendChild(card);
-    });
-    const list = await FP.due.misses(14);
-    box.appendChild(el('h3', null, `Missed in the last two weeks: ${list.length}`));
-    if (!list.length) { box.appendChild(el('p', 'ffe-note', 'None.')); return box; }
-    const t = el('table', 'fpa-table');
-    const hr = el('tr'); ['Due by', 'Form', 'Where', 'Responsible', '', ''].forEach(x => hr.appendChild(el('th', null, x))); t.appendChild(hr);
-    list.forEach(m => {
-      const tr = el('tr');
-      tr.dataset.slot = m.id;
-      tr.append(el('td', null, new Date(m.dueBy).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })),
-        el('td', null, `${m.title || m.form}${m.schedule ? ' · ' + m.schedule : ''}${m.centerName ? ' · ' + m.centerName : ''}`), el('td', null, m.item || m.where || ''),
-        el('td', null, m.responsible || ''), el('td', null, m.critical ? pill('critical', 'bad') : ''));
-      const act = el('td');
-      if (m.excusedReason) act.textContent = `Excused by ${m.excusedBy || 'a supervisor'}: ${m.excusedReason}`;
-      else {
-        const why = input('', { placeholder: 'Why (e.g. line down)', autocomplete: 'off' });
-        act.append(why, btn('Excuse', 'small', () => act(async () => { await FP.due.excuse({ id: m.id, formId: m.form, recorded: true }, why.value); }, 'Excused: it stays on record, marked excused.', again)));
-      }
-      tr.appendChild(act);
-      t.appendChild(tr);
-    });
-    box.appendChild(t);
-    return box;
-  }
-
-  /* ---------- Email (0.69): who email may go to, and the jobs waiting for the sender ----------
-   * Nothing sends yet: a sender script on the host will deliver the jobs (not built yet). The approved domains are the
-   * built-in structure approved-domains: every change is an entry, so who changed what and when is kept. */
-  async function emailPart(again) {
-    const box = el('div');
-    if (!FP.email) { box.appendChild(el('div', 'fpe-warn', 'This release has no email support.')); return box; }
-    const ro = !(await FP.users.can('admin'));
-    box.appendChild(el('div', 'fpe-note', 'Nothing sends yet: a sender script on the host delivers these (not built yet). Until it is, a queued email waits in the outbox folder.'));
-    const list = await FP.email.domains(true);
-    const it = await FP.current.item(FP.email.STRUCTURE, 'domains', { fresh: true }).catch(() => null);
-    const who = it && it.lastUserId ? ((await FP.users.list().catch(() => [])).find(u => u.id === it.lastUserId) || {}).name : null;
-    box.appendChild(el('h3', null, 'Approved domains'));
-    box.appendChild(el('p', 'ffe-note', `Email may only go to addresses in these domains, matched exactly (a subdomain must be listed itself). ${list.length ? '' : 'The list is empty, so no email can be sent. '}${it && it.lastAt ? `Last changed ${new Date(it.lastAt).toLocaleString()}${who ? ' by ' + who : ''}; every change is kept.` : ''}`));
-    const save = (next, ok) => act(() => FP.email.setDomains(next), ok, again);
-    list.forEach(d => {
-      const card = el('div', 'fpa-card');
-      const ch = el('div', 'fpa-ch'); ch.append(FP.icons.tile({ glyph: 'doc', shape: 'place', fill: 'plain', size: 32 }), el('b', null, d));
-      if (!ro) ch.appendChild(btn('Remove', 'small fpa-tall', () => save(list.filter(x => x !== d), `${d} is removed.`)));
-      card.appendChild(ch);
-      box.appendChild(card);
-    });
-    if (!list.length) box.appendChild(el('p', 'ffe-note', 'None yet.'));
-    if (ro) box.appendChild(el('p', 'ffe-note', 'Only an admin can change this list.'));
-    else {
-      const di = input('', { placeholder: 'e.g. company.com', autocomplete: 'off' });
-      di.id = 'fpa-email-domain';
-      const add = () => {
-        const c = FP.email.checkDomain(di.value);
-        if (!c.ok) { toast(c.problem, true); return; }
-        if (list.includes(c.domain)) { toast(`${c.domain} is already on the list.`, true); return; }
-        save(list.concat([c.domain]), `${c.domain} is added.`);
-      };
-      di.onkeydown = e => { if (e.key === 'Enter') add(); };
-      const row = el('div', 'fpa-row'); row.append(di, btn('Add domain', 'primary fpa-tall', add));
-      box.appendChild(row);
-    }
-    // The queue: read-only, newest first.
-    const jobs = await FP.email.list().catch(e => { box.appendChild(el('div', 'fpe-warn', `The email queue can't be read: ${e.message}`)); return []; });
-    box.appendChild(el('h3', null, `Email queue: ${jobs.length}${jobs.length >= FP.email.LIST_CAP ? ' (the newest ' + FP.email.LIST_CAP + ')' : ''}`));
-    if (!jobs.length) { box.appendChild(el('p', 'ffe-note', 'Nothing is queued.')); return box; }
-    const t = el('table', 'fpa-table');
-    const hr = el('tr'); ['Job', 'To', 'Subject', 'State'].forEach(x => hr.appendChild(el('th', null, x))); t.appendChild(hr);
-    jobs.forEach(j => {
-      const tr = el('tr'); tr.dataset.job = j.jobId;
-      const mood = j.state === 'sent' || j.state === 'done' ? 'good' : j.state === 'failed' || j.state === 'rejected' ? 'bad' : '';
-      const state = el('td'); state.appendChild(pill(j.state, mood));
-      if (j.detail) state.appendChild(el('div', 'ffe-note', j.detail));
-      tr.append(el('td', null, j.jobId), el('td', null, `${j.to.length + j.cc.length} recipient${j.to.length + j.cc.length === 1 ? '' : 's'}`), el('td', null, j.readable ? j.subject : '(unreadable)'), state);
-      t.appendChild(tr);
-    });
-    box.appendChild(t);
-    return box;
-  }
-
   /* ---------- Test folder (0.53): mark or unmark this data folder, from here instead of File Explorer ----------
-   * A test folder may be purged, run the stress test, open simulated terminals and take a pack's people. Marking
+   * A test folder shows TEST FOLDER in every launcher and the editor, and takes a pack's people. Marking
    * one takes an admin typing the folder's name, so a real folder isn't marked by a slip; every launcher and the
    * editor then say TEST FOLDER in their top bar, so nobody takes it for the real one. */
   async function markTest() {
     const u = await FP.users.current();
-    await FP.files.writeText([], TEST_MARK, `This data folder is a test folder.\r\nMarked by ${u ? u.name : 'an admin'} on ${new Date().toLocaleString()}, from the editor (Admin > Test folder).\r\nOn a test folder: Purge all data, the stress test, simulated terminals (launch.html?terminal=T02), and a pack's people.\r\nDelete this file, or use Admin > Test folder, to make it an ordinary folder again.\r\n`);
+    await FP.files.writeText([], TEST_MARK, `This data folder is a test folder.\r\nMarked by ${u ? u.name : 'an admin'} on ${new Date().toLocaleString()}, from the editor (Admin > Test folder).\r\nOn a test folder: simulated terminals (launch.html?terminal=T02) and a pack's people.\r\nDelete this file, or use Admin > Test folder, to make it an ordinary folder again.\r\n`);
   }
-  /* ---------- A responsibility rehearsal (0.62, test folders) ----------
-   * Walks an admin through a missed duty climbing its center's ladder, without waiting: the test clock jumps ahead, this
-   * page notices for the terminal (as the terminal would, once a minute), and each person's launcher opens in a tab,
-   * signed in without a PIN while the rehearsal allows it. */
-  const reh = { center: null, terminal: null, last: null };
-  const MINUTE = 60000;
-  async function rehearsalPart() {
-    const d = el('div', 'fpa-reh');
-    d.appendChild(el('h3', null, 'Responsibility rehearsal'));
-    d.appendChild(el('p', 'ffe-note', 'See a missed duty climb a responsibility center\'s ladder, and what each person sees, without waiting: the test clock jumps ahead for every tab on this folder. Install the production pilot pack for a ready-made one (Line operators\' hourly check: the line, then Shift supervisors, Quality techs and Plant management).'));
-    const centers = FP.centers ? await FP.centers.list().catch(() => []) : [];
-    const withLadder = centers.filter(c => c.ladder.length && c.duties.length);
-    if (!withLadder.length) { d.appendChild(el('div', 'fpe-warn', 'No responsibility center here has both a duty and a ladder yet. Install the production pilot pack (Admin › Packs), or give a center a ladder (People › Responsibility centers).')); return d; }
-    if (!reh.center || !withLadder.some(c => c.id === reh.center)) reh.center = withLadder[0].id;
-    const c = withLadder.find(x => x.id === reh.center);
-    const groups = await FP.groups.list().catch(() => []);
-    const ts = await FP.groups.terminals().catch(() => new Map());
-    const reg = (await FP.identity.all().catch(() => [])).filter(t => !FP.identity.isEditor(t.terminalId) && !FP.identity.isRetired(t));
-    const dutyForms = new Set(c.duties.flatMap(x => x.forms || []));
-    // Terminals that run the duty's forms: in a group whose forms include one, or on their own.
-    const runs = reg.map(t => t.terminalId).filter(tid => { const g = groups.find(x => x.terminals.includes(tid)); const f = g ? g.forms : ((ts.get(tid) || {}).forms || []); return f.some(x => dutyForms.has(x)); });
-    if (!reh.terminal || !runs.includes(reh.terminal)) reh.terminal = runs[0] || null;
-    const cs = select(withLadder.map(x => [x.id, `${x.name}: ${x.duties.map(y => y.label || y.name).join(', ')}`]), c.id); cs.onchange = () => { reh.center = cs.value; paint(); };
-    const tsel = select(runs.length ? runs.map(t => [t, t]) : [['', 'no terminal runs its forms yet']], reh.terminal || '');
-    tsel.onchange = () => { reh.terminal = tsel.value; paint(); };
-    d.append(set('Center', 'the duty and the ladder to rehearse', cs), set('At the terminal', 'where the duty is owed', tsel));
-    const live = el('div', 'fpa-reh-live');
-    d.appendChild(live);
-    const rf = await FP.files.readJson(['_test'], 'rehearsal.json').catch(() => null);
-    let quick = !!(rf && rf.quickSignIn);
-    const setQuick = async on => { await FP.files.writeJson(['_test'], 'rehearsal.json', { quickSignIn: !!on, by: ((await FP.users.current()) || {}).name || null }); quick = !!on; };
-    const launcherAs = (tid, uid) => `${launcherFor(tid)}${uid ? `&as=${encodeURIComponent(uid)}` : ''}`;
-    const fmt = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const inMin = ms => { const m = Math.max(1, Math.round(ms / MINUTE)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
-    // Who to watch: the terminal's sign-in, then the first person each level tells, at a desk terminal (one not running the duty).
-    async function viewpoints() {
-      const out = [];
-      const place = reh.terminal ? await FP.groups.forTerminal(reh.terminal).catch(() => null) : null;
-      const users = (await FP.users.list().catch(() => [])).filter(u => u.active);
-      const rank = r => FP.users.ROLES.indexOf(r);
-      const sup = users.find(u => rank(FP.users.topRole(u.roles)) >= rank('supervisor'));
-      const atLine = place && place.signIn === 'supervisors' ? sup : users.find(u => FP.centers.isMember(c, u, { terminalId: reh.terminal, group: place && place.group, site: null }, Date.now())) || sup;
-      if (reh.terminal) out.push({ label: `The line: ${reh.terminal}`, who: atLine, tid: reh.terminal, note: 'where it is due, then missed' });
-      const desk = reg.map(t => t.terminalId).find(t => !runs.includes(t)) || reh.terminal;
-      for (let i = 0; i < c.ladder.length; i++) {
-        const people = await FP.alerts.whoIsTold(c.ladder[i].tell, Date.now());
-        out.push({ label: `Level ${i + 1}: ${await FP.alerts.tellText(c.ladder[i].tell)}`, who: people[0] || null, tid: desk, note: `after ${inMin(c.ladder[i].after * MINUTE)}${people.length > 1 ? ` · also ${people.slice(1).map(u => u.name).join(', ')}` : ''}` });
-      }
-      return out;
-    }
-    async function paint() {
-      if (!d.isConnected && live.childNodes.length) return;
-      const now = Date.now();
-      const kids = [];
-      kids.push(el('div', 'fpa-reh-clock', `Test clock: ${fmt(now)} (${FP.testClock ? FP.testClock.text() : 'real time'})`));
-      let state = null;
-      if (reh.terminal) {
-        state = await FP.alerts.noticeFor(reh.terminal).catch(e => ({ error: e.message, list: [] }));
-        reh.last = state;
-      }
-      const mine = (state && state.list || []).filter(x => x.center && x.center.id === c.id);
-      const alerts = (await FP.alerts.list(true).catch(() => [])).filter(a => a.center === c.id);
-      const open = alerts.filter(a => !a.closedAt);
-      // Where things stand
-      const st = el('div', 'fpa-reh-state');
-      const due = mine.filter(x => ['due', 'late', 'upcoming'].includes(x.state));
-      if (state && state.error) st.appendChild(el('div', 'fpe-warn', state.error));
-      if (!due.length && !open.length) st.appendChild(el('div', null, `Nothing of ${c.name}'s is due at ${reh.terminal || 'a terminal'} right now. ${c.duties.some(x => x.forEach) ? `Its duty goes item by item: start one (a run: Start shift at the line), or add a rehearsal item below.` : 'Jump ahead to the next one.'}`));
-      due.slice(0, 6).forEach(x => st.appendChild(el('div', 'fpa-reh-slot ' + x.state.replace(' ', '-'), `${x.title}${x.item ? ` · ${x.item.id}` : ''}: ${FP.due.words(x)}`)));
-      open.forEach(a => st.appendChild(el('div', 'fpa-reh-alert' + (a.ackAt ? ' acked' : ''), `Alert · ${a.title}${a.item ? ` · ${a.item}` : ''} · missed ${fmt(Date.parse(a.dueBy || a.since))} · ${FP.alerts.words(a)}`)));
-      const closed = alerts.filter(a => a.closedAt).slice(0, 3);
-      closed.forEach(a => st.appendChild(el('div', 'fpa-reh-alert done', `Put right · ${a.title}${a.item ? ` · ${a.item}` : ''} · ${a.closedHow}`)));
-      kids.push(set('Now', null, st));
-      // The next thing that will happen, and the jump to it
-      const events = [];
-      due.filter(x => x.state !== 'upcoming').forEach(x => events.push({ at: x.lateUntil + MINUTE, what: `${x.title}${x.item ? ` · ${x.item.id}` : ''} is missed` }));
-      due.filter(x => x.state === 'upcoming').forEach(x => events.push({ at: x.start + MINUTE, what: `${x.title} comes due` }));
-      const levelNames = await Promise.all(c.ladder.map(l => FP.alerts.tellText(l.tell)));
-      open.filter(a => !a.ackAt).forEach(a => { const L = c.ladder[a.level]; if (L) events.push({ at: Date.parse(a.since) + L.after * MINUTE + MINUTE, what: `level ${a.level + 1} tells ${levelNames[a.level]}` }); });
-      events.sort((x, y) => x.at - y.at);
-      const next = events.find(x => x.at > now);
-      const jr = el('div', 'fpa-row');
-      const jump = ms => act(async () => { await FP.testClock.jump(ms); await paint(); }, null);
-      jr.append(btn('+15 min', 'small', () => jump(15 * MINUTE)), btn('+1 hour', 'small', () => jump(60 * MINUTE)));
-      if (next) jr.appendChild(btn(`To the next step: ${next.what} (in ${inMin(next.at - now)})`, 'primary', () => jump(next.at - now)));
-      jr.appendChild(btn('Back to the real time', 'small', () => act(async () => { if (!confirm('Back to the real time? What was saved in test time stays dated ahead of now (on a test folder that is fine).')) return; await FP.testClock.set(0); await paint(); }, null)));
-      kids.push(set('Jump ahead', 'every tab on this folder moves with it; this page notices for the terminal, as it would once a minute', jr));
-      // Something to check: an item for an item-by-item duty
-      const each = c.duties.find(x => x.forEach);
-      if (each && FP.structures.has(each.forEach)) {
-        const ar = el('div', 'fpa-row');
-        ar.appendChild(btn(`+ a rehearsal item in ${FP.structures.get(each.forEach).label || each.forEach}`, 'small', () => act(async () => {
-          const id = `REHEARSAL ${new Date().toTimeString().slice(0, 5)}`;
-          await FP.entry.record({ entry: `${each.forEach}.rehearsal`, item: { structure: each.forEach, id }, form: { id: 'rehearsal', version: 1 }, values: { notes: 'rehearsal' }, site: FP.identity.site || (reg.find(t => t.terminalId === reh.terminal) || {}).site });
-          FP.current.clearCache(); await paint(); return id;
-        }, id => `${id} is open: its ${each.label || each.name} is owed from now.`)));
-        kids.push(set('Something to check', `${c.name}'s ${each.label || each.name} goes item by item: start one at the line the usual way, or add one here (open until it ends)`, ar));
-      }
-      // Each viewpoint, one tap
-      const vp = el('div', 'fpa-reh-vps');
-      const qr = el('label', 'ffe-check'); const qi = input('', { type: 'checkbox' }); qi.checked = quick;
-      qi.onchange = () => act(async () => { await setQuick(qi.checked); await paint(); }, qi.checked ? 'People open signed in, without their PIN, until the rehearsal ends.' : 'Quick sign-in is off.');
-      qr.append(qi, document.createTextNode(' Quick sign-in: tabs open signed in as that person, without their PIN (this test folder only)'));
-      vp.appendChild(qr);
-      for (const v of await viewpoints()) {
-        const row = el('div', 'fpa-row');
-        row.append(el('b', null, v.label), el('span', 'lead', `${v.who ? v.who.name : 'nobody'} · ${v.note}`));
-        if (v.tid) row.appendChild(btn(v.who && quick ? `Open as ${v.who.name}` : `Open ${v.tid}`, 'small', () => window.open(launcherAs(v.tid, quick && v.who ? v.who.id : null), '_blank')));
-        vp.appendChild(row);
-      }
-      kids.push(set('See it as', 'each in its own tab; a level\'s people see the alert at the top of their home page, with Acknowledge', vp));
-      // The steps
-      const ol = el('ol', 'fpa-reh-steps');
-      ['Tick Quick sign-in, then open the line and the first level\'s person.', 'Make sure something is due at the line (a run on a line, or + a rehearsal item).', 'Jump to the next step until it is missed: the line shows Missed, and an alert opens.',
-        'Jump again: each level is told in turn; open that person\'s tab to see the alert at the top of their home page.', 'Acknowledge it in their tab (with a note): it stops climbing. Excuse it (as a supervisor, at the line), or do the check again on time: it closes.',
-        'End: untick Quick sign-in and go back to the real time.'].forEach(t => ol.appendChild(el('li', null, t)));
-      kids.push(set('How it goes', null, ol));
-      if (quick || (FP.testClock && FP.testClock.offset())) kids.push(btn('End the rehearsal', 'small', () => act(async () => { await setQuick(false); await FP.testClock.set(0); await paint(); }, 'Rehearsal over: real time, and PINs again.')));
-      live.replaceChildren(...kids);
-    }
-    await paint();
-    const timer = setInterval(() => { if (!d.isConnected) { clearInterval(timer); return; } paint().catch(() => {}); }, 20000);
-    return d;
-  }
-
   /* Data folder (0.68): which folder this browser saves into, and a way to choose another (a moved or renamed folder) without clearing browser data. */
   async function dataFolderCard() {
     const name = FP.folder.handle ? FP.folder.handle.name : '';
@@ -1892,43 +1249,26 @@
       el('h3', null, isTest ? `${name} is a test folder` : `${name} is an ordinary data folder`), pill(isTest ? 'test folder' : 'ordinary folder', isTest ? 'warn' : 'good'));
     d.appendChild(state);
     d.appendChild(el('p', 'ffe-note', isTest
-      ? 'Here you can purge all data, run the stress test, open the launcher as other terminals (simulated terminals) and install a pack\'s people. Every launcher and the editor say TEST FOLDER in their top bar.'
-      : 'Records here are kept for audit: nothing may be purged, and the stress test, simulated terminals and a pack\'s people are off. To try things out, make a copy of the data folder (or a new empty one), connect a computer to it, and mark that copy as a test folder here.'));
+      ? 'Here you can open the launcher as other terminals (simulated terminals). Every launcher and the editor say TEST FOLDER in their top bar.'
+      : 'Records here are kept for audit: simulated terminals are off. To try things out, make a copy of the data folder (or a new empty one), connect a computer to it, and mark that copy as a test folder here.'));
     const ul = el('ul');
-    ['Purge all data (Admin > Purge all data)', 'The stress test (Admin > Stress test)', 'Simulated terminals: Open as on a terminal group, or launch.html?terminal=T02', 'A pack\'s people, each with the pack\'s PIN'].forEach(t => ul.appendChild(el('li', null, t)));
+    ['Simulated terminals: Open as on a terminal group, or launch.html?terminal=T02'].forEach(t => ul.appendChild(el('li', null, t)));
     d.appendChild(ul);
     if (!(await FP.users.can('admin'))) { d.appendChild(el('p', 'ffe-note', 'Only an admin can mark or unmark it.')); return d; }
     const b = btn(isTest ? 'Make it an ordinary folder again' : 'Mark this folder as a test folder…', isTest ? 'small' : 'primary', () => act(async () => {
       if (isTest) {
-        if (!confirm(`Make ${name} an ordinary data folder again? Purge, the stress test and simulated terminals turn off here.`)) return null;
+        if (!confirm(`Make ${name} an ordinary data folder again? Simulated terminals turn off here.`)) return null;
         await FP.files.remove([], TEST_MARK);
         return 'ordinary';
       }
-      const typed = prompt(`A test folder can be purged. To mark this one, type its name: ${name}`, '');
+      const typed = prompt(`To mark this one as a test folder, type its name: ${name}`, '');
       if (typed == null) return null;
       if (typed.trim() !== name) throw new Error(`That isn't the folder's name (${name}); nothing changed.`);
       await markTest();
       return 'test';
     }, r => (r === 'test' ? `${name} is a test folder.` : r === 'ordinary' ? `${name} is an ordinary folder again.` : null), again));
     d.appendChild(b);
-    // The responsibility rehearsal (0.62): on a test folder, for admins.
-    if (isTest && FP.alerts && FP.testClock) d.appendChild(await rehearsalPart());
     return d;
-  }
-
-  /* ---------- Stress test (0.53): fp-stress.js, on a test folder only ---------- */
-  let stressNode = null;
-  async function stressPart() {
-    if (!FP.stress) return el('div', 'fpe-warn', 'The stress test (fp-stress.js) isn\'t loaded in this release.');
-    if (!(await FP.folder.isTest())) {
-      stressNode = null;
-      const d = el('div', 'fpa-stress-off');
-      d.append(el('h3', null, 'Off: this isn\'t a test folder'), el('p', 'ffe-note', `The stress test writes a great deal of data (a year of the plant) and publishes broken and giant definitions on purpose, so it only runs on a copy of the data folder marked as a test folder (Admin > Test folder).`));
-      return d;
-    }
-    // Kept between visits, so a run goes on (and its results stay) while other parts of Admin are open.
-    if (!stressNode) { stressNode = el('div', 'fpa-stress'); FP.stress.render(stressNode); }
-    return stressNode;
   }
 
   /* ---------- People, sites, terminal groups and terminals, from the map (0.41) ---------- */
@@ -2237,7 +1577,7 @@
       const rs = select(ROLE_PICK, u ? FP.users.topRole(u.roles) : 'user');
       const ei = FP.email ? input(u ? u.email : '', { placeholder: 'e.g. maria@company.com', autocomplete: 'off', type: 'email' }) : null;
       card.append(set('Name', null, ni), set('Department', 'optional', di), set('Role', 'each role can do what the ones above it can', rs));
-      if (ei) card.appendChild(set('Email', 'optional; one address in an approved domain (Admin › Email); used only for email sent by the platform', ei));
+      if (ei) card.appendChild(set('Email', 'optional; one address in an approved domain; used only for email sent by the platform', ei));
       if (!u) {
         const pi = input('', { inputmode: 'numeric', maxlength: 6, placeholder: '6 digits', autocomplete: 'off' });
         card.appendChild(set('Temporary PIN', 'they sign in with it once, then choose their own', pi));

@@ -53,16 +53,4 @@ const start = require('./dummies/base.js');
   say('errs', JSON.stringify(errs));
   await b.close();
 
-  // Clean-up moves a form set to home onto the groups and terminals that show it, and takes it off the form.
-  const C = await start({ seed: 'l78snap.json', at: '2026-11-18T13:10:00-06:00' });
-  C.p.on('dialog', d => d.accept().catch(() => {}));
-  await C.w(1200);
-  await C.p.evaluate(async () => { document.body.innerHTML = '<div id="adm"></div>'; await FP.editor.admin(document.getElementById('adm'), { section: 'cleanup' }); });
-  await C.w(1500);
-  C.say('cleanup', await C.p.$eval('#adm', x => { const t = x.innerText; return [/Forms set to show on the home screen/i.test(t), (t.match(/becomes the home form of [^\n]*/) || ['?'])[0]].join(' · '); }));
-  await C.p.click('.ffm-r:has-text("Old board")'); await C.w(600);
-  await C.p.click('button:has-text("Move it to its terminals")'); await C.w(2500);
-  C.say('moved', JSON.stringify(await C.p.evaluate(async () => { FP.current.clearCache(); const ft = await FP.groups.forTerminal('T01'); return { homeForm: ft.homeForm, onForm: !!FP.defs.get('form', 'old-board').def.home }; })));
-  C.say('errs', JSON.stringify(C.errs));
-  await C.b.close();
 })();

@@ -1,4 +1,4 @@
-// 0.40: a sub-form record saved on its own, the master never saved: Admin > Clean-up lists it., and the changed-since-you-opened-it check.
+// 0.40: a sub-form record saved on its own, the master never saved: the changed-since-you-opened-it check. (The Admin Clean-up listing was removed in the Dec 2026 trim.)
 const start = require('./dummies/base.js');
 (async () => {
   const { b, p, w, errs, say } = await start({ seed: 'dummies/snap14.json' });
@@ -68,9 +68,6 @@ const start = require('./dummies/base.js');
   await p.locator('#h').getByRole('button', { name: /^Quick re-test/ }).click(); await w(1000);
   await fill('.fpf-sheet [data-name="temp"] input', '881');
   await p.locator('.fpf-sheet').getByRole('button', { name: 'Save', exact: true }).click(); await w(1500);
-  await p.evaluate(async () => { __k.destroy(); document.body.innerHTML = '<div id="adm"></div>'; await FP.editor.admin(document.getElementById('adm'), { section: 'cleanup' }); });
-  await w(2500);
-  say('cleanup', await p.$eval('.fpa-body, body', x => x.innerText.replace(/\n+/g, ' / ').slice(0, 600)));
   say('errors', errs);
   await b.close();
 })();
