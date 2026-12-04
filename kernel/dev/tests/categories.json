@@ -49,9 +49,8 @@
       ]
     },
     "alerts": {
-      "about": "Due duties, responsibility centers, escalation ladders, alerts, the email groundwork",
+      "about": "The email groundwork (approved domains); due duties, centers and alerts were cut in the trim",
       "smoke": [
-        "l85",
         "l185"
       ]
     },
@@ -111,15 +110,6 @@
         "forms",
         "launcher",
         "admin"
-      ]
-    },
-    "fp-due.js": {
-      "primary": [
-        "alerts"
-      ],
-      "ripple": [
-        "admin",
-        "launcher"
       ]
     },
     "fp-editor.js": {
@@ -514,11 +504,6 @@
       "editor",
       "core"
     ],
-    "l85": [
-      "alerts",
-      "admin",
-      "launcher"
-    ],
     "l86": [
       "reports",
       "forms"
@@ -542,8 +527,7 @@
     ],
     "l91": [
       "launcher",
-      "forms",
-      "alerts"
+      "forms"
     ],
     "l92": [
       "media",
@@ -598,14 +582,6 @@
     "l140": [
       "editor",
       "forms"
-    ],
-    "l141": [
-      "alerts",
-      "forms"
-    ],
-    "l142": [
-      "alerts",
-      "launcher"
     ],
     "l143": [
       "reports",
@@ -716,8 +692,7 @@
     ],
     "l192": [
       "admin",
-      "core",
-      "alerts"
+      "core"
     ],
     "l193": [
       "launcher",

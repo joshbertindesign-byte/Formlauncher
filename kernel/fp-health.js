@@ -181,6 +181,15 @@
         else if (!us.some(u => u.active && (u.roles || []).includes('admin'))) add('problem', 'People', 'There is no active admin: nobody can change settings or restore. Restore from a backup, or ask for help.');
         else add('good', 'People', `${us.filter(u => u.active).length} active people, at least one admin.`);
       } catch (e) { add('problem', 'People', `The people could not be read: ${e.message || e}`); }
+      // Clocks: each terminal's last measurement against the host (fp-clock.js); one warning per terminal more than a minute off.
+      try {
+        if (FP.clock && FP.clock.state().enabled) {
+          const list = await FP.clock.terminals();
+          const offs = list.filter(x => x.off);
+          offs.forEach(x => { const m = Math.max(1, Math.round(Math.abs(x.ownVsHostMs) / 60000)); add('warn', 'Clock', `${FP.identity && FP.identity.label ? FP.identity.label(x.terminalId) : x.terminalId}'s own clock is ${m} min ${x.ownVsHostMs > 0 ? 'fast' : 'slow'}; host time is being used (see Admin > Speed).`); });
+          if (list.length && !offs.length) add('good', 'Clock', `All ${list.length} terminal clocks measured are within a minute of the host.`);
+        }
+      } catch (_) { /* the clock part is best effort */ }
     }
 
     items.forEach(i => { out.counts[i.level]++; });

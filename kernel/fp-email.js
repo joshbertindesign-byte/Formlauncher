@@ -1,5 +1,5 @@
 /* Form Platform: email jobs and the approved-domain list (0.69, roadmap: responsibility-center email, steps 1 and 2)
- * Load after fp-due.js, before fp-launcher.js.
+ * Load after fp-defs.js, before fp-launcher.js.
  *
  * NOTHING SENDS YET. This file decides who email may go to and writes finished jobs as files; a sender script on the
  * always-on host (not built yet) picks them up and delivers them.
@@ -29,7 +29,7 @@
   'use strict';
 
   const FP = window.FP;
-  if (!FP || !FP.current || !FP.entry || !FP.users || !FP.files) throw new Error('Load fp-users.js and fp-due.js before fp-email.js');
+  if (!FP || !FP.current || !FP.entry || !FP.users || !FP.files) throw new Error('Load fp-users.js before fp-email.js');
 
   const STRUCTURE = 'approved-domains';
   const ITEM = 'domains';

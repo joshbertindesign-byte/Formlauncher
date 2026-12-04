@@ -1,6 +1,6 @@
 // 0.71 The universal clock in Admin: the Clock card (Admin > Speed): the on/off switch (admins only), this PC against the host, and a table of the
-// terminals' last measurements with the ones more than a minute off flagged; a terminal whose own clock is more than a minute off raises one alert for
-// admins (once per episode, shown to every admin) and it closes itself when the clock is right; a person who is not an admin cannot switch it off.
+// terminals' last measurements with the ones more than a minute off flagged; the Health check (Admin > Health) lists each terminal more than a minute off as one
+// warning (no alert is raised: due, centers and alerts were cut in the trim); a person who is not an admin cannot switch it off.
 const start = require('./dummies/base.js');
 (async () => {
   const bad = [];
@@ -16,7 +16,6 @@ const start = require('./dummies/base.js');
   const openSpeed = async () => { await p.evaluate(async () => { const h = document.createElement('div'); h.id = 'adm'; document.body.innerHTML = ''; document.body.appendChild(h); await FP.editor.admin(h, { section: 'speed' }); }); await w(1200); };
   // A clock that moves back puts a sign-in made a moment ago "in the future" for a while (sessions read as of now): sign in again where the test needs an admin.
   const signJosh = () => p.evaluate(async () => { await FP.users.signOut().catch(() => {}); await FP.users.signIn((await FP.users.list()).find(u => u.name === 'Josh').id, '482913'); });
-  const clockAlerts = () => p.evaluate(async () => (await FP.alerts.list(true)).filter(a => a.kind === 'clock'));
 
   // People first (while the clock is as it started): another admin, and a plain user.
   await p.evaluate(async () => { await FP.users.create({ name: 'Ann Admin', roles: ['admin'], tempPin: '918273' }); await FP.users.create({ name: 'Pat Operator', roles: ['user'], tempPin: '918273' }); });
@@ -32,7 +31,6 @@ const start = require('./dummies/base.js');
   expect('nothing is flagged', (await p.$$eval('.fpa-clock tr[data-off]', l => l.filter(x => x.dataset.off === '1' && x.dataset.terminal.startsWith('EDITOR-')).length)) === 0, t);
   const hsw = await p.$eval('.fpa-clock-switch', x => x.getBoundingClientRect().height);
   expect('the switch is a 48 px target', hsw >= 47.5, hsw);
-  expect('no alert yet', (await clockAlerts()).length === 0, await clockAlerts());
 
   // Terminals that wrote results: one far off, one a little, one right.
   await p.evaluate(async () => {
@@ -62,51 +60,31 @@ const start = require('./dummies/base.js');
   st = await p.evaluate(async () => ({ s: FP.clock.state(), f: await FP.files.readJson(['_clock'], 'settings.json') }));
   expect('and on again', st.s.enabled && st.f.enabled === true, st);
 
-  // The alert: this PC's own clock 4 min fast (the host is 4 min behind). Once per episode.
-  await host(-240000);
-  let s = await refresh();
-  let al = await clockAlerts();
-  const id = await p.evaluate(() => FP.identity.terminalId);
-  expect('own clock 4 min fast raises one alert', al.length === 1 && !al[0].closedAt && al[0].series === `clock:${id}`, al);
-  expect('it says what is wrong', /own clock is 4 min fast; host time is being used$/.test(al[0] && al[0].title), al[0]);
-  const josh = await p.evaluate(async () => (await FP.users.list()).find(u => u.name === 'Josh').id);
-  expect('it tells admins (Josh)', al[0] && al[0].told.length === 1 && al[0].told[0].ids.includes(josh) && al[0].told[0].to === 'admins', al[0]);
-  expect('it has no center and no duty', al[0] && al[0].center === '' && !al[0].form, al[0]);
-  await refresh(); await refresh();
-  al = await clockAlerts();
-  expect('later measurements in the same episode raise no more', al.length === 1, al);
-  const mine = await p.evaluate(async j => { const u = (await FP.users.list()).find(x => x.id === j); return (await FP.alerts.forUser(u, { terminalId: 'ZZ' })).filter(a => a.kind === 'clock').length; }, josh);
-  expect('an admin is shown it', mine === 1, mine);
-  // Every admin.
-  const late = await p.evaluate(async () => { const u = (await FP.users.list()).find(x => x.name === 'Ann Admin'); return (await FP.alerts.forUser(u, { terminalId: 'ZZ' })).filter(a => a.kind === 'clock').length; });
-  expect('and another admin', late === 1, late);
-  const plainSees = await p.evaluate(async () => { const u = (await FP.users.list()).find(x => x.name === 'Pat Operator'); return (await FP.alerts.forUser(u, { terminalId: 'ZZ' })).length; });
-  expect('a plain user is not shown it', plainSees === 0, plainSees);
-  expect('the note is on entries meanwhile', await p.evaluate(async () => { const e = await FP.entry.build({ entry: 'alerts.probe', item: { structure: 'alerts', id: 'X' }, values: {} }); return !!(e.clockWarn && e.clockWarn.ownVsHostMs > 200000); }), 'no note');
-  // Acknowledging does not close it: the clock does.
-  await signJosh();
-  await p.evaluate(async () => { await FP.alerts.ack((await FP.alerts.list(true)).find(a => a.kind === 'clock').id, 'IT is on it'); });
-  al = await clockAlerts();
-  expect('acknowledged, still open', al.length === 1 && al[0].ackAt && !al[0].closedAt, al);
-  // The clock is right again: it closes itself.
-  await host(0); s = await refresh();
-  al = await clockAlerts();
-  expect('back within a minute: the alert closes itself', al.length === 1 && al[0].closedAt && /back within a minute/.test(al[0].closedHow || '') && !(await p.evaluate(() => FP.clock.state().off)), al);
-  await refresh();
-  expect('and stays closed', (await clockAlerts()).filter(a => !a.closedAt).length === 0, await clockAlerts());
-  // A new episode: a new alert. 61 s counts, 59 s does not.
-  await host(-59000); await refresh();
-  expect('59 s off raises nothing', (await clockAlerts()).filter(a => !a.closedAt).length === 0, await clockAlerts());
-  await host(-61000); await refresh();
-  al = await clockAlerts();
-  expect('61 s off is a new episode and a new alert', al.length === 2 && al.filter(a => !a.closedAt).length === 1, al);
-  await host(0); await refresh();
-  // Turned off: the episode is over.
+  // The Health check: one warning for each terminal more than a minute off, none for one that is right (45 s counts as right).
+  expect('the alert machinery is gone', await p.evaluate(() => typeof FP.alerts === 'undefined' && typeof FP.due === 'undefined'), 'still there');
+  const clockItems = () => p.evaluate(async () => (await FP.health.check()).items.filter(i => i.area === 'Clock'));
   await host(-240000); await refresh();
-  expect('open again', (await clockAlerts()).filter(a => !a.closedAt).length === 1, await clockAlerts());
+  let hc = await clockItems();
+  expect('T05 (4 min fast, written above) is a warning', hc.some(i => i.level === 'warn' && /T05/.test(i.text) && /4 min fast; host time is being used/.test(i.text)), hc);
+  expect('this terminal (4 min fast) is a warning too', hc.filter(i => i.level === 'warn').length >= 2, hc);
+  expect('45 s (T06) and a right clock (T07) are not', !hc.some(i => /T06|T07/.test(i.text)), hc);
+  expect('the note is on entries meanwhile', await p.evaluate(async () => { const e = await FP.entry.build({ entry: 'alerts.probe', item: { structure: 'alerts', id: 'X' }, values: {} }); return !!(e.clockWarn && e.clockWarn.ownVsHostMs > 200000); }), 'no note');
+  // Right again, and the others right: one good line, no warning.
+  await host(0); await refresh();
+  await p.evaluate(async () => { const at = new Date().toISOString(); await FP.files.writeJson(['_clock'], 'T05.json', { terminalId: 'T05', ownVsHostMs: 0, offsetMs: 0, measuredAt: at }); });
+  hc = await clockItems();
+  expect('all within a minute: a good line, no warning', hc.length >= 1 && hc.every(i => i.level === 'good') && /within a minute of the host/.test(hc[0].text), hc);
+  // 59 s does not count, 61 s does.
+  await host(-59000); await refresh();
+  expect('59 s off raises nothing', (await clockItems()).every(i => i.level === 'good'), await clockItems());
+  await host(-61000); await refresh();
+  expect('61 s off is a warning', (await clockItems()).some(i => i.level === 'warn'), await clockItems());
+  await host(0); await refresh();
+  // Turned off: the check says nothing about clocks (host time is no longer used).
+  await host(-240000); await refresh();
   await signJosh();
   await p.evaluate(async () => { await FP.clock.setEnabled(false); });
-  expect('switching it off closes the alert (host time is no longer used)', (await clockAlerts()).filter(a => !a.closedAt).length === 0, await clockAlerts());
+  expect('switched off: no clock lines', (await clockItems()).length === 0, await clockItems());
   await p.evaluate(async () => { await FP.clock.setEnabled(true); });
   await host(0); await refresh();
   await A.snapshot('out/l192snap.json'); await A.b.close();

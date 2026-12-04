@@ -3,10 +3,10 @@
  * A terminal writes a small probe file into the shared folder (_clock/<terminal>.probe.json) and reads the file's
  * last-modified time back. On a shared Windows folder that time is set by the host, so (host time) minus (this PC's time
  * at the middle of the write) is this PC's offset. The page's clock is then moved by the offset (fp-core.js, the same
- * mechanism the test clock uses), so entries, due times, alerts and displays all read host time.
+ * mechanism the test clock uses), so entries and displays all read host time.
  *
  *   FP.clock.measure()         one measurement (median of three probes): { ok, offsetMs, rtMs, hostAt, measuredAt } or { ok: false, reason }
- *   FP.clock.refresh()         measure, apply, record this terminal's result, raise or close the admin alert
+ *   FP.clock.refresh()         measure, apply, record this terminal's result (Admin > Health reads the results)
  *   FP.clock.state()           { enabled, offsetMs, ownVsHostMs, measuredAt, stale, appliedMs, ... }
  *   FP.clock.setEnabled(bool)  the folder's setting (admins only), kept in _clock/settings.json { enabled }
  *   FP.clock.warnNote()        { ownVsHostMs, appliedMs } while this PC's clock is more than a minute off, else null (entries carry it)
@@ -14,7 +14,7 @@
  *
  * Own vs host: ownVsHostMs is this PC's clock minus the host's (positive = this PC is fast). The offset applied is the opposite.
  * Limits: timestamps from a share can be a second or two coarse, so an offset within two seconds counts as none. A terminal
- * far from the host only gets a warning (recorded with its entries, and an alert for admins); saving is never blocked. A
+ * far from the host only gets a warning (recorded with its entries, and a line in Admin > Health); saving is never blocked. A
  * test folder that is using the test clock keeps the test clock: nothing is applied there. */
 (function () {
   'use strict';
@@ -27,7 +27,7 @@
   const GRAIN_MS = 2000;        // the share's granularity: an offset this small is none
   const MAX_RT_MS = 2000;       // a probe that took longer is thrown away
   const PROBES = 3;
-  const WARN_MS = 60000;        // more than a minute from the host: a note on entries, and an alert
+  const WARN_MS = 60000;        // more than a minute from the host: a note on entries, and a Health line
   const EVERY_MS = 5 * 60000;
   const MIN_GAP_MS = 20000;     // coming to the front measures again, but not more often than this
 
@@ -92,26 +92,7 @@
     return FP.pageClock.setUniversal(target);
   }
 
-  const labelOf = id => (FP.identity && FP.identity.label ? FP.identity.label(id) : id);
-  const mins = ms => Math.max(1, Math.round(Math.abs(ms) / 60000));
-  const off = () => st.enabled && st.measured && !(FP.testClock && FP.testClock.used) && Math.abs(st.ownVsHostMs) > WARN_MS;
-
-  /* The admin alert: raised once for a terminal and episode, closed when its clock is back within a minute. */
-  let alertWasOff = null;   // null until this page has looked once (an episode from an earlier run may still be open)
-  async function syncAlert() {
-    const id = terminalId();
-    if (!id || !FP.alerts || !FP.alerts.openNotice) return;
-    const now = off();
-    if (now === alertWasOff) return;
-    try {
-      const series = `clock:${id}`;
-      if (now) {
-        const fast = st.ownVsHostMs > 0;
-        await FP.alerts.openNotice({ kind: 'clock', series, where: labelOf(id), title: `${labelOf(id)}'s own clock is ${mins(st.ownVsHostMs)} min ${fast ? 'fast' : 'slow'}; host time is being used` });
-      } else await FP.alerts.closeNotice(series, st.enabled ? 'clock is back within a minute' : 'the universal clock was turned off');
-      alertWasOff = now;
-    } catch (_) { /* the alert is best effort; the next measurement tries again */ }
-  }
+  const off =() => st.enabled && st.measured && !(FP.testClock && FP.testClock.used) && Math.abs(st.ownVsHostMs) > WARN_MS;
 
   /* Tell every terminal's table (Admin) what this one found. */
   async function record() {
@@ -128,7 +109,6 @@
     if (!st.enabled) {
       st.offsetMs = 0; st.ownVsHostMs = 0; st.stale = false; st.reason = 'off';
       await applyOffset(0);
-      await syncAlert();
       announce();
       return state();
     }
@@ -140,7 +120,6 @@
       st.stale = false; st.reason = null; st.measured = true;
       await applyOffset(r.offsetMs);
       await record();
-      await syncAlert();
     } else {
       // Keep the last good offset, and say so.
       st.stale = true; st.reason = r.reason;

@@ -62,10 +62,6 @@ const start = require('./dummies/base.js');
     out.questions = FP.kinds.questions('zz-runs').map(q => `${q.field.label} (${q.field.control}${q.field.defaultFrom ? ', ' + q.field.defaultFrom : ''}) → ${q.value}`).join(' | ');
     out.listQ = FP.kinds.questions('zz-lines').map(q => `${q.field.label} → ${q.value}`).join(' | ');
 
-    // Due item by item: through a kind that opens and closes; a list never closes.
-    out.dueList = FP.centers.check({ name: 'X', members: { role: 'user' }, duties: [{ name: 'd', forms: ['zz-nothing'], every: 60, forEach: 'zz-lines' }] }).filter(x => /item by item/.test(x)).join(' | ');
-    out.dueRuns = FP.centers.check({ name: 'X', members: { role: 'user' }, duties: [{ name: 'd', forms: ['zz-nothing'], every: 60, forEach: 'zz-runs' }] }).filter(x => /item by item|While/.test(x)).join(' | ') || 'no problem with runs';
-
     // What a group is for; HERE().
     const site = FP.identity.site || (await FP.sites.list())[0].id;
     const gid = await FP.groups.create({ name: 'L90 lines', site, terminals: [], forms: [], for: { list: 'zz-lines', items: ['L1', 'L2'] } });

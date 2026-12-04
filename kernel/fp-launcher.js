@@ -24,7 +24,7 @@
   const VERSION = '0.74.0';
   /* The runtime, in load order. */
   const KERNEL = ['fp-config', 'fp-theme', 'fp-fonts', 'fp-icons', 'fp-core', 'fp-clock', 'fp-identity', 'fp-entry', 'fp-session', 'fp-formula', 'fp-current', 'fp-kinds', 'fp-sites', 'fp-lookup',
-    'fp-users', 'fp-media', 'fp-sources', 'fp-forms', 'fp-controls', 'fp-visuals', 'fp-keyboard', 'fp-defs', 'fp-due', 'fp-email', 'fp-reports', 'fp-launcher', 'fp-updates'];
+    'fp-users', 'fp-media', 'fp-sources', 'fp-forms', 'fp-controls', 'fp-visuals', 'fp-keyboard', 'fp-defs', 'fp-email', 'fp-reports', 'fp-launcher', 'fp-updates'];
   const LAUNCHERS = ['launchers'];
 
   /* Runs before any kernel file in a launcher file: a missing or broken file shows a red banner instead of a blank page. */
@@ -56,20 +56,6 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
   .fpl-here .k{font-weight:650;color:var(--muted);margin-right:4px}
   .fpl-here button{font:inherit;font-weight:650;min-height:var(--touch);min-width:var(--touch);padding:8px 20px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--surface);color:var(--fg);cursor:pointer}
   .fpl-here button.on{background:var(--fg);border-color:var(--fg);color:var(--bg)}
-  .fpl-check{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:var(--k-inv-t);border:1px solid var(--warn);border-radius:14px;margin-bottom:14px}
-  .fpl-check[hidden]{display:none}
-  .fpl-check .k{flex:1 1 260px;font-weight:650;color:var(--fg)}
-  .fpl-check button{font:inherit;font-weight:650;min-height:var(--touch);padding:6px 18px;border-radius:12px;border:0;background:var(--accent);color:var(--accent-fg);cursor:pointer}
-  .fpl-check button:disabled{opacity:.6;cursor:default}
-  .fpl-alerts{margin-bottom:14px}.fpl-alerts[hidden]{display:none}.fpl-alerts h2{font-size:var(--fs-base);margin:0 0 8px;color:var(--bad)}
-  .fpl-acard{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:14px;border:2px solid var(--bad);background:var(--surface);margin-bottom:8px}
-  .fpl-acard.acked{border-color:var(--line-2)}
-  .fpl-acard .w{font-size:var(--fs-md);color:var(--muted)}.fpl-acard .s{font-weight:650;color:var(--bad)}.fpl-acard.acked .s{color:var(--muted)}
-  .fpl-acard ul{margin:4px 0;padding-left:18px;font-size:var(--fs-md);color:var(--muted)}
-  .fpl-acard .fix{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
-  .fpl-acard .fix input{flex:1 1 220px;font:inherit;font-size:var(--fs-entry);min-height:var(--touch);padding:6px 12px;border:1.5px solid var(--line-2);border-radius:12px;background:var(--surface);color:var(--fg)}
-  .fpl-acard button,.fpl-dcard button{font:inherit;font-weight:650;min-height:var(--touch);padding:6px 18px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--surface);color:var(--fg);cursor:pointer}
-  .fpl-acard button.primary,.fpl-dcard button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
   .fpl-bar h1{font-size:var(--fs-lg);font-weight:650;margin:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .fpl-bar h1 small{font-size:var(--fs-sm);font-weight:650;color:var(--bg);background:var(--warn);border-radius:6px;padding:2px 7px;margin-left:8px;vertical-align:2px}
   .fpl-spacer{display:none}
@@ -106,20 +92,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
   .fpl-tile .nm{display:block;font-size:var(--fs-entry);font-weight:650}
   .fpl-tile .sub{display:block;color:var(--muted);font-size:var(--fs-sm);font-weight:400;margin-top:2px}
   .fpl-tile .fpi-tile{--s:48px}
-  .fpl-tile .fpl-badge{position:absolute;top:16px;right:16px}
   .fpl-tile.small{min-height:88px;gap:8px}.fpl-tile.small .fpi-tile{--s:36px}.fpl-tile.small .nm{font-size:var(--fs-base)}
-  .fpl-due{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
-  .fpl-due:empty{display:none}
-  .fpl-due h2{font-size:var(--fs-xs);letter-spacing:.07em;text-transform:uppercase;font-weight:650;margin:0;color:var(--muted)}
-  .fpl-dcard{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:14px;background:var(--surface)}
-  .fpl-dcard.late{border-left-color:var(--warn)}.fpl-dcard.missed{border-left-color:var(--bad)}
-  .fpl-dcard b{font-size:var(--fs-base);font-weight:650}.fpl-dcard .w{font-size:var(--fs-md);color:var(--muted)}.fpl-dcard.late .w{color:var(--warn);font-weight:650}.fpl-dcard.missed .w{color:var(--bad);font-weight:650}
-  .fpl-dcard .s{flex:1 1 200px;font-size:var(--fs-sm);color:var(--muted)}
-  .fpl-dcard .fix{display:flex;gap:8px;flex:1 1 100%}.fpl-dcard.fold .w{flex:1 1 auto}.fpl-dcard input{min-height:var(--touch);font:inherit;font-size:var(--fs-entry);padding:0 12px;border:1.5px solid var(--line-2);border-radius:12px;flex:1 1 160px;background:var(--surface);color:var(--fg)}
-  .fpl-dnext{font-size:var(--fs-sm);color:var(--muted)}
-  .fpl-badge{display:inline-block;align-self:flex-start;font-size:var(--fs-xs);font-weight:650;padding:2px 10px;border-radius:999px;background:var(--accent-t);color:var(--accent)}
-  .fpl-badge.late{background:var(--k-inv-t);color:var(--warn)}.fpl-badge.missed{background:var(--k-case-t);color:var(--bad)}
-  .fpl-side .fpl-badge{margin-left:6px}
   .fpl-cap{font-size:var(--fs-xs);letter-spacing:.07em;text-transform:uppercase;font-weight:650;color:var(--muted);margin:6px 0 -2px}
   .fpl-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
   .fpl-card.quiet{background:var(--surface)}
@@ -275,9 +248,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
     const clockBox = el('div');
     // What this terminal works on (0.60): when its group or it is for several lines, which one, picked here; HERE().
     const hereBox = el('div', 'fpl-here'); hereBox.id = 'here'; hereBox.hidden = true;
-    // A duty done by looking the form over (0.60): Checked, nothing new, over the open form.
-    const checkBar = el('div', 'fpl-check'); checkBar.id = 'checkoff'; checkBar.hidden = true;
-    main.append(side, clockBox, hereBox, notice, checkBar, formHead, host);
+    main.append(side, clockBox, hereBox, notice, formHead, host);
     menuBtn.onclick = () => side.classList.toggle('open');
     window.addEventListener('fp-clock', e => {
       const d = e.detail || {};
@@ -452,7 +423,6 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
         }
       }
       side.replaceChildren(...kids);
-      badges();
     }
 
     /* A pinned form: what it was checked against when published, and what is in use now. */
@@ -552,7 +522,6 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
         }
         setTitle(doc.def.title || formId, doc);
         showHead(doc.def, doc.def.title || formId, doc);
-        paintCheck();
         main.classList.toggle('wide', doc.def.density === 'compact' && !adminView());   // compact forms use a big screen's width (0.44)
         printBtn.hidden = !inst.canPrint();
         if (pinned != null) pinNotes(doc);
@@ -576,7 +545,6 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
       hideHead();
       main.classList.remove('wide');
       notice.replaceChildren();
-      checkBar.hidden = true; checkBar.replaceChildren();
       recState.open = false;
       await loadPlace();
       setTitle(place.group ? place.group.name : 'Forms');
@@ -602,143 +570,12 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
       t.dataset.form = id;
       return t;
     };
-    /* Due (0.54): what this terminal's forms are due, late or missed, at the top of the home page and as a badge on
-     * each form's tile and in the list down the left. FP.due works it out once a minute and records misses. */
-    let dueList = [];
-    const dueBox = el('section', 'fpl-due');
-    dueBox.id = 'due';
-    const urgent = x => x.state === 'missed' || x.state === 'late' || x.state === 'due';
-    const shownDue = () => dueList.filter(x => urgent(x) && (x.state !== 'missed' || Date.now() - x.end < 12 * 3600000));
-    // Missed checks fold into one line (0.55.2): what is due now stays on top; a supervisor opens the misses to excuse them.
-    let missesOpen = false;
-    async function paintDue() {
-      const list = shownDue();
-      const sup = await FP.users.can('supervisor').catch(() => false);
-      const kids = [];
-      const sub = x => [x.item ? `${x.item.id}` : x.scopeLabel, x.owner && x.owner.signedIn ? null : `for ${x.ownerText}`, x.critical ? 'critical' : null].filter(Boolean).join(' · ');
-      const card = x => {
-        const c = el('div', 'fpl-dcard ' + x.state.replace(' ', '-'));
-        c.dataset.slot = x.id; c.dataset.form = x.formId;
-        c.append(el('b', null, x.title + (x.label ? ` · ${x.label}` : '')), el('span', 'w', FP.due.words(x)));
-        const s2 = sub(x); if (s2) c.appendChild(el('span', 's', s2));
-        if (x.state !== 'missed') c.appendChild(button('Open it', 'primary', () => pick(x.formId, prefillFor(x))));
-        else if (sup) {
-          const why = el('input'); why.placeholder = 'Why it was missed (e.g. line down)'; why.autocomplete = 'off';
-          const fix = el('div', 'fix');
-          c.appendChild(fix);
-          fix.append(why, button('Excuse it', null, async () => {
-            try { await FP.due.excuse(x, why.value); x.state = 'excused'; x.excused = why.value.trim(); await paintDue(); }
-            catch (e) { say(e.message); }
-          }));
-        }
-        return c;
-      };
-      const now = list.filter(x => x.state !== 'missed'), missed = list.filter(x => x.state === 'missed');
-      if (now.length) kids.push(el('h2', null, now.some(x => x.state === 'late') ? 'Checks due and late' : 'Due now'));
-      now.forEach(x => kids.push(card(x)));
-      if (missed.length) {
-        const first = missed.reduce((a, b) => (a.end < b.end ? a : b));
-        const head = el('div', 'fpl-dcard missed fold');
-        head.append(el('b', null, `Missed: ${missed.length} check${missed.length === 1 ? '' : 's'}`), el('span', 'w', `since ${timeOf(new Date(first.end).toISOString())}`));
-        if (sup) {
-          const tg = button(missesOpen ? 'Hide' : (missed.length === 1 ? 'Show it' : 'Show them'), null, () => { missesOpen = !missesOpen; paintDue().catch(() => {}); });
-          tg.setAttribute('aria-expanded', String(missesOpen));
-          head.appendChild(tg);
-        }
-        kids.push(head);
-        if (sup && missesOpen) missed.forEach(x => kids.push(card(x)));
-      }
-      const next = dueList.filter(x => x.state === 'upcoming').sort((a, b) => a.start - b.start)[0];
-      if (next && !now.length && !adminView()) kids.push(el('div', 'fpl-dnext', `Next: ${next.title} at ${timeOf(new Date(next.start).toISOString())}`));
-      dueBox.replaceChildren(...kids);
-      badges();
-    }
-    // A slot for one item opens its form on that item: the form's source for the item's structure takes its ID.
-    function prefillFor(x) {
-      if (!x.item) return null;
-      const d = FP.defs.get('form', x.formId);
-      const src = d && d.def && (d.def.sources || []).find(s => s && s.structure && String(s.structure).split('~')[0] === x.item.structure && s.id && s.id.field);
-      return src ? { [src.id.field]: x.item.id } : null;
-    }
-    function badges() {
-      const worst = new Map();
-      const rank = { missed: 0, late: 1, due: 2 };
-      shownDue().forEach(x => { const w = worst.get(x.formId); if (!w || rank[x.state] < rank[w.state]) worst.set(x.formId, x); });
-      document.querySelectorAll('.fpl-tile[data-form], .fpl-side [data-form]').forEach(t => {
-        const old = t.querySelector('.fpl-badge'); if (old) old.remove();
-        const x = worst.get(t.dataset.form);
-        if (x) t.appendChild(el('span', 'fpl-badge ' + x.state, x.state === 'due' ? `Due by ${timeOf(new Date(x.end).toISOString())}` : x.state === 'late' ? 'Late' : 'Missed'));
-      });
-    }
-    window.addEventListener('fp-due', e => { dueList = (e.detail && e.detail.list) || []; paintDue().catch(() => {}); paintCheck(); paintAlerts().catch(() => {}); });
-    /* Alerts (0.62): misses climbing a responsibility center's ladder. On the home page: the ones this person was told of,
-     * and the ones missed at this terminal; each says where it has got to, with Acknowledge for someone told. */
-    const alertBox = el('section', 'fpl-alerts'); alertBox.id = 'alerts';
-    let alertOpen = {};
-    async function paintAlerts() {
-      if (!FP.alerts) return;
-      const u = await FP.users.current().catch(() => null);
-      const list = await FP.alerts.forUser(u, { terminalId: FP.identity.terminalId }).catch(() => []);
-      alertBox.hidden = !list.length;
-      if (!list.length) { alertBox.replaceChildren(); return; }
-      const kids = [el('h2', null, list.some(a => !a.ackAt) ? `Alerts: ${list.filter(a => !a.ackAt).length} not acknowledged` : 'Alerts')];
-      list.forEach(a => {
-        const told = u && a.told.some(t => (t.ids || []).includes(u.id));
-        const c = el('div', 'fpl-acard' + (a.ackAt ? ' acked' : a.level >= 2 ? ' high' : ''));
-        c.dataset.alert = a.id;
-        const clockNotice = a.kind === 'clock';   // a terminal's clock (0.71): for admins, no duty and no center
-        c.append(el('b', null, `${a.title}${a.item ? ` · ${a.item}` : ''}`),
-          el('span', 'w', clockNotice ? `Since ${timeOf(a.since)}${a.where ? ` · ${a.where}` : ''} · it closes itself when the clock is right` : `Missed ${timeOf(a.dueBy || a.since)}${a.where && !a.item ? ` at ${a.where}` : ''} · ${a.centerName}${a.responsible ? ` · responsible: ${a.responsible}` : ''}`),
-          el('span', 's', FP.alerts.words(a)));
-        if (alertOpen[a.id]) {
-          const ul = el('ul');
-          ul.appendChild(el('li', null, `${timeOf(a.since)}: ${clockNotice ? 'noticed' : 'missed, shown at the line'}`));
-          a.told.forEach(t => ul.appendChild(el('li', null, `${timeOf(t.at)}: level ${t.level}, ${t.passed ? `${t.to}: everyone away, passed on` : `told ${t.to}${t.people.length ? ` (${t.people.join(', ')})` : ''}`}`)));
-          if (a.ackAt) ul.appendChild(el('li', null, `${timeOf(a.ackAt)}: acknowledged by ${a.ackBy}${a.ackNote ? `: ${a.ackNote}` : ''}`));
-          c.appendChild(ul);
-        }
-        const row = el('div', 'fix');
-        row.appendChild(button(alertOpen[a.id] ? 'Hide what happened' : 'What happened', null, () => { alertOpen[a.id] = !alertOpen[a.id]; paintAlerts().catch(() => {}); }));
-        if (!a.ackAt && (told || (u && FP.users.topRole(u.roles) !== 'user'))) {
-          const note = el('input'); note.placeholder = 'What is being done (e.g. line down, checking now)'; note.autocomplete = 'off';
-          row.append(note, button('Acknowledge', 'primary', async () => {
-            try { await FP.alerts.ack(a.id, note.value); await paintAlerts(); say(clockNotice ? `Acknowledged: ${a.title}. It closes itself when that clock is right.` : `Acknowledged: ${a.title}. It stops climbing; it closes when the check is done again or excused.`, 'info'); }
-            catch (e) { say(e.message, 'bad'); }
-          }));
-        }
-        c.appendChild(row);
-        kids.push(c);
-      });
-      alertBox.replaceChildren(...kids);
-    }
-    /* Over the open form: each duty it does that looking it over counts for, due or late now, with Checked, nothing new. */
-    function paintCheck() {
-      const mine = formId ? dueList.filter(x => (x.state === 'due' || x.state === 'late') && x.duty && x.duty.confirm && (x.forms || [x.formId]).includes(formId)) : [];
-      checkBar.hidden = !mine.length;
-      if (!mine.length) { checkBar.replaceChildren(); return; }
-      checkBar.replaceChildren(el('span', 'k', `${mine[0].title}${mine[0].label ? ` · ${mine[0].label}` : ''} is ${mine.some(x => x.state === 'late') ? 'late' : 'due'}${mine[0].center ? ` (${mine[0].center.name})` : ''}. Looked it over and nothing needs changing?`));
-      mine.forEach(x => {
-        const b = button(mine.length > 1 || x.item ? `Checked${x.item ? ` ${x.item.id}` : ''}: nothing new` : 'Checked: nothing new', 'primary', async () => {
-          b.disabled = true;
-          try {
-            await FP.due.checkOff(x);
-            dueList = dueList.filter(y => y.id !== x.id);
-            paintCheck(); paintDue().catch(() => {}); badges();
-            say(`Checked: ${x.title}${x.item ? ` · ${x.item.id}` : ''}, at ${timeOf(new Date().toISOString())}.`, 'info');
-          } catch (e) { b.disabled = false; say(e.message, 'bad'); }
-        });
-        b.dataset.slot = x.id;
-        checkBar.appendChild(b);
-      });
-    }
 
     async function paintHome() {
       const u = await FP.users.current();
       // On a shared terminal the signed-in supervisor sees what everyone there sees: its forms, nothing more.
       const sup = !shared() && await FP.users.can('supervisor');
       const page = el('div', 'fpl-home');
-      page.append(alertBox, dueBox);
-      paintAlerts().catch(() => {});
       // Who is responsible on a shared terminal is in the bar (0.55.2), not on the home screen: the people doing the
       // work don't need it there.
       if (sup) {
@@ -789,7 +626,6 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
       if (await FP.users.can('admin')) page.appendChild(terminalPart());
       dropBoards();
       host.replaceChildren(page);
-      paintDue().catch(() => {});
       for (const [id, h] of boardHosts) {
         try { boards.push(await FP.forms.open(h, id, { onOpenForm: (form, prefill) => pick(form, prefill), draft: false })); }
         catch (e) { h.replaceChildren(el('div', 'fpl-err', `${formTitle(id)}: ${e.message}`)); }
@@ -1019,8 +855,8 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
       const clockChip = el('span', 'fpl-sim'); clockChip.id = 'testclock'; clockChip.hidden = true; bar.insertBefore(clockChip, saved);
       const showClock = () => { const o = FP.testClock ? FP.testClock.offset() : 0; clockChip.hidden = !o; clockChip.textContent = `Test clock ${FP.testClock ? FP.testClock.text() : ''} · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`; };
       if (FP.testClock) { await FP.testClock.load().catch(() => {}); showClock(); setInterval(showClock, 15000); }
-      window.addEventListener('fp-testclock', () => { showClock(); FP.current.clearCache(); if (FP.due && FP.due.poke) FP.due.poke(); });
-      window.addEventListener('fp-universalclock', () => { FP.current.clearCache(); if (FP.due && FP.due.poke) FP.due.poke(); });
+      window.addEventListener('fp-testclock', () => { showClock(); FP.current.clearCache(); });
+      window.addEventListener('fp-universalclock', () => { FP.current.clearCache(); });
       // A rehearsal (0.62, test folders only): launch.html?as=USER signs that person in without their PIN, while the
       // rehearsal allows it (Admin › Test folder › Rehearsal).
       const as = new URLSearchParams(location.search).get('as');
@@ -1051,8 +887,6 @@ window.addEventListener('unhandledrejection', function (e) { window.__fpReport('
       started = true;
       if (formId) await openForm(); else await goHome();
       if (badVersion != null) say(`"${badVersion}" isn't a version number (a whole number, 1 or more), so the latest version is shown. Ask for a new shortcut if you meant a particular version.`, 'info');
-      // What this terminal's forms are due (0.54): worked out once a minute; misses are recorded as they happen.
-      if (FP.due && !oneForm) FP.due.watch(() => ({ group: place.group, forms: place.forms }));
       // A new release of the platform: reload onto it once nothing unsaved is on screen.
       if (FP.updates) FP.updates.watch({
         isSafe: () => !inst || (!inst.isDirty() && !(inst.waiting && inst.waiting().length) && FP.outbox.status().state !== 'writing'),

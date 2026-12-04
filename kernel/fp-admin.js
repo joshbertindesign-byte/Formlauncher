@@ -442,7 +442,7 @@
     const stt = FP.clock.state();
     const min = ms => `${Math.max(1, Math.round(Math.abs(ms) / 60000))} min`;
     const own = ms => (Math.abs(ms) <= 2000 ? 'right (within 2 s)' : Math.abs(ms) < 60000 ? `${Math.round(Math.abs(ms) / 1000)} s ${ms > 0 ? 'fast' : 'slow'}` : `${min(ms)} ${ms > 0 ? 'fast' : 'slow'}`);
-    card.appendChild(el('p', 'ffe-note', 'Terminals measure their own clock against the data folder\'s host (a small probe file in the _clock folder) and use the host\'s time for everything they save and check. A terminal more than a minute off is recorded with what it saves and raises an alert for admins; saving is never blocked.'));
+    card.appendChild(el('p', 'ffe-note', 'Terminals measure their own clock against the data folder\'s host (a small probe file in the _clock folder) and use the host\'s time for everything they save and check. A terminal more than a minute off is recorded with what it saves and shows as a warning in Admin > Health; saving is never blocked.'));
     const head = el('div', 'fpa-duty-row'); head.append(el('span', 'nm', stt.enabled ? 'On' : 'Off'), el('span', 'what', stt.enabled ? 'Every terminal uses the host\'s time.' : 'Every terminal uses its own PC\'s time.'));
     if (isAdmin) {
       head.appendChild(btn(stt.enabled ? 'Turn it off for this folder' : 'Turn it on for this folder', 'small fpa-tall fpa-clock-switch', () => {
@@ -817,7 +817,7 @@
     const h = el('div', 'fpa-ch'); h.append(FP.icons.tile({ glyph: 'doc', shape: 'place', fill: 'plain', size: 32 }), el('b', null, 'Reports'));
     h.appendChild(btn('New report', 'small fpa-tall fpa-report-new', () => { st.editing = { isNew: true, id: '', def: { title: '', sites: ['all'], params: [{ name: 'week', label: 'Week', type: 'week', default: 'lastWeek' }], sections: [{ kind: 'table', title: '', structure: FP.structures.list().map(x => x.id).sort()[0] || '', window: { period: 'week' }, columns: [{ label: 'ID', field: 'id' }] }] } }; again(); }));
     card.appendChild(h);
-    card.appendChild(el('p', 'ffe-note', 'A report is a set of sections (a table read from a structure, or a form or board) with a week or date to ask for. Run it here to see it and print it; every run is recorded below. Sending a report by email or as a PDF, and running one from a form or a center\'s duty, come next.'));
+    card.appendChild(el('p', 'ffe-note', 'A report is a set of sections (a table read from a structure, or a form or board) with a week or date to ask for. Run it here to see it and print it; every run is recorded below. Sending a report by email or as a PDF, and running one from a form, come next.'));
     const reports = FP.reports.list();
     if (!reports.length) card.appendChild(el('p', 'ffe-note', 'No report is published yet.'));
     reports.forEach(d => {
@@ -898,16 +898,16 @@
     p.library = { entries: (Array.isArray(lib.entries) ? lib.entries : []).filter(x => x && typeof x === 'object' && typeof x.id === 'string'), tags: (Array.isArray(lib.tags) ? lib.tags : []).filter(x => x && typeof x.name === 'string') };
     const su = p.setup && typeof p.setup === 'object' ? p.setup : {};
     const list = x => (Array.isArray(x) ? x.filter(y => y && typeof y === 'object') : []);
-    p.setup = { sites: list(su.sites).filter(x => x.id), groups: list(su.groups).filter(x => x.name && x.site), terminals: list(su.terminals).filter(x => x.id), people: list(su.people).filter(x => x.name), centers: list(su.centers).filter(x => x.name) };
+    p.setup = { sites: list(su.sites).filter(x => x.id), groups: list(su.groups).filter(x => x.name && x.site), terminals: list(su.terminals).filter(x => x.id), people: list(su.people).filter(x => x.name) };
     return p;
   }
-  const hasSetup = p => !!(p.setup && (p.setup.sites.length || p.setup.groups.length || p.setup.terminals.length || p.setup.people.length || (p.setup.centers || []).length));
+  const hasSetup = p => !!(p.setup && (p.setup.sites.length || p.setup.groups.length || p.setup.terminals.length || p.setup.people.length));
   const SETTINGS = ['homeForm', 'view', 'fullscreen', 'signIn', 'signedInFor', 'keyboard', 'for'];   // for (0.60): the list items it is for
   const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] != null).map(k => [k, o[k]]));
   /* What installing the setup would do, one row each: new | changes | same | skipped (and why). */
   async function setupPlan(p) {
-    const su = p.setup || { sites: [], groups: [], terminals: [], people: [], centers: [] };
-    const out = { sites: [], groups: [], terminals: [], people: [], centers: [], test: await isTestFolder() };
+    const su = p.setup || { sites: [], groups: [], terminals: [], people: [] };
+    const out = { sites: [], groups: [], terminals: [], people: [], test: await isTestFolder() };
     if (!hasSetup(p)) return out;
     const sites = await FP.sites.list().catch(() => []);
     const groups = await FP.groups.list().catch(() => []);
@@ -936,14 +936,11 @@
       const here = users.find(u => u.name.toLowerCase() === String(x.name).trim().toLowerCase());
       out.people.push({ x, how: here ? 'same' : !out.test ? 'skipped' : 'new' });
     });
-    // Responsibility centers (0.56): one already here by name is left as it is.
-    const centers = FP.centers ? await FP.centers.list().catch(() => []) : [];
-    (su.centers || []).forEach(x => out.centers.push({ x, how: !FP.centers ? 'skipped' : centers.some(c => c.name.toLowerCase() === String(x.name).trim().toLowerCase()) ? 'same' : 'new' }));
     return out;
   }
   async function installSetup(plan) {
     if (!(await FP.users.can('admin'))) throw new Error('Only an admin can install a pack\'s sites, groups and terminals.');
-    const n = { sites: 0, groups: 0, terminals: 0, people: 0, centers: 0 };
+    const n = { sites: 0, groups: 0, terminals: 0, people: 0 };
     for (const r of plan.sites.filter(r => r.how === 'new')) { await FP.sites.create(r.x.id, r.x.name || r.x.id); n.sites++; }
     for (const r of plan.groups) {
       if (r.how === 'new') {
@@ -961,33 +958,6 @@
       const id = await FP.users.create({ name: r.x.name, department: r.x.department || '', roles: r.x.roles || ['user'], tempPin: pin ? temp : '918273' });
       if (pin) await FP.users.changePin(id, temp, pin);
       n.people++;
-    }
-    // Responsibility centers name groups and people by name in a pack; here they become their IDs.
-    if ((plan.centers || []).some(r => r.how === 'new')) {
-      FP.current.clearCache();
-      const groups = await FP.groups.list().catch(() => []);
-      const users = await FP.users.list(true).catch(() => []);
-      const gid = x => { const g = groups.find(y => y.name.toLowerCase() === String(x).toLowerCase()) || groups.find(y => y.id === x); return g ? g.id : x; };
-      const uid = x => { const u = users.find(y => y.name.toLowerCase() === String(x).toLowerCase()) || users.find(y => y.id === x); return u ? u.id : null; };
-      const ref = r => (r.kind === 'group' ? Object.assign({}, r, { id: gid(r.id || r.name) }) : r.kind === 'person' ? Object.assign({}, r, { id: uid(r.id || r.name) }) : Object.assign({}, r, { id: r.id || r.name }));
-      for (const r of plan.centers.filter(r => r.how === 'new')) {
-        const m = r.x.members || {};
-        const members = { people: (m.people || []).map(uid).filter(Boolean), role: m.role || null, departments: m.departments || [], signedInAt: (m.signedInAt || []).map(ref) };
-        const duties = (r.x.duties || []).map(d => Object.assign({}, d, d.attach ? { attach: { kind: d.attach.kind, ids: (d.attach.ids || []).map(x => (d.attach.kind === 'group' ? gid(x) : x)) } } : {},
-          { exclude: (d.exclude || []).map(ref).filter(x => x.id) }));
-        await FP.centers.create({ name: r.x.name, members, duties });
-        n.centers++;
-      }
-      // Ladders (0.62) name centers and people by name: set once every center is there.
-      const cs = await FP.centers.list().catch(() => []);
-      const cid = x => { const c = cs.find(y => y.name.toLowerCase() === String(x).toLowerCase()) || cs.find(y => y.id === x); return c ? c.id : null; };
-      for (const r of plan.centers.filter(r => r.how === 'new' && Array.isArray(r.x.ladder) && r.x.ladder.length)) {
-        const c = cs.find(y => y.name.toLowerCase() === String(r.x.name).toLowerCase());
-        if (!c) continue;
-        const ladder = r.x.ladder.map(l => Object.assign({ after: l.after || 0, tell: Object.assign({}, l.tell || {}, { centers: ((l.tell || {}).centers || []).map(cid).filter(Boolean), people: ((l.tell || {}).people || []).map(uid).filter(Boolean) }) }, l.ack ? { ack: true } : {}));
-        ladder.forEach(l => { Object.keys(l.tell).forEach(k => { if (Array.isArray(l.tell[k]) && !l.tell[k].length) delete l.tell[k]; }); });
-        await FP.centers.update(c.id, { ladder });
-      }
     }
     return n;
   }
@@ -1152,19 +1122,6 @@
       };
       // People, for a test folder only: name, department and role, with one PIN for all of them (no PIN of anyone's leaves here).
       if (o.people && /^\d{6}$/.test(String(o.pin || ''))) pack.setup.people = (await FP.users.list()).filter(u => u.active).map(u => ({ name: u.name, department: u.department || '', roles: u.roles, pin: String(o.pin) }));
-      // Responsibility centers (0.56), with groups and people by name, so they mean the same in another folder.
-      if (FP.centers) {
-        const users = await FP.users.list().catch(() => []);
-        const gname = id => (groups.find(g => g.id === id) || {}).name || id;
-        const uname = id => (users.find(u => u.id === id) || {}).name || id;
-        const named = r => (r.kind === 'group' ? Object.assign({}, r, { id: gname(r.id) }) : r.kind === 'person' ? Object.assign({}, r, { id: uname(r.id) }) : r);
-        const allC = await FP.centers.list();
-        const cname = id => (allC.find(c => c.id === id) || {}).name || id;
-        pack.setup.centers = allC.map(c => ({ name: c.name,
-          ladder: (c.ladder || []).map(l => Object.assign({ after: l.after, tell: Object.assign({}, l.tell, { centers: (l.tell.centers || []).map(cname), people: (l.tell.people || []).map(uname) }) }, l.ack ? { ack: true } : {})),
-          members: { people: c.members.people.map(uname), role: c.members.role, departments: c.members.departments, signedInAt: c.members.signedInAt.map(named) },
-          duties: c.duties.map(d => Object.assign({}, d, d.attach ? { attach: { kind: d.attach.kind, ids: (d.attach.ids || []).map(x => (d.attach.kind === 'group' ? gname(x) : x)) } } : {}, { exclude: (d.exclude || []).map(named) })) }));
-      }
     }
     return pack;
   }
@@ -1589,16 +1546,6 @@
         if (rs.value !== FP.users.topRole(u.roles)) await FP.users.setRoles(u.id, [rs.value]);
         if (ei && ei.value.trim() !== u.email) await FP.users.setEmail(u.id, ei.value);
       }, `${ni.value.trim()} is saved.`, again)));
-      // Away (0.56, vacation mode): left out of every responsibility center for those days, then back with nothing to undo.
-      const af = input(u.awayFrom || '', { type: 'date' }), at2 = input(u.awayTo || '', { type: 'date' }), an = input(u.awayNote || '', { placeholder: 'e.g. vacation', autocomplete: 'off' });
-      const ar = el('div', 'fpa-row'); ar.append(af, el('span', null, 'to'), at2, an,
-        btn('Save away', 'small', () => act(() => FP.users.setAway(u.id, af.value, at2.value, an.value), af.value ? `${u.name} is away from ${af.value}${at2.value ? ' to ' + at2.value : ''}.` : `${u.name} is not away.`, again)));
-      if (u.awayFrom) ar.appendChild(btn('Not away', 'small', () => act(() => FP.users.setAway(u.id, null), `${u.name} is not away.`, again)));
-      card.appendChild(set('Away', `${FP.users.isAway(u) ? 'away now: ' : ''}left out of every responsibility center for these days (not responsible, not told); the last day is included, and empty means until cleared`, ar));
-      if (FP.centers) {
-        const mine = (await FP.centers.list().catch(() => [])).filter(c => FP.centers.isMember(c, Object.assign({}, u, { awayFrom: null }), null));
-        card.appendChild(set('Responsibility centers', 'by name, role or department; centers they are in only while signed in somewhere are not listed', el('div', null, mine.length ? mine.map(c => c.name).join(', ') : 'none')));
-      }
       const pin = input('', { inputmode: 'numeric', maxlength: 6, placeholder: '6 digits', autocomplete: 'off' });
       const pr = el('div', 'fpa-row'); pr.append(pin, btn('Give a temporary PIN', 'small', () => act(() => FP.users.resetPin(u.id, pin.value.trim()), `${u.name} chooses a new PIN at next sign-in.`, again)));
       card.appendChild(set('Forgotten PIN', 'they sign in with this once, then choose their own; nobody can see a PIN', pr));
@@ -1608,210 +1555,6 @@
         act(() => FP.users.setActive(u.id, !u.active), u.active ? `${u.name} is retired.` : `${u.name} is reinstated.`, again);
       }));
       return { isDirty: () => false };
-    }
-
-    /* ---------- A responsibility center (0.56): who owns duties, and what they owe when ---------- */
-    if (kind === 'center' || kind === 'new-center') {
-      if (!FP.centers) { head('People', 'Responsibility centers', 'This release has no responsibility centers.'); return { isDirty: () => false }; }
-      const c0 = kind === 'center' ? await FP.centers.get(id) : null;
-      if (kind === 'center' && !c0) { head('Responsibility centers', 'Not found', 'This responsibility center is gone.'); return { isDirty: () => false }; }
-      const c = c0 ? JSON.parse(JSON.stringify(c0)) : { name: '', members: { people: [], role: null, departments: [], signedInAt: [] }, duties: [] };
-      let dirty = false;
-      const touch = () => { dirty = true; };
-      head('Responsibility centers', c0 ? c0.name : 'A new responsibility center', 'Who owns duties, and what they owe when. A person can be in several; anyone away is left out for those days.');
-      if (!canPublish) card.appendChild(el('p', 'ffe-note', 'Only a publisher or an admin can change it.'));
-      const users = await FP.users.list().catch(() => []);
-      const groups = (md && md.groups) || await FP.groups.list().catch(() => []);
-      const registry = (md && md.registry) || (await FP.identity.all().catch(() => [])).filter(t => !FP.identity.isEditor(t.terminalId));
-      const forms = FP.defs.list('form').filter(d => !d.retired && d.def).sort((a, b) => formTitle(a.id).localeCompare(formTitle(b.id)));
-      const structures = FP.defs.list('structure').filter(d => !d.retired && d.def).sort((a, b) => String(a.def.label || a.id).localeCompare(String(b.def.label || b.id)));
-      const placeName = (k, x) => (k === 'site' ? siteName(x) : k === 'group' ? ((groups.find(g => g.id === x) || {}).name || x) : k === 'person' ? ((users.find(y => y.id === x) || {}).name || x) : x);
-      const csv = a => (a || []).join(', ');
-      const fromCsv = t => String(t || '').split(',').map(x => x.trim()).filter(Boolean);
-      // Chips with ✕, and a picker that adds one.
-      function chips(list, options, onChange, addLabel) {
-        const box = el('div', 'fpa-row');
-        list.forEach((v, i) => { const o = options.find(x => x[0] === v); const ch = el('span', 'fpa-chip', o ? o[1] : v); const x = btn('✕', 'small', () => { list.splice(i, 1); onChange(); }); x.setAttribute('aria-label', `Take ${o ? o[1] : v} off`); ch.appendChild(x); box.appendChild(ch); });
-        const left = options.filter(o => !list.includes(o[0]));
-        const pick = select([['', left.length ? addLabel : 'all are here']].concat(left), '');
-        pick.onchange = () => { if (pick.value) { list.push(pick.value); onChange(); } };
-        box.appendChild(pick);
-        return box;
-      }
-      const ni = input(c.name, { placeholder: 'e.g. Quality techs', autocomplete: 'off' });
-      ni.oninput = () => { c.name = ni.value; touch(); };
-      card.appendChild(set('Name', 'shown to people on the terminals, e.g. "for Quality techs"', ni));
-
-      // Members
-      const mem = el('div', 'ffe-group');
-      const paintMembers = () => {
-        const m = c.members;
-        mem.replaceChildren(el('b', null, 'Who is in it'));
-        mem.appendChild(set('People', 'by name', chips(m.people, users.filter(u => u.active).map(u => [u.id, u.name]), () => { touch(); paintMembers(); }, '+ person…')));
-        const rs = select([['', 'No role']].concat(FP.users.ROLES.map(r => [r, `${FP.users.ROLE_LABEL[r]}s and up`])), m.role || '');
-        rs.onchange = () => { m.role = rs.value || null; touch(); };
-        const di = input(csv(m.departments), { placeholder: 'e.g. Quality', autocomplete: 'off' });
-        di.oninput = () => { m.departments = fromCsv(di.value); touch(); };
-        mem.append(set('Role', 'everyone with this role or above (with a department below: both)', rs), set('Departments', 'as written on each person; several with commas', di));
-        const placeOpts = sites.filter(x => x.active !== false).map(x => [`site:${x.id}`, `Site ${x.name || x.id}`])
-          .concat(groups.map(g => [`group:${g.id}`, `Group ${g.name}`])).concat(registry.filter(t => !FP.identity.isRetired(t)).map(t => [`terminal:${t.terminalId}`, `Terminal ${t.terminalId}`]));
-        const at = m.signedInAt.map(x => `${x.kind}:${x.id}`);
-        mem.appendChild(set('Whoever is signed in at', 'responsibility follows the sign-in: each person while they are signed in there (a shift)', chips(at, placeOpts, () => { m.signedInAt = at.map(v => { const i = v.indexOf(':'); return { kind: v.slice(0, i), id: v.slice(i + 1) }; }); touch(); paintMembers(); }, '+ site, group or terminal…')));
-      };
-      paintMembers();
-      card.appendChild(mem);
-      if (c0) {
-        const now = await FP.centers.membersOf(c0).catch(() => []);
-        const away = users.filter(u => u.active && FP.users.isAway(u) && FP.centers.isMember(c0, Object.assign({}, u, { awayFrom: null }), null));
-        card.appendChild(el('p', 'ffe-note', `In it today by name, role or department: ${now.length ? now.map(u => u.name).join(', ') : 'nobody'}${away.length ? ` · away: ${away.map(u => `${u.name}${u.awayTo ? ' until ' + u.awayTo : ''}`).join(', ')}` : ''}.`));
-      }
-
-      // Duties
-      const dutiesBox = el('div');
-      const paintDuties = () => {
-        dutiesBox.replaceChildren(el('h3', null, 'Duties'));
-        if (!c.duties.length) dutiesBox.appendChild(el('p', 'ffe-note', 'What this center owes, and when: + duty.'));
-        c.duties.forEach((d, i) => {
-          const box = el('div', 'ffe-group fpa-duty');
-          const where = !d.attach || d.attach.kind === 'form' ? 'wherever its forms run' : `at ${(d.attach.ids || []).map(x => placeName(d.attach.kind, x)).join(', ') || '(none chosen)'}`;
-          box.appendChild(el('p', 'ffe-note', `${FP.due.describe(d)} Done by ${(d.forms || []).map(formTitle).join(' or ') || '(no form yet)'}; ${where}${(d.exclude || []).length ? `; leaving out ${(d.exclude || []).map(x => placeName(x.kind, x.id) + (x.from || x.to ? ` (${x.from || '…'} to ${x.to || '…'})` : '')).join(', ')}` : ''}.`));
-          const nm = input(d.name || '', { placeholder: 'e.g. hourly', spellcheck: false }); nm.oninput = () => { d.name = nm.value.trim(); touch(); };
-          const lb = input(d.label || '', { placeholder: 'e.g. each run', autocomplete: 'off' }); lb.oninput = () => { if (lb.value.trim()) d.label = lb.value.trim(); else delete d.label; touch(); };
-          box.append(set('Name', 'one word', nm), set('Label', 'shown beside the form\'s title, optional', lb));
-          d.forms = d.forms || [];
-          box.appendChild(set('Done by', 'saving any of these forms does it', chips(d.forms, forms.map(f => [f.id, formTitle(f.id)]), () => { touch(); paintDuties(); }, '+ form…')));
-          const how = select([['every', 'Every so many minutes'], ['at', 'At set times of day']], d.at ? 'at' : 'every');
-          how.onchange = () => { if (how.value === 'at') { delete d.every; delete d.forEach; delete d.while; d.at = d.at || ['08:00']; } else { delete d.at; delete d.days; delete d.window; d.every = d.every || 60; } touch(); paintDuties(); };
-          box.appendChild(set('Repeats', null, how));
-          if (d.at) {
-            const ti = input(csv(d.at), { placeholder: '06:00, 14:00', spellcheck: false }); ti.oninput = () => { d.at = fromCsv(ti.value); touch(); };
-            const dy = input(csv(d.days), { placeholder: 'every day, or mon, tue, wed, thu, fri', spellcheck: false }); dy.oninput = () => { const v = fromCsv(dy.value.toLowerCase()); if (v.length) d.days = v; else delete d.days; touch(); };
-            const wi = input(d.window == null ? '' : String(d.window), { inputmode: 'numeric', placeholder: '60' }); wi.oninput = () => { const v = parseInt(wi.value, 10); if (v > 0) d.window = v; else delete d.window; touch(); };
-            box.append(set('At', '24-hour times', ti), set('On', 'mon … sun; empty for every day', dy), set('Minutes to do it in', '60 when empty', wi));
-          } else {
-            const ei = input(String(d.every || ''), { inputmode: 'numeric' }); ei.oninput = () => { d.every = parseInt(ei.value, 10) || d.every; touch(); };
-            box.appendChild(set('Every (minutes)', 'counted from midnight, or from an item\'s first save', ei));
-            // Item by item (0.60): structures whose kind opens and closes (and any without a kind, from before kinds).
-            const each = structures.filter(st => st.id === d.forEach || !FP.kinds || FP.kinds.opensAndCloses(st.id) || !(FP.structures.has(st.id) && FP.structures.get(st.id).kind));
-            const fo = select([['', 'No']].concat(each.map(st => [st.id, `Each item of ${st.def.label || st.id}`])), d.forEach || '');
-            fo.onchange = () => { if (fo.value) { d.forEach = fo.value; delete d.per; } else { delete d.forEach; delete d.while; } touch(); paintDuties(); };
-            box.appendChild(set('Item by item', 'one series for each item, from its first save; saving the form on the item does it', fo));
-            if (d.forEach) {
-              const rule = FP.structures.has(d.forEach) ? FP.structures.get(d.forEach).open : null;
-              const wf = input(d.while || '', { placeholder: rule ? `${rule} (its Still open rule)` : 'e.g. status <> "Ended"', spellcheck: false });
-              wf.oninput = () => { if (wf.value.trim()) d.while = wf.value; else delete d.while; touch(); };
-              box.appendChild(set('While', 'a formula over the item (its values, status, firstAt, lastAt); empty: while it is open, by its kind', wf));
-            }
-          }
-          const gi = input(d.grace == null ? '' : String(d.grace), { inputmode: 'numeric', placeholder: String(FP.due.graceOf(d)) });
-          gi.oninput = () => { const v = parseInt(gi.value, 10); if (gi.value.trim() === '') delete d.grace; else if (v >= 0) d.grace = v; touch(); };
-          box.appendChild(set('Late, then missed after (minutes)', 'it can still be done, late, for this long', gi));
-          const cl = el('label', 'ffe-check'); const ci = input('', { type: 'checkbox' }); ci.checked = !!d.critical;
-          ci.onchange = () => { if (ci.checked) d.critical = true; else delete d.critical; touch(); };
-          cl.append(ci, document.createTextNode(' Critical'));
-          box.appendChild(cl);
-          // Looking it over counts (0.60): for a check of data already there, nothing to type in.
-          const kl = el('label', 'ffe-check'); const ki = input('', { type: 'checkbox' }); ki.checked = !!d.confirm;
-          ki.onchange = () => { if (ki.checked) d.confirm = true; else delete d.confirm; touch(); };
-          kl.append(ki, document.createTextNode(' Looking it over counts: the form shows "Checked, nothing new", which does the duty without typing anything in'));
-          box.appendChild(kl);
-          // Where it applies, and what it leaves out
-          const a = d.attach || { kind: 'form' };
-          const ak = select([['form', 'Wherever its forms run'], ['site', 'At sites…'], ['group', 'At terminal groups…'], ['terminal', 'At terminals…']], a.kind);
-          ak.onchange = () => { d.attach = ak.value === 'form' ? undefined : { kind: ak.value, ids: [] }; if (!d.attach) delete d.attach; touch(); paintDuties(); };
-          box.appendChild(set('Applies', 'a terminal owes it when it runs one of the forms and is here', ak));
-          if (a.kind !== 'form') {
-            const opts = a.kind === 'site' ? sites.map(x => [x.id, x.name || x.id]) : a.kind === 'group' ? groups.map(g => [g.id, `${g.name} (${siteName(g.site)})`]) : registry.map(t => [t.terminalId, `${t.terminalId} (${siteName(t.site)})`]);
-            d.attach.ids = d.attach.ids || [];
-            box.appendChild(set(a.kind === 'site' ? 'Sites' : a.kind === 'group' ? 'Terminal groups' : 'Terminals', null, chips(d.attach.ids, opts, () => { touch(); paintDuties(); }, '+ add…')));
-          }
-          if (!d.forEach) {
-            const pe = select([['', `Default (${c.members.signedInAt.length ? 'each terminal group' : 'each site'})`], ['group', 'Each terminal group (a terminal in none: itself)'], ['terminal', 'Each terminal'], ['site', 'Each site']], d.per || '');
-            pe.onchange = () => { if (pe.value) d.per = pe.value; else delete d.per; touch(); };
-            box.appendChild(set('Once for', 'a save anywhere in it counts', pe));
-          }
-          const ex = el('div', 'fpp-list');
-          d.exclude = d.exclude || [];
-          d.exclude.forEach((x, k) => {
-            const li = el('div', 'fpp-li');
-            const f = input(x.from || '', { type: 'date' }), t = input(x.to || '', { type: 'date' });
-            f.onchange = () => { if (f.value) x.from = f.value; else delete x.from; touch(); };
-            t.onchange = () => { if (t.value) x.to = t.value; else delete x.to; touch(); };
-            li.append(el('span', null, `${x.kind === 'group' ? 'Group' : x.kind === 'terminal' ? 'Terminal' : 'Person'} ${placeName(x.kind, x.id)}`), el('small', null, 'from'), f, el('small', null, 'to'), t, btn('✕', null, () => { d.exclude.splice(k, 1); touch(); paintDuties(); }));
-            ex.appendChild(li);
-          });
-          const xo = [['', '+ leave out…']].concat(groups.map(g => [`group:${g.id}`, `Group ${g.name}`]), registry.filter(t => !FP.identity.isRetired(t)).map(t => [`terminal:${t.terminalId}`, `Terminal ${t.terminalId}`]), users.filter(u => u.active).map(u => [`person:${u.id}`, u.name]));
-          const xp = select(xo, '');
-          xp.onchange = () => { if (!xp.value) return; const i2 = xp.value.indexOf(':'); d.exclude.push({ kind: xp.value.slice(0, i2), id: xp.value.slice(i2 + 1) }); touch(); paintDuties(); };
-          ex.appendChild(xp);
-          box.appendChild(set('Leave out', 'terminal groups, terminals or people, always or between two dates (light duty, a line down for a month)', ex));
-          box.appendChild(btn('Remove this duty', 'small', () => { c.duties.splice(i, 1); touch(); paintDuties(); }));
-          dutiesBox.appendChild(box);
-        });
-        dutiesBox.appendChild(btn('+ duty', 'small', () => {
-          const used = new Set(c.duties.map(x => x.name)); let n = 'duty', k = 1; while (used.has(n)) n = 'duty' + (++k);
-          c.duties.push({ name: n, forms: [], every: 60 }); touch(); paintDuties();
-        }));
-      };
-      paintDuties();
-      card.appendChild(dutiesBox);
-
-      // The ladder (0.62): while a missed duty isn't acknowledged or put right, who is told and when.
-      c.ladder = Array.isArray(c.ladder) ? c.ladder : [];
-      const centersAll = (await FP.centers.list().catch(() => [])).filter(x => !c0 || x.id !== c0.id);
-      const ladderBox = el('div');
-      const paintLadder = () => {
-        ladderBox.replaceChildren(el('h3', null, 'When a duty is missed: the ladder'));
-        ladderBox.appendChild(el('p', 'ffe-note', c.ladder.length
-          ? 'A miss is shown at the line at once; then each level is told in turn, counted from when it was missed, until someone told acknowledges it (with a note), a supervisor excuses it, or the check is done again on time. A level whose people are all away passes straight on.'
-          : 'No ladder: a miss is shown at the line, recorded, and can be excused. + level makes it climb, e.g. 30 minutes: Shift supervisors; 2 hours: Quality techs.'));
-        c.ladder.forEach((l, i) => {
-          l.tell = l.tell || {};
-          const box = el('div', 'ffe-group fpa-duty');
-          box.appendChild(el('b', null, `Level ${i + 1}`));
-          const ai = input(l.after == null ? '' : String(l.after), { inputmode: 'numeric', placeholder: '30' });
-          ai.oninput = () => { const v = parseInt(ai.value, 10); l.after = Number.isInteger(v) && v >= 0 ? v : 0; touch(); };
-          box.appendChild(set('After (minutes)', 'since it was missed; 0 at once', ai));
-          l.tell.centers = Array.isArray(l.tell.centers) ? l.tell.centers : [];
-          box.appendChild(set('Tell', 'their members (named, by role or department)', chips(l.tell.centers, centersAll.map(x => [x.id, x.name]), () => { touch(); paintLadder(); }, '+ responsibility center…')));
-          const rs = select([['', 'and no role']].concat(FP.users.ROLES.map(r => [r, `${FP.users.ROLE_LABEL[r]}s and up`])), l.tell.role || '');
-          rs.onchange = () => { if (rs.value) l.tell.role = rs.value; else delete l.tell.role; touch(); };
-          const di = input(csv(l.tell.departments), { placeholder: 'e.g. Management', autocomplete: 'off' });
-          di.oninput = () => { l.tell.departments = fromCsv(di.value); touch(); };
-          l.tell.people = Array.isArray(l.tell.people) ? l.tell.people : [];
-          box.append(set('Or a role', null, rs), set('Or departments', 'several with commas', di),
-            set('Or people', 'by name', chips(l.tell.people, users.filter(u => u.active).map(u => [u.id, u.name]), () => { touch(); paintLadder(); }, '+ person…')));
-          const kl = el('label', 'ffe-check'); const ki = input('', { type: 'checkbox' }); ki.checked = !!l.ack;
-          ki.onchange = () => { if (ki.checked) l.ack = true; else delete l.ack; touch(); };
-          kl.append(ki, document.createTextNode(' Needs acknowledging: shown until someone told acknowledges it'));
-          box.appendChild(kl);
-          const r = el('div', 'fpa-row');
-          r.appendChild(btn('Remove this level', 'small', () => { c.ladder.splice(i, 1); touch(); paintLadder(); }));
-          box.appendChild(r);
-          ladderBox.appendChild(box);
-        });
-        ladderBox.appendChild(btn('+ level', 'small', () => { const last = c.ladder[c.ladder.length - 1]; c.ladder.push({ after: last ? last.after + 60 : 30, tell: { centers: [] }, ack: true }); touch(); paintLadder(); }));
-      };
-      paintLadder();
-      card.appendChild(ladderBox);
-      if (c0 && FP.alerts) {
-        const open = (await FP.alerts.list().catch(() => [])).filter(a => a.center === c0.id && !a.closedAt);
-        card.appendChild(el('p', 'ffe-note', open.length ? `Open now: ${open.map(a => `${a.title}${a.item ? ` · ${a.item}` : ''} (${FP.alerts.words(a)})`).join('; ')}` : 'No alerts open now.'));
-      }
-      if (canPublish) {
-        const row = el('div', 'fpa-row');
-        row.appendChild(btn(c0 ? 'Save' : 'Add this responsibility center', 'primary', () => act(async () => {
-          const values = { name: c.name, members: c.members, duties: c.duties, ladder: (c.ladder || []).map(l => Object.assign({ after: l.after || 0, tell: Object.fromEntries(Object.entries(l.tell || {}).filter(([, v]) => v && (!Array.isArray(v) || v.length))) }, l.ack ? { ack: true } : {})) };
-          if (c0) { await FP.centers.update(c0.id, values); return c0.id; }
-          return FP.centers.create(values);
-        }, `${c.name || 'It'} is saved.`, async cid => { dirty = false; if (ctx.refresh) await ctx.refresh(); if (cid && ctx.openPlace) ctx.openPlace('center', cid); })));
-        if (c0) row.appendChild(btn('Remove this responsibility center', 'small', () => {
-          if (!confirm(`Remove ${c0.name}? Its duties stop being owed; misses already recorded stay.`)) return;
-          act(() => FP.centers.remove(c0.id), `${c0.name} is removed.`, async () => { if (ctx.refresh) await ctx.refresh(); });
-        }));
-        card.appendChild(row);
-      }
-      return { isDirty: () => dirty };
     }
 
     if (kind === 'new-site') {

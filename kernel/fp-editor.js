@@ -1022,7 +1022,7 @@
      * what it is for and its forms; a form opens to what it uses (data, documents, formulas, sub-forms). Data: the
      * structures by kind, each with the forms that use it and the lookups that read it (on no form in amber). Forms:
      * each once, with where it runs (on no terminal in amber), then the formulas. People (admins): by role, and the
-     * responsibility centers. Drafts sit in their heading. */
+     * Drafts sit in their heading. */
     let mapData = null;   // sites, groups, terminals, users, loaded by refreshMap()
     let openKeys = {};
     try { openKeys = JSON.parse(localStorage.getItem('fpe-map-open') || '{}'); } catch (_) { openKeys = {}; }
@@ -1059,16 +1059,15 @@
     async function refreshMap() {
       const isAdmin = FP.users ? await FP.users.can('admin').catch(() => false) : false;
       const canPublish = FP.users ? await FP.users.can(FP.defs.publishRole).catch(() => false) : false;
-      const [sites, groups, termSet, registry, users, centers] = await Promise.all([
+      const [sites, groups, termSet, registry, users] = await Promise.all([
         FP.sites.list().catch(() => []),
         FP.groups ? FP.groups.list().catch(() => []) : [],
         FP.groups ? FP.groups.terminals().catch(() => new Map()) : new Map(),
         FP.identity.all().catch(() => []),
         isAdmin ? FP.users.list(true).catch(() => []) : [],
-        FP.centers ? FP.centers.list().catch(() => []) : [],
         FP.media && FP.media.library ? FP.media.library.load().catch(() => []) : [],   // the media library (0.61)
       ]);
-      mapData = { sites, groups, termSet, registry: registry.filter(t => !FP.identity.isEditor(t.terminalId)), users, centers, isAdmin, canPublish };
+      mapData = { sites, groups, termSet, registry: registry.filter(t => !FP.identity.isEditor(t.terminalId)), users, isAdmin, canPublish };
       await loadDrafts();
       paintLib();
     }
@@ -1138,10 +1137,9 @@
       const nodes = [];
       let peopleNode = null;
       // People, for admins: a block per role.
-      // (A publisher who isn't an admin sees only the responsibility centers here.)
-      if (md.isAdmin || (md.canPublish && FP.centers)) {
+      if (md.isAdmin) {
         const roles = md.isAdmin ? [['admin', 'Admins'], ['publisher', 'Publishers'], ['supervisor', 'Supervisors'], ['user', 'Users']] : [];
-        const people = { key: 'head:people', head: 'People', note: md.isAdmin ? `${md.users.filter(u => u.active).length} · admins only` : 'responsibility centers', dflt: false, children: [] };
+        const people = { key: 'head:people', head: 'People', note: md.isAdmin ? `${md.users.filter(u => u.active).length} · admins only` : '', dflt: false, children: [] };
         roles.forEach(([r, t]) => {
           const list = md.users.filter(u => u.active && FP.users.topRole(u.roles) === r);
           const pin = list.filter(u => u.mustChange).length;
@@ -1152,15 +1150,6 @@
         const gone = md.isAdmin ? md.users.filter(u => !u.active) : [];
         if (gone.length) people.children.push({ key: 'role:retired', label: 'Retired', color: 'var(--d-n-83)', chips: [String(gone.length)], sub: gone.map(u => u.name).join(', '), dflt: false, children: gone.map(u => ({ key: 'person:' + u.id, label: u.name, sub: 'retired', color: 'var(--d-n-83)', place: { kind: 'person', id: u.id } })) });
         if (md.isAdmin) people.children.push({ key: 'add-person', label: '+ person', add: true, place: { kind: 'new-person' } });
-        // Responsibility centers (0.56): who owns duties, and what they owe when.
-        if (FP.centers) {
-          const cs = md.centers || [];
-          const who = c => [c.members.people.length ? `${c.members.people.length} by name` : null, c.members.role ? `${FP.users.ROLE_LABEL[c.members.role].toLowerCase()}s and up` : null,
-            c.members.departments.length ? c.members.departments.join(', ') : null, c.members.signedInAt.length ? 'whoever is signed in at ' + c.members.signedInAt.length + ' place' + (c.members.signedInAt.length === 1 ? '' : 's') : null].filter(Boolean).join(' · ');
-          people.children.push({ key: 'centers', label: 'Responsibility centers', color: 'var(--d-teal-45)', chips: [String(cs.length)], sub: 'who owns duties, and what they owe when', dflt: true,
-            children: cs.map(c => ({ key: 'center:' + c.id, label: c.name, color: 'var(--d-teal-45)', sub: who(c), chips: [`${c.duties.length} dut${c.duties.length === 1 ? 'y' : 'ies'}`], place: { kind: 'center', id: c.id } }))
-              .concat([{ key: 'add-center', label: '+ responsibility center', add: true, place: { kind: 'new-center' } }]) });
-        }
         peopleNode = people;
       }
       // Plant (0.60, was Sites): each site, its terminal groups and the terminals in none, with what each is for.
@@ -1329,7 +1318,6 @@
       if (pk === 'terminal') return { shape: 'place', glyph: 'screen', tone: null, fill: 'plain' };
       if (pk === 'group') return { shape: 'place', glyph: 'list', tone: null, fill: 'plain' };
       if (pk === 'person') return { shape: 'place', glyph: 'user', tone: null, fill: 'plain' };
-      if (pk === 'center') return { shape: 'place', glyph: 'pin', tone: null, fill: 'plain' };
       if (pk === 'media-library') return { shape: 'place', glyph: 'book', tone: null, fill: 'plain' };
       if (n.shelf) return { shape: 'place', glyph: 'lock', tone: null, fill: 'plain' };
       if (/^role:/.test(n.key || '')) return { shape: 'place', glyph: 'user', tone: null, fill: 'plain' };
@@ -1358,11 +1346,6 @@
           const b = btn('', null, () => { adding = false; paintLib(); openPlace('new-group', null); });
           b.style.setProperty('--c', 'var(--d-n-48)'); b.append(el('b', null, 'A terminal group'), el('small', null, 'Terminals at one site that run the same forms'));
           m.appendChild(b);
-          if (FP.centers) {
-            const rc = btn('', null, () => { adding = false; paintLib(); openPlace('new-center', null); });
-            rc.style.setProperty('--c', 'var(--d-teal-45)'); rc.append(el('b', null, 'A responsibility center'), el('small', null, 'Who owns duties, and what they owe when'));
-            m.appendChild(rc);
-          }
         }
         if (mapData && mapData.isAdmin) {
           [['new-person', 'var(--d-violet-45)', 'A person', 'Someone who signs in: their role and a temporary PIN'], ['new-site', 'var(--d-teal-45)', 'A site', 'A facility or area; every terminal is at one']].forEach(([k, c, l, h]) => {

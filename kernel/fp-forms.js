@@ -211,7 +211,7 @@
       S('required', 'boolean', 'Required', { default: true, help: 'fields stay locked until it is confirmed; off: shown, can be confirmed, never locks the form' }),
       S('when', 'formula', 'Only when')] }),
     S('media', 'any', 'Media', { help: 'Files from the media folder this form uses, each with tags: [{ path, title, tags: { die: "D-1047" } }]. Media fields and Read first pick from them by tag.' }),
-    S('due', 'any', 'Due', { help: 'When the form is due (0.54): a list of schedules, see fp-due.js. Shown and missed on the launcher; misses recorded in dues.' }),
+    S('due', 'any', 'Due (retired)', { older: true, help: 'Retired: due schedules are no longer used. An old form that still has one is read, and the setting is ignored.' }),
     S('refresh', 'number', 'Refresh every (minutes)', { help: 'Charts and lookups reload this often. Default 5 when the form has charts.' }),
     S('sources', 'list', 'Sources', { help: 'Named connections to items, lists of items and worked-out values; see fp-sources.js.' }),
     S('lists', 'any', 'Lists saved to', { help: 'Worked out from the sources when the form runs (a field saving the same value to every item of a list); never written by hand.' }),
@@ -521,7 +521,6 @@
     const fieldNames = new Set(def.fields.map(f => f && f.name).filter(Boolean));
     checkSettings(Object.fromEntries(Object.entries(def).filter(([k]) => !['fields', 'subforms', '__outer'].includes(k))), FORM_SETTINGS.filter(x => x.name !== 'fields'), 'Form', p, { formulaOk: () => {}, names: fieldNames }, new Set(['items', 'layout', 'buttons', 'sites', 'print', 'acknowledge', 'sources', 'subforms', '__outer', 'media', 'due']));
     if (FP.media) p.push(...FP.media.check(def));
-    if (FP.due) p.push(...FP.due.check(def));
     const builtins = new Set(FP.fn.builtins());
     const formulaOk = (where, formula) => {
       const s = FP.fn.syntax(String(formula || ''));
