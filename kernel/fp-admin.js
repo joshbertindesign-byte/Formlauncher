@@ -633,7 +633,7 @@
     const c2 = el('div', 'fpa-card fpa-health-restore');
     const h2 = el('div', 'fpa-ch'); h2.append(FP.icons.tile({ glyph: 'refresh', shape: 'place', fill: 'plain', size: 32 }), el('b', null, 'Restore the whole share from a backup'));
     c2.appendChild(h2);
-    c2.appendChild(el('p', 'ffe-note', 'Point this at a backup the nightly script made: a dated folder (for example C:\\FPBackups\\2026-12-02_020000) or the zip from SharePoint. It first shows how the backup and this folder differ; nothing is copied until you choose a way below. Close the launchers on other computers first. A file that is replaced is first kept in _before-restore-<time> inside this folder.'));
+    c2.appendChild(el('p', 'ffe-note', 'Point this at a backup the nightly script made: the DATA folder inside a dated folder (for example C:\\FPBackups\\2026-12-04_0200\\DATA) or the ..._DATA.zip from SharePoint (restore the PLATFORM copy only to go back to an older program version). It first shows how the backup and this folder differ; nothing is copied until you choose a way below. Close the launchers on other computers first. A file that is replaced is first kept in _before-restore-<time> inside this folder.'));
     if (!window.showDirectoryPicker || !window.showOpenFilePicker) c2.appendChild(el('div', 'fpe-warn', 'This browser cannot choose folders or files. Use Microsoft Edge.'));
     const pickRow = el('div', 'fpa-row');
     const choose = (kind) => () => act(() => run('Reading the backup', async () => {

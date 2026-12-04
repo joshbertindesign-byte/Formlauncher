@@ -4,8 +4,8 @@ The platform's data folder lives on a shared drive on one PC (the host). These s
 
 | File | What it does |
 |---|---|
-| `backup-fp.ps1` | The real backup (version 3). Copies the data folder into a dated folder on the host's disk (`C:\FPBackups\<date>_<time>`; the `scans` folder is left out). If an upload folder is set **and reachable**, it also puts one zip of that copy there (the off-site copy, via OneDrive to SharePoint). If the upload folder cannot be reached the local copy still stands, the run is marked a **warning**, and the next night tries again. Removes copies older than 30 days, writes each run to `backup-history.txt`, and writes `backup-status.json` (ok / warning / error) in the backup folder. Exit code 0 ok, 2 warning (no upload), 1 failed. |
-| `backup-settings.json` | **Your settings, kept next to the script and never replaced by an update:** `{ "Source": "C:\\BavarianApps", "Destination": "C:\\FPBackups", "UploadFolder": "<the OneDrive-synced folder, or empty>", "KeepDays": 30 }`. Every line is optional. This file holds your own paths, so it is not in the repository or the zip. |
+| `backup-fp.ps1` | The real backup (version 4). Copies the shared folder into a dated folder on the host's disk (`C:\FPBackups\<date>_<time>`; the `scans` folder is left out), **split in two**: `DATA\` (everything people made: records, users, library, media, terminals, scanner and rack-logger files, settings) and `PLATFORM\` (the program: `launch.html`, `runtime\`, `updates\`, `packs\`, `docs\`, `host-tools\`, the install files). Anything not listed as platform counts as data, so nothing new is left out. It checks that the two together hold every file the shared folder holds. If an upload folder is set **and reachable**, it puts **two zips** there, `FormPlatform_<date>_DATA.zip` and `FormPlatform_<date>_PLATFORM.zip` (the off-site copy, via OneDrive to SharePoint). If the upload folder cannot be reached the local copy still stands, the run is marked a **warning**, and the next night tries again. Removes copies older than 30 days, writes each run to `backup-history.txt`, and writes `backup-status.json` (ok / warning / error, with file counts) in the backup folder. Exit code 0 ok, 2 warning, 1 failed. |
+| `backup-settings.json` | **Your settings, kept next to the script and never replaced by an update:** `{ "Source": "C:\\BavarianApps", "Destination": "C:\\FPBackups", "UploadFolder": "<the OneDrive-synced folder, or empty>", "KeepDays": 30 }`. Every line is optional; `PlatformPaths` and `DataInsidePlatform` (lists, see the top of the script) change which paths count as platform. This file holds your own paths, so it is not in the repository or the zip. |
 | `backup-test.bat` | A one-off test: copies the data folder under your user folder and says which step failed. Proves the copy works; it is on the same disk, so it is not a backup. |
 
 ## Set up (on the host PC)
@@ -26,7 +26,9 @@ The platform's data folder lives on a shared drive on one PC (the host). These s
 
 ## Restore
 
-**Easiest: in the editor, Admin > Health > Restore the whole share from a backup** (choose the dated folder or the zip; it shows what differs and keeps a copy of anything it replaces). By hand, if the editor cannot start: stop using the platform. Copy a dated folder's contents from `C:\FPBackups\<date>_<time>` (or unzip a zip from SharePoint) back into the shared folder. Let each PC reconnect. Practise this once on a spare folder.
+**After the platform has been updated to a newer version, restore only the DATA.** The PLATFORM copy is the old program: put it back only to return to exactly that version.
+
+**Easiest: in the editor, Admin > Health > Restore the whole share from a backup.** Choose the **DATA** folder inside the dated folder (for example `C:\FPBackups\2026-12-04_0200\DATA`), or the `..._DATA.zip` from SharePoint; do not choose the dated folder itself. It shows what differs and keeps a copy of anything it replaces. By hand, if the editor cannot start: stop using the platform, copy the contents of `DATA\` over the shared folder (`DATA\DataForms` into its `DataForms`, `DATA\terminal-data` into its `terminal-data`), and let each PC reconnect. To go back to an older program version as well, copy `PLATFORM\` over it the same way. Practise this once on a spare folder.
 
 ## Things to remember
 
