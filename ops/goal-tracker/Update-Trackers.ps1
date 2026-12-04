@@ -1,4 +1,4 @@
-﻿# ERP feed + two trackers (proof of concept). Runs on the host PC; READ-ONLY on the ERP (one SELECT per cycle, every 10 s by default).
+# ERP feed + two trackers (proof of concept). Runs on the host PC; READ-ONLY on the ERP (one SELECT per cycle, every 10 s by default).
 #   Tracker 1 "Goal Tracker"    : current rack + racks in Production with goal progress; tabs Doomed / Unassigned / Finished Goods
 #   Tracker 2 "Weekly Schedule" : Lines 1-9 by weekday, racks made against the plan, which lines are running
 # Each cycle it asks the ERP for this plant's racks since the start of the week, then writes (in the data folder):
@@ -323,7 +323,8 @@ function Open-Windows {
 }
 
 if ($Watch) {
-  $created = $false; $mutex = New-Object System.Threading.Mutex($true, ('Local\FpErpTrackerFeed-' + [BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DataDir.ToLowerInvariant())), 0, 4)), [ref]$created)
+  try { (Get-Process -Id $PID).PriorityClass = 'Normal' } catch { }   # scheduled tasks start at below-normal priority, which made each cycle ~15x slower
+  $created = $false; $mutex = New-Object System.Threading.Mutex($true, ('Local\FpErpTrackerFeed-' + ($DataDir.ToLowerInvariant() -replace '[^a-z0-9]', '_')), [ref]$created)
   if (-not $created) { Write-Output 'The tracker feed is already running for this Windows user.'; exit 3 }
 }
 $first = $true
