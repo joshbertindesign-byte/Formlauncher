@@ -40,13 +40,13 @@ function Open-Connection {
   if (-not (Test-Path -LiteralPath $ConnFile)) { throw 'No connection saved yet. Choose the set-up option first.' }
   $c = Import-Clixml -LiteralPath $ConnFile
   $b = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
-  $b['Data Source'] = $c.Server; $b['Connect Timeout'] = 10; if ($c.Database) { $b['Initial Catalog'] = $c.Database }
-  $b['Application Name'] = 'FP-ERP-Explorer'; $b['Application Intent'] = 'ReadOnly'
-  if ($c.TrustCert) { $b['TrustServerCertificate'] = $true }
-  if ($c.Windows) { $b['Integrated Security'] = $true }
+  $b.DataSource = $c.Server; $b.ConnectTimeout = 10; $b.ApplicationName = 'FP-ERP-Explorer'
+  if ($c.Database) { $b.InitialCatalog = $c.Database }
+  if ($c.TrustCert) { $b.TrustServerCertificate = $true }
+  if ($c.Windows) { $b.IntegratedSecurity = $true }
   else {
-    $b['User ID'] = $c.User
-    $b['Password'] = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($c.Password))
+    $b.UserID = $c.User
+    $b.Password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($c.Password))
   }
   $cn = New-Object System.Data.SqlClient.SqlConnection($b.ConnectionString)
   $cn.Open()
