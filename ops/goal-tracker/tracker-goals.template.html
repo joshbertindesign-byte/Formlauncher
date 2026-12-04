@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="30">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal Tracker</title>
+<style>
+/*CSS*/
+  .main { display:grid; grid-template-columns:1.5fr 1fr; gap:20px; align-items:start; }
+  .goal { padding:16px 0; border-top:1px solid var(--line); }
+  .goal:first-of-type { border-top:0; padding-top:2px; }
+  .g1 { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .gnum { font-weight:700; font-size:20px; }
+  .gname { color:var(--mute); font-size:14px; }
+  .g1 .status { margin-left:auto; }
+  .g3 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  .made { font-size:26px; font-weight:600; } .made small { font-size:15px; font-weight:400; color:var(--mute); }
+  .left { font-size:14px; color:var(--mute); text-align:right; } .left b { color:var(--ink); font-size:16px; }
+  .gnote { font-size:12px; color:var(--mute); margin-top:2px; }
+  .drow { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--line); font-size:14px; align-items:flex-start; }
+  .drow:first-of-type { border-top:0; padding-top:0; }
+  .dno { font-weight:700; width:62px; font-variant-numeric:tabular-nums; }
+  .dwhat { flex:1; } .dwhat .why { color:#9b3a30; font-weight:600; } .dtime { color:var(--mute); white-space:nowrap; font-size:13px; }
+  .reasons { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+  .reasons .chip { background:#fde7e4; color:#8a2a20; }
+  .recent { margin-top:20px; }
+  .recent th { text-align:left; font-size:11px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); font-weight:600; padding:0 8px 8px 0; }
+  .recent td { padding:8px 8px 8px 0; border-top:1px solid var(--line); font-size:14px; white-space:nowrap; }
+  .recent tr.dm td { color:#9b3a30; text-decoration:line-through; text-decoration-color:rgba(155,58,48,.45); }
+  .tag { font-size:11px; font-weight:700; padding:2px 8px; border-radius:12px; background:#fde7e4; color:#8a2a20; }
+  .mono { font-variant-numeric:tabular-nums; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div><h1 id="title">Goal Tracker</h1><div class="sub" id="sub"></div></div>
+  <div class="right"><div class="pill" id="pill" style="display:none">Sample goals &middot; demonstration</div><div id="last"></div><div id="gen"></div></div>
+</div>
+<div id="stale"></div>
+<div class="wrap">
+  <div class="kpis" id="kpis"></div>
+  <div class="main">
+    <div class="card" id="goals"></div>
+    <div>
+      <div class="card" id="doomed"></div>
+      <div class="card recent" id="recent"></div>
+    </div>
+  </div>
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+/*COMMON*/
+const D = /*DATA*/null;
+FPT.header(D);
+const { fmt, esc, sw, cls, label } = FPT;
+
+const T = D.totals, met = D.goals.filter(g => g.finished).length;
+document.getElementById('kpis').innerHTML =
+  '<div class="card kpi"><div class="lab">Racks made</div><div class="val">' + fmt(T.racks) + '</div><div class="note">' + fmt(T.pieces) + ' pieces &middot; ' + fmt(T.feet) + ' ft</div></div>' +
+  '<div class="card kpi"><div class="lab">Goals finished</div><div class="val">' + met + ' <small>of ' + D.goals.length + '</small></div><div class="note">profile / colour goals</div></div>' +
+  '<div class="card kpi' + (T.doomed > 0 ? ' bad' : '') + '"><div class="lab">Doomed</div><div class="val">' + fmt(T.doomed) + '</div><div class="note">racks voided after booking in</div></div>' +
+  '<div class="card kpi"><div class="lab">Unmatched racks</div><div class="val">' + fmt(D.other.racks) + '</div><div class="note">made, but no goal set</div></div>';
+
+let gh = '<h2>Goals <span>made vs. goal quantity</span></h2>';
+D.goals.forEach(g => {
+  const p = g.target > 0 ? g.made / g.target * 100 : 0, k = cls(p);
+  gh += '<div class="goal"><div class="g1">' + sw(g.colour) + '<span class="gnum">' + esc(g.number) + '</span><span class="gname">' + esc(g.name) + '</span>' +
+    (g.length ? '<span class="chip">' + esc(g.length) + '</span>' : '') + '<span class="chip">' + esc(g.colour) + '</span>' +
+    '<span class="status st-' + k + '">' + (g.finished ? 'Finished' : label(p)) + '</span></div>' +
+    '<div class="bar"><div class="fill f-' + k + '" data-w="' + Math.min(p, 100) + '"></div></div>' +
+    '<div class="g3"><div class="made">' + fmt(g.made) + ' <small>of ' + fmt(g.target) + ' racks &middot; ' + Math.round(p) + '%</small></div>' +
+    '<div class="left">' + (g.finished ? 'Finished ' + esc(g.finishedAt) : '<b>' + fmt(g.remaining) + '</b> to go') + '</div></div>' +
+    '<div class="gnote">Counting since ' + esc(g.countFrom) + (g.note ? ' &middot; ' + esc(g.note) : '') + '</div></div>';
+});
+document.getElementById('goals').innerHTML = gh;
+FPT.animateBars();
+
+let dh = '<h2>Doomed <span>' + (T.doomed > D.doomed.length ? 'latest ' + D.doomed.length + ' of ' + T.doomed : T.doomed + ' this period') + '</span></h2>';
+if (D.reasons.length) dh += '<div class="reasons">' + D.reasons.map(r => '<span class="chip">' + esc(r.reason) + ' &times; ' + r.n + '</span>').join('') + '</div>';
+dh += D.doomed.length ? D.doomed.map(d => '<div class="drow"><span class="dno">#' + esc(d.serial) + '</span><span class="dwhat">' + sw(d.colour) + ' <b>' + esc(d.number) + '</b> ' + esc(d.length) + ' ' + esc(d.colour) + '<br><span class="why">' + esc(d.reason) + '</span></span><span class="dtime">' + esc(d.time) + '</span></div>').join('') : '<div class="empty">Nothing doomed in this period.</div>';
+document.getElementById('doomed').innerHTML = dh;
+
+document.getElementById('recent').innerHTML = '<h2>Latest racks <span>line comes from this week&rsquo;s schedule</span></h2><table><tr><th>Serial</th><th>Profile</th><th>Colour</th><th>Line</th><th>Booked</th></tr>' +
+  D.recent.map(r => '<tr class="' + (r.doomed ? 'dm' : '') + '"><td class="mono">#' + esc(r.serial) + '</td><td><b>' + esc(r.number) + '</b> ' + esc(r.length) + '</td><td>' + sw(r.colour) + ' ' + esc(r.colour) + '</td><td>' + esc(r.line || '–') + '</td><td>' + esc(r.time) + (r.doomed ? ' <span class="tag">DOOMED</span>' : '') + '</td></tr>').join('') + '</table>';
+
+document.getElementById('foot').innerHTML = 'Racks count when they are first scanned into ' + esc(D.plant) + '. Doomed (voided) racks are shown here and never counted toward a goal. Read-only view of the ERP.';
+</script>
+</body>
+</html>

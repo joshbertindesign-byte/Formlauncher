@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="30">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Schedule</title>
+<style>
+/*CSS*/
+  .grid { padding:6px 10px 10px; overflow:hidden; }
+  .grid table { table-layout:fixed; }
+  .grid th { text-align:left; font-size:12px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); font-weight:600; padding:12px 10px 10px; }
+  .grid th.today { color:var(--teal); }
+  .grid th small { display:block; font-weight:400; text-transform:none; letter-spacing:0; font-size:12px; }
+  .grid td { vertical-align:top; padding:10px; border-top:1px solid var(--line); }
+  .grid td.today { background:#f1f9fb; }
+  .grid td.past { background:#fafbfd; }
+  .lname { font-weight:700; font-size:16px; } .lstat { margin-top:6px; }
+  .need { display:flex; align-items:center; gap:7px; padding:6px 8px; margin-bottom:6px; border-radius:10px; background:#eef6f8; border:1px solid #cfe5ea; font-size:13px; line-height:1.25; }
+  .need.plan { background:#fff; border:1px dashed #b9c7d6; color:var(--mute); }
+  .need.off { background:#fff4e0; border:1px solid #f0d28a; }
+  .need .n { margin-left:auto; font-weight:700; font-size:15px; color:var(--ink); }
+  .need .n.zero { color:#b0392d; }
+  .need b { font-weight:700; color:var(--ink); }
+  .wk .mini { display:flex; justify-content:space-between; gap:8px; font-size:13px; margin-bottom:3px; }
+  .wk .mini b { font-variant-numeric:tabular-nums; }
+  .wk .bar { margin:8px 0 4px; }
+  .wk .tot { font-size:13px; color:var(--mute); }
+  .un th { text-align:left; font-size:11px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); padding:0 10px 8px 0; font-weight:600; }
+  .un td { padding:8px 10px 8px 0; border-top:1px solid var(--line); font-size:14px; }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; font-size:12px; color:var(--mute); margin:12px 4px 0; align-items:center; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div><h1 id="title">Weekly Schedule</h1><div class="sub" id="sub"></div></div>
+  <div class="right"><div class="pill" id="pill" style="display:none">Sample schedule &middot; demonstration</div><div id="last"></div><div id="gen"></div></div>
+</div>
+<div id="stale"></div>
+<div class="wrap">
+  <div class="kpis" id="kpis"></div>
+  <div class="card grid" id="grid"></div>
+  <div class="legend" id="legend"></div>
+  <div class="card" id="un" style="margin-top:20px"></div>
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+/*COMMON*/
+const D = /*DATA*/null;
+FPT.header(D);
+const { fmt, esc, sw, cls } = FPT;
+
+const T = D.totals, pct = T.planned > 0 ? T.made / T.planned * 100 : 0;
+document.getElementById('kpis').innerHTML =
+  '<div class="card kpi"><div class="lab">Racks made vs. plan</div><div class="val">' + fmt(T.made) + ' <small>/ ' + fmt(T.planned) + '</small></div><div class="note">' + Math.round(pct) + '% of the week&rsquo;s planned racks</div></div>' +
+  '<div class="card kpi"><div class="lab">Lines running now</div><div class="val">' + T.running + ' <small>of ' + T.lines + '</small></div><div class="note">a rack booked in the last ' + D.activeHours + ' h</div></div>' +
+  '<div class="card kpi"><div class="lab">Needs finished</div><div class="val">' + T.needsDone + ' <small>of ' + T.needs + '</small></div><div class="note">scheduled profile / colour needs</div></div>' +
+  '<div class="card kpi' + (T.offSchedule > 0 ? '' : '') + '"><div class="lab">Off schedule</div><div class="val">' + fmt(T.offSchedule) + '</div><div class="note">racks made that match no need</div></div>';
+
+let h = '<table><colgroup><col style="width:9%">' + D.days.map(() => '<col>').join('') + '<col style="width:17%"></colgroup><tr><th>Line</th>' +
+  D.days.map(d => '<th class="' + (d.today ? 'today' : '') + '">' + esc(d.dow) + '<small>' + esc(d.date) + (d.today ? ' &middot; today' : '') + '</small></th>').join('') + '<th>Week</th></tr>';
+D.lines.forEach(L => {
+  const p = L.planned > 0 ? L.made / L.planned * 100 : 0, k = cls(p);
+  h += '<tr><td><div class="lname">' + esc(L.name) + '</div><div class="lstat"><span class="status st-' + L.state + '">' + esc(L.stateText) + '</span></div></td>';
+  D.days.forEach((d, i) => {
+    h += '<td class="' + (d.today ? 'today' : (d.past ? 'past' : '')) + '">';
+    L.needs.forEach(n => {
+      const c = n.cells[i]; if (!c) return;
+      const showN = d.today || d.past;
+      h += '<div class="need ' + (c.planned ? (showN || c.made ? '' : 'plan') : 'off') + '" title="' + esc(n.name) + (c.planned ? '' : ' (not scheduled this day)') + '">' + sw(n.colour) + '<span><b>' + esc(n.number) + '</b> ' + esc(n.length) + '</span>' +
+        (showN || c.made ? '<span class="n' + (c.made === 0 ? ' zero' : '') + '">' + c.made + '</span>' : '') + '</div>';
+    });
+    h += '</td>';
+  });
+  h += '<td class="wk">';
+  if (L.needs.length) {
+    L.needs.forEach(n => { h += '<div class="mini"><span>' + esc(n.number) + ' ' + esc(n.length) + (n.trial ? ' (trial)' : '') + '</span><b>' + n.made + (n.planned != null ? ' / ' + n.planned : '') + '</b></div>'; });
+    if (L.planned > 0) h += '<div class="bar"><div class="fill f-' + k + '" data-w="' + Math.min(p, 100) + '"></div></div><div class="tot">' + Math.round(p) + '% of ' + fmt(L.planned) + ' planned</div>';
+  } else h += '<div class="tot">Nothing scheduled</div>';
+  h += '</td></tr>';
+});
+document.getElementById('grid').innerHTML = h + '</table>';
+FPT.animateBars();
+
+document.getElementById('legend').innerHTML = '<span>Number on a card = racks made that day</span><span><span class="need" style="display:inline-flex;margin:0;padding:3px 10px">Scheduled and running</span></span><span><span class="need plan" style="display:inline-flex;margin:0;padding:3px 10px">Scheduled, not yet</span></span><span><span class="need off" style="display:inline-flex;margin:0;padding:3px 10px">Made on a day it was not scheduled</span></span>';
+
+document.getElementById('un').innerHTML = '<h2>Made but not on the schedule <span>' + fmt(T.offSchedule) + ' racks</span></h2>' +
+  (D.unscheduled.length ? '<table class="un"><tr><th>Profile</th><th>Length</th><th>Colour</th><th>Racks</th><th>Last booked</th></tr>' + D.unscheduled.map(u => '<tr><td><b>' + esc(u.number) + '</b> <span style="color:var(--mute)">' + esc(u.name) + '</span></td><td>' + esc(u.length) + '</td><td>' + sw(u.colour) + ' ' + esc(u.colour) + '</td><td><b>' + u.racks + '</b></td><td>' + esc(u.last) + '</td></tr>').join('') + '</table>' : '<div class="empty">Everything made this week was on the schedule.</div>');
+
+document.getElementById('foot').innerHTML = 'Plan comes from the weekly schedule; racks come from the ERP (first scan into ' + esc(D.plant) + ', voided racks excluded). A rack is placed on a line by matching its profile, length and colour to the schedule. Read-only.';
+</script>
+</body>
+</html>

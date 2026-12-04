@@ -1,0 +1,49 @@
+# Keeps the tracker feed (Update-Trackers.ps1 -Watch) running on THIS PC (the host), for the Windows user running this script.
+#   .\Install-TrackerFeed.ps1            install (or re-install) the two scheduled tasks
+#   .\Install-TrackerFeed.ps1 -Status    show the tasks, the feed status and the last log lines (read-only)
+#   .\Install-TrackerFeed.ps1 -Remove    remove the tasks (the feed script itself is not touched)
+# Tasks for this user only (no administrator rights, no new account, no password):
+#   "FP Tracker Feed - at sign-in" : 30 seconds after this user signs in, start the feed hidden.
+#   "FP Tracker Feed - watchdog"   : every 5 minutes, start it again if it is not running (the feed allows only one copy, so this is harmless when it is running).
+# Like the scan copier guard, it runs only while this user is signed in: after a power cut the PC must sign this user in again.
+# Run it from the folder that holds Update-Trackers.ps1 on THIS PC's own disk (not a network path).
+param([switch]$Status, [switch]$Remove, [string]$DataDir = 'C:\BavarianApps\GoalTracker')
+Set-StrictMode -Off
+$ErrorActionPreference = 'Stop'
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Feed = Join-Path $Here 'Update-Trackers.ps1'
+$T1 = 'FP Tracker Feed - at sign-in'; $T2 = 'FP Tracker Feed - watchdog'
+
+function Show-Status {
+  foreach ($n in $T1, $T2) {
+    $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue
+    if (-not $t) { Write-Output "$n : NOT installed"; continue }
+    $i = Get-ScheduledTaskInfo -TaskName $n
+    Write-Output ("{0} : {1}; last run {2}; last result {3}; next run {4}" -f $n, $t.State, $i.LastRunTime, $i.LastTaskResult, $i.NextRunTime)
+  }
+  $st = Join-Path $DataDir 'feed-status.json'
+  if (Test-Path -LiteralPath $st) { Write-Output '--- feed-status.json ---'; Get-Content -LiteralPath $st -Raw } else { Write-Output '(no feed-status.json yet)' }
+  $log = Join-Path $DataDir 'feed-log.txt'
+  if (Test-Path -LiteralPath $log) { Write-Output '--- last log lines ---'; Get-Content -LiteralPath $log -Tail 8 }
+}
+if ($Status) { Show-Status; exit 0 }
+if ($Remove) { foreach ($n in $T1, $T2) { if (Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $n -Confirm:$false; Write-Output "Removed: $n" } }; exit 0 }
+
+if (-not (Test-Path -LiteralPath $Feed)) { throw "Update-Trackers.ps1 is not beside this script ($Here)." }
+if ($Here.StartsWith('\\')) { throw "This folder is a network path ($Here). Copy the folder to this PC's own disk and run the installer from there." }
+$user = "$($env:USERDOMAIN)\$($env:USERNAME)"
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Days 3650)
+$arg = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Feed`" -Watch -Open None -DataDir `"$DataDir`""
+$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $user; $logon.Delay = 'PT30S'
+Register-ScheduledTask -TaskName $T1 -Trigger $logon -Action $a -Principal $principal -Settings $settings -Force | Out-Null
+
+$wd = New-ScheduledTaskTrigger -AtLogOn -User $user
+$wd.Repetition = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
+$wd.Delay = 'PT2M'
+Register-ScheduledTask -TaskName $T2 -Trigger $wd -Action $a -Principal $principal -Settings $settings -Force | Out-Null
+
+Write-Output "Installed for $user, using $Feed."
+Show-Status
