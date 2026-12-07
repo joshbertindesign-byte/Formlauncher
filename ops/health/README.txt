@@ -13,3 +13,5 @@ DEPLOYED for testing at C:\BavarianApps\host\health\FpHealth.exe (owner ran Test
 Deployed already (host\): backup\backup-fp.ps1 (task FormPlatformBackup runs it), backup\backup-settings.json, tools\drift-check.ps1, retired\.
 
 Files: INVENTORY.md (what is tracked), HOST-AUDIT-PROPOSAL.md (what moved), Apply-Batch[A-D].ps1 (the owner ran A-C; D prepared), ../tools/Sync-Host.ps1 (batch E).
+
+ADDED 7 Dec (second version, scratch-built, read-only parts checked, NOT yet deployed): tab 'Set up this host' (what-would-change list, then numbered confirm buttons: folders, app files from repo, build exe, create/repair tasks via Install-TrackerFeed.ps1 -UseExe) and tab 'Reset host' (exports tasks to host\health\reset-backup\<time>\ first, typed RESET, stops/removes only inventory items, backup task off by default, Restore button). Reset and Restore are NOT tested yet: owner-watched test only. Extra options: --plan (prints both lists, changes nothing), --tab N with --shot.

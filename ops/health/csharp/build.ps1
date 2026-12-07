@@ -7,6 +7,6 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "The .NET Framework C# compiler was not found at $csc" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 & $csc /nologo /target:winexe /platform:anycpu /optimize+ /warn:4 /warnaserror+ /out:"$Out\FpHealth.exe" `
-  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.ServiceProcess.dll "$here\FpHealth.cs"
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.ServiceProcess.dll /r:System.Management.dll "$here\FpHealth.cs" "$here\FpHostOps.cs" "$here\FpHostTabs.cs"
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
 "Built $Out\FpHealth.exe"

@@ -493,7 +493,7 @@ namespace FpHealth
         }
     }
 
-    class MainForm : Form
+    partial class MainForm : Form
     {
         List<Row> rows; List<RowControl> ctrls = new List<RowControl>();
         Label lblUpdated; CheckBox chkAuto, chkPlat; TextBox log; System.Windows.Forms.Timer tmr; bool busy;
@@ -523,7 +523,13 @@ namespace FpHealth
             var tl = new TableLayoutPanel(); tl.Dock = DockStyle.Fill; tl.ColumnCount = 2; tl.RowCount = 1;
             tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             left = NewCol(); right = NewCol(); tl.Controls.Add(left, 0, 0); tl.Controls.Add(right, 1, 0);
-            Controls.Add(tl); Controls.Add(log); Controls.Add(top);
+            var tc = Tabs = new TabControl(); tc.Dock = DockStyle.Fill; tc.Font = fNorm;
+            var t1 = new TabPage("Status"); t1.BackColor = Color.White; t1.Controls.Add(tl); t1.Controls.Add(top);
+            var t2 = new TabPage("Set up this host"); t2.BackColor = Color.White; BuildSetup(t2);
+            var t3 = new TabPage("Reset host"); t3.BackColor = Color.White; BuildReset(t3);
+            tc.TabPages.Add(t1); tc.TabPages.Add(t2); tc.TabPages.Add(t3);
+            tc.SelectedIndexChanged += delegate { if (tc.SelectedTab == t2) RefreshSetup(); else if (tc.SelectedTab == t3) RefreshReset(); };
+            Controls.Add(tc); Controls.Add(log);
 
             int rh = (int)(fs * 2.35);
             string[] leftGroups = { "Host programs", "This PC" };
@@ -649,7 +655,7 @@ namespace FpHealth
         [STAThread]
         static int Main(string[] args)
         {
-            bool dump = false; string shot = null; int w = 1280, h = 720;
+            bool dump = false, plan = false; int tab = 0; string shot = null; int w = 1280, h = 720;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
@@ -657,16 +663,26 @@ namespace FpHealth
                 else if (a == "--backups" && i + 1 < args.Length) Cfg.Backups = args[++i];
                 else if (a == "--dump") dump = true;
                 else if (a == "--platform-alarms") Cfg.PlatformAlarms = true;
+                else if (a == "--repo" && i + 1 < args.Length) Ops.Repo = args[++i];
+                else if (a == "--plan") plan = true;
+                else if (a == "--tab" && i + 1 < args.Length) tab = int.Parse(args[++i]);
                 else if (a == "--shot" && i + 1 < args.Length) shot = args[++i];
                 else if (a == "--size" && i + 1 < args.Length) { var m = Regex.Match(args[++i], @"^(\d+)x(\d+)$"); if (m.Success) { w = int.Parse(m.Groups[1].Value); h = int.Parse(m.Groups[2].Value); } }
             }
             Application.EnableVisualStyles();
             var f = new MainForm(w, h);
+            if (plan)
+            {
+                foreach (var p in Ops.Plan()) Console.WriteLine("{0,-6} {1,-40} {2,-36} {3}", p.Kind, p.Name, p.Now, p.Change);
+                Console.WriteLine("-- reset list (backup task not included) --");
+                foreach (var r in Ops.ResetItems(false)) Console.WriteLine("{0,-5} {1} PID {2} {3}", r.Kind, r.Name, r.Pid, r.Note);
+                return 0;
+            }
             if (dump) { f.ComputeAll(); f.DumpText(); return 0; }
             if (shot != null)
             {
                 f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0);
-                f.Show(); f.FitAll(); f.RefreshNow(); Application.DoEvents(); Thread.Sleep(300); Application.DoEvents();
+                f.Show(); f.FitAll(); f.RefreshNow(); f.Tabs.SelectedIndex = tab; Application.DoEvents(); Thread.Sleep(2500); Application.DoEvents(); Application.DoEvents(); Thread.Sleep(300); Application.DoEvents();
                 using (var bmp = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); bmp.Save(shot, System.Drawing.Imaging.ImageFormat.Png); }
                 return 0;
             }
