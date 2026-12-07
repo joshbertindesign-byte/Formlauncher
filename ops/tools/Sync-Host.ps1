@@ -9,11 +9,11 @@ $map = @(
   @{ From = 'ops\tools\Sync-Host.ps1';    To = 'host\tools\Sync-Host.ps1' }
 )
 # NOT synced on purpose: host\backup\backup-settings.json (host-only settings), host\retired\ (old files), any exe (waits for IT's answer).
-function H($p) { if (Test-Path -LiteralPath $p) { (Get-FileHash -LiteralPath $p).Hash } else { $null } }
+function Get-Sha($p) { if (Test-Path -LiteralPath $p) { (Get-FileHash -LiteralPath $p).Hash } else { $null } }
 foreach ($m in $map) {
   $a = Join-Path $Repo $m.From; $b = Join-Path $Share $m.To
   if (-not (Test-Path -LiteralPath $a)) { Write-Host "skip   $($m.From) (not in the repo)"; continue }
-  if ((H $a) -eq (H $b)) { Write-Host "same   $($m.To)"; continue }
+  if ((Get-Sha $a) -eq (Get-Sha $b)) { Write-Host "same   $($m.To)"; continue }
   Write-Host "differs: $($m.From) -> $($m.To)" -ForegroundColor Yellow
   if ($WhatIfOnly) { continue }
   $ans = Read-Host '  copy it? (y/n)'
@@ -21,6 +21,6 @@ foreach ($m in $map) {
     New-Item -ItemType Directory -Force -Path (Split-Path $b) | Out-Null
     if (Test-Path -LiteralPath $b) { Copy-Item -LiteralPath $b -Destination ($b + '.bak-' + (Get-Date -Format yyyyMMdd-HHmm)) }
     Copy-Item -LiteralPath $a -Destination $b -Force
-    Write-Host ('  copied, hash ' + $(if ((H $a) -eq (H $b)) { 'matches' } else { 'DIFFERENT' }))
+    Write-Host ('  copied, hash ' + $(if ((Get-Sha $a) -eq (Get-Sha $b)) { 'matches' } else { 'DIFFERENT' }))
   }
 }
