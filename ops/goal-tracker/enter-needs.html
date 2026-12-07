@@ -26,6 +26,7 @@
   .subline{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:6px} .subline .note{flex:1;min-width:120px} input.cnt{width:38px;text-align:center} td.days{min-width:200px} .subline label{white-space:nowrap}
   tr.sub td{padding-top:0} tr.sub input.note{width:auto}
   tr.grp td{background:#e9f0f8;border-top:3px solid var(--g);padding:6px 8px;border-left:6px solid var(--g)} .gsum{margin-top:3px}
+  .addc{border-left:6px solid #1f7a3d;background:#f6fbf7} .addc .bar label{display:inline-flex;gap:5px;align-items:center} .addc select.line{width:92px} .addc .days label{display:inline-flex;flex-direction:column;align-items:center;font-size:11px;margin-right:3px;color:#52606f} #lineCounts{margin:8px 0}
   tr.ing td:first-child{border-left:6px solid var(--g)} tr.ing td{background:#fafcfe}
 </style></head>
 <body>
@@ -44,10 +45,12 @@
       <div class="bar" style="margin:0 0 10px"><label>Week starts (a Monday) <input type="date" id="weekStart" style="width:auto"></label>
         <span class="small" id="weekMsg"></span><span class="sp" style="flex:1"></span>
         <button id="btnCopy" class="xs" title="Copy all rows of this week into the other week (replaces its rows)">Copy these rows to the other week</button></div>
+      <div class="card addc" id="addCard"></div>
+      <div id="lineCounts" class="small"></div>
       <table><thead><tr><th title="Order on the line. 1 runs first, 2 next. Needs on the same line with the SAME number run together (several cuts on one die, or several dies; up to 6).">Order</th><th>Line</th><th>Part number (ERP)</th><th title="What the floor calls it, e.g. V819. Shown on the schedule instead of the ERP part number.">Display name</th><th>Length (ERP)</th><th title="The length it is really cut to, if different. Shown on the schedule instead of the ERP length.">Cut to</th><th>Colour</th><th>Racks (week)</th><th>Days</th></tr></thead>
         <tbody id="rows"></tbody></table>
       <div class="small" id="goalNote" style="margin-top:8px"></div>
-      <div class="bar"><button id="btnAdd">+ Add a row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely.</span></div>
+      <div class="bar"><button id="btnAdd" title="Adds one more die row, copied from the last row (same line, order, colour, length, days)">+ Add a die row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely.</span></div>
     </div>
     <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
   </div>
@@ -162,16 +165,16 @@ function draw() {
   const counts = {}; wk.rows.forEach(r => { const k = r.line || ''; counts[k] = (counts[k] || 0) + 1; });
   let lastKey = null;
   order.forEach(i => {
-    const r = wk.rows[i], key = r.line || '', grouped = counts[key] > 1, gkey = state.cur + '|' + key, collapsed = grouped && state.collapsed.has(gkey), hue = 'hsl(' + ((lineNo(r) * 47) % 360) + ' 55% 42%)';
+    const r = wk.rows[i], key = r.line || '', grouped = true, gkey = state.cur + '|' + key, collapsed = grouped && state.collapsed.has(gkey), hue = 'hsl(' + ((lineNo(r) * 47) % 360) + ' 55% 42%)';
     if (grouped && key !== lastKey) {
       const members = order.filter(j => (wk.rows[j].line || '') === key).map(j => wk.rows[j]), errs = members.filter(m => check(m, wk.rows).e.length).length;
       const nz = v => /^[1-6]$/.test(String(v)) ? +v : 1, plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
       const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) + ' racks' : ' ongoing') + (nz(m.cuts) > 1 || nz(m.into) > 1 ? ' <i>(' + plural(nz(m.cuts), 'cut') + ' &rarr; ' + plural(nz(m.into), 'rack') + ')</i>' : '');
       const tiers = []; members.forEach(m => { const t = tiers.find(x => x.p === pri(m)); if (t) t.m.push(m); else tiers.push({ p: pri(m), m: [m] }); });
       const summary = tiers.map(t => '<b>Order ' + (t.p === 999 ? '?' : t.p) + '</b>: ' + t.m.map(one).join(' + ') + (t.m.length > 1 || t.m.some(m => nz(m.cuts) > 1 || nz(m.into) > 1) ? ' &rArr; <b>' + plural(t.m.reduce((s, m) => s + nz(m.into), 0), 'rack') + ' at once</b>' : '')).join('<br>');
-      const tiersTxt = tiers.length > 1 || tiers[0].m.length > 1 ? ' &middot; ' + tiers.map(t => (t.m.length > 1 ? t.m.length + ' dies together' : '1 die') + ' at ' + (t.p === 999 ? '?' : t.p)).join(', then ') : '';
-      const h = document.createElement('tr'); h.className = 'grp'; h.style.setProperty('--g', hue);
-      h.innerHTML = '<td colspan="9"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + tiersTxt + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + '<div class="small gsum">' + summary + '</div>' + '</td>';
+      const tiersTxt = ' &middot; ' + members.length + (members.length === 1 ? ' die' : ' dies');
+      const h = document.createElement('tr'); h.className = 'grp'; h.dataset.line = key; h.style.setProperty('--g', hue);
+      h.innerHTML = '<td colspan="9"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + tiers.length + (tiers.length === 1 ? ' need' : ' needs') + tiersTxt + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + '<div class="small gsum">' + summary + '</div>' + '</td>';
       tb.appendChild(h);
     }
     lastKey = key; if (collapsed) return;
@@ -207,11 +210,76 @@ function draw() {
     const nk = Object.keys(keys).length, merged = Object.values(keys).filter(x => x.lines.length > 1).length;
     $('goalNote').textContent = nk ? ('Goal Tracker: ' + nk + ' goal' + (nk === 1 ? '' : 's') + ' will be built from these needs' + (merged ? ' (' + merged + ' part' + (merged === 1 ? '' : 's') + ' run on more than one line, so their racks add up)' : '') + '.') : ''; }
   else $('goalNote').textContent = 'Next week\'s needs become this week\'s by themselves when its Monday arrives.';
+  const per = {}; wk.rows.forEach(r => { const k = r.line || 'No line yet'; (per[k] = per[k] || new Set()).add(String(r.priority).trim()); });
+  const pk = Object.keys(per).sort(); $('lineCounts').innerHTML = pk.length ? '<b>Needs per line:</b> ' + pk.map(k => esc(k) + ' <b>' + per[k].size + '</b>').join(' &nbsp;&middot;&nbsp; ') + ' &nbsp;(a need is one run on a line: its dies and cuts count once)' : '';
+  drawDraft();
   const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0;
   $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : (state.dirty ? 'Unsaved changes.' : '');
 }
 function status(kind, text) { $('status').innerHTML = text ? '<div class="status ' + kind + '">' + esc(text) + '</div>' : ''; }
 
+// ---------- the new-need form (top): fill it in, press Add, and the need moves to its line below ----------
+const newDie = () => ({ number: '', displayName: '', length: '', cutTo: '', colour: '', racks: '', cuts: 1, into: 1 });
+state.draft = { line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(), newDie(), newDie()] };
+function nextOrder(line) { const ps = state.weeks[state.cur].rows.filter(r => r.line === line).map(r => /^[1-9]\d*$/.test(String(r.priority)) ? +r.priority : 0); return ps.length ? Math.max.apply(null, ps) + 1 : 1; }
+function draftRows() {   // the filled dies as rows; the others take die 1's colour and length when left empty (a line runs one colour and one cut length)
+  const d = state.draft, first = d.dies.find(x => x.number.trim());
+  return d.dies.filter(x => x.number.trim()).map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length || (first ? first.length : ''), colour: x.colour || (first ? first.colour : ''), racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, into: x.into }));
+}
+function draftProblems() {
+  const d = state.draft, rows = draftRows(), all = state.weeks[state.cur].rows.concat(rows), e = [], w = [];
+  if (!d.line) e.push('Choose a line.'); if (!rows.length) e.push('Enter a part number for die 1.');
+  rows.forEach(r => { const c = check(r, all); c.e.forEach(m => { if (!e.includes(m)) e.push(m); }); c.w.forEach(m => { if (!w.includes(m)) w.push(m); }); });
+  return { e, w, n: rows.length };
+}
+function draftStatus() {
+  const p = draftProblems(); $('draftMsg').innerHTML = p.e.map(m => '<div class="msg e">' + esc(m) + '</div>').concat(p.w.map(m => '<div class="msg w">' + esc(m) + '</div>')).join('');
+  $('btnAddNeed').disabled = p.e.length > 0; $('btnAddNeed').textContent = 'Add need' + (state.draft.line ? ' to ' + state.draft.line : '') + (p.n > 1 ? ' (' + p.n + ' dies)' : '');
+}
+function drawDraft() {
+  const d = state.draft;
+  let h = '<div class="bar" style="margin:0 0 8px"><b>New need</b> <span class="small">goes to ' + (state.cur === 'this' ? 'this week' : 'next week') + ' under its line. One need = one run on one line: up to 3 dies (one profile each) with 1 or 2 cuts each, one colour and one cut length.</span></div>'
+    + '<div class="bar" style="margin:0 0 6px"><label>Line <select class="line" data-k="line">' + lineOpts(d.line) + '</select></label>'
+    + '<label title="Order on the line: 1 runs first. A number already used on this line adds these dies to that run.">Order <input class="num" data-k="order" inputmode="numeric" value="' + esc(d.order) + '"></label>'
+    + '<span class="days">' + DAYS.map(x => '<label>' + x.slice(0, 2) + '<input type="checkbox" data-dd="' + x + '"' + (d.days.includes(x) ? ' checked' : '') + '></label>').join('') + '</span>'
+    + '<label title="A test / trial: part, length and colour are typed freely"><input type="checkbox" data-k="trial"' + (d.trial ? ' checked' : '') + '> Test</label>'
+    + '<input class="note" data-k="note" placeholder="note" style="max-width:260px" value="' + esc(d.note) + '"></div>'
+    + '<table><thead><tr><th></th><th>Part number (ERP)</th><th>Display name</th><th>Length (ERP)</th><th>Cut to</th><th>Colour</th><th>Racks (week)</th><th title="Cuts on this die (1 or 2)">Cuts</th><th title="Racks the cuts fill at once">Racks at once</th></tr></thead><tbody>';
+  d.dies.forEach((x, i) => {
+    const p = state.profiles[norm(x.number)], free = !(state.haveProfiles && p && !d.trial);
+    const lenCell = free ? '<input data-i="' + i + '" data-f="length" value="' + esc(x.length) + '" placeholder="194&quot;">' : '<select data-i="' + i + '" data-f="length">' + selOpts(p.lengths, x.length, 'Length?') + '</select>';
+    const colCell = free ? '<input data-i="' + i + '" data-f="colour" value="' + esc(x.colour) + '" placeholder="White">' : '<select data-i="' + i + '" data-f="colour">' + selOpts(p.colours, x.colour, 'Colour?') + '</select>';
+    h += '<tr><td class="small" style="white-space:nowrap">Die ' + (i + 1) + '</td><td><input class="part" list="partList" data-i="' + i + '" data-f="number" value="' + esc(x.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
+      + '<td><input class="dn" data-i="' + i + '" data-f="displayName" placeholder="e.g. V819" value="' + esc(x.displayName) + '"></td><td class="len">' + lenCell + '</td>'
+      + '<td><input class="cut" data-i="' + i + '" data-f="cutTo" placeholder="e.g. 196&quot;" value="' + esc(x.cutTo) + '"></td><td class="col">' + colCell + '</td>'
+      + '<td><input class="racks" data-i="' + i + '" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(x.racks) + '"></td>'
+      + '<td><input class="cnt" data-i="' + i + '" data-f="cuts" inputmode="numeric" value="' + esc(x.cuts) + '"></td><td><input class="cnt" data-i="' + i + '" data-f="into" inputmode="numeric" value="' + esc(x.into) + '"></td></tr>';
+  });
+  h += '</tbody></table><div id="draftMsg"></div><div class="bar"><button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span class="small">Leave die 2 and 3 empty if the line runs one die. Colour and length left empty on die 2 and 3 copy die 1.</span></div>';
+  $('addCard').innerHTML = h; draftStatus();
+}
+function resetDraft() { const d = state.draft; d.dies = [newDie(), newDie(), newDie()]; d.note = ''; d.trial = false; d.orderTouched = false; d.order = d.line ? nextOrder(d.line) : ''; }
+$('addCard').addEventListener('input', ev => {
+  const t = ev.target, d = state.draft;
+  if (t.dataset.dd) d.days = t.checked ? d.days.concat(t.dataset.dd) : d.days.filter(x => x !== t.dataset.dd);
+  else if (t.dataset.k === 'trial') d.trial = t.checked;
+  else if (t.dataset.k === 'order') { d.order = t.value; d.orderTouched = true; }
+  else if (t.dataset.k) d[t.dataset.k] = t.value;
+  else if (t.dataset.f) { const x = d.dies[+t.dataset.i]; x[t.dataset.f] = t.value; if (t.dataset.f === 'number' && !d.trial) { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) x.length = p.lengths[0]; if (p.colours.length === 1) x.colour = p.colours[0]; } } }
+  draftStatus();
+});
+$('addCard').addEventListener('change', ev => { const t = ev.target, d = state.draft; if (t.dataset.k === 'line' && !d.orderTouched) d.order = d.line ? nextOrder(d.line) : ''; drawDraft(); });
+$('addCard').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; const d = state.draft;
+  if (b.id === 'btnClearDraft') { resetDraft(); drawDraft(); return; }
+  if (b.id === 'btnAddNeed') {
+    if (draftProblems().e.length) return;
+    const rows = draftRows(), wk = state.weeks[state.cur].rows; if (d.note.trim()) rows[0].note = d.note.trim();
+    rows.forEach(r => wk.push(r)); const line = d.line; state.collapsed.delete(state.cur + '|' + line); state.dirty = true; resetDraft(); draw();
+    status('ok', 'Added a need to ' + line + ' (' + rows.length + (rows.length === 1 ? ' die' : ' dies') + '). Save to the share when you are done.');
+    const g = document.querySelector('tr.grp[data-line="' + line + '"]'); if (g) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+});
 // ---------- events ----------
 $('rows').addEventListener('input', ev => {
   const tr = ev.target.closest('tr'); if (!tr || tr.dataset.i == null) return; const r = state.weeks[state.cur].rows[+tr.dataset.i]; const t = ev.target;
