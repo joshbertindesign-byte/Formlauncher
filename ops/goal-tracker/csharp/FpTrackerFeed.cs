@@ -410,10 +410,53 @@ ORDER BY r.FirstIn DESC";
             var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"),
                 "racks", racks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line)).ToList());
             WriteAtomic(Path.Combine(DataDir, "erp-feed.json"), Ser.Serialize(feed));
+            LastGoal = goalData; LastSched = schedData;
             WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", goalData));
             WriteAtomic(Path.Combine(DataDir, "tracker-schedule.html"), Page("tracker-schedule.template.html", schedData));
             WriteAtomic(Path.Combine(DataDir, "feed-status.json"), Ser.Serialize(O("ok", true, "at", nowLocal.ToString("s"), "racks", racks.Count, "sqlMs", sqlMs, "totalMs", sw.ElapsedMilliseconds, "error", null, "engine", "exe")));
             return string.Format(US, "{0}  racks {1} (counted {2}, doomed {3}); sql {4} ms, total {5} ms", genText, racks.Count, good.Count, doomedRacks.Count, sqlMs, sw.ElapsedMilliseconds);
+        }
+
+        // ---------- outages: one log line when it starts, one when it ends, a long history file, and a banner on the pages ----------
+        static Dictionary<string, object> LastGoal, LastSched;
+        static DateTime? OutageStart; static int OutageCycles; static string OutageErr; static DateTime OutageLastNote;
+        static bool LooksLikeErp(string m) { return Regex.IsMatch(m ?? "", "SQL Server|network-related|timeout|timed out|connection|login failed|server was not found", RegexOptions.IgnoreCase); }
+        static string ShortErr(string m) { m = Regex.Replace(m ?? "", "\\s+", " ").Trim(); return m.Length > 160 ? m.Substring(0, 160) + "..." : m; }
+        static void HistoryAdd(DateTime start, DateTime? end, int cycles, string err)
+        {
+            try
+            {
+                string f = Path.Combine(DataDir, "outage-history.jsonl");
+                string line = Ser.Serialize(O("start", start.ToString("s"), "end", end.HasValue ? end.Value.ToString("s") : null, "minutes", end.HasValue ? (object)Math.Round((end.Value - start).TotalMinutes, 1) : null, "failedCycles", cycles, "kind", LooksLikeErp(err) ? "erp-unreachable" : "feed-error", "error", ShortErr(err)));
+                File.AppendAllText(f, line + Environment.NewLine, Encoding.UTF8);
+                var all = File.ReadAllLines(f); if (all.Length > 2000) File.WriteAllLines(f, all.Skip(all.Length - 2000).ToArray(), Encoding.UTF8);   // about years of outages
+            }
+            catch { }
+        }
+        static void RenderDown(string err)
+        {
+            try
+            {
+                var down = O("since", OutageStart.Value.ToString("s"), "reason", LooksLikeErp(err) ? "The ERP could not be reached" : "The feed had an error");
+                if (LastGoal != null) { var d = new Dictionary<string, object>(LastGoal); d["erpDown"] = down; WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", d)); }
+                if (LastSched != null) { var d = new Dictionary<string, object>(LastSched); d["erpDown"] = down; WriteAtomic(Path.Combine(DataDir, "tracker-schedule.html"), Page("tracker-schedule.template.html", d)); }
+            }
+            catch { }
+        }
+        static void OnFailure(Exception e)
+        {
+            string err = e.Message; var now = DateTime.Now; OutageCycles++;
+            if (!OutageStart.HasValue) { OutageStart = now; OutageErr = err; OutageLastNote = now; Log((LooksLikeErp(err) ? "ERP UNREACHABLE since " : "FEED ERROR since ") + now.ToString("HH:mm:ss") + ": " + ShortErr(err) + " (repeats are not logged; the end of the outage is)"); }
+            else if (ShortErr(err) != ShortErr(OutageErr)) { OutageErr = err; Log("still failing, different error: " + ShortErr(err)); }
+            else if ((now - OutageLastNote).TotalMinutes >= 30) { OutageLastNote = now; Log("still failing since " + OutageStart.Value.ToString("s") + " (" + OutageCycles + " failed cycles)"); }
+            try { WriteAtomic(Path.Combine(DataDir, "feed-status.json"), Ser.Serialize(O("ok", false, "at", now.ToString("s"), "racks", null, "error", ShortErr(err), "outageSince", OutageStart.Value.ToString("s"), "failedCycles", OutageCycles, "engine", "exe"))); } catch { }
+            RenderDown(err);
+        }
+        static void OnSuccess()
+        {
+            if (!OutageStart.HasValue) return;
+            var now = DateTime.Now; Log("RECOVERED after " + Math.Round((now - OutageStart.Value).TotalMinutes, 1).ToString(US) + " min (" + OutageCycles + " failed cycles, down since " + OutageStart.Value.ToString("s") + ")");
+            HistoryAdd(OutageStart.Value, now, OutageCycles, OutageErr); OutageStart = null; OutageCycles = 0; OutageErr = null;
         }
 
         [DllImport("kernel32.dll")] static extern bool FreeConsole();
@@ -449,7 +492,7 @@ ORDER BY r.FirstIn DESC";
             {
                 bool created; FeedMutex = new Mutex(true, "Local\\FpErpTrackerFeed-" + Regex.Replace(DataDir.ToLowerInvariant(), "[^a-z0-9]", "_"), out created);
                 if (!created) { Console.WriteLine("The tracker feed is already running for this Windows user."); return 3; }
-                AppDomain.CurrentDomain.ProcessExit += delegate { Log("feed exe exiting"); };
+                AppDomain.CurrentDomain.ProcessExit += delegate { Log("feed exe exiting" + (OutageStart.HasValue ? " during an outage that began " + OutageStart.Value.ToString("s") : "")); if (OutageStart.HasValue) HistoryAdd(OutageStart.Value, null, OutageCycles, OutageErr); };
             }
             Log("exe started (" + (Once ? "once" : "watch") + ")");
             do
@@ -457,13 +500,12 @@ ORDER BY r.FirstIn DESC";
                 var began = DateTime.Now;
                 try
                 {
-                    string o = BuildAll(); Console.WriteLine(o);
+                    string o = BuildAll(); Console.WriteLine(o); OnSuccess();
                     var m = Regex.Match(o, "total (\\d+) ms"); if (m.Success && int.Parse(m.Groups[1].Value) > 30000) Log("slow cycle: " + o);
                 }
                 catch (Exception e)
                 {
-                    Log("ERROR " + e.Message);
-                    try { WriteAtomic(Path.Combine(DataDir, "feed-status.json"), Ser.Serialize(O("ok", false, "at", DateTime.Now.ToString("s"), "racks", null, "error", e.Message, "engine", "exe"))); } catch { }
+                    OnFailure(e);
                     if (Once) { Console.Error.WriteLine(e); return 1; }
                 }
                 if (!Once) { double left = EverySeconds - (DateTime.Now - began).TotalSeconds; if (left > 0) Thread.Sleep((int)(left * 1000)); }

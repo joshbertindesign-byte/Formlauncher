@@ -51,6 +51,13 @@ WHY THE FEED USED TO STALL (4 Dec 2026)
   paged out for minutes at start and stalled it later. Install-TrackerFeed.ps1 now sets priority 4. Check-TrackerFeed.ps1 (the 5-minute watchdog)
   restarts a feed that is gone or has not written for 3 minutes.
 
+OUTAGES (compiled feed, 7 Dec 2026)
+  When the ERP cannot be reached the feed writes ONE log line ("ERP UNREACHABLE since hh:mm:ss"), not one per cycle, and one line when it is back
+  ("RECOVERED after n min"). Every outage is also appended to outage-history.jsonl in the data folder (start, end, minutes, failed cycles, kind,
+  error; the last 2000 are kept; an outage still open when the feed exits is recorded with end null). During an outage both screens show a red
+  banner: "The ERP could not be reached since hh:mm. These numbers are the last good ones...". feed-status.json gets outageSince and failedCycles.
+  The PowerShell engine (Update-Trackers.ps1) does not do this: it logs every failed cycle.
+
 COMPILED FEED (optional, tested 4 Dec 2026)
   csharp\FpTrackerFeed.cs is a port of Update-Trackers.ps1 -Watch that uses ~20-40 MB instead of ~100 MB and a 1-2 s cycle. Same inputs, same output files.
   Build: csharp\build.ps1 (the C# compiler that ships with Windows). Install it with: Install-TrackerFeed.ps1 -UseExe (the exe sits beside the scripts).

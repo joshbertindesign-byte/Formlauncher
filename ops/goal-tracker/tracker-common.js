@@ -16,7 +16,12 @@ const FPT = (function () {
     const el = document.getElementById('stale');
     const check = () => {
       const mins = (Date.now() - D.generatedEpoch) / 60000;
-      if (mins > 1) { el.style.display = 'block'; el.className = mins > 3 ? 'bad' : ''; el.textContent = 'These numbers are ' + (mins < 2 ? 'over a minute' : Math.round(mins) + ' minutes') + ' old. The ERP feed on the host PC may have stopped.'; }
+      if (D.erpDown) {   // the feed is running but failed its last cycle: say why, and that these are the last good numbers
+        const t = String(D.erpDown.since).replace('T', ' ').slice(11, 16);
+        el.style.display = 'block'; el.className = 'bad';
+        el.textContent = D.erpDown.reason + ' since ' + t + '. These numbers are the last good ones, from ' + String(D.generated).replace(/^.*, /, '').replace(/:\d\d /, ' ') + ' (' + (mins < 2 ? 'under 2 minutes' : Math.round(mins) + ' minutes') + ' old). They will update by themselves when it is back.';
+      }
+      else if (mins > 1) { el.style.display = 'block'; el.className = mins > 3 ? 'bad' : ''; el.textContent = 'These numbers are ' + (mins < 2 ? 'over a minute' : Math.round(mins) + ' minutes') + ' old. The ERP feed on the host PC may have stopped.'; }
       else el.style.display = 'none';
     };
     check(); setInterval(check, 15000);
