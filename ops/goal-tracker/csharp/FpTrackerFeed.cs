@@ -201,9 +201,29 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
             }
             DoomCache = t; DoomCacheAt = DateTime.Now; return t;
         }
+        // A reprint linked by hand can name a rack doomed long ago (outside the 4-day window); those are fetched by serial, with no age limit.
+        static DataTable ExtraCache; static string ExtraKey = ""; static DateTime ExtraAt = DateTime.MinValue;
+        static DataTable DoomBySerial(List<string> serials)
+        {
+            string key = string.Join(",", serials.ToArray());
+            if (ExtraCache != null && ExtraKey == key && (DateTime.Now - ExtraAt).TotalMinutes < 10) return ExtraCache;
+            var t = new DataTable();
+            using (var cn = OpenErp())
+            using (var cmd = cn.CreateCommand())
+            {
+                var names = new List<string>(); for (int i = 0; i < serials.Count; i++) { names.Add("@s" + i); cmd.Parameters.AddWithValue("@s" + i, serials[i]); }
+                cmd.CommandText = DoomSql.Replace("w.ChangeDate >= @since", "w.SerialNr IN (" + string.Join(",", names.ToArray()) + ")"); cmd.CommandTimeout = 30;
+                cmd.Parameters.AddWithValue("@loc", Location); cmd.Parameters.AddWithValue("@fg", FinishedGoods);
+                new SqlDataAdapter(cmd).Fill(t);
+            }
+            ExtraCache = t; ExtraKey = key; ExtraAt = DateTime.Now; return t;
+        }
         static List<object> ApplyReprints(List<Rack> racks, DataTable dm)
         {
             var infos = new List<object>(); if (dm == null) return infos;
+            var have = new HashSet<string>(dm.Rows.Cast<DataRow>().Select(r => S(r["SerialNr"]).Trim()));
+            var want = RepChoice.Values.Where(v => v != "none" && v != "" && !have.Contains(v)).Distinct().OrderBy(v => v).Take(20).ToList();
+            if (want.Count > 0) { try { dm = dm.Copy(); foreach (DataRow er in DoomBySerial(want).Rows) dm.ImportRow(er); } catch (Exception ex) { Log("manual reprint lookup failed: " + ex.Message); } }
             var used = new HashSet<string>();
             foreach (DataRow d in dm.Rows.Cast<DataRow>().Where(r => !(r["FirstIn"] is DBNull) && !(r["PrintedAt"] is DBNull) && !(r["DoomAt"] is DBNull)).OrderByDescending(r => (DateTime)r["DoomAt"]).ToList())
             {
@@ -233,6 +253,12 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                     cl.Add(O("serial", n.Serial, "part", n.Number, "col", n.ColCode, "printed", n.Printed.ToString("ddd MMM d h:mm tt", US)));
                 infos.Add(O("doomed", dsn, "dPart", dnum, "dLen", dlen, "dCol", dcol, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US), "state", state, "new", best.Serial, "newPart", best.Number, "newCol", best.ColCode, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
                 if (state != "suggest") { best.ReprintOf = dsn; best.ReprintState = state; best.ScannedAt = best.At; best.At = dFirst; best.AtEpoch = EpochOf(dFirstUtc); used.Add(best.Serial); }
+            }
+            foreach (var kv in RepChoice)   // a hand link that could not be applied: say why instead of silently doing nothing
+            {
+                if (kv.Value == "none" || kv.Value == "" || racks.Any(n => n.Serial == kv.Key && n.ReprintOf == kv.Value)) continue;
+                bool dFound = dm.Rows.Cast<DataRow>().Any(r => S(r["SerialNr"]).Trim() == kv.Value && !(r["FirstIn"] is DBNull)), nFound = racks.Any(n => n.Serial == kv.Key && n.Counted);
+                infos.Add(O("doomed", kv.Value, "new", kv.Key, "state", "missing", "why", !dFound ? "#" + kv.Value + " is not a doomed rack that was ever scanned into " + Location + " or Finished Goods" : !nFound ? "#" + kv.Key + " is not a counted rack in the data the page holds (it must be scanned in, not doomed, and from the last 2 weeks)" : "the link could not be applied"));
             }
             return infos;
         }

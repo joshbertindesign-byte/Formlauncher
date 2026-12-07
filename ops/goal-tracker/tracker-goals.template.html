@@ -100,6 +100,7 @@
   <div class="view" id="v-op">
     <div class="opk" id="opKpi"></div>
     <div class="card" id="repOp" style="display:none;border-left:6px solid #e29a1f"></div>
+    <div class="card" id="manOp" style="padding:4px 0"></div>
     <div class="card cur" id="cur"></div>
     <div class="lsel" id="lsel"></div>
     <div id="opNeeds"></div>
@@ -164,7 +165,7 @@ function rackRow(r, tag) {
       '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><span class="saved">✓</span></div>'
     : '<div>' + ro(e.operator, '–') + '</div><div>' + ro(e.line || r.line, '–') + '</div><div>' + ro(e.notes, '') + '</div><div><button class="edit" type="button" data-edit="' + esc(r.serial) + '">Edit</button></div>';
   return '<div class="row ' + (r.doomed ? 'dm' : '') + '" data-serial="' + esc(r.serial) + '"><div class="rno">#' + esc(r.serial) + '</div>' +
-    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (tag || '') + '</div>' +
+    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + (!r.doomed && !r.reprintOf ? ' <button class="edit" type="button" data-mkrep="' + esc(r.serial) + '" title="Mark this rack as the reprint of a doomed one">reprint?</button>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (tag || '') + '</div>' +
     '<div style="font-size:13px;color:var(--mute)">' + when + '</div>' + goalCell(r) + cells + '</div>';
 }
 const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked</div><div>Goal</div><div>Operator</div><div>Line</div><div>Notes</div><div></div></div>';
@@ -180,7 +181,7 @@ function drawReprints(box, pendOnly) {
   const all = D.reprints || [];
   const mine = x => localRep[x.new] || localRep[x.doomed];
   const pend = all.filter(x => x.state === 'suggest' && !mine(x));
-  const linked = all.filter(x => x.state !== 'suggest' && !(localRep[x.new] && localRep[x.new].of === 'none'));
+  const linked = all.filter(x => x.state !== 'suggest' && x.state !== 'missing' && !(localRep[x.new] && localRep[x.new].of === 'none'));
   if (pendOnly && !pend.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
   let h = '<h2>' + (pendOnly ? 'Was this a reprint? <small>tap Yes or No so the racks count on the right day</small>' : 'Reprints <small>the ERP cannot tell a reprint from a new rack, so a reprint would count on the day it was reprinted instead of the day it was made</small>') + '</h2>';
   pend.forEach(x => {
@@ -188,24 +189,27 @@ function drawReprints(box, pendOnly) {
       '<div>Was it replaced by ' + (x.cands.length > 1 ? '<select class="rsel">' + x.cands.map(c => '<option value="' + esc(c.serial) + '">#' + esc(c.serial) + ' ' + esc(c.part) + ' ' + esc(c.col || '') + ' (printed ' + esc(c.printed) + ')</option>').join('') + '</select>' : '<b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' ' + esc(x.newCol || '') + ' <span class="gp">(printed ' + esc(x.newPrinted) + ')</span>') + ' ? ' +
       '<button class="edit" type="button" data-rep="yes" data-new="' + esc(x.new) + '">Yes, a reprint</button> <button class="edit" type="button" data-rep="no">No</button></div></div>';
   });
+  const miss = all.filter(x => x.state === 'missing' && !(localRep[x.new] && localRep[x.new].of === 'none'));
+  if (!pendOnly) miss.forEach(x => { h += '<div class="rrow" style="background:#fff3d6"><div>&#9888; <b>#' + esc(x.new) + '</b> was linked as a reprint of <b>#' + esc(x.doomed) + '</b>, but it cannot be applied yet: ' + esc(x.why) + '.</div><div><button class="edit" type="button" data-rep="undo" data-new="' + esc(x.new) + '">Remove link</button></div></div>'; });
   if (!pendOnly) linked.forEach(x => {
     h += '<div class="rrow ok"><div>&#10003; <b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' is a reprint of <b>#' + esc(x.doomed) + '</b> ' + esc(x.dPart) + ' <span class="gp">&middot; counted when the original was made, ' + esc(x.dMade) + (x.state === 'auto' ? ' &middot; linked automatically' : '') + '</span></div>' +
       '<div><button class="edit" type="button" data-rep="undo" data-new="' + esc(x.new) + '">Undo</button></div></div>';
   });
-  if (!pendOnly) h += '<details class="rman"><summary>Link a reprint by hand</summary>New rack # <input id="repN" size="8" inputmode="numeric"> replaced doomed rack # <input id="repD" size="8" inputmode="numeric"> <button class="edit" type="button" data-rep="manual">Link</button> <span class="gp">The doomed rack must have been doomed in the last 4 days.</span></details>';
+  if (!pendOnly) h += manualBox();
   if (!pendOnly && !pend.length && !linked.length) h += '<div class="rrow"><div class="gp">No reprints to confirm.</div></div>';
   box.innerHTML = h; box.style.display = 'block';
 }
-const drawAllRep = () => { drawReprints(document.getElementById('rep'), false); drawReprints(document.getElementById('repOp'), true); };
+const manualBox = () => '<details class="rman"><summary>Make a rack a reprint (worst case: nothing else linked it)</summary>New rack # <input class="repN" size="8" inputmode="numeric"> replaced doomed rack # <input class="repD" size="8" inputmode="numeric"> <button class="edit" type="button" data-rep="manual">Link</button> <span class="gp">Works for a rack doomed at any time. The new rack then counts when the doomed one was first scanned.</span></details>';
+const drawAllRep = () => { drawReprints(document.getElementById('rep'), false); drawReprints(document.getElementById('repOp'), true); document.getElementById('manOp').innerHTML = manualBox(); };
 async function repClick(ev) {
   const b = ev.target.closest('button[data-rep]'); if (!b) return; const row = b.closest('.rrow'), a = b.dataset.rep;
   if (a === 'yes') { const sel = row.querySelector('.rsel'); await queueSave(sel ? sel.value : b.dataset.new, { of: row.dataset.doomed }, 'reprint'); }
   else if (a === 'no') await queueSave(row.dataset.doomed, { of: 'none' }, 'reprint');
   else if (a === 'undo') await queueSave(b.dataset.new, { of: 'none' }, 'reprint');
-  else if (a === 'manual') { const n = document.getElementById('repN').value.trim(), d = document.getElementById('repD').value.trim(); if (!/^\d+$/.test(n) || !/^\d+$/.test(d) || n === d) { alert('Type the two rack numbers (digits only).'); return; } await queueSave(n, { of: d }, 'reprint'); }
+  else if (a === 'manual') { const bx = b.closest('.rman'), n = bx.querySelector('.repN').value.trim(), d = bx.querySelector('.repD').value.trim(); if (!/^\d+$/.test(n) || !/^\d+$/.test(d) || n === d) { alert('Type the two rack numbers (digits only).'); return; } await queueSave(n, { of: d }, 'reprint'); }
   drawAllRep();
 }
-['rep', 'repOp'].forEach(id => document.getElementById(id).addEventListener('click', repClick));
+['rep', 'repOp', 'manOp'].forEach(id => document.getElementById(id).addEventListener('click', repClick));
 drawAllRep();
 
 /* ---------- tabs ---------- */
@@ -251,6 +255,13 @@ function openEdit(ev) {
   const again = document.querySelector('.row[data-serial="' + CSS.escape(b.dataset.edit) + '"] .f-op'); if (again) again.focus();
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', openEdit));
+async function markReprint(ev) {
+  const b = ev.target.closest('[data-mkrep]'); if (!b) return; const n = b.dataset.mkrep;
+  const d = (prompt('Rack #' + n + ' is a reprint. Type the number of the DOOMED rack it replaced:') || '').trim().replace(/^#/, '');
+  if (!d) return; if (!/^\d+$/.test(d) || d === n) { alert('Type the doomed rack number (digits only, different from #' + n + ').'); return; }
+  await queueSave(n, { of: d }, 'reprint'); drawAllRep(); alert('Saved. Rack #' + n + ' will count when #' + d + ' was first scanned, within a minute. Check the Reprints card on the Supervisor page.');
+}
+['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', markReprint));
 
 /* ---------- saving: the platform's own entry format, into <DataForms>\data\rack-notes\<date>\<terminal>.jsonl ---------- */
 let rootDir = null, busy = false, editing = 0;
