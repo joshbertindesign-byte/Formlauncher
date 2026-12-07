@@ -225,10 +225,11 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
             var want = RepChoice.Values.Where(v => v != "none" && v != "" && !have.Contains(v)).Distinct().OrderBy(v => v).Take(20).ToList();
             if (want.Count > 0) { try { dm = dm.Copy(); foreach (DataRow er in DoomBySerial(want).Rows) dm.ImportRow(er); } catch (Exception ex) { Log("manual reprint lookup failed: " + ex.Message); } }
             var used = new HashSet<string>();
-            foreach (DataRow d in dm.Rows.Cast<DataRow>().Where(r => !(r["FirstIn"] is DBNull) && !(r["PrintedAt"] is DBNull) && !(r["DoomAt"] is DBNull)).OrderByDescending(r => (DateTime)r["DoomAt"]).ToList())
+            var handLinked = new HashSet<string>(RepChoice.Values);   // a rack named by hand may never have been scanned in: its label print time then stands in for when it was made
+            foreach (DataRow d in dm.Rows.Cast<DataRow>().Where(r => (!(r["FirstIn"] is DBNull) || handLinked.Contains(S(r["SerialNr"]).Trim())) && !(r["PrintedAt"] is DBNull) && !(r["DoomAt"] is DBNull)).OrderByDescending(r => (DateTime)r["DoomAt"]).ToList())
             {
                 string dsn = S(d["SerialNr"]).Trim(), dnum = S(d["Number"]), dlen = S(d["Len"]), dcol = S(d["Col"]), reason = d["DoomedReason"] is DBNull ? "" : S(d["DoomedReason"]).Trim();
-                DateTime dFirstUtc = (DateTime)d["FirstIn"], dFirst = FromUtc(dFirstUtc), dDoom = FromUtc((DateTime)d["DoomAt"]);
+                bool unscanned = d["FirstIn"] is DBNull; DateTime dFirstUtc = (DateTime)(unscanned ? d["PrintedAt"] : d["FirstIn"]), dFirst = FromUtc(dFirstUtc), dDoom = FromUtc((DateTime)d["DoomAt"]);
                 string chosen; if (RepChoice.TryGetValue(dsn, out chosen) && chosen == "none") continue;   // the operator said this doomed rack was not replaced by a reprint
                 Rack manual = racks.FirstOrDefault(n => !used.Contains(n.Serial) && n.Counted && RepChoice.TryGetValue(n.Serial, out chosen) && chosen == dsn);
                 List<Rack> cands = new List<Rack>(); Rack best = manual; string state = manual != null ? "confirmed" : "suggest";
@@ -251,14 +252,14 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                 }
                 var cl = new List<object>(); foreach (var n in (manual != null ? new List<Rack> { manual } : cands.Take(6).ToList()))
                     cl.Add(O("serial", n.Serial, "part", n.Number, "col", n.ColCode, "printed", n.Printed.ToString("ddd MMM d h:mm tt", US)));
-                infos.Add(O("doomed", dsn, "dPart", dnum, "dLen", dlen, "dCol", dcol, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US), "state", state, "new", best.Serial, "newPart", best.Number, "newCol", best.ColCode, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
+                infos.Add(O("doomed", dsn, "dPart", dnum, "dLen", dlen, "dCol", dcol, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US) + (unscanned ? " (label printed, never scanned)" : ""), "state", state, "new", best.Serial, "newPart", best.Number, "newCol", best.ColCode, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
                 if (state != "suggest") { best.ReprintOf = dsn; best.ReprintState = state; best.ScannedAt = best.At; best.At = dFirst; best.AtEpoch = EpochOf(dFirstUtc); used.Add(best.Serial); }
             }
             foreach (var kv in RepChoice)   // a hand link that could not be applied: say why instead of silently doing nothing
             {
                 if (kv.Value == "none" || kv.Value == "" || racks.Any(n => n.Serial == kv.Key && n.ReprintOf == kv.Value)) continue;
-                bool dFound = dm.Rows.Cast<DataRow>().Any(r => S(r["SerialNr"]).Trim() == kv.Value && !(r["FirstIn"] is DBNull)), nFound = racks.Any(n => n.Serial == kv.Key && n.Counted);
-                infos.Add(O("doomed", kv.Value, "new", kv.Key, "state", "missing", "why", !dFound ? "#" + kv.Value + " is not a doomed rack that was ever scanned into " + Location + " or Finished Goods" : !nFound ? "#" + kv.Key + " is not a counted rack in the data the page holds (it must be scanned in, not doomed, and from the last 2 weeks)" : "the link could not be applied"));
+                bool dFound = dm.Rows.Cast<DataRow>().Any(r => S(r["SerialNr"]).Trim() == kv.Value && !(r["PrintedAt"] is DBNull)), nFound = racks.Any(n => n.Serial == kv.Key && n.Counted);
+                infos.Add(O("doomed", kv.Value, "new", kv.Key, "state", "missing", "why", !dFound ? "#" + kv.Value + " was not found as a doomed rack with a printed label" : !nFound ? "#" + kv.Key + " is not a counted rack in the data the page holds (it must be scanned in, not doomed, and from the last 2 weeks)" : "the link could not be applied"));
             }
             return infos;
         }
