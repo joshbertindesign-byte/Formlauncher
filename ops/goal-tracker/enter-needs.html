@@ -28,7 +28,7 @@
   tr.grp td{background:#e9f0f8;border-top:3px solid var(--g);padding:6px 8px;border-left:6px solid var(--g)} .gsum{margin-top:3px}
   .addc{border-left:6px solid #1f7a3d;background:#f6fbf7} .addc .bar label{display:inline-flex;gap:5px;align-items:center} .addc select.line{width:92px} .addc .days label{display:inline-flex;flex-direction:column;align-items:center;font-size:11px;margin-right:3px;color:#52606f} #lineCounts{margin:8px 0}
   .fl{display:inline-flex;align-items:center;gap:4px;vertical-align:middle} .fl .fcol{display:inline-flex;flex-direction:column;gap:3px} .fl i.c{display:block;width:18px;height:8px;background:#1f4e79;border-radius:2px} .fl i.r{display:block;width:18px;height:8px;border:2px solid #1f7a3d;background:#e6f4ea;border-radius:2px;box-sizing:content-box;margin:-2px 0} .fl .a{font-size:12px;color:#52606f;line-height:1}
-  .rkb{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfe3d6;border-radius:6px;padding:3px 8px;margin:2px 8px 2px 0;background:#fff;font-size:13px} select.cn,select.rkn{width:auto;padding:3px 4px} input.ws{width:130px}
+  .rkb{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfe3d6;border-radius:6px;padding:3px 8px;margin:2px 8px 2px 0;background:#fff;font-size:13px} select.cn,select.rkn{width:auto;padding:3px 4px} select.ws{width:auto;min-width:120px;padding:3px 4px}
   button.fp{padding:3px 7px;margin-right:4px;background:#fff} button.fp.on{border-color:#1f7a3d;background:#e6f4ea;box-shadow:0 0 0 1px #1f7a3d inset} .fpl{font-size:11px;color:#52606f;margin-right:5px}
   tr.ing td:first-child{border-left:6px solid var(--g)} tr.ing td{background:#fafcfe}
 </style></head>
@@ -58,7 +58,7 @@
     <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
   </div>
 </main>
-<datalist id="partList"></datalist><datalist id="stripList"></datalist>
+<datalist id="partList"></datalist>
 <script>
 'use strict';
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -111,6 +111,9 @@ function buildDoc() {
 }
 
 // the racks of a run (one line + one Order): "Racks to make on this line" says how many fill at once, every cut goes to one of them (a rack holds one profile)
+// weatherstripping types are tracked here, not in the ERP (its W/S data is only inside some part numbers): a fixed list saved in the needs file
+const WS_TYPES = ['White W/S', 'Gray W/S', 'Black W/S'];
+function wsOpts(v) { v = String(v || '').trim(); return '<option value="">Weatherstrip?</option>' + WS_TYPES.map(x => '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>').join('') + (v && !WS_TYPES.includes(v) ? '<option selected>' + esc(v) + '</option>' : ''); }
 const toInt = (v, lo, hi, d) => { const s = String(v == null ? '' : v).trim(), n = parseInt(s, 10); return /^\d+$/.test(s) && n >= lo && n <= hi ? n : d; };
 const cutsOf = r => toInt(r.cuts, 1, 6, 1);
 const slotsOf = r => toInt(r.rackSlots, 1, 99, 1);
@@ -232,7 +235,7 @@ function draw() {
     sub.innerHTML = '<td></td><td colspan="8"><div class="subline"><label title="A test / trial row: part, length and colour are typed freely and not checked against the ERP"><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '> Test</label>'
       + '<span style="white-space:nowrap">Cuts <select class="cn" data-f="cuts">' + [1, 2, 3, 4, 5, 6].map(n => '<option' + (n === cutsOf(r) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></span>'
       + '<span style="white-space:nowrap" title="Which rack each cut of this die fills. A rack holds one profile.">to ' + toRackOf(r).map((k, ci) => '<select class="rkn" data-f="toRack" data-ci="' + ci + '">' + rackOpts(runSlots(wk.rows, r), k) + '</select>').join(' ') + '</span>'
-      + '<span style="white-space:nowrap" title="The weatherstripping type of this need (all dies of the run share it)">Weatherstrip <input class="ws" data-f="weatherstrip" list="stripList" value="' + esc(runStrip(wk.rows, r)) + '"></span>'
+      + '<span style="white-space:nowrap" title="The weatherstripping type of this need (all dies of the run share it)">Weatherstrip <select class="ws" data-f="weatherstrip">' + wsOpts(runStrip(wk.rows, r)) + '</select></span>'
       + '<span style="white-space:nowrap" title="How many racks this line fills at the same time on this run (all dies of the run share it)">Racks on this line <input class="cnt" data-f="rackSlots" inputmode="numeric" value="' + esc(runSlots(wk.rows, r)) + '"></span>'
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
@@ -248,7 +251,6 @@ function draw() {
   else $('goalNote').textContent = 'Next week\'s needs become this week\'s by themselves when its Monday arrives.';
   const per = {}; wk.rows.forEach(r => { const k = r.line || 'No line yet'; (per[k] = per[k] || new Set()).add(String(r.priority).trim()); });
   const pk = Object.keys(per).sort(); $('lineCounts').innerHTML = pk.length ? '<b>Needs per line:</b> ' + pk.map(k => esc(k) + ' <b>' + per[k].size + '</b>').join(' &nbsp;&middot;&nbsp; ') + ' &nbsp;(a need is one run on a line: its dies and cuts count once)' : '';
-  const used = new Set(); ['this', 'next'].forEach(k => state.weeks[k].rows.forEach(r => { if (String(r.weatherstrip || '').trim()) used.add(String(r.weatherstrip).trim()); })); $('stripList').innerHTML = Array.from(used).sort().map(v => '<option value="' + esc(v) + '">').join('');
   drawDraft();
   const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0;
   $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : (state.dirty ? 'Unsaved changes.' : '');
@@ -280,7 +282,7 @@ function drawDraft() {
     + '<label title="Order on the line: 1 runs first. A number already used on this line adds these dies to that run.">Order <input class="num" data-k="order" inputmode="numeric" value="' + esc(d.order) + '"></label>'
     + '<span class="days">' + DAYS.map(x => '<label>' + x.slice(0, 2) + '<input type="checkbox" data-dd="' + x + '"' + (d.days.includes(x) ? ' checked' : '') + '></label>').join('') + '</span>'
     + '<label title="A test / trial: part, length and colour are typed freely"><input type="checkbox" data-k="trial"' + (d.trial ? ' checked' : '') + '> Test</label>'
-    + '<label title="The weatherstripping type of this need">Weatherstrip <input class="ws" data-k="strip" list="stripList" placeholder="type" value="' + esc(d.strip) + '"></label>'
+    + '<label title="The weatherstripping type of this need">Weatherstrip <select class="ws" data-k="strip">' + wsOpts(d.strip) + '</select></label>'
     + '<input class="note" data-k="note" placeholder="note" style="max-width:260px" value="' + esc(d.note) + '"></div>'
     + '<div style="margin:8px 0 4px"><b>1. Racks to make on this line</b> <input class="num" data-k="slots" inputmode="numeric" value="' + esc(d.slots) + '" title="How many racks are filling at the same time on this line. Any number."> <span class="small">filling at the same time</span></div>'
     + '<div style="margin:0 0 8px 14px">' + rackPreview(draftRows(), nSl) + '</div>'
