@@ -50,7 +50,7 @@
       <table><thead><tr><th title="Order on the line. 1 runs first, 2 next. Needs on the same line with the SAME number run together (several cuts on one die, or several dies; up to 6).">Order</th><th>Line</th><th>Part number (ERP)</th><th title="What the floor calls it, e.g. V819. Shown on the schedule instead of the ERP part number.">Display name</th><th>Length (ERP)</th><th title="The length it is really cut to, if different. Shown on the schedule instead of the ERP length.">Cut to</th><th>Colour</th><th>Racks (week)</th><th>Days</th></tr></thead>
         <tbody id="rows"></tbody></table>
       <div class="small" id="goalNote" style="margin-top:8px"></div>
-      <div class="bar"><button id="btnAdd" title="Adds one more die row, copied from the last row (same line, order, colour, length, days)">+ Add a die row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely.</span></div>
+      <div class="bar"><button id="btnAdd" title="Adds one more die row, copied from the last row (same line, order, colour, days)">+ Add a die row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely.</span></div>
     </div>
     <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
   </div>
@@ -122,12 +122,10 @@ function check(r, all) {
   const key = x => [x.line, norm(x.number), norm(x.length), norm(x.colour)].join('|');
   if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same line, part, length and colour is listed twice.');
   if (/^Line [1-9]$/.test(r.line) && String(r.priority).trim() !== '') {
-    // a run = one line + one Order: up to 3 dies (one need row each, one profile per die), all the same colour and cut length
+    // a run = one line + one Order: up to 3 dies (one need row each, one profile per die), all the same colour
     const run = all.filter(x => x.line === r.line && String(x.priority).trim() === String(r.priority).trim());
     if (run.length > 3) e.push(r.line + ' order ' + r.priority + ' has ' + run.length + ' dies; a line runs at most 3 dies at once.');
-    const len = x => norm(x.cutTo.trim() || x.length);
     if (run.length > 1 && run.some(x => norm(x.colour) !== norm(run[0].colour))) w.push('The dies running together on ' + r.line + ' (order ' + r.priority + ') have different colours; a line runs one colour at a time.');
-    if (run.length > 1 && run.some(x => len(x) !== len(run[0]))) w.push('The dies running together on ' + r.line + ' (order ' + r.priority + ') have different cut lengths; a line cuts one length at a time.');
   }
   if (state.haveProfiles && r.number.trim() && !r.trial) {   // a trial row may be a part the ERP does not know yet: typed freely, not checked
     const p = state.profiles[norm(r.number)];
@@ -197,7 +195,7 @@ function draw() {
     // second line of the same need: Test box, note, Copy and Delete (kept on their own line so nothing slides off the side)
     const sub = document.createElement('tr'); sub.className = 'sub' + (grouped ? ' ing' : ''); if (grouped) sub.style.setProperty('--g', hue); sub.dataset.i = i;
     sub.innerHTML = '<td></td><td colspan="8"><div class="subline"><label title="A test / trial row: part, length and colour are typed freely and not checked against the ERP"><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '> Test</label>'
-      + '<span class="small" style="white-space:nowrap" title="A die is one profile with 1 or 2 cuts. Racks at once: do the cuts of this die fill one rack (2 and 1) or two racks (2 and 2)? Up to 3 dies (rows) per line and Order, all the same colour and cut length.">Cuts on this die <input class="cnt" data-f="cuts" inputmode="numeric" value="' + esc(r.cuts) + '"> fill <input class="cnt" data-f="into" inputmode="numeric" value="' + esc(r.into) + '"> rack' + (String(r.into) === '1' ? '' : 's') + ' at once</span>'
+      + '<span class="small" style="white-space:nowrap" title="A die is one profile with 1 or 2 cuts. Racks at once: do the cuts of this die fill one rack (2 and 1) or two racks (2 and 2)? Up to 3 dies (rows) per line and Order, all the same colour.">Cuts on this die <input class="cnt" data-f="cuts" inputmode="numeric" value="' + esc(r.cuts) + '"> fill <input class="cnt" data-f="into" inputmode="numeric" value="' + esc(r.into) + '"> rack' + (String(r.into) === '1' ? '' : 's') + ' at once</span>'
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
     tb.appendChild(sub);
@@ -222,9 +220,9 @@ function status(kind, text) { $('status').innerHTML = text ? '<div class="status
 const newDie = () => ({ number: '', displayName: '', length: '', cutTo: '', colour: '', racks: '', cuts: 1, into: 1 });
 state.draft = { line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(), newDie(), newDie()] };
 function nextOrder(line) { const ps = state.weeks[state.cur].rows.filter(r => r.line === line).map(r => /^[1-9]\d*$/.test(String(r.priority)) ? +r.priority : 0); return ps.length ? Math.max.apply(null, ps) + 1 : 1; }
-function draftRows() {   // the filled dies as rows; the others take die 1's colour and length when left empty (a line runs one colour and one cut length)
+function draftRows() {   // the filled dies as rows; the others take die 1's colour when left empty (a line runs one colour; each die has its own length)
   const d = state.draft, first = d.dies.find(x => x.number.trim());
-  return d.dies.filter(x => x.number.trim()).map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length || (first ? first.length : ''), colour: x.colour || (first ? first.colour : ''), racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, into: x.into }));
+  return d.dies.filter(x => x.number.trim()).map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length, colour: x.colour || (first ? first.colour : ''), racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, into: x.into }));
 }
 function draftProblems() {
   const d = state.draft, rows = draftRows(), all = state.weeks[state.cur].rows.concat(rows), e = [], w = [];
@@ -238,7 +236,7 @@ function draftStatus() {
 }
 function drawDraft() {
   const d = state.draft;
-  let h = '<div class="bar" style="margin:0 0 8px"><b>New need</b> <span class="small">goes to ' + (state.cur === 'this' ? 'this week' : 'next week') + ' under its line. One need = one run on one line: up to 3 dies (one profile each) with 1 or 2 cuts each, one colour and one cut length.</span></div>'
+  let h = '<div class="bar" style="margin:0 0 8px"><b>New need</b> <span class="small">goes to ' + (state.cur === 'this' ? 'this week' : 'next week') + ' under its line. One need = one run on one line: up to 3 dies (one profile each) with 1 or 2 cuts each, one colour (each die has its own cut length).</span></div>'
     + '<div class="bar" style="margin:0 0 6px"><label>Line <select class="line" data-k="line">' + lineOpts(d.line) + '</select></label>'
     + '<label title="Order on the line: 1 runs first. A number already used on this line adds these dies to that run.">Order <input class="num" data-k="order" inputmode="numeric" value="' + esc(d.order) + '"></label>'
     + '<span class="days">' + DAYS.map(x => '<label>' + x.slice(0, 2) + '<input type="checkbox" data-dd="' + x + '"' + (d.days.includes(x) ? ' checked' : '') + '></label>').join('') + '</span>'
@@ -255,7 +253,7 @@ function drawDraft() {
       + '<td><input class="racks" data-i="' + i + '" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(x.racks) + '"></td>'
       + '<td><input class="cnt" data-i="' + i + '" data-f="cuts" inputmode="numeric" value="' + esc(x.cuts) + '"></td><td><input class="cnt" data-i="' + i + '" data-f="into" inputmode="numeric" value="' + esc(x.into) + '"></td></tr>';
   });
-  h += '</tbody></table><div id="draftMsg"></div><div class="bar"><button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span class="small">Leave die 2 and 3 empty if the line runs one die. Colour and length left empty on die 2 and 3 copy die 1.</span></div>';
+  h += '</tbody></table><div id="draftMsg"></div><div class="bar"><button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span class="small">Leave die 2 and 3 empty if the line runs one die. Colour left empty on die 2 and 3 copies die 1; each die has its own length.</span></div>';
   $('addCard').innerHTML = h; draftStatus();
 }
 function resetDraft() { const d = state.draft; d.dies = [newDie(), newDie(), newDie()]; d.note = ''; d.trial = false; d.orderTouched = false; d.order = d.line ? nextOrder(d.line) : ''; }
@@ -298,8 +296,8 @@ $('rows').addEventListener('click', ev => {
   if (b.dataset.act === 'del') { rows.splice(i, 1); } else if (b.dataset.act === 'dup') { rows.splice(i + 1, 0, JSON.parse(JSON.stringify(rows[i]))); }
   state.dirty = true; draw();
 });
-// a new row starts as another die in the same run: same line, order, colour, length and days
-$('btnAdd').onclick = () => { const rows = state.weeks[state.cur].rows; const last = rows[rows.length - 1]; rows.push(rowFrom(last ? { priority: last.priority, line: last.line, colour: last.colour, length: last.length, days: last.days } : { priority: 1, days: ['Mon', 'Tue', 'Wed', 'Thu'] })); state.collapsed.delete(state.cur + '|' + (last ? last.line : '')); state.dirty = true; draw(); };
+// a new row starts as another die in the same run: same line, order, colour and days
+$('btnAdd').onclick = () => { const rows = state.weeks[state.cur].rows; const last = rows[rows.length - 1]; rows.push(rowFrom(last ? { priority: last.priority, line: last.line, colour: last.colour, days: last.days } : { priority: 1, days: ['Mon', 'Tue', 'Wed', 'Thu'] })); state.collapsed.delete(state.cur + '|' + (last ? last.line : '')); state.dirty = true; draw(); };
 $('tabThis').onclick = () => { state.cur = 'this'; draw(); }; $('tabNext').onclick = () => { state.cur = 'next'; draw(); };
 $('weekStart').onchange = e => { state.weeks[state.cur].weekStart = e.target.value; state.dirty = true; draw(); };
 $('btnCopy').onclick = () => { const from = state.weeks[state.cur], toK = state.cur === 'this' ? 'next' : 'this', to = state.weeks[toK];
