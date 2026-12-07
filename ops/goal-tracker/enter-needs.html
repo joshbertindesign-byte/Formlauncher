@@ -235,7 +235,15 @@ function lineOpts(v) { let h = '<option value="">Line?</option>'; for (let i = 1
 function selOpts(list, v, ph) { const have = list.some(x => norm(x) === norm(v)); let h = '<option value="">' + ph + '</option>'; list.forEach(x => h += '<option' + (norm(x) === norm(v) ? ' selected' : '') + ' value="' + esc(x) + '">' + esc(x) + '</option>'); if (v && !have) h += '<option selected value="' + esc(v) + '">' + esc(v) + ' (not in list)</option>'; return h; }
 function draw() {
   const wk = state.weeks[state.cur]; $('weekStart').value = wk.weekStart; $('tabThis').className = state.cur === 'this' ? 'on' : ''; $('tabNext').className = state.cur === 'next' ? 'on' : '';
-  $('weekMsg').textContent = isMonday(wk.weekStart) ? '' : 'Pick a Monday.';
+  // which week the trackers are using NOW: the week turns at Sunday 18:00 (same rule as the feed), and next week's needs then become this week's
+  const lt = new Date(Date.now() + 6 * 3600 * 1000), liveMon = iso(new Date(lt.getFullYear(), lt.getMonth(), lt.getDate() - ((lt.getDay() + 6) % 7)));
+  const liveKey = ['this', 'next'].find(k => state.weeks[k].weekStart === liveMon && (state.weeks[k].rows.length || k === 'this')) || null;
+  const lbl = (k, n) => n + ' \u00b7 ' + state.weeks[k].weekStart.slice(5).replace('-', '/') + (liveKey === k ? ' \u25cf live' : '');
+  $('tabThis').textContent = lbl('this', 'This week'); $('tabNext').textContent = lbl('next', 'Next week');
+  let wm = isMonday(wk.weekStart) ? '' : 'Pick a Monday.';
+  if (isMonday(wk.weekStart) && liveKey !== state.cur) wm = liveKey ? '<b style="color:#b3261e">Not live: the trackers are using the week of ' + esc(liveMon) + ' (the other tab).</b> <button class="xs" id="btnGoLive">Go to the live week</button>'
+    : '<b style="color:#b3261e">Not live: the plant is in the week of ' + esc(liveMon) + ' and neither tab has that start date, so the trackers show no needs.</b> <button class="xs" id="btnSetLive">Make this tab the week of ' + esc(liveMon) + '</button>';
+  $('weekMsg').innerHTML = wm; state.liveMon = liveMon; state.liveKey = liveKey;
   if (state.sel && !wk.rows.some(r => runKey(r) === state.sel)) state.sel = null;
   const tb = $('rows'); tb.innerHTML = '';
   // needs on the same line sit together in a marked group that can be collapsed (display order only; the saved order is unchanged)
@@ -539,6 +547,9 @@ $('rows').addEventListener('click', ev => {
 });
 // a new row starts as another die in the same run: same line, order, colour and days
 $('btnAdd').onclick = () => { const rows = state.weeks[state.cur].rows; const last = rows[rows.length - 1]; const nr = rowFrom(last ? { priority: last.priority, line: last.line, colour: last.colour, days: last.days } : { priority: 1, days: ['Mon', 'Tue', 'Wed', 'Thu'] }); rows.push(nr); joinNewRack(rows, nr); if (!state.listAll) state.sel = runKey(nr); state.collapsed.delete(state.cur + '|' + (last ? last.line : '')); state.dirty = true; draw(); };
+$('weekMsg').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'btnGoLive' && state.liveKey) { state.cur = state.liveKey; state.sel = null; draw(); }
+  if (b.id === 'btnSetLive') { state.weeks[state.cur].weekStart = state.liveMon; state.dirty = true; draw(); } });
 $('tabThis').onclick = () => { state.cur = 'this'; draw(); }; $('tabNext').onclick = () => { state.cur = 'next'; draw(); };
 $('weekStart').onchange = e => { state.weeks[state.cur].weekStart = e.target.value; state.dirty = true; draw(); };
 $('btnCopy').onclick = () => { const from = state.weeks[state.cur], toK = state.cur === 'this' ? 'next' : 'this', to = state.weeks[toK];
