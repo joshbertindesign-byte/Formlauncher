@@ -73,3 +73,4 @@ Remaining: D (tidy share root, only if the owner wants it), E (Sync-Host.ps1 and
 
 Open: a stray C:\BavarianApps\ops\tools\Copy-OneDriveByName.ps1 appeared on the share root at 12:01 on 7 Dec (not from this session). Owner to say whose it is; candidate for host\tools (batch F).
 Owner answer 7 Dec: Copy-OneDriveByName.ps1 is the owner's; leave it where it is. It will be integrated into the health program later (not a migration item now).
+Owner decision 7 Dec: RackLogger (inventory C4/C5, incl. the ERP PC heartbeat file) is RETIRED. Dashboard rows removed in host-manifest.json (repo only, not deployed). Owner may remove its task/startup entry on the ERP PC later; the ERP PC is not touched from this session. The leftover share folder terminal-data\rack-logger and terminal-setup\rack-logger stay as they are (data; not moved).

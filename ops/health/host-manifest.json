@@ -105,9 +105,6 @@
       "commands": [ { "label": "Open scan folder", "kind": "folder", "arg": "{scanner}" } ] },
     { "id": "C6", "group": "Other PCs and terminals", "name": "Print relay (reserved)", "check": { "type": "grey", "note": "not started" },
       "commands": [ { "label": "Open print-relay folder", "kind": "folder", "arg": "{share}\\print-relay" } ] },
-    { "id": "C4", "group": "Other PCs and terminals", "name": "RackLogger", "check": { "type": "grey", "note": "retired? (owner to confirm)", "ageFile": "{share}\\terminal-data\\rack-logger\\heartbeat_PRODUCTION.json" },
-      "commands": [ { "label": "Open rack-logger folder", "kind": "folder", "arg": "{share}\\terminal-data\\rack-logger" } ] },
-    { "id": "C5", "group": "Other PCs and terminals", "name": "ERP PC heartbeat", "check": { "type": "grey", "note": "retired? (owner to confirm)", "ageFile": "{share}\\_heartbeat_PRODUCTION.txt" } },
     { "id": "C7", "group": "Other PCs and terminals", "name": "ERP explorer tool", "check": { "type": "grey", "note": "manual tool, no status" },
       "commands": [ { "label": "Open tool folder", "kind": "folder", "arg": "{share}\\ErpExplorerWork" } ] },
 

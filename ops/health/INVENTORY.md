@@ -46,8 +46,8 @@ All under `DataForms\`. Today they are almost empty: the platform on this share 
 | C1 | **Scan PC copier** `fp-scan-copy.exe` 0.3 (runs on the scan PC; window `FP-Scan-Copier-Window.ps1`) | program on the scan PC's local folder, copy on share `FpScanCopy\`; state `terminal-data\Scanner\_state\scanner-copy.json` | `time` under 2 min, `status:ok`, `shareReachable:true`, `failed:0` | ok, 11:44:45 |
 | C2 | Scan exporter heartbeat (vendor software export script) | `terminal-data\Scanner\_state\heartbeat.json` | `time` under 10 min, `status:ok` | ok, 11:30:27 |
 | C3 | Scan files (png/tls/csv) | `terminal-data\Scanner\` (outside the DataForms data folder: owner decision pending, see handover section 8) | newest file age (info only) | 11:32:39 |
-| C4 | **RackLogger** (ERP UI scraping on the ERP PC "PRODUCTION") | `terminal-setup\rack-logger\`; output `terminal-data\rack-logger\heartbeat_PRODUCTION.json`, `health.csv` | heartbeat under 5 min | last write 2 Dec 09:19: **retired or stopped** (owner to confirm) |
-| C5 | ERP PC terminal heartbeat | `_heartbeat_PRODUCTION.txt` (share top), `terminal-data\diagnostics\PRODUCTION` | under 5 min | last 1 Dec: stale |
+| C4 | **RackLogger** (RETIRED 7 Dec 2026, owner confirmed; no longer on the dashboard). Was ERP UI scraping on the ERP PC "PRODUCTION"; replaced by the Goal Tracker's direct SQL feed. Owner may remove its task/startup entry on the ERP PC later (not touched from here). | `terminal-setup\rack-logger\` | n/a | n/a | n/a |
+| C5 | ERP PC terminal heartbeat `_heartbeat_PRODUCTION.txt` (RETIRED 7 Dec 2026 with RackLogger; no longer on the dashboard) | share top | n/a | n/a | n/a |
 | C6 | **Print relay** (ERP PC, step 1 fake print only) | `print-relay\` (PrintRelay.ps1, Install-Startup.ps1, RUN-PrintRelay.cmd); queues under `terminal-data\print-relay` (not created) | not in use; no health yet | not running |
 | C7 | **ERP Explorer** (probe tool on ERP PC; patched copy `ErpExplorerWork\` on the share) | share `ErpExplorerWork\`, ERP PC `C:\ErpExplorer` | manual tool, no health | `Documents\ErpExplorer` on this host is empty |
 | C8 | Terminal-connect / terminal-setup packs | `terminal-connect\`, `terminal-setup\`, `DataForms\terminal-setup\` | install material, not live: no health, only "present/matches repo" | present |
@@ -68,7 +68,7 @@ All under `DataForms\`. Today they are almost empty: the platform on this share 
 2. **Scan copier** logon self-start and restart-on-failure: not installed (Guard / Install-Autostart not on share on purpose; owner decision pending).
 3. **ERP endpoint watcher** (A12): not built.
 4. **Print relay / ERP explorer** (C6, C7): experiments, no health stream, SentinelOne deleted some `.ps1` earlier.
-5. **RackLogger** (C4): output stopped 2 Dec; the Goal Tracker's direct SQL replaces it, not formally retired.
+5. ~~RackLogger (C4)~~: RETIRED, confirmed by the owner on 7 Dec 2026; the Goal Tracker's direct SQL replaces it. Dashboard rows C4/C5 removed.
 6. **Platform health** (B1 to B4): frozen since 2-3 Dec because the platform is not in live use, so those will read red/amber until it is.
 7. Drift today: repo is 40 commits unpushed (deliberate); share platform 0.73.1 vs repo 0.74.0; `FpScanCopy\README.txt` and `GoalTracker\app\README.txt` differ from repo; Guard/Install-Autostart not on share.
 
