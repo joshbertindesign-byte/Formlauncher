@@ -266,7 +266,7 @@ async function markReprint(ev) {
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', markReprint));
 
 /* ---------- saving: the platform's own entry format, into <DataForms>\data\rack-notes\<date>\<terminal>.jsonl ---------- */
-let rootDir = null, busy = false, editing = 0;
+let rootDir = null, busy = false, editing = 0, picking = 0;   // picking: a folder or permission dialog is open; the page must not reload under it
 const idb = () => new Promise((ok, no) => { const q = indexedDB.open('fpt-tracker', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const idbGet = async k => { const d = await idb(); return new Promise(ok => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
 const idbSet = async (k, v) => { const d = await idb(); return new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; }); };
@@ -282,12 +282,15 @@ async function haveAccess(ask) {
 }
 async function pickFolder() {
   if (typeof window.showDirectoryPicker !== 'function') { alert('This browser cannot save to the shared folder. Use Microsoft Edge.'); return; }
+  picking++;
   try {
     const h = await window.showDirectoryPicker({ id: 'fp-data', mode: 'readwrite' });
-    try { await h.getDirectoryHandle('data'); } catch (_) { alert('Please choose the DataForms folder (the one that contains "data").'); return; }
-    rootDir = h; try { await idbSet('root', h); } catch (_) { }
+    try { await h.getDirectoryHandle('data'); } catch (_) { alert('Please choose the DataForms folder (the one that contains "data).'); return; }
+    rootDir = h; try { await idbSet('root', h); } catch (e) { alert('The folder was chosen but this browser could not remember it (' + (e && e.name) + '). It will work until the page is closed.'); }
+    if (!(await haveAccess(true))) { alert('Edge did not give edit access to the folder. Choose the folder again and click Edit files when Edge asks.'); }
     await flushQueue(); refreshConn();
-  } catch (_) { }
+  } catch (e) { if (!e || e.name !== 'AbortError') alert('The folder could not be opened: ' + (e && e.name ? e.name + ' - ' : '') + (e && e.message || e)); }
+  finally { picking--; }
 }
 async function refreshConn() {
   const w = lsGet(LS_Q, []).length, tail = w ? ' · ' + w + ' change' + (w === 1 ? '' : 's') + ' NOT SAVED yet' : '';
@@ -297,7 +300,9 @@ async function refreshConn() {
 }
 const unsaved = () => lsGet(LS_Q, []).length;
 document.getElementById('conn').addEventListener('click', async () => {
-  if (rootDir && await haveAccess(true)) { await flushQueue(); refreshConn(); } else if (!rootDir || !(await haveAccess(false))) await pickFolder();
+  picking++;
+  try { if (rootDir && await haveAccess(true)) { await flushQueue(); refreshConn(); } else if (!rootDir || !(await haveAccess(false))) { picking--; try { await pickFolder(); } finally { picking++; } } }
+  finally { picking--; }
 });
 
 async function appendEntry(serial, v, at, kind) {
@@ -341,7 +346,7 @@ function queueSave(serial, values, kind) {
 /* ---------- reload for fresh numbers (the host rebuilds this file every ~10 s), but never while someone is typing ---------- */
 window.scrollTo(0, +store.getItem(LS_SCROLL) || 0);
 setInterval(() => {
-  if (editing || busy || mode === 'adm' || document.activeElement.matches('input,select')) return;
+  if (editing || busy || picking || mode === 'adm' || document.activeElement.matches('input,select')) return;
   store.setItem(LS_SCROLL, window.scrollY); location.reload();
 }, 10000);
 
