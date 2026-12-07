@@ -57,6 +57,7 @@
     <button class="primary" id="btnSetup">Choose the GoalTracker folder</button>
   </div>
   <div id="editor" style="display:none">
+    <div class="card" id="staleBar" style="display:none;border-left:6px solid #d68a00"></div>
     <div class="card" id="lastWeek" style="display:none;border-left:6px solid #c0392b"></div>
     <div class="tabs"><button id="tabThis" class="on">This week</button><button id="tabNext">Next week</button></div>
     <div class="card">
@@ -110,7 +111,16 @@ function loadSchedule(doc) {
   const nw = state.doc.nextWeek || {};
   state.weeks.this = { weekStart: state.doc.weekStart || thisMon, rows: (state.doc.needs || []).map(rowFrom) }; migrate(state.weeks.this.rows);
   state.weeks.next = { weekStart: nw.weekStart || iso(nm), rows: (nw.needs || []).map(rowFrom) }; migrate(state.weeks.next.rows);
-  state.dirty = false;
+  state.dirty = false; state.stale = null;
+  // the week turns at Sunday 18:00 (the feed does the same in memory): open on the week that is live now, and set the finished week aside instead of showing it as "this week"
+  const lt = new Date(Date.now() + 6 * 3600 * 1000), liveMon = iso(new Date(lt.getFullYear(), lt.getMonth(), lt.getDate() - ((lt.getDay() + 6) % 7)));
+  if (parseIso(state.weeks.this.weekStart) && state.weeks.this.weekStart < liveMon) {
+    const old = state.weeks.this, nd = parseIso(state.weeks.next.weekStart), turned = nd && state.weeks.next.rows.length && state.weeks.next.weekStart <= liveMon;
+    if (old.rows.length) state.stale = { weekStart: old.weekStart, rows: old.rows };
+    if (turned) { const n2 = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate() + 7); state.weeks.this = state.weeks.next; state.weeks.next = { weekStart: iso(n2), rows: [] }; }
+    else state.weeks.this = { weekStart: liveMon, rows: [] };
+    state.dirty = true;
+  }
 }
 function buildDoc() {
   const doc = Object.assign({}, state.doc);
@@ -294,7 +304,7 @@ function draw() {
     if (c.e.length || c.w.length) { const m = document.createElement('tr'); if (grouped) { m.className = 'ing'; m.style.setProperty('--g', hue); } m.innerHTML = '<td></td><td colspan="8">' + msgLine(c.e, c.w) + '</td>'; tb.appendChild(m); }
   });
   if (!wk.rows.length) tb.innerHTML = '<tr><td colspan="9" class="small" style="padding:14px">No needs for this week yet. Use New need below, or click a day on a line in the map.</td></tr>';
-  drawCal(); drawEditBar();
+  drawCal(); drawEditBar(); drawStale();
   // the Goal Tracker builds its goals from this week's needs: the same part, length and colour on several lines add up
   if (state.cur === 'this') { const keys = {}; wk.rows.forEach(r => { if (!r.number.trim()) return; const k = [norm(r.number), norm(r.length), norm(r.colour)].join('|'); const x = keys[k] || (keys[k] = { n: 0, lines: [] }); x.n++; if (r.line && !x.lines.includes(r.line)) x.lines.push(r.line); });
     const nk = Object.keys(keys).length, merged = Object.values(keys).filter(x => x.lines.length > 1).length;
@@ -351,6 +361,15 @@ function drawCal() {
   const ov = runs.some(u => u.days.length && runs.some(v => v !== u && v.line === u.line && v.days.some(d => u.days.includes(d))));
   $('calHint').innerHTML = 'Click a block to see and edit it. Drag it to another day or line, or drag its end to change the days. Click an empty day to start a new need there.' + (ov ? ' <b style="color:#b3261e">Red hatching: two needs on the same line on the same day.</b>' : '');
 }
+function drawStale() {
+  const s = state.stale, box = $('staleBar'); if (!s) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.innerHTML = '<b>The week turned over (Sunday 6 pm).</b> This tab is now the week of ' + esc(state.weeks.this.weekStart) + '. The form had ' + s.rows.length + ' need' + (s.rows.length === 1 ? '' : 's') + ' for the finished week of ' + esc(s.weekStart) + ' and set them aside; they are not saved unless you use them. '
+    + '<button class="xs" id="btnStaleUse">Use them as this week (replaces this week\'s ' + state.weeks.this.rows.length + ')</button> <button class="xs" id="btnStaleDrop">Leave them out</button> <span class="small">The old file stays in schedule-history either way.</span>';
+}
+$('staleBar').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || !state.stale) return;
+  if (b.id === 'btnStaleUse') { state.weeks.this.rows = state.stale.rows; state.stale = null; state.sel = null; state.dirty = true; draw(); status('ok', 'The finished week\'s needs are now this week\'s. Check the days, then Save.'); }
+  else if (b.id === 'btnStaleDrop') { state.stale = null; draw(); } });
 function drawEditBar() {
   const wk = state.weeks[state.cur], run = state.sel ? runsOf(wk.rows).find(u => u.key === state.sel) : null;
   $('editWrap').style.display = (state.listAll || run) ? 'block' : 'none';
