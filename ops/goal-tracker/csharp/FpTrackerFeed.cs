@@ -183,6 +183,7 @@ LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse 
 WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since";
         static readonly Regex ReprintWhy = new Regex("part|label|print|form|wrong|incorrect|reprint|re-print|twice|duplicate|error|mislabel|colou?r|replac", RegexOptions.IgnoreCase);
         static readonly Regex ReprintSure = new Regex("reprint|re-print|replac", RegexOptions.IgnoreCase);
+        static readonly Regex ReprintColour = new Regex("colou?r", RegexOptions.IgnoreCase);
         static readonly Regex ReprintPart = new Regex("part|wrong|incorrect|colou?r", RegexOptions.IgnoreCase);
         static DataTable DoomCache; static DateTime DoomCacheAt = DateTime.MinValue;
         static string Fam(string n) { return Regex.Match((n ?? "").Trim(), @"^[^-\s]+").Value.ToUpperInvariant(); }
@@ -213,18 +214,19 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                 {
                     if (!ReprintWhy.IsMatch(reason)) continue;
                     cands = racks.Where(n => n.Counted && !n.Doomed && !used.Contains(n.Serial) && n.Serial != dsn && !RepChoice.ContainsKey(n.Serial) && n.Printed > dFirst && Math.Abs((n.Printed - dDoom).TotalHours) <= 24
-                        && Norm(n.Len) == Norm(dlen) && Norm(n.ColCode) == Norm(dcol) && Fam(n.Number) == Fam(dnum)).ToList();
+                        && Norm(n.Len) == Norm(dlen) && (Norm(n.ColCode) == Norm(dcol) || ReprintColour.IsMatch(reason)) && Fam(n.Number) == Fam(dnum)).ToList();   // a reason that names the colour also opens the pool to other colours (a wrong-colour label is a common reason); they are only ever suggested, ranked by same user then closeness to the doom
                     if (cands.Count == 0) continue;
                     Func<Rack, int> score = n => (Norm(n.Number) != Norm(dnum) ? 2 : 0) + (n.PUser == dUser ? 1 : 0);
-                    best = cands.OrderByDescending(score).ThenBy(n => n.Printed).First();
+                    cands = cands.OrderByDescending(score).ThenBy(n => Math.Abs((n.Printed - dDoom).TotalMinutes)).ToList();
+                    best = cands.First();
                     var differ = cands.Where(n => Norm(n.Number) != Norm(dnum)).ToList();
                     bool strong = (cands.Count == 1 && (Norm(best.Number) != Norm(dnum) || ReprintSure.IsMatch(reason))) || (differ.Count == 1 && ReprintPart.IsMatch(reason));
-                    if (!strong && ((DateTime.Now - dDoom).TotalHours > 48 || cands.Count > 4)) continue;   // too old or too many look-alikes to ask about: the manual link is still there
+                    if (!strong && ((DateTime.Now - dDoom).TotalHours > 48 || cands.Count > 6)) continue;   // too old or too many look-alikes to ask about: the manual link is still there
                     if (strong) { state = "auto"; best = differ.Count == 1 && cands.Count > 1 ? differ[0] : best; }
                 }
-                var cl = new List<object>(); foreach (var n in (manual != null ? new List<Rack> { manual } : cands.OrderByDescending(x => Norm(x.Number) != Norm(dnum)).ThenBy(x => x.Printed).Take(4).ToList()))
-                    cl.Add(O("serial", n.Serial, "part", n.Number, "printed", n.Printed.ToString("ddd MMM d h:mm tt", US)));
-                infos.Add(O("doomed", dsn, "dPart", dnum, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US), "state", state, "new", best.Serial, "newPart", best.Number, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
+                var cl = new List<object>(); foreach (var n in (manual != null ? new List<Rack> { manual } : cands.Take(6).ToList()))
+                    cl.Add(O("serial", n.Serial, "part", n.Number, "col", n.ColCode, "printed", n.Printed.ToString("ddd MMM d h:mm tt", US)));
+                infos.Add(O("doomed", dsn, "dPart", dnum, "dLen", dlen, "dCol", dcol, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US), "state", state, "new", best.Serial, "newPart", best.Number, "newCol", best.ColCode, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
                 if (state != "suggest") { best.ReprintOf = dsn; best.ReprintState = state; best.ScannedAt = best.At; best.At = dFirst; best.AtEpoch = EpochOf(dFirstUtc); used.Add(best.Serial); }
             }
             return infos;

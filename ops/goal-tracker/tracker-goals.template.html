@@ -136,8 +136,8 @@ function drawReprints() {
   const linked = all.filter(x => x.state !== 'suggest' && !(localRep[x.new] && localRep[x.new].of === 'none'));
   let h = '<h2>Reprints <small>the ERP cannot tell a reprint from a new rack, so a reprint would count on the day it was reprinted instead of the day it was made</small></h2>';
   pend.forEach(x => {
-    h += '<div class="rrow" data-doomed="' + esc(x.doomed) + '"><div><b>Doomed #' + esc(x.doomed) + '</b> ' + esc(x.dPart) + ' &middot; made ' + esc(x.dMade) + ' &middot; doomed ' + esc(x.dDoomed) + (x.dReason ? ' <span class="chip">' + esc(x.dReason) + '</span>' : '') + '</div>' +
-      '<div>Was it replaced by ' + (x.cands.length > 1 ? '<select class="rsel">' + x.cands.map(c => '<option value="' + esc(c.serial) + '">#' + esc(c.serial) + ' ' + esc(c.part) + ' (printed ' + esc(c.printed) + ')</option>').join('') + '</select>' : '<b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' <span class="gp">(printed ' + esc(x.newPrinted) + ')</span>') + ' ? ' +
+    h += '<div class="rrow" data-doomed="' + esc(x.doomed) + '"><div><b>Doomed #' + esc(x.doomed) + '</b> ' + esc(x.dPart) + ' ' + esc(x.dLen || '') + ' ' + esc(x.dCol || '') + ' &middot; made ' + esc(x.dMade) + ' &middot; doomed ' + esc(x.dDoomed) + (x.dReason ? ' <span class="chip">' + esc(x.dReason) + '</span>' : '') + '</div>' +
+      '<div>Was it replaced by ' + (x.cands.length > 1 ? '<select class="rsel">' + x.cands.map(c => '<option value="' + esc(c.serial) + '">#' + esc(c.serial) + ' ' + esc(c.part) + ' ' + esc(c.col || '') + ' (printed ' + esc(c.printed) + ')</option>').join('') + '</select>' : '<b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' ' + esc(x.newCol || '') + ' <span class="gp">(printed ' + esc(x.newPrinted) + ')</span>') + ' ? ' +
       '<button class="edit" type="button" data-rep="yes" data-new="' + esc(x.new) + '">Yes, a reprint</button> <button class="edit" type="button" data-rep="no">No</button></div></div>';
   });
   linked.forEach(x => {
