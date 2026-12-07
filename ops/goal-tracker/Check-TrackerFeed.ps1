@@ -9,6 +9,9 @@ function Say($m) { Add-Content -LiteralPath $log -Value ('{0}  watchdog: {1}' -f
 # the weekly report is written from here, on the host, whether or not the feed window is open (Write-WeekReport.ps1 sits beside this script)
 $rep = Join-Path $PSScriptRoot 'Write-WeekReport.ps1'
 if (Test-Path -LiteralPath $rep) { try { & $rep -DataDir $DataDir } catch { Say ('week report failed: ' + $_.Exception.Message) } }
+# the W/S watcher (catalogues ERP parts whose name carries weatherstripping) runs here too, at most once an hour
+$wsw = Join-Path $PSScriptRoot 'Watch-WsParts.ps1'
+if (Test-Path -LiteralPath $wsw) { try { & $wsw -DataDir $DataDir | Out-Null } catch { Say ('W/S watcher failed: ' + $_.Exception.Message) } }
 $me = "$($env:USERDOMAIN)\$($env:USERNAME)"
 $procs = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'FpTrackerFeed.exe' -or ($_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Update-Trackers\.ps1' -and $_.CommandLine -match '-Watch') })
 $statusFile = Join-Path $DataDir 'feed-status.json'
