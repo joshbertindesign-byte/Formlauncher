@@ -22,7 +22,7 @@ Read-only audit of BP-QC-TX, 7 Dec 2026. **Nothing has been moved, copied or re-
 
 Also on the share root and loose (not on the host's script list, but untidy): `192.168.20.173.txt`, `check-output*.txt`, `fp-install-test-files*`, `WebView2-Check*`, `FormPlatformSetup.zip`, `FormPlatform-Share-0.73.1.zip`, `New folder`.
 
-**Backup task name:** the docs (`ops/backup/README.md`, `DataForms\host-tools\backup\README.md`) say it was created as `FormPlatformBackup`, an administrator one-liner. It ran last night at 02:00, so a task exists, but the owner's PowerShell does not find that name. Most likely it was created by another Windows account (for example `ctadmin`) or under another name. Command for the owner (elevated PowerShell, read-only):
+**Backup task name: CONFIRMED 7 Dec (elevated query): `FormPlatformBackup`, action `powershell -ExecutionPolicy Bypass -File C:Scriptsbackup-fp.ps1`. The text below is the earlier question, kept for the record.** The docs (`ops/backup/README.md`, `DataForms\host-tools\backup\README.md`) say it was created as `FormPlatformBackup`, an administrator one-liner. It ran last night at 02:00, so a task exists, but the owner's PowerShell does not find that name. Most likely it was created by another Windows account (for example `ctadmin`) or under another name. Command for the owner (elevated PowerShell, read-only):
 
 ```powershell
 Get-ScheduledTask | Where-Object { $_.TaskName -match 'backup|FP|Form' -or $_.Actions.Execute -match 'backup|powershell' } | Select TaskName,TaskPath,State,@{n='Action';e={($_.Actions | % { $_.Execute + ' ' + $_.Arguments }) -join '; '}} | Format-Table -Auto -Wrap
