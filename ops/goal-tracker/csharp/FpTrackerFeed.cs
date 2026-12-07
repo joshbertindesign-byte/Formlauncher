@@ -205,7 +205,7 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
             var used = new HashSet<string>();
             foreach (DataRow d in dm.Rows.Cast<DataRow>().Where(r => !(r["FirstIn"] is DBNull) && !(r["PrintedAt"] is DBNull) && !(r["DoomAt"] is DBNull)).OrderByDescending(r => (DateTime)r["DoomAt"]).ToList())
             {
-                string dsn = S(d["SerialNr"]).Trim(), dnum = S(d["Number"]), dlen = S(d["Len"]), dcol = S(d["Col"]), reason = d["DoomedReason"] is DBNull ? "" : S(d["DoomedReason"]).Trim(), dUser = S(d["PUser"]);
+                string dsn = S(d["SerialNr"]).Trim(), dnum = S(d["Number"]), dlen = S(d["Len"]), dcol = S(d["Col"]), reason = d["DoomedReason"] is DBNull ? "" : S(d["DoomedReason"]).Trim();
                 DateTime dFirstUtc = (DateTime)d["FirstIn"], dFirst = FromUtc(dFirstUtc), dDoom = FromUtc((DateTime)d["DoomAt"]);
                 string chosen; if (RepChoice.TryGetValue(dsn, out chosen) && chosen == "none") continue;   // the operator said this doomed rack was not replaced by a reprint
                 Rack manual = racks.FirstOrDefault(n => !used.Contains(n.Serial) && n.Counted && RepChoice.TryGetValue(n.Serial, out chosen) && chosen == dsn);
@@ -214,9 +214,9 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                 {
                     if (!ReprintWhy.IsMatch(reason)) continue;
                     cands = racks.Where(n => n.Counted && !n.Doomed && !used.Contains(n.Serial) && n.Serial != dsn && !RepChoice.ContainsKey(n.Serial) && n.Printed > dFirst && Math.Abs((n.Printed - dDoom).TotalHours) <= 24
-                        && Norm(n.Len) == Norm(dlen) && (Norm(n.ColCode) == Norm(dcol) || ReprintColour.IsMatch(reason)) && Fam(n.Number) == Fam(dnum)).ToList();   // a reason that names the colour also opens the pool to other colours (a wrong-colour label is a common reason); they are only ever suggested, ranked by same user then closeness to the doom
+                        && Norm(n.Len) == Norm(dlen) && (Norm(n.ColCode) == Norm(dcol) || ReprintColour.IsMatch(reason)) && Fam(n.Number) == Fam(dnum)).ToList();   // a reason that names the colour also opens the pool to other colours (a wrong-colour label is a common reason); they are only ever suggested, ranked by a different part first, then closeness to the doom
                     if (cands.Count == 0) continue;
-                    Func<Rack, int> score = n => (Norm(n.Number) != Norm(dnum) ? 2 : 0) + (n.PUser == dUser ? 1 : 0);
+                    Func<Rack, int> score = n => (Norm(n.Number) != Norm(dnum) ? 1 : 0);   // the ERP user is a shared login, not the operator, so it is not used
                     cands = cands.OrderByDescending(score).ThenBy(n => Math.Abs((n.Printed - dDoom).TotalMinutes)).ToList();
                     best = cands.First();
                     var differ = cands.Where(n => Norm(n.Number) != Norm(dnum)).ToList();
