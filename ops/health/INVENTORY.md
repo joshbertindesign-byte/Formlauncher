@@ -17,7 +17,7 @@ Legend for "Seen": what I actually observed today. "Not visible" = this session'
 | A6 | Script `Watch-WsParts.ps1` (W/S catalogue, at most hourly, read-only ERP) | `GoalTracker\app\`, output `ws-catalogue.json`, `ws-watch-status.json`, `ws-watch-log.txt`, `ws-part-review.csv` | `ws-watch-status.json` `checked` under 70 min, `ok:true` | called by A4 | Run now; open log | ok, checked 11:31 |
 | A7 | **Nightly backup** `backup-fp.ps1` (02:00) task named in the docs **FormPlatformBackup** | **Outside the share:** `C:\Scripts\backup-fp.ps1`, `backup-settings.json`; output `C:\FPBackups\` | `C:\FPBackups\backup-status.json` `status:ok`, `time` under 26 h, `uploaded:true` | Task Scheduler | Run now (needs the task's name confirmed; see questions); open `backup-history.txt` / `last-backup.log` | status ok, 7 Dec 02:00:36, uploaded. **The task itself is not visible to this account** |
 | A8 | Platform launcher/runtime: `DataForms\launch.html`, `runtime\`, `SHARE-VERSION.json` | `DataForms\` | `SHARE-VERSION.json` readable; platform release matches what terminals report | owner via Admin > Updates | Open launch page; open folder; show version | 0.73.1 (repo kernel is 0.74.0: known drift) |
-| A9 | Old update helpers `Update-Share.cmd`, `Update-FromZip.ps1` | `C:\Scripts\` | not scheduled; manual only | nobody | none needed; candidates to retire | present, unused |
+| A9 | Old update helpers `Update-Share.cmd`, `Update-FromZip.ps1` | `C:Scripts` | owner: "can be dropped": NOT on the dashboard; listed as retire candidates in HOST-AUDIT-PROPOSAL.md | nobody | none | present, unused |
 | A10 | `FormPlatformSetup.exe` (setup program v0.1, scan-station role) | `C:\Scripts\`, zip on share `FormPlatformSetup.zip` | not a service; no health | n/a | open folder only | present |
 | A11 | **ERP read-only SQL access** (used by A1/A6 and the explorer) | credentials file in the user's profile (never read or shown); server at a dynamic port on 192.168.1.x | the feed's status says `ok:true` with `sqlMs` (311 ms now). Banner "ERP UNREACHABLE" appears in `outage-history.jsonl` | n/a (ERP server is IT's) | "Test ERP now" would reuse the feed's own helper, read-only; no secrets shown | ok |
 | A12 | Endpoint **watcher on the ERP PC** (publishes SQL IP and port) | not built | n/a | n/a | n/a | planned, not built |
@@ -78,7 +78,7 @@ All under `DataForms\`. Today they are almost empty: the platform on this share 
 - Tasks of other accounts (e.g. `ctadmin`), and anything running on the scan PC or ERP PC (I can only see what they write to the share).
 - Whether anything listens on a network port from our software: **nothing does** (listening ports are only Windows services).
 
-## G. Questions for the owner before step 2
+## G. Questions for the owner before step 2 (ANSWERED 7 Dec: print relay = grey reserved row; update helpers dropped; RackLogger = grey "retired? (owner to confirm)"; platform streams B1-B4 grey "not in use" with a switch to real alarms; info-only rows show age, never alarm; backup task name unconfirmed, see HOST-AUDIT-PROPOSAL.md)
 
 1. Which of these is *not* needed any more and should be dropped from the dashboard: RackLogger (C4/C5), print relay (C6), old update helpers (A9)?
 2. Should platform streams (B1-B4) show red while the platform is not in use, or grey "not in use"? (I suggest grey with a switch.)
