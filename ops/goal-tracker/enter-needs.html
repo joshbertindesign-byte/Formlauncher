@@ -101,7 +101,7 @@ function buildDoc() {
     if (r.displayName.trim()) o.displayName = r.displayName.trim(); if (r.cutTo.trim()) o.cutTo = r.cutTo.trim();
     // the set-up the planner intends: cuts on this die, the racks on the line (run), and which rack each cut goes to; into = how many racks this die fills (kept for the trackers)
     if (cutsOf(r) > 1) o.cuts = cutsOf(r); const nR = runSlots(rows, r); if (nR > 1) { o.rackSlots = nR; o.toRack = toRackOf(r); } if (intoOf(r) > 1) o.into = intoOf(r);
-    const ws = runStrip(rows, r); if (ws) o.weatherstrip = ws;   // weatherstripping type of the need (the run)
+    const ws = runStrip(rows, r) || runWant(rows, r); if (ws) o.weatherstrip = ws;   // weatherstripping type of the need (the run)
     return Object.assign(o, r._extra || {}); };
   doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
   doc.weekStart = state.weeks.this.weekStart; doc.needs = state.weeks.this.rows.map(r => strip(r, state.weeks.this.rows));
@@ -113,7 +113,18 @@ function buildDoc() {
 // the racks of a run (one line + one Order): "Racks to make on this line" says how many fill at once, every cut goes to one of them (a rack holds one profile)
 // weatherstripping types are tracked here, not in the ERP (its W/S data is only inside some part numbers): a fixed list saved in the needs file
 const WS_TYPES = ['White W/S', 'Gray W/S', 'Black W/S'];
-function wsOpts(v) { v = String(v || '').trim(); return '<option value="">Weatherstrip?</option>' + WS_TYPES.map(x => '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>').join('') + (v && !WS_TYPES.includes(v) ? '<option selected>' + esc(v) + '</option>' : ''); }
+// the W/S catalogue (ws-catalogue.json, kept by Watch-WsParts.ps1): what a part NAME says about weatherstripping. A "NO WS" part is the same as no selection.
+state.ws = {}; state.haveWs = false;
+function loadWs(cat) { state.ws = {}; state.haveWs = !!(cat && Array.isArray(cat.parts)); if (state.haveWs) cat.parts.forEach(p => { if (p.status !== 'rejected' && p.kind !== 'item') state.ws[norm(p.part)] = p; }); }
+// {want:''} = part says no W/S; {want:'Gray W/S'} = part is a W/S part of that type; {want:null} = looks like W/S but the owner has not confirmed a type; null = the name says nothing
+function wsOfPart(num) { const p = state.ws[norm(num)]; if (!p) return null;
+  if (p.kind === 'no-ws' || (p.status === 'confirmed' && p.type === 'None')) return { want: '', part: p.part };
+  return { want: p.status === 'confirmed' && p.type ? p.type : null, part: p.part, suggested: p.suggested }; }
+function wsVariantFor(num, type) { const n = norm(num); return Object.values(state.ws).find(p => p.status === 'confirmed' && p.type === type && p.plain && norm(p.plain) === n); }
+function runWants(rows, r) { return runOf(rows, r).concat(runOf(rows, r).includes(r) ? [] : [r]).map(x => wsOfPart(x.number)).filter(x => x && x.want !== null); }
+function runWant(rows, r) { const w = runWants(rows, r).map(x => x.want).filter(x => x); return w.length ? w[0] : ''; }
+function wsFromPart(num, cur) { const w = wsOfPart(num); return w && w.want !== null ? w.want : cur; }   // picking a part sets the choice: a W/S part its type, a NO WS part none
+function wsOpts(v) { v = String(v || '').trim(); return '<option value="">No W/S</option>' + WS_TYPES.map(x => '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>').join('') + (v && !WS_TYPES.includes(v) ? '<option selected>' + esc(v) + '</option>' : ''); }
 const toInt = (v, lo, hi, d) => { const s = String(v == null ? '' : v).trim(), n = parseInt(s, 10); return /^\d+$/.test(s) && n >= lo && n <= hi ? n : d; };
 const cutsOf = r => toInt(r.cuts, 1, 6, 1);
 const slotsOf = r => toInt(r.rackSlots, 1, 99, 1);
@@ -167,7 +178,17 @@ function check(r, all) {
     mine.forEach(k => { if (k > n) e.push('A cut goes to rack ' + k + ' but this run only has ' + n + ' rack' + (n === 1 ? '' : 's') + '.'); });
     for (let k = 1; k <= n; k++) { const parts = Array.from(new Set(run.filter(x => toRackOf(x).includes(k)).map(x => norm(x.number)))); if (parts.length > 1 && mine.includes(k)) e.push('Rack ' + k + ' would get ' + parts.length + ' different parts; a rack holds one profile.'); }
     if (run[0] === r) for (let k = 1; k <= n; k++) if (!run.some(x => toRackOf(x).includes(k))) w.push('Rack ' + k + ' has nothing going to it.');
-  }  if (state.haveProfiles && r.number.trim() && !r.trial) {   // a trial row may be a part the ERP does not know yet: typed freely, not checked
+  }
+  if (state.haveWs && r.number.trim()) {   // W/S: the part NAME may already say it (803-GRY W/S) or say none (806-NO-WS = no selection)
+    const wp = wsOfPart(r.number), cur = runStrip(all, r);
+    if (wp && wp.want === '' && cur) e.push(r.number + ' is a "no W/S" part, the same as no W/S selected. Clear the Weatherstrip choice.');
+    else if (wp && wp.want && cur && cur !== wp.want) e.push(r.number + ' is a ' + wp.want + ' part but this need says ' + cur + '.');
+    else if (wp && wp.want && !cur) w.push(r.number + ' is a ' + wp.want + ' part, so it is saved as ' + wp.want + '.');
+    else if (wp && wp.want === null) w.push(r.number + ' looks like a W/S part but its type is not confirmed yet (' + (wp.suggested || 'unknown') + '?). The owner confirms it in the W/S catalogue.');
+    else if (!wp && cur) { const v = wsVariantFor(r.number, cur); if (v) w.push(r.number + ' does not say W/S in the ERP. For ' + cur + ' racks the ERP part is ' + v.part + '.'); }
+    const wants = Array.from(new Set(runWants(all, r).map(x => x.want || '(none)'))); if (wants.length > 1) e.push('The dies of this run need different W/S (' + wants.join(' / ') + '); a run has one W/S type.');
+  }
+  if (state.haveProfiles && r.number.trim() && !r.trial) {   // a trial row may be a part the ERP does not know yet: typed freely, not checked
     const p = state.profiles[norm(r.number)];
     if (!p) w.push('This part number is not in the ERP list, so racks will not match it.');
     else {
@@ -312,7 +333,7 @@ $('addCard').addEventListener('input', ev => {
   else if (t.dataset.f) { const x = d.dies[+t.dataset.i];
     if (t.dataset.f === 'cuts') { x.cuts = +t.value; x.toRack = toRackOf(x); }
     else if (t.dataset.f === 'toRack') { const a = toRackOf(x); a[+t.dataset.ci] = +t.value; x.toRack = a; }
-    else { x[t.dataset.f] = t.value; if (t.dataset.f === 'number' && !d.trial) { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) x.length = p.lengths[0]; if (p.colours.length === 1) x.colour = p.colours[0]; } } } }
+    else { x[t.dataset.f] = t.value; if (t.dataset.f === 'number') d.strip = wsFromPart(t.value, d.strip); if (t.dataset.f === 'number' && !d.trial) { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) x.length = p.lengths[0]; if (p.colours.length === 1) x.colour = p.colours[0]; } } } }
   draftStatus();
 });
 $('addCard').addEventListener('change', ev => { const t = ev.target, d = state.draft; if (t.dataset.k === 'line' && !d.orderTouched) d.order = d.line ? nextOrder(d.line) : ''; drawDraft(); });
@@ -338,7 +359,7 @@ $('rows').addEventListener('input', ev => {
   else if (t.dataset.f === 'toRack') { const a = toRackOf(r); a[+t.dataset.ci] = +t.value; r.toRack = a; }
   else if (t.dataset.f === 'weatherstrip') { runOf(state.weeks[state.cur].rows, r).forEach(x => { x.weatherstrip = t.value; }); }
   else if (t.dataset.f === 'rackSlots') { runOf(state.weeks[state.cur].rows, r).forEach(x => { x.rackSlots = t.value; }); }
-  else if (t.dataset.f) { r[t.dataset.f] = t.value; if (t.dataset.f === 'number' && !r.trial) { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) r.length = p.lengths[0]; if (p.colours.length === 1) r.colour = p.colours[0]; } } }
+  else if (t.dataset.f) { r[t.dataset.f] = t.value; if (t.dataset.f === 'number') { const cw = wsFromPart(t.value, runStrip(state.weeks[state.cur].rows, r)); runOf(state.weeks[state.cur].rows, r).concat([r]).forEach(x => { x.weatherstrip = cw; }); } if (t.dataset.f === 'number' && !r.trial) { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) r.length = p.lengths[0]; if (p.colours.length === 1) r.colour = p.colours[0]; } } }
   state.dirty = true; softCheck();   // while typing only the Save button and the note under the table update
 });
 // when a box is left (or a list item is chosen) redraw the table: dropdowns follow the part number, messages refresh
@@ -387,7 +408,7 @@ async function showLastWeek(dir) {
 }
 async function useFolder(dir) {
   state.dir = dir; $('folderName').textContent = 'Folder: ' + dir.name; $('setup').style.display = 'none'; $('editor').style.display = 'block';
-  const prof = await readJson(dir, 'profile-list.json'); loadProfiles(prof);
+  const prof = await readJson(dir, 'profile-list.json'); loadProfiles(prof); loadWs(await readJson(dir, 'ws-catalogue.json'));
   const sch = await readJson(dir, 'schedule.json'); loadSchedule(sch);
   if (!prof) status('err', 'profile-list.json was not found in this folder, so part, length and colour are not checked against the ERP. Run Make-ProfileList.ps1 on the host, then reload.');
   else status('info', sch ? 'Loaded the current schedule (' + state.weeks.this.rows.length + ' rows this week, ' + state.weeks.next.rows.length + ' next week).' : 'No schedule.json yet in this folder: starting empty.');

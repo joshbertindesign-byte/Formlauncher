@@ -112,7 +112,7 @@ function rackRow(r, tag) {
       '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><span class="saved">✓</span></div>'
     : '<div>' + ro(e.operator, '–') + '</div><div>' + ro(e.line || r.line, '–') + '</div><div>' + ro(e.notes, '') + '</div><div><button class="edit" type="button" data-edit="' + esc(r.serial) + '">Edit</button></div>';
   return '<div class="row ' + (r.doomed ? 'dm' : '') + '" data-serial="' + esc(r.serial) + '"><div class="rno">#' + esc(r.serial) + '</div>' +
-    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (tag || '') + '</div>' +
+    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + (tag || '') + '</div>' +
     '<div style="font-size:13px;color:var(--mute)">' + when + '</div>' + goalCell(r) + cells + '</div>';
 }
 const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked</div><div>Goal</div><div>Operator</div><div>Line</div><div>Notes</div><div></div></div>';

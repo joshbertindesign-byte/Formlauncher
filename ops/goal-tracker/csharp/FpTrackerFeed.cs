@@ -221,6 +221,26 @@ ORDER BY r.FirstIn DESC";
             object sched = Cached<object>(Path.Combine(DataDir, "schedule.json"), p => Ser.DeserializeObject(File.ReadAllText(p, Utf8)));
             int curMin = N(G(goalDoc, "currentMinutes")).HasValue ? (int)N(G(goalDoc, "currentMinutes")).Value : CurrentMinutes;
             Func<string, object> prof = num => { object v; return profiles.TryGetValue(Norm(num), out v) ? v : null; };
+            // W/S catalogue (ws-catalogue.json, kept by Watch-WsParts.ps1): parts whose NAME carries weatherstripping. Only owner-confirmed parts stamp a type; "None" (a NO WS part) is no W/S.
+            var wsCat = new Dictionary<string, object>();
+            if (File.Exists(Path.Combine(DataDir, "ws-catalogue.json")))
+                wsCat = Cached<Dictionary<string, object>>(Path.Combine(DataDir, "ws-catalogue.json"), p =>
+                {
+                    var h = new Dictionary<string, object>();
+                    foreach (var x in L(G(Ser.DeserializeObject(File.ReadAllText(p, Utf8)), "parts"))) h[Norm(G(x, "part"))] = x;
+                    return h;
+                });
+            Func<string, string> partWs = num => { object e; if (!wsCat.TryGetValue(Norm(num), out e) || S(G(e, "status")) != "confirmed") return ""; string ty = S(G(e, "type")); return ty == "None" ? "" : ty; };
+            // a rack carries its part's W/S type; racks booked before the owner's decision only when the owner said it applies to past racks
+            Func<string, DateTime, string> rackWs = (num, at) =>
+            {
+                object e; if (!wsCat.TryGetValue(Norm(num), out e) || S(G(e, "status")) != "confirmed") return "";
+                string ty = S(G(e, "type")); if (ty == "None") return "";
+                DateTime dec; bool past = G(e, "appliesToPast") is bool && (bool)G(e, "appliesToPast");
+                if (!past && DateTime.TryParse(S(G(e, "decided")), US, DateTimeStyles.None, out dec) && at < dec) return "";
+                return ty;
+            };
+            Func<string, string> wsStatus = num => { object e; return wsCat.TryGetValue(Norm(num), out e) ? S(G(e, "status")) + (S(G(e, "kind")) == "no-ws" ? " no-ws" : "") : ""; };
 
             DateTime nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Tz);
             // when next week's needs have reached their Monday they become this week's (nobody has to re-save the schedule on Monday morning)
@@ -239,9 +259,9 @@ ORDER BY r.FirstIn DESC";
                 foreach (var n in L(G(sched, "needs")))
                 {
                     if (n == null) continue; string k = Norm(G(n, "number")) + "|" + Norm(G(n, "length")) + "|" + Norm(G(n, "colour")); double? rk = N(G(n, "racks"));
-                    if (!byKey.ContainsKey(k)) { byKey[k] = O("number", S(G(n, "number")), "length", S(G(n, "length")), "colour", S(G(n, "colour")), "displayName", S(G(n, "displayName")).Trim(), "cutTo", S(G(n, "cutTo")).Trim(), "strip", S(G(n, "weatherstrip")).Trim(), "trial", G(n, "trial") is bool && (bool)G(n, "trial"), "derived", true); linesOf[k] = new List<string>(); setupOf[k] = new List<string>(); allPlanned[k] = true; sums[k] = 0; }
+                    if (!byKey.ContainsKey(k)) { byKey[k] = O("number", S(G(n, "number")), "length", S(G(n, "length")), "colour", S(G(n, "colour")), "displayName", S(G(n, "displayName")).Trim(), "cutTo", S(G(n, "cutTo")).Trim(), "strip", S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number"))), "trial", G(n, "trial") is bool && (bool)G(n, "trial"), "derived", true); linesOf[k] = new List<string>(); setupOf[k] = new List<string>(); allPlanned[k] = true; sums[k] = 0; }
                     var gd = byKey[k]; string ln = S(G(n, "line")); if (ln != "" && !linesOf[k].Contains(ln)) linesOf[k].Add(ln);
-                    if (S(gd["displayName"]) == "") gd["displayName"] = S(G(n, "displayName")).Trim(); if (S(gd["cutTo"]) == "") gd["cutTo"] = S(G(n, "cutTo")).Trim(); if (S(gd["strip"]) == "") gd["strip"] = S(G(n, "weatherstrip")).Trim();
+                    if (S(gd["displayName"]) == "") gd["displayName"] = S(G(n, "displayName")).Trim(); if (S(gd["cutTo"]) == "") gd["cutTo"] = S(G(n, "cutTo")).Trim(); if (S(gd["strip"]) == "") gd["strip"] = S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number")));
                     if (rk.HasValue) sums[k] += rk.Value; else allPlanned[k] = false;
                     // the set-up the planner intends: cuts of this part at once, racks they fill at once, and what runs alongside it on the same line (same Order)
                     int cu = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), inn = Math.Max(1, (int)(N(G(n, "into")) ?? 1)); string pr = S(G(n, "priority")); var withN = new List<string>();
@@ -302,7 +322,7 @@ ORDER BY r.FirstIn DESC";
                 ni++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = ni, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
                     Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0,
-                    Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim(), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)) };
+                    Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number"))), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)) };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d));
                 nd.Key = Norm(nd.Number) + "|" + Norm(nd.Length) + "|" + Norm(nd.Colour); needs.Add(nd);
             }
@@ -361,7 +381,7 @@ ORDER BY r.FirstIn DESC";
             {
                 if (n == null) continue; nj++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = nj, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
-                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim(), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)) };
+                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number"))), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)) };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d)); nextNeeds.Add(nd);
             }
             string nextWeekStart = S(G(G(sched, "nextWeek"), "weekStart"));
@@ -430,7 +450,7 @@ ORDER BY r.FirstIn DESC";
                 int gi = -1;
                 for (int i = 0; i < goalOut.Count; i++) { var gg = goalOut[i]; if (Norm(gg["number"]) == Norm(x.Number) && (Norm(gg["length"]) == "" || Norm(gg["length"]) == Norm(x.Len)) && Norm(gg["colour"]) == Norm(x.Colour)) { gi = i; break; } }
                 return O("serial", x.Serial, "number", x.Number, "name", x.Name, "length", x.Len, "colour", x.Colour, "atEpoch", x.AtEpoch, "time", When(x.At), "loc", x.Loc, "doomed", x.Doomed,
-                    "reason", x.Reason, "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
+                    "reason", x.Reason, "ws", rackWs(x.Number, x.At), "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
             };
             var byTab = new Dictionary<string, List<Rack>>();
             foreach (string k in new[] { "production", "fg", "unassigned", "doomed" }) byTab[k] = racks.Where(x => x.Tab == k).ToList();
@@ -447,7 +467,7 @@ ORDER BY r.FirstIn DESC";
 
             // ---------- write ----------
             var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"), "weekBegin", weekBegin.ToString("s"), "weekEnd", weekEndT.ToString("s"), "dataFrom", startLocal.ToString("s"),
-                "racks", allRacks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line)).ToList());
+                "racks", allRacks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line, "ws", rackWs(x.Number, x.At), "wsStatus", wsStatus(x.Number))).ToList());
             WriteAtomic(Path.Combine(DataDir, "erp-feed.json"), Ser.Serialize(feed));
             LastGoal = goalData; LastSched = schedData;
             WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", goalData));

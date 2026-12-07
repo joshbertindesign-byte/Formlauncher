@@ -14,6 +14,10 @@ function ToDate([object]$v) { if ($v -is [datetime]) { return $v }; [datetime]::
 function Read-Json([string]$p) { if (-not (Test-Path -LiteralPath $p)) { return $null }; try { Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null } }
 
 $feed = Read-Json (Join-Path $DataDir 'erp-feed.json'); $sch = Read-Json (Join-Path $DataDir 'schedule.json')
+# W/S catalogue (Watch-WsParts.ps1): an owner-confirmed W/S part gives its type when the need leaves Weatherstrip empty (None = a NO WS part = no W/S)
+$wsCat = @{}; $cj = Read-Json (Join-Path $DataDir 'ws-catalogue.json')
+if ($cj) { foreach ($q in @($cj.parts)) { if ($q.status -eq 'confirmed' -and $q.type -and $q.type -ne 'None') { $wsCat[(N $q.part)] = [string]$q.type } } }
+function PartWs([object]$n) { $x = T $n.weatherstrip; if ($x) { return $x }; if ($wsCat.ContainsKey((N $n.number))) { return $wsCat[(N $n.number)] }; '' }
 if (-not $feed -or -not $sch) { exit 0 }
 $repDir = Join-Path $DataDir 'week-reports'; if (-not (Test-Path -LiteralPath $repDir)) { New-Item -ItemType Directory -Path $repDir | Out-Null }
 $now = Get-Date
@@ -53,10 +57,10 @@ foreach ($ws in $weeks.Keys) {
   $keys = [ordered]@{}
   foreach ($n in $needs) {
     $k = (N $n.number) + '|' + (N $n.length) + '|' + (N $n.colour)
-    if (-not $keys.Contains($k)) { $keys[$k] = [pscustomobject]@{ number = T $n.number; alias = T $n.displayName; cut = T $n.cutTo; length = T $n.length; colour = T $n.colour; lines = @(); setup = @(); strip = T $n.weatherstrip; target = 0.0; ongoing = $false; trial = [bool]$n.trial } }
+    if (-not $keys.Contains($k)) { $keys[$k] = [pscustomobject]@{ number = T $n.number; alias = T $n.displayName; cut = T $n.cutTo; length = T $n.length; colour = T $n.colour; lines = @(); setup = @(); strip = (PartWs $n); target = 0.0; ongoing = $false; trial = [bool]$n.trial } }
     $g = $keys[$k]; if ((T $n.line) -and $g.lines -notcontains (T $n.line)) { $g.lines += (T $n.line) }
     if ($null -ne $n.racks -and (T $n.racks) -ne '') { $g.target += [double]$n.racks } else { $g.ongoing = $true }
-    if (-not $g.strip) { $g.strip = T $n.weatherstrip }; if (-not $g.alias) { $g.alias = T $n.displayName }; if (-not $g.cut) { $g.cut = T $n.cutTo }
+    if (-not $g.strip) { $g.strip = (PartWs $n) }; if (-not $g.alias) { $g.alias = T $n.displayName }; if (-not $g.cut) { $g.cut = T $n.cutTo }
     $s = Set-Up $needs $n $k; if ($s -and $g.setup -notcontains $s) { $g.setup += $s }
   }
   $unfinished = @(); $ongoing = @()
