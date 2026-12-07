@@ -33,6 +33,7 @@ namespace FpTrackerFeed
     {
         public int Id;
         public string Line, Number, Length, Colour, Name, Key;
+        public int Cuts = 1, Into = 1;   // set-up the planner intends: how many cuts of this part run at once, and how many racks they fill at once
         public string Alias = "", Cut = "";   // display only (what the floor calls the part; the length it is really cut to); matching always uses Number/Length/Colour from the ERP
         public double? Planned;
         public List<string> Days = new List<string>();
@@ -49,6 +50,7 @@ namespace FpTrackerFeed
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
         static string DataDir = @"C:\BavarianApps\GoalTracker", SnapshotPath = @"C:\BavarianApps\ErpSnapshot\erp-profiles.json", DataForms = @"C:\BavarianApps\DataForms";
         static string Location = "Production Abilene", FinishedGoods = "Finished Goods Abilene", TemplateDir;
+        static int WeekTurnHour = 18;   // a week runs from Sunday 18:00 to the next Sunday 18:00 (night shift can run to Saturday morning)
         static int EverySeconds = 10, LineCount = 9, CurrentMinutes = 20;
         static double ActiveHours = 4;
         static bool Once;
@@ -200,7 +202,7 @@ ORDER BY r.FirstIn DESC";
 
         static Dictionary<string, object> NeedOut(Need n, Dictionary<string, object> extra)
         {
-            var o = O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "days", string.Join(" ", n.Days.ToArray()), "trial", n.Trial, "alias", n.Alias, "cut", n.Cut);
+            var o = O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "days", string.Join(" ", n.Days.ToArray()), "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "cuts", n.Cuts, "into", n.Into);
             foreach (var kv in extra) o[kv.Key] = kv.Value; return o;
         }
 
@@ -214,7 +216,7 @@ ORDER BY r.FirstIn DESC";
                 foreach (var x in L(G(Ser.DeserializeObject(File.ReadAllText(p, Utf8)), "profiles"))) h[Norm(G(x, "number"))] = x;
                 return h;
             });
-            object goalDoc = Cached<object>(Path.Combine(DataDir, "goals.json"), p => Ser.DeserializeObject(File.ReadAllText(p, Utf8)));
+            object goalDoc = File.Exists(Path.Combine(DataDir, "goals.json")) ? Cached<object>(Path.Combine(DataDir, "goals.json"), p => Ser.DeserializeObject(File.ReadAllText(p, Utf8))) : new Dictionary<string, object>();   // optional now: only title, site and currentMinutes
             object sched = Cached<object>(Path.Combine(DataDir, "schedule.json"), p => Ser.DeserializeObject(File.ReadAllText(p, Utf8)));
             int curMin = N(G(goalDoc, "currentMinutes")).HasValue ? (int)N(G(goalDoc, "currentMinutes")).Value : CurrentMinutes;
             Func<string, object> prof = num => { object v; return profiles.TryGetValue(Norm(num), out v) ? v : null; };
@@ -222,28 +224,38 @@ ORDER BY r.FirstIn DESC";
             DateTime nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Tz);
             // when next week's needs have reached their Monday they become this week's (nobody has to re-save the schedule on Monday morning)
             string nwStart = S(G(G(sched, "nextWeek"), "weekStart")); DateTime thisMonday = nowLocal.Date.AddDays(-(((int)nowLocal.DayOfWeek + 6) % 7)), nwDate;
-            if (nwStart != "" && DateTime.TryParseExact(nwStart, "yyyy-MM-dd", US, DateTimeStyles.None, out nwDate) && nwDate <= thisMonday)
+            if (nwStart != "" && DateTime.TryParseExact(nwStart, "yyyy-MM-dd", US, DateTimeStyles.None, out nwDate) && nowLocal >= nwDate.AddDays(-1).AddHours(WeekTurnHour))
             {
                 var rolled = new Dictionary<string, object>((Dictionary<string, object>)sched); rolled["weekStart"] = nwStart; rolled["needs"] = G(G(sched, "nextWeek"), "needs"); rolled.Remove("nextWeek"); sched = rolled;
             }
             DateTime monday = S(G(sched, "weekStart")) != "" ? DateTime.ParseExact(S(G(sched, "weekStart")), "yyyy-MM-dd", US) : thisMonday;
-            DateTime startLocal = monday;
+            DateTime weekBegin = monday.AddDays(-1).AddHours(WeekTurnHour), weekEndT = monday.AddDays(6).AddHours(WeekTurnHour), startLocal = weekBegin.AddDays(-7);   // data is read from a week earlier so the host report can still finish the week that just ended
             // goals are built only from this week's needs (same part, length and colour on several lines add up); there is no separate goals entry
             var goalList = new List<object>();
             if (!(G(goalDoc, "fromNeeds") is bool && !(bool)G(goalDoc, "fromNeeds")))
             {
-                var byKey = new Dictionary<string, Dictionary<string, object>>(); var linesOf = new Dictionary<string, List<string>>(); var allPlanned = new Dictionary<string, bool>(); var sums = new Dictionary<string, double>();
+                var byKey = new Dictionary<string, Dictionary<string, object>>(); var linesOf = new Dictionary<string, List<string>>(); var allPlanned = new Dictionary<string, bool>(); var sums = new Dictionary<string, double>(); var setupOf = new Dictionary<string, List<string>>();
                 foreach (var n in L(G(sched, "needs")))
                 {
                     if (n == null) continue; string k = Norm(G(n, "number")) + "|" + Norm(G(n, "length")) + "|" + Norm(G(n, "colour")); double? rk = N(G(n, "racks"));
-                    if (!byKey.ContainsKey(k)) { byKey[k] = O("number", S(G(n, "number")), "length", S(G(n, "length")), "colour", S(G(n, "colour")), "displayName", S(G(n, "displayName")).Trim(), "cutTo", S(G(n, "cutTo")).Trim(), "trial", G(n, "trial") is bool && (bool)G(n, "trial"), "derived", true); linesOf[k] = new List<string>(); allPlanned[k] = true; sums[k] = 0; }
+                    if (!byKey.ContainsKey(k)) { byKey[k] = O("number", S(G(n, "number")), "length", S(G(n, "length")), "colour", S(G(n, "colour")), "displayName", S(G(n, "displayName")).Trim(), "cutTo", S(G(n, "cutTo")).Trim(), "trial", G(n, "trial") is bool && (bool)G(n, "trial"), "derived", true); linesOf[k] = new List<string>(); setupOf[k] = new List<string>(); allPlanned[k] = true; sums[k] = 0; }
                     var gd = byKey[k]; string ln = S(G(n, "line")); if (ln != "" && !linesOf[k].Contains(ln)) linesOf[k].Add(ln);
                     if (S(gd["displayName"]) == "") gd["displayName"] = S(G(n, "displayName")).Trim(); if (S(gd["cutTo"]) == "") gd["cutTo"] = S(G(n, "cutTo")).Trim();
                     if (rk.HasValue) sums[k] += rk.Value; else allPlanned[k] = false;
+                    // the set-up the planner intends: cuts of this part at once, racks they fill at once, and what runs alongside it on the same line (same Order)
+                    int cu = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), inn = Math.Max(1, (int)(N(G(n, "into")) ?? 1)); string pr = S(G(n, "priority")); var withN = new List<string>();
+                    foreach (var o2 in L(G(sched, "needs")))
+                    {
+                        if (o2 == null || o2 == n || S(G(o2, "line")) != ln || S(G(o2, "priority")) != pr) continue;
+                        if (Norm(G(o2, "number")) + "|" + Norm(G(o2, "length")) + "|" + Norm(G(o2, "colour")) == k) continue;
+                        string nm = S(G(o2, "displayName")).Trim(); if (nm == "") nm = S(G(o2, "number")); if (!withN.Contains(nm)) withN.Add(nm);
+                    }
+                    string piece = ln; if (cu > 1 || inn > 1) piece += (piece != "" ? ": " : "") + cu + (cu == 1 ? " cut" : " cuts") + " \u2192 " + inn + (inn == 1 ? " rack" : " racks");
+                    if (withN.Count > 0) piece += (piece != "" ? " " : "") + "(with " + string.Join(", ", withN.ToArray()) + ")";
+                    if (piece != "" && !setupOf[k].Contains(piece)) setupOf[k].Add(piece);
                 }
-                foreach (var kv in byKey) { if (allPlanned[kv.Key]) kv.Value["racksTarget"] = sums[kv.Key]; kv.Value["lines"] = string.Join(", ", linesOf[kv.Key].ToArray()); goalList.Add(kv.Value); }
+                foreach (var kv in byKey) { if (allPlanned[kv.Key]) kv.Value["racksTarget"] = sums[kv.Key]; kv.Value["lines"] = string.Join(", ", linesOf[kv.Key].ToArray()); kv.Value["setup"] = string.Join("; ", setupOf[kv.Key].ToArray()); goalList.Add(kv.Value); }
             }
-            foreach (var g in goalList) if (S(G(g, "countFrom")) != "") { var d = DateTime.ParseExact(S(G(g, "countFrom")), "yyyy-MM-dd", US); if (d < startLocal) startLocal = d; }
             DateTime startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(startLocal, DateTimeKind.Unspecified), Tz);
 
             var table = new DataTable();
@@ -279,6 +291,7 @@ ORDER BY r.FirstIn DESC";
                 if (n != null) { rk.Operator = n.Operator; rk.NoteText = n.Notes; rk.NotesAt = n.At; rk.LineTyped = n.Line; }
                 racks.Add(rk);
             }
+            var allRacks = racks; racks = racks.Where(x => x.At >= weekBegin).ToList();
             var good = racks.Where(x => x.Counted).ToList();
 
             // ---------- schedule ----------
@@ -288,24 +301,24 @@ ORDER BY r.FirstIn DESC";
                 ni++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = ni, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
                     Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0,
-                    Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim() };
+                    Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)) };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d));
                 nd.Key = Norm(nd.Number) + "|" + Norm(nd.Length) + "|" + Norm(nd.Colour); needs.Add(nd);
             }
-            DateTime weekEnd = monday.AddDays(7);
+            Func<Rack, DateTime> eff = r => r.At < monday ? monday : r.At.Date;   // Sunday evening before the week belongs to Monday
             var unmatched = new List<Rack>();
-            foreach (var r in good.Where(x => x.At >= monday && x.At < weekEnd).OrderBy(x => x.At))
+            foreach (var r in good.Where(x => x.At >= weekBegin && x.At < weekEndT).OrderBy(x => x.At))
             {
                 var cand = needs.Where(x => x.Key == r.Key).ToList();
                 if (cand.Count == 0) { r.Line = r.LineTyped; unmatched.Add(r); continue; }
                 if (r.LineTyped != "") { var onLine = cand.Where(x => x.Line == r.LineTyped).ToList(); if (onLine.Count > 0) cand = onLine; }
-                string dow = r.At.ToString("ddd", US);
+                string dow = eff(r).ToString("ddd", US);
                 var pick = cand.FirstOrDefault(x => x.Days.Contains(dow)) ?? cand[0];
                 pick.Racks.Add(r); r.Line = pick.Line;
             }
             var used = new HashSet<string>();
-            foreach (var n in needs) { foreach (var d in n.Days) used.Add(d); foreach (var r in n.Racks) used.Add(r.At.ToString("ddd", US)); }
-            foreach (var r in unmatched) used.Add(r.At.ToString("ddd", US));
+            foreach (var n in needs) { foreach (var d in n.Days) used.Add(d); foreach (var r in n.Racks) used.Add(eff(r).ToString("ddd", US)); }
+            foreach (var r in unmatched) used.Add(eff(r).ToString("ddd", US));
             var cols = new List<int>(); for (int i = 0; i < 7; i++) if (i < 5 || used.Contains(DayNames[i])) cols.Add(i);
             var dayOut = cols.Select(c => { var d = monday.AddDays(c); return (object)O("dow", DayNames[c], "date", d.ToString("MMM d", US), "today", d == nowLocal.Date, "past", d < nowLocal.Date); }).ToList();
 
@@ -322,14 +335,14 @@ ORDER BY r.FirstIn DESC";
                     foreach (int c in cols)
                     {
                         var d = monday.AddDays(c); string dn = DayNames[c];
-                        int made = n.Racks.Count(x => x.At.Date == d); bool planned = n.Days.Contains(dn);
+                        int made = n.Racks.Count(x => eff(x) == d); bool planned = n.Days.Contains(dn);
                         cells.Add(planned || made > 0 ? (object)O("planned", planned, "made", made) : null);
                     }
                     var lastRack = n.Racks.OrderBy(x => x.At).LastOrDefault();
                     if (lastRack != null && (!lastAt.HasValue || lastRack.At > lastAt.Value)) lastAt = lastRack.At;
                     if (n.Planned.HasValue) { plannedSum += n.Planned.Value; if (n.Racks.Count >= n.Planned.Value) needsDone++; }
                     madeSum += n.Racks.Count;
-                    needOut.Add(O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "cells", cells));
+                    needOut.Add(O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "cuts", n.Cuts, "into", n.Into, "cells", cells));
                 }
                 string state = "idle", stateText = "Idle";
                 if (lastAt.HasValue && (nowLocal - lastAt.Value).TotalHours <= ActiveHours) { state = "run"; stateText = "Running"; running++; }
@@ -347,7 +360,7 @@ ORDER BY r.FirstIn DESC";
             {
                 if (n == null) continue; nj++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = nj, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
-                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim() };
+                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)) };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d)); nextNeeds.Add(nd);
             }
             string nextWeekStart = S(G(G(sched, "nextWeek"), "weekStart"));
@@ -361,7 +374,7 @@ ORDER BY r.FirstIn DESC";
                 foreach (var gp in groups)
                 {
                     var f = gp.Last; var need = needs.FirstOrDefault(x => x.Line == ln && x.Key == gp.Key); if (need != null) runKeys.Add(gp.Key);
-                    runOut.Add(O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Racks.Count, "last", When(f.At), "matched", need != null, "alias", need != null ? need.Alias : "", "cut", need != null ? need.Cut : "", "planned", need != null ? need.Planned : null, "week", need != null ? (object)need.Racks.Count : null));
+                    runOut.Add(O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Racks.Count, "last", When(f.At), "matched", need != null, "alias", need != null ? need.Alias : "", "cut", need != null ? need.Cut : "", "cuts", need != null ? need.Cuts : 1, "into", need != null ? need.Into : 1, "planned", need != null ? need.Planned : null, "week", need != null ? (object)need.Racks.Count : null));
                 }
                 var open = needs.Where(x => x.Line == ln && (!x.Planned.HasValue || x.Racks.Count < x.Planned.Value) && !runKeys.Contains(x.Key)).OrderBy(x => x.Priority).ThenBy(x => x.Id).ToList();
                 var ahead = open.Where(x => x.Days.Any(d => Array.IndexOf(DayNames, d) >= todayIdx)).ToList();
@@ -398,14 +411,14 @@ ORDER BY r.FirstIn DESC";
             foreach (var g in goalList)
             {
                 object p = prof(S(G(g, "number")));
-                DateTime from = S(G(g, "countFrom")) != "" ? DateTime.ParseExact(S(G(g, "countFrom")), "yyyy-MM-dd", US) : monday;
+                DateTime from = weekBegin;
                 string gn = Norm(G(g, "number")), gl = Norm(G(g, "length")), gc = Norm(G(g, "colour"));
                 var mine = good.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Len) == gl) && Norm(x.Colour) == gc && x.At >= from).OrderBy(x => x.At).ToList();
                 foreach (var m in mine) matched.Add(m.Serial);
                 double target = N(G(g, "racksTarget")) ?? 0; bool fin = mine.Count >= target && target > 0;
                 goalOut.Add(O("number", S(G(g, "number")), "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", S(G(g, "length")), "colour", S(G(g, "colour")),
-                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "lines", S(G(g, "lines")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
-                    "countFrom", from.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
+                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "lines", S(G(g, "lines")), "setup", S(G(g, "setup")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
+                    "countFrom", monday.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
             }
             var doomedRacks = racks.Where(x => x.Doomed).OrderByDescending(x => x.ChangedAt).ToList();
             var reasons = doomedRacks.GroupBy(x => Regex.Replace(x.Reason.ToLowerInvariant(), "[^a-z0-9 ]", "").Trim()).OrderByDescending(gp => gp.Count()).Take(6)
@@ -421,7 +434,7 @@ ORDER BY r.FirstIn DESC";
             var byTab = new Dictionary<string, List<Rack>>();
             foreach (string k in new[] { "production", "fg", "unassigned", "doomed" }) byTab[k] = racks.Where(x => x.Tab == k).ToList();
             var goalData = O("title", S(G(goalDoc, "title")) != "" ? S(G(goalDoc, "title")) : "Goal Tracker", "plant", Location, "sample", G(sched, "sample") is bool && (bool)G(sched, "sample"),
-                "sub", Location + "  " + dot + "  since " + startLocal.ToString("ddd MMM d", US), "generated", genText, "generatedEpoch", epoch, "lastBooked", lastText,
+                "sub", Location + "  " + dot + "  week of " + monday.ToString("MMM d", US), "generated", genText, "generatedEpoch", epoch, "lastBooked", lastText,
                 "site", S(G(goalDoc, "site")) != "" ? S(G(goalDoc, "site")) : null, "currentMinutes", curMin,
                 "totals", O("racks", good.Count, "pieces", good.Sum(x => x.Pieces), "feet", good.Sum(x => x.Feet), "doomed", doomedRacks.Count),
                 "goals", goalOut, "other", O("racks", good.Count(x => !matched.Contains(x.Serial))), "reasons", reasons,
@@ -432,17 +445,10 @@ ORDER BY r.FirstIn DESC";
                     "unassigned", byTab["unassigned"].Take(60).Select(rackOut).ToList(), "doomed", byTab["doomed"].Take(60).Select(rackOut).ToList()));
 
             // ---------- write ----------
-            var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"),
-                "racks", racks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line)).ToList());
+            var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"), "weekBegin", weekBegin.ToString("s"), "weekEnd", weekEndT.ToString("s"), "dataFrom", startLocal.ToString("s"),
+                "racks", allRacks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line)).ToList());
             WriteAtomic(Path.Combine(DataDir, "erp-feed.json"), Ser.Serialize(feed));
-            // week report: what was still open when the week ended (the needs form shows it when the next week is entered)
-            if (nowLocal < monday.AddDays(7))
-            {
-                var repDir = Path.Combine(DataDir, "week-reports"); Directory.CreateDirectory(repDir);
-                var unfinished = goalOut.Where(x => !(bool)x["ongoing"] && !(bool)x["finished"]).Select(x => (object)O("number", x["number"], "alias", x["alias"], "cut", x["cut"], "length", x["length"], "colour", x["colour"], "lines", x["lines"], "target", x["target"], "made", x["made"], "remaining", x["remaining"], "trial", x["trial"])).ToList();
-                var ongoingNow = goalOut.Where(x => (bool)x["ongoing"]).Select(x => (object)O("number", x["number"], "alias", x["alias"], "length", x["length"], "colour", x["colour"], "made", x["made"])).ToList();
-                WriteAtomic(Path.Combine(repDir, "week-" + monday.ToString("yyyy-MM-dd") + ".json"), Ser.Serialize(O("weekStart", monday.ToString("yyyy-MM-dd"), "generated", nowLocal.ToString("s"), "goals", goalOut.Count, "unfinished", unfinished, "ongoing", ongoingNow, "orphaned", unOut)));
-            }            LastGoal = goalData; LastSched = schedData;
+            LastGoal = goalData; LastSched = schedData;
             WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", goalData));
             WriteAtomic(Path.Combine(DataDir, "tracker-schedule.html"), Page("tracker-schedule.template.html", schedData));
             WriteAtomic(Path.Combine(DataDir, "feed-status.json"), Ser.Serialize(O("ok", true, "at", nowLocal.ToString("s"), "racks", racks.Count, "sqlMs", sqlMs, "totalMs", sw.ElapsedMilliseconds, "error", null, "engine", "exe")));
@@ -508,6 +514,7 @@ ORDER BY r.FirstIn DESC";
                     case "--location": Location = v; i++; break;
                     case "--fg": FinishedGoods = v; i++; break;
                     case "--template-dir": TemplateDir = v; i++; break;
+                    case "--week-turn-hour": WeekTurnHour = int.Parse(v); i++; break;
                     case "--every": EverySeconds = int.Parse(v); i++; break;
                     case "--lines": LineCount = int.Parse(v); i++; break;
                     case "--current-minutes": CurrentMinutes = int.Parse(v); i++; break;

@@ -68,7 +68,7 @@ try {
   # 4. The goal trackers: the runnable copy on the share (GoalTracker\app) must match ops\goal-tracker. The exe is built from csharp\ on the host, so only its source is compared.
   $gt = Join-Path $Share 'GoalTracker\app'
   if (Test-Path $gt) {
-    foreach ($f in 'Update-Trackers.ps1', 'Install-TrackerFeed.ps1', 'Check-TrackerFeed.ps1', 'tracker-goals.template.html', 'tracker-schedule.template.html', 'tracker.css', 'tracker-common.js', 'enter-needs.html', 'Make-ProfileList.ps1', 'README.txt') {
+    foreach ($f in 'Update-Trackers.ps1', 'Install-TrackerFeed.ps1', 'Check-TrackerFeed.ps1', 'Write-WeekReport.ps1', 'tracker-goals.template.html', 'tracker-schedule.template.html', 'tracker.css', 'tracker-common.js', 'enter-needs.html', 'Make-ProfileList.ps1', 'README.txt') {
       Same "ops\goal-tracker\$f" (Join-Path $gt $f)
     }
     foreach ($f in 'enter-needs.html') { Same "ops\goal-tracker\$f" (Join-Path $Share "GoalTracker\$f") }

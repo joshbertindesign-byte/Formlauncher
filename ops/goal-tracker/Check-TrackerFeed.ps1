@@ -6,6 +6,9 @@ param([string]$DataDir = 'C:\BavarianApps\GoalTracker', [int]$StaleSeconds = 180
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $DataDir 'feed-log.txt'
 function Say($m) { Add-Content -LiteralPath $log -Value ('{0}  watchdog: {1}' -f (Get-Date).ToString('s'), $m) -Encoding UTF8 }
+# the weekly report is written from here, on the host, whether or not the feed window is open (Write-WeekReport.ps1 sits beside this script)
+$rep = Join-Path $PSScriptRoot 'Write-WeekReport.ps1'
+if (Test-Path -LiteralPath $rep) { try { & $rep -DataDir $DataDir } catch { Say ('week report failed: ' + $_.Exception.Message) } }
 $me = "$($env:USERDOMAIN)\$($env:USERNAME)"
 $procs = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'FpTrackerFeed.exe' -or ($_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Update-Trackers\.ps1' -and $_.CommandLine -match '-Watch') })
 $statusFile = Join-Path $DataDir 'feed-status.json'

@@ -23,7 +23,7 @@
   .small{font-size:12px;color:#52606f} #setup{text-align:center;padding:40px} h2{font-size:15px;margin:0 0 8px}
   .xs{padding:2px 8px;font-size:12px}
   td.len{min-width:80px} td.col{min-width:96px} .dn{width:90px} .cut{width:80px} .part{width:110px} main{max-width:1400px} main{padding:16px 12px}
-  .subline{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:6px} .subline .note{flex:1;min-width:120px} td.days{min-width:200px} .subline label{white-space:nowrap}
+  .subline{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:6px} .subline .note{flex:1;min-width:120px} input.cnt{width:38px;text-align:center} td.days{min-width:200px} .subline label{white-space:nowrap}
   tr.sub td{padding-top:0} tr.sub input.note{width:auto}
   tr.grp td{background:#e9f0f8;border-top:3px solid var(--g);padding:6px 8px;border-left:6px solid var(--g)} .gsum{margin-top:3px}
   tr.ing td:first-child{border-left:6px solid var(--g)} tr.ing td{background:#fafcfe}
@@ -76,7 +76,7 @@ function loadProfiles(obj) {
     const dl = $('partList'); dl.innerHTML = obj.profiles.filter(p => p.active).map(p => '<option value="' + esc(p.number) + '">' + esc(p.name) + '</option>').join('');
   }
 }
-function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', displayName: n.displayName || '', cutTo: n.cutTo || '', _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note','displayName','cutTo'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
+function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', displayName: n.displayName || '', cutTo: n.cutTo || '', cuts: n.cuts == null ? 1 : n.cuts, into: n.into == null ? 1 : n.into, _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note','displayName','cutTo','cuts','into'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
 function loadSchedule(doc) {
   state.doc = doc || {};
   const thisMon = iso(mondayOf(new Date()));
@@ -93,6 +93,8 @@ function buildDoc() {
     if (r.trial) o.trial = true; if (r.note.trim()) o.note = r.note.trim();
     // display only: matching always uses the ERP part, length and colour
     if (r.displayName.trim()) o.displayName = r.displayName.trim(); if (r.cutTo.trim()) o.cutTo = r.cutTo.trim();
+    // the set-up the planner intends: how many cuts of this part run at once and how many racks they fill at once (default 1 and 1: not saved)
+    if (Number(r.cuts) > 1) o.cuts = Number(r.cuts); if (Number(r.into) > 1) o.into = Number(r.into);
     return Object.assign(o, r._extra || {}); };
   doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
   doc.weekStart = state.weeks.this.weekStart; doc.needs = state.weeks.this.rows.map(strip);
@@ -110,10 +112,13 @@ function check(r, all) {
   if (!r.length.trim()) e.push('Length is empty.');
   if (!r.colour.trim()) e.push('Colour is empty.');
   if (String(r.racks).trim() !== '' && !/^[1-9]\d*$/.test(String(r.racks).trim())) e.push('Racks is a whole number above 0, or leave it empty for an ongoing need.');
+  if (!/^[1-6]$/.test(String(r.cuts).trim())) e.push('Cuts is a whole number from 1 to 6.');
+  if (!/^[1-6]$/.test(String(r.into).trim())) e.push('Racks at once is a whole number from 1 to 6.');
+  else if (/^[1-6]$/.test(String(r.cuts).trim()) && Number(r.into) > Number(r.cuts)) e.push('The cuts cannot fill more racks at once (' + r.into + ') than there are cuts (' + r.cuts + ').');
   if (!r.days.length) e.push('Tick at least one day.');
   const key = x => [x.line, norm(x.number), norm(x.length), norm(x.colour)].join('|');
   if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same line, part, length and colour is listed twice.');
-  if (/^Line [1-9]$/.test(r.line) && String(r.priority).trim() !== '' && all.filter(x => x.line === r.line && String(x.priority).trim() === String(r.priority).trim()).length > 6) w.push('More than 6 needs run together on ' + r.line + ' at order ' + r.priority + '.');
+  if (/^Line [1-9]$/.test(r.line) && String(r.priority).trim() !== '') { const cuts = all.filter(x => x.line === r.line && String(x.priority).trim() === String(r.priority).trim()).reduce((s, x) => s + (/^[1-6]$/.test(String(x.cuts)) ? +x.cuts : 1), 0); if (cuts > 6) w.push('Order ' + r.priority + ' on ' + r.line + ' runs ' + cuts + ' cuts at once; the most is 6.'); }
   if (state.haveProfiles && r.number.trim() && !r.trial) {   // a trial row may be a part the ERP does not know yet: typed freely, not checked
     const p = state.profiles[norm(r.number)];
     if (!p) w.push('This part number is not in the ERP list, so racks will not match it.');
@@ -153,12 +158,13 @@ function draw() {
     const r = wk.rows[i], key = r.line || '', grouped = counts[key] > 1, gkey = state.cur + '|' + key, collapsed = grouped && state.collapsed.has(gkey), hue = 'hsl(' + ((lineNo(r) * 47) % 360) + ' 55% 42%)';
     if (grouped && key !== lastKey) {
       const members = order.filter(j => (wk.rows[j].line || '') === key).map(j => wk.rows[j]), errs = members.filter(m => check(m, wk.rows).e.length).length;
-      const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) : ' ongoing');
+      const nz = v => /^[1-6]$/.test(String(v)) ? +v : 1, plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+      const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) + ' racks' : ' ongoing') + (nz(m.cuts) > 1 || nz(m.into) > 1 ? ' <i>(' + plural(nz(m.cuts), 'cut') + ' &rarr; ' + plural(nz(m.into), 'rack') + ')</i>' : '');
       const tiers = []; members.forEach(m => { const t = tiers.find(x => x.p === pri(m)); if (t) t.m.push(m); else tiers.push({ p: pri(m), m: [m] }); });
-      const summary = tiers.map(t => '<b>' + (t.p === 999 ? '?' : t.p) + '</b>: ' + t.m.map(one).join(', ')).join(' &nbsp;|&nbsp; ');
+      const summary = tiers.map(t => '<b>Order ' + (t.p === 999 ? '?' : t.p) + '</b>: ' + t.m.map(one).join(' + ') + (t.m.length > 1 || t.m.some(m => nz(m.cuts) > 1 || nz(m.into) > 1) ? ' &rArr; <b>' + plural(t.m.reduce((s, m) => s + nz(m.into), 0), 'rack') + ' at once</b>' : '')).join('<br>');
       const tiersTxt = tiers.length > 1 || tiers[0].m.length > 1 ? ' &middot; ' + tiers.map(t => (t.m.length > 1 ? t.m.length + ' together' : '1') + ' at ' + (t.p === 999 ? '?' : t.p)).join(', then ') : '';
       const h = document.createElement('tr'); h.className = 'grp'; h.style.setProperty('--g', hue);
-      h.innerHTML = '<td colspan="9"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + tiersTxt + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + (collapsed ? '<div class="small gsum">' + summary + '</div>' : '') + '</td>';
+      h.innerHTML = '<td colspan="9"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + tiersTxt + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + '<div class="small gsum">' + summary + '</div>' + '</td>';
       tb.appendChild(h);
     }
     lastKey = key; if (collapsed) return;
@@ -181,6 +187,7 @@ function draw() {
     // second line of the same need: Test box, note, Copy and Delete (kept on their own line so nothing slides off the side)
     const sub = document.createElement('tr'); sub.className = 'sub' + (grouped ? ' ing' : ''); if (grouped) sub.style.setProperty('--g', hue); sub.dataset.i = i;
     sub.innerHTML = '<td></td><td colspan="8"><div class="subline"><label title="A test / trial row: part, length and colour are typed freely and not checked against the ERP"><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '> Test</label>'
+      + '<span class="small" style="white-space:nowrap" title="The set-up the planner intends: how many cuts of this part run at once, and how many racks they fill at once. Two cuts into one rack: 2 and 1. Two cuts into two racks: 2 and 2.">Cuts <input class="cnt" data-f="cuts" inputmode="numeric" value="' + esc(r.cuts) + '"> fill <input class="cnt" data-f="into" inputmode="numeric" value="' + esc(r.into) + '"> rack' + (String(r.into) === '1' ? '' : 's') + ' at once</span>'
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
     tb.appendChild(sub);
@@ -234,16 +241,16 @@ async function writeText(dir, name, text) { const fh = await dir.getFileHandle(n
 async function showLastWeek(dir) {
   const box = $('lastWeek'); box.style.display = 'none';
   try {
-    const t = new Date(); const mon = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7)); const monIso = iso(mon);
+    const t = new Date(Date.now() + 6 * 3600 * 1000); const mon = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7)); const monIso = iso(mon);
     const rd = await dir.getDirectoryHandle('week-reports'); const names = [];
     for await (const [name] of rd.entries()) { const m = /^week-(\d{4}-\d{2}-\d{2})\.json$/.exec(name); if (m && m[1] < monIso) names.push(name); }
     if (!names.length) { box.innerHTML = '<b>Last week</b><div class="small">No saved week report yet (the feed writes one while a week runs, so the first one appears after a full week).</div>'; box.style.display = 'block'; return; }
     names.sort(); const rep = await readJson(rd, names[names.length - 1]); if (!rep) return;
     const nm = x => esc(x.alias || x.number) + (x.alias ? ' <span class="small">(ERP ' + esc(x.number) + ')</span>' : '') + ' ' + esc(x.cut || x.length) + ' ' + esc(x.colour);
     const un = rep.unfinished || [], orp = rep.orphaned || [];
-    let h = '<div class="bar" style="margin:0 0 6px"><b>Last week (week of ' + esc(rep.weekStart) + '): ' + un.length + ' unfinished goal' + (un.length === 1 ? '' : 's') + ', ' + orp.reduce((a, x) => a + (x.racks || 0), 0) + ' orphaned rack' + (orp.reduce((a, x) => a + (x.racks || 0), 0) === 1 ? '' : 's') + '</b><span class="sp" style="flex:1"></span><button class="xs" id="btnHideLast">Hide</button></div>';
-    h += '<div class="small" style="margin-bottom:4px">Report last updated ' + esc(String(rep.generated || '').replace('T', ' ').slice(0, 16)) + '. Carry anything still needed into this week\'s needs.</div>';
-    if (un.length) h += '<table><thead><tr><th>Part</th><th>Lines</th><th>Made</th><th>Needed</th><th>Still to make</th></tr></thead><tbody>' + un.map(x => '<tr><td>' + nm(x) + (x.trial ? ' <span class="small">(test)</span>' : '') + '</td><td>' + esc(x.lines) + '</td><td>' + x.made + '</td><td>' + x.target + '</td><td><b>' + x.remaining + '</b></td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">Every goal with an end count was finished.</div>';
+    let h = '<div class="bar" style="margin:0 0 6px"><b>Last week (week of ' + esc(rep.weekStart) + (rep.sample ? ', SAMPLE data' : '') + '): ' + un.length + ' unfinished goal' + (un.length === 1 ? '' : 's') + ', ' + orp.reduce((a, x) => a + (x.racks || 0), 0) + ' orphaned rack' + (orp.reduce((a, x) => a + (x.racks || 0), 0) === 1 ? '' : 's') + '</b><span class="sp" style="flex:1"></span><button class="xs" id="btnHideLast">Hide</button></div>';
+    h += '<div class="small" style="margin-bottom:4px">' + (rep.final ? 'Final report' : 'Report so far (the week was not closed yet)') + ', written ' + esc(String(rep.generated || '').replace('T', ' ').slice(0, 16)) + '; the week ran to ' + esc(String(rep.end || '').replace('T', ' ').slice(0, 16)) + '. ' + (rep.warning ? '<b style="color:#b3261e">' + esc(rep.warning) + '</b> ' : '') + 'Carry anything still needed into this week\'s needs.</div>';
+    if (un.length) h += '<table><thead><tr><th>Part</th><th>Where / set-up</th><th>Made</th><th>Needed</th><th>Still to make</th></tr></thead><tbody>' + un.map(x => '<tr><td>' + nm(x) + (x.trial ? ' <span class="small">(test)</span>' : '') + '</td><td>' + esc(x.setup || x.lines) + '</td><td>' + x.made + '</td><td>' + x.target + '</td><td><b>' + x.remaining + '</b></td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">Every goal with an end count was finished.</div>';
     h += '<div style="margin-top:8px"><b>Orphaned racks</b> <span class="small">(made, but on no need that week)</span></div>';
     if (orp.length) h += '<table><thead><tr><th>Part</th><th>Racks</th><th>Last booked</th></tr></thead><tbody>' + orp.map(x => '<tr><td>' + esc(x.number) + ' ' + esc(x.length) + ' ' + esc(x.colour) + (x.name ? ' <span class="small">' + esc(x.name) + '</span>' : '') + '</td><td>' + x.racks + '</td><td>' + esc(x.last) + '</td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">None.</div>';
     box.innerHTML = h; box.style.display = 'block'; $('btnHideLast').onclick = () => { box.style.display = 'none'; };
