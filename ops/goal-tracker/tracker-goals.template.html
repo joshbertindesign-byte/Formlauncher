@@ -261,7 +261,7 @@ async function markReprint(ev) {
   const d = (prompt('Rack #' + n + ' is a reprint. Type the number of the DOOMED rack it replaced:') || '').trim().replace(/^#/, '');
   if (!d) return; if (!/^\d+$/.test(d) || d === n) { alert('Type the doomed rack number (digits only, different from #' + n + ').'); return; }
   await queueSave(n, { of: d }, 'reprint'); drawAllRep();
-  alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the link is only waiting in this browser and the reports will not change. Click the orange button at the top right (\
+  alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the link is only waiting in this browser and the reports will not change. Click the orange button at the top right, choose the DataForms folder, and it will be saved.' : 'Saved. Rack #' + n + ' will count when #' + d + ' was first scanned, within a minute. Check the Reprints card on the Supervisor page.');
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', markReprint));
 
