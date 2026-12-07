@@ -1,6 +1,5 @@
-// FpHostOps: the "Set up this host" and "Reset host" logic for FpHealth (second source file, same program).
-// Plan functions are READ-ONLY (they only compare files and read task definitions). Action functions run only after the admin confirms in the window; each step is passed to the log callback first.
-// Scope of Reset: only items named in INVENTORY.md (feed exe and its old PowerShell form, feed and watchdog tasks, print relay / explorer / scan copier processes, optionally the backup task).
+// FpHostOps: the "Set up this host" and "Reset host" logic for FpHealth. What to set up and what Reset may touch comes from host-manifest.json (sections "setup" and "reset").
+// Plan functions are READ-ONLY (they only compare files and read task definitions). Action functions run only after the admin confirms in the window; each step is passed to the log callback.
 // Reset NEVER touches data folders (DataForms, GoalTracker data, FPBackups), the ERP connection file, the repo clone, FpHealth itself or host\health.
 using System;
 using System.Collections.Generic;
@@ -28,21 +27,18 @@ namespace FpHealth
 
     static class Ops
     {
-        public static string Repo = @"C:\Users\btomme\src\Formlauncher";
-        public const string FeedTask = "FP Tracker Feed - at sign-in", DogTask = "FP Tracker Feed - watchdog", BackupTask = "FormPlatformBackup";
-        static readonly string[] AppFiles = { "Update-Trackers.ps1", "Install-TrackerFeed.ps1", "Check-TrackerFeed.ps1", "Write-WeekReport.ps1", "Watch-WsParts.ps1", "Make-ProfileList.ps1",
-            "tracker-goals.template.html", "tracker-schedule.template.html", "tracker.css", "tracker-common.js", "enter-needs.html", "README.txt" };
+        static Dictionary<string, object> Setup { get { return Mf.D(Mf.Root, "setup"); } }
+        static Dictionary<string, object> ResetCfg { get { return Mf.D(Mf.Root, "reset"); } }
+        static string P(string key) { return Mf.X(Mf.S(Setup, key)); }
 
         public static bool IsAdmin()
         {
             try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); } catch (Exception) { return false; }
         }
-        public static string Src { get { return Path.Combine(Repo, "ops", "goal-tracker"); } }
-        public static string AppDir { get { return Path.Combine(Cfg.GT, "app"); } }
-        public static string[] Folders()
-        {
-            return new[] { Cfg.GT, AppDir, Path.Combine(Cfg.GT, "week-reports"), Path.Combine(Cfg.GT, "schedule-history"), Path.Combine(Cfg.Share, "host", "backup"), Path.Combine(Cfg.Share, "host", "health") };
-        }
+        public static string FilesFrom { get { return P("filesFrom"); } }
+        public static string FilesTo { get { return P("filesTo"); } }
+        public static List<string> Folders() { var l = new List<string>(); foreach (var f in Mf.SL(Setup, "folders")) l.Add(Mf.X(f)); return l; }
+        public static List<string> Files() { return Mf.SL(Setup, "files"); }
         static string TextHash(string p)
         {
             if (!File.Exists(p)) return null;
@@ -58,46 +54,45 @@ namespace FpHealth
         // ---------- Set up: the read-only "what would change" list ----------
         public static List<PlanItem> Plan()
         {
-            var list = new List<PlanItem>();
-            // folders
+            var list = new List<PlanItem>(); var folders = Folders();
             int missing = 0;
-            foreach (var d in Folders()) if (!Directory.Exists(d)) { missing++; list.Add(new PlanItem("folder", d, "missing", "create folder", true)); }
-            if (missing == 0) list.Add(new PlanItem("folder", "Required folders (" + Folders().Length + ")", "all present", "", false));
-            // app files from the repo copy
-            int ok = 0, total = 0;
-            if (!Directory.Exists(Src)) list.Add(new PlanItem("file", "Repo copy " + Src, "not found", "cannot copy files (set --repo)", false));
+            foreach (var d in folders) if (!Directory.Exists(d)) { missing++; list.Add(new PlanItem("folder", d, "missing", "create folder", true)); }
+            if (missing == 0) list.Add(new PlanItem("folder", "Required folders (" + folders.Count + ")", "all present", "", false));
+            int ok = 0, total = 0; string from = FilesFrom, to = FilesTo;
+            if (!Directory.Exists(from)) list.Add(new PlanItem("file", "Source folder " + from, "not found", "cannot copy files (check roots.repo in the manifest)", false));
             else
             {
-                foreach (var f in AppFiles)
+                foreach (var f in Files())
                 {
-                    total++; string a = Path.Combine(Src, f), b = Path.Combine(AppDir, f);
-                    if (!File.Exists(a)) { list.Add(new PlanItem("file", f, "not in repo", "", false)); continue; }
-                    if (!File.Exists(b)) list.Add(new PlanItem("file", f, "missing in GoalTracker\\app", "copy from repo", true));
-                    else if (TextHash(a) != TextHash(b)) list.Add(new PlanItem("file", f, "differs from repo", "overwrite with repo copy (old one saved first)", true));
+                    total++; string a = Path.Combine(from, f), b = Path.Combine(to, f);
+                    if (!File.Exists(a)) { list.Add(new PlanItem("file", f, "not in source", "", false)); continue; }
+                    if (!File.Exists(b)) list.Add(new PlanItem("file", f, "missing in " + to, "copy from source", true));
+                    else if (TextHash(a) != TextHash(b)) list.Add(new PlanItem("file", f, "differs from source", "overwrite with source copy (old one saved first)", true));
                     else ok++;
                 }
-                if (ok == total) list.Add(new PlanItem("file", "App files (" + total + ")", "all match the repo", "", false));
+                if (ok == total) list.Add(new PlanItem("file", "App files (" + total + ")", "all match the source", "", false));
                 else if (ok > 0) list.Add(new PlanItem("file", "Other app files", ok + " already match", "", false));
             }
-            // exe
-            string exe = Path.Combine(AppDir, "FpTrackerFeed.exe"), cs = Path.Combine(Src, "csharp", "FpTrackerFeed.cs");
-            if (!File.Exists(exe)) list.Add(new PlanItem("exe", "FpTrackerFeed.exe", "missing", "build from repo source (in-box compiler, C# 5)", File.Exists(cs)));
-            else if (File.Exists(cs) && File.GetLastWriteTime(cs) > File.GetLastWriteTime(exe)) list.Add(new PlanItem("exe", "FpTrackerFeed.exe", "older than its source", "rebuild (stop the feed first: the file is in use)", true));
-            else list.Add(new PlanItem("exe", "FpTrackerFeed.exe", "present, not older than source", "", false));
-            // tasks
-            list.Add(TaskPlan(FeedTask, Path.Combine(AppDir, "FpTrackerFeed.exe"), "--data-dir"));
-            list.Add(TaskPlan(DogTask, "powershell.exe", Path.Combine(AppDir, "Check-TrackerFeed.ps1")));
+            var ex = Mf.D(Setup, "exe");
+            if (ex.Count > 0)
+            {
+                string exe = Mf.X(Mf.S(ex, "file")), cs = Mf.X(Mf.S(ex, "source")), nm = Path.GetFileName(exe);
+                if (!File.Exists(exe)) list.Add(new PlanItem("exe", nm, "missing", "build from source (in-box compiler, C# 5)", File.Exists(cs)));
+                else if (File.Exists(cs) && File.GetLastWriteTime(cs) > File.GetLastWriteTime(exe)) list.Add(new PlanItem("exe", nm, "older than its source", "rebuild (stop the feed first: the file is in use)", true));
+                else list.Add(new PlanItem("exe", nm, "present, not older than source", "", false));
+            }
+            foreach (var t in Mf.L(Setup, "tasks")) list.Add(TaskPlan(Mf.S(t, "name"), Mf.X(Mf.S(t, "run")), Mf.X(Mf.S(t, "argContains"))));
             return list;
         }
         static PlanItem TaskPlan(string name, string expectCmd, string expectArgPart)
         {
             string xml = TaskXml(name);
-            if (xml == null) return new PlanItem("task", name, "missing (or not visible)", "create with Install-TrackerFeed.ps1 -UseExe (visible window)", true);
+            if (xml == null) return new PlanItem("task", name, "missing (or not visible)", "create with the install script (visible window)", true);
             string cmd = Tag(xml, "Command"), args = Tag(xml, "Arguments");
             bool okCmd = string.Equals(cmd.Trim('"'), expectCmd, StringComparison.OrdinalIgnoreCase);
-bool okArg = args.IndexOf(expectArgPart, StringComparison.OrdinalIgnoreCase) >= 0;
+            bool okArg = expectArgPart == "" || args.IndexOf(expectArgPart, StringComparison.OrdinalIgnoreCase) >= 0;
             if (okCmd && okArg) return new PlanItem("task", name, "present, action correct", "", false);
-            return new PlanItem("task", name, "action differs: " + cmd + " " + args, "repair with Install-TrackerFeed.ps1 -UseExe (visible window)", true);
+            return new PlanItem("task", name, "action differs: " + cmd + " " + args, "repair with the install script (visible window)", true);
         }
 
         // ---------- Set up: actions (admin confirmed in the window first) ----------
@@ -108,53 +103,60 @@ bool okArg = args.IndexOf(expectArgPart, StringComparison.OrdinalIgnoreCase) >= 
         }
         public static void CopyFiles(Action<string> log)
         {
-            string bak = Path.Combine(Cfg.Share, "host", "health", "setup-backup", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-            foreach (var f in AppFiles)
+            string from = FilesFrom, to = FilesTo, bak = Path.Combine(P("setupBackup"), DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            foreach (var f in Files())
             {
-                string a = Path.Combine(Src, f), b = Path.Combine(AppDir, f);
+                string a = Path.Combine(from, f), b = Path.Combine(to, f);
                 if (!File.Exists(a)) continue;
                 if (File.Exists(b) && TextHash(a) == TextHash(b)) continue;
-                if (File.Exists(b)) { Directory.CreateDirectory(bak); File.Copy(b, Path.Combine(bak, f), true); }
-                File.Copy(a, b, true); log("  copied " + f + (File.Exists(Path.Combine(bak, f)) ? " (old copy saved in " + bak + ")" : ""));
+                bool saved = false;
+                if (File.Exists(b)) { Directory.CreateDirectory(bak); File.Copy(b, Path.Combine(bak, f), true); saved = true; }
+                File.Copy(a, b, true); log("  copied " + f + (saved ? " (old copy saved in " + bak + ")" : ""));
             }
             log("  files done");
         }
         public static void BuildExe(Action<string> log)
         {
-            string build = Path.Combine(Src, "csharp", "build.ps1");
+            var ex = Mf.D(Setup, "exe"); string build = Mf.X(Mf.S(ex, "build")), outDir = Mf.X(Mf.S(ex, "buildOut"));
             if (!File.Exists(build)) { log("  build script not found: " + build); return; }
-            log("  " + H.RunShow("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + H.Quote(build) + " -Out " + H.Quote(AppDir)));
+            log("  " + H.RunShow("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + H.Quote(build) + " -Out " + H.Quote(outDir)));
         }
         public static void InstallTasks(Action<string> log)
         {
-            string ins = Path.Combine(AppDir, "Install-TrackerFeed.ps1");
+            string ins = P("installScript");
             if (!File.Exists(ins)) { log("  not found: " + ins + " (copy the app files first)"); return; }
-            Process.Start("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -NoExit -File " + H.Quote(ins) + " -UseExe -DataDir " + H.Quote(Cfg.GT));
-            log("  opened a visible PowerShell window running Install-TrackerFeed.ps1 -UseExe; check its output, then press Check again");
+            Process.Start("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -NoExit -File " + H.Quote(ins) + " " + P("installArgs"));
+            log("  opened a visible PowerShell window running the install script; check its output, then press Check again");
         }
 
         // ---------- Reset ----------
-        public static string BackupRoot { get { return Path.Combine(Cfg.Share, "host", "health", "reset-backup"); } }
+        public static string BackupRoot { get { return P("resetBackup"); } }
         public static List<ResetItem> ResetItems(bool includeBackup)
         {
             var l = new List<ResetItem>();
-            foreach (var n in new[] { FeedTask, DogTask }) { var f = H.TaskInfo(n); l.Add(new ResetItem("task", n, f == null ? "not found / not visible" : "state " + f[3], 0)); }
-            if (includeBackup) { var f = H.TaskInfo(BackupTask); l.Add(new ResetItem("task", BackupTask, f == null ? "not visible (needs administrator)" : "state " + f[3], 0)); }
-            int me = Process.GetCurrentProcess().Id;
-            foreach (var n in new[] { "FpTrackerFeed", "fp-scan-copy", "fp-scan-copy-BACKGROUND-TEST" })
-                foreach (var p in Process.GetProcessesByName(n)) if (p.Id != me) l.Add(new ResetItem("proc", n + ".exe", "running", p.Id));
-            try
+            foreach (var t in Mf.L(ResetCfg, "tasks"))
             {
-                using (var s = new ManagementObjectSearcher("SELECT ProcessId, Name, CommandLine FROM Win32_Process WHERE Name='powershell.exe' OR Name='pwsh.exe'"))
-                    foreach (ManagementObject o in s.Get())
-                    {
-                        string cl = Convert.ToString(o["CommandLine"]); int pid = Convert.ToInt32(o["ProcessId"]);
-                        if (pid == me || cl == "") continue;
-                        if (Regex.IsMatch(cl, @"Update-Trackers\.ps1.*-Watch|PrintRelay\.ps1|ErpExplorer\.ps1|Check-TrackerFeed\.ps1|FP-Scan-Copier-(Window|Guard)\.ps1", RegexOptions.IgnoreCase))
-                            l.Add(new ResetItem("proc", "powershell: " + Regex.Match(cl, @"[\w\-]+\.ps1", RegexOptions.IgnoreCase).Value, "running", pid));
-                    }
+                bool dflt = Mf.B(t, "default"); if (!dflt && !includeBackup) continue;
+                string n = Mf.S(t, "name"); var f = H.TaskInfo(n);
+                l.Add(new ResetItem("task", n, f == null ? (dflt ? "not found / not visible" : "not visible (needs administrator)") : "state " + f[3], 0));
             }
-            catch (Exception) { }
+            int me = Process.GetCurrentProcess().Id;
+            foreach (var n in Mf.SL(ResetCfg, "processes"))
+                foreach (var p in Process.GetProcessesByName(n)) if (p.Id != me) l.Add(new ResetItem("proc", n + ".exe", "running", p.Id));
+            string pat = Mf.S(ResetCfg, "powershellPattern");
+            if (pat != "")
+                try
+                {
+                    using (var s = new ManagementObjectSearcher("SELECT ProcessId, Name, CommandLine FROM Win32_Process WHERE Name='powershell.exe' OR Name='pwsh.exe'"))
+                        foreach (ManagementObject o in s.Get())
+                        {
+                            string cl = Convert.ToString(o["CommandLine"]); int pid = Convert.ToInt32(o["ProcessId"]);
+                            if (pid == me || cl == "") continue;
+                            if (Regex.IsMatch(cl, pat, RegexOptions.IgnoreCase))
+                                l.Add(new ResetItem("proc", "powershell: " + Regex.Match(cl, @"[\w\-]+\.ps1", RegexOptions.IgnoreCase).Value, "running", pid));
+                        }
+                }
+                catch (Exception) { }
             return l;
         }
         // returns true if everything was removed; exports all task XML first and aborts (removing nothing) if any export fails

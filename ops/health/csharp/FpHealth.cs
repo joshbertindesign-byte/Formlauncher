@@ -48,13 +48,12 @@ namespace FpHealth
 
     static class Cfg
     {
-        public static string Share = @"C:\BavarianApps";
-        public static string Backups = @"C:\FPBackups";
-        public static string GT { get { return Path.Combine(Share, "GoalTracker"); } }
-        public static string DF { get { return Path.Combine(Share, "DataForms"); } }
+        public static string Share { get { return Mf.Var("share"); } }
+        public static string Backups { get { return Mf.Var("backups"); } }
+        public static string GT { get { return Mf.Var("goalTracker"); } }
+        public static string DF { get { return Mf.Var("dataForms"); } }
         public static bool PlatformAlarms = false;
     }
-
     static class H
     {
         public static Dictionary<string, object> Json(string p)
@@ -346,105 +345,6 @@ namespace FpHealth
         }
     }
 
-    static class Model
-    {
-        public static List<Row> Build()
-        {
-            string gt = Cfg.GT, app = Path.Combine(gt, "app"), df = Cfg.DF, sc = Path.Combine(Cfg.Share, "terminal-data", "Scanner");
-            string tFeed = "FP Tracker Feed - at sign-in", tDog = "FP Tracker Feed - watchdog";
-            var rows = new List<Row>();
-            Row r;
-
-            r = new Row("A1", "Host programs", "Tracker feed", Checks.Feed);
-            r.Cmds.Add(new Cmd("Open feed log", "open", Path.Combine(gt, "feed-log.txt"), false));
-            r.Cmds.Add(new Cmd("Open GoalTracker folder", "folder", gt, false));
-            r.Cmds.Add(new Cmd("Start (run the sign-in task)", "taskrun", tFeed, true));
-            r.Cmds.Add(new Cmd("Restart (stop, then start)", "restartfeed", tFeed, true));
-            r.Cmds.Add(new Cmd("Stop the feed", "kill", "FpTrackerFeed", true));
-            rows.Add(r);
-            r = new Row("A11", "Host programs", "ERP read-only SQL", Checks.Erp);
-            r.Cmds.Add(new Cmd("Open outage history", "open", Path.Combine(gt, "outage-history.jsonl"), false));
-            rows.Add(r);
-            r = new Row("A2", "Host programs", "Task: feed at sign-in", Checks.FeedTask);
-            r.Cmds.Add(new Cmd("Run now", "taskrun", tFeed, true));
-            r.Cmds.Add(new Cmd("End task", "taskend", tFeed, true));
-            rows.Add(r);
-            r = new Row("A3", "Host programs", "Task: feed watchdog", Checks.Watchdog);
-            r.Cmds.Add(new Cmd("Run now", "taskrun", tDog, true));
-            r.Cmds.Add(new Cmd("Disable the task", "taskdisable", tDog, true));
-            r.Cmds.Add(new Cmd("Enable the task", "taskenable", tDog, true));
-            r.Cmds.Add(new Cmd("Open watchdog script", "open", Path.Combine(app, "Check-TrackerFeed.ps1"), false));
-            rows.Add(r);
-            r = new Row("A5", "Host programs", "Week report", Checks.WeekReport);
-            r.Cmds.Add(new Cmd("Run now (visible window)", "script", Path.Combine(app, "Write-WeekReport.ps1"), true, "-DataDir " + H.Quote(gt)));
-            r.Cmds.Add(new Cmd("Open reports folder", "folder", Path.Combine(gt, "week-reports"), false));
-            rows.Add(r);
-            r = new Row("A6", "Host programs", "W/S parts watcher", Checks.Ws);
-            r.Cmds.Add(new Cmd("Run now (visible window)", "script", Path.Combine(app, "Watch-WsParts.ps1"), true, "-DataDir " + H.Quote(gt)));
-            r.Cmds.Add(new Cmd("Open watcher log", "open", Path.Combine(gt, "ws-watch-log.txt"), false));
-            rows.Add(r);
-            r = new Row("A7", "Host programs", "Nightly backup (02:00)", Checks.Backup);
-            r.Cmds.Add(new Cmd("Run backup now (visible window)", "script", Path.Combine(Cfg.Share, "host\\backup\\backup-fp.ps1"), true));
-            r.Cmds.Add(new Cmd("Open backup history", "open", Path.Combine(Cfg.Backups, "backup-history.txt"), false));
-            r.Cmds.Add(new Cmd("Open last backup log", "open", Path.Combine(Cfg.Backups, "last-backup.log"), false));
-            r.Cmds.Add(new Cmd("Open backups folder", "folder", Cfg.Backups, false));
-            rows.Add(r);
-            r = new Row("A8", "Host programs", "Platform on the share", Checks.PlatformVersion);
-            r.Cmds.Add(new Cmd("Open launch page folder", "folder", df, false));
-            rows.Add(r);
-            r = new Row("A10", "Host programs", "Tracker pages", Checks.Pages);
-            r.Cmds.Add(new Cmd("Open tracker folder", "folder", gt, false));
-            rows.Add(r);
-            r = new Row("B9", "Host programs", "Needs and goals data", Checks.Needs);
-            r.Cmds.Add(new Cmd("Open GoalTracker folder", "folder", gt, false));
-            rows.Add(r);
-            r = new Row("A12", "Host programs", "ERP endpoint watcher", delegate { return new Result(St.Grey, "not built yet", null); });
-            rows.Add(r);
-
-            r = new Row("D1", "This PC", "Free memory", Checks.Ram); rows.Add(r);
-            r = new Row("D2", "This PC", "Disk space", Checks.Disk); rows.Add(r);
-            r = new Row("D3", "This PC", "Uptime", Checks.Uptime); rows.Add(r);
-            r = new Row("D4", "This PC", "Share folder / host\\", Checks.ShareReach);
-            r.Cmds.Add(new Cmd("Open share folder", "folder", Cfg.Share, false));
-            r.Cmds.Add(new Cmd("Open host\\ folder", "folder", Path.Combine(Cfg.Share, "host"), false));
-            rows.Add(r);
-            r = new Row("D5", "This PC", "Endpoint security", Checks.Security); rows.Add(r);
-
-            r = new Row("C1", "Other PCs and terminals", "Scan PC copier", Checks.ScanCopier);
-            r.Cmds.Add(new Cmd("Open copier state folder", "folder", Path.Combine(sc, "_state"), false));
-            r.Cmds.Add(new Cmd("Open copier folder", "folder", Path.Combine(Cfg.Share, "FpScanCopy"), false));
-            rows.Add(r);
-            r = new Row("C2", "Other PCs and terminals", "Scan export (vendor)", Checks.ScanExport);
-            r.Cmds.Add(new Cmd("Open state folder", "folder", Path.Combine(sc, "_state"), false));
-            rows.Add(r);
-            r = new Row("C3", "Other PCs and terminals", "Scan files", Checks.ScanFiles);
-            r.Cmds.Add(new Cmd("Open scan folder", "folder", sc, false));
-            rows.Add(r);
-            r = new Row("C6", "Other PCs and terminals", "Print relay (reserved)", delegate { return new Result(St.Grey, "not started", null); });
-            r.Cmds.Add(new Cmd("Open print-relay folder", "folder", Path.Combine(Cfg.Share, "print-relay"), false));
-            rows.Add(r);
-            r = new Row("C4", "Other PCs and terminals", "RackLogger", delegate { return Checks.GreyFile(Path.Combine(Cfg.Share, "terminal-data", "rack-logger", "heartbeat_PRODUCTION.json"), "retired? (owner to confirm)"); });
-            r.Cmds.Add(new Cmd("Open rack-logger folder", "folder", Path.Combine(Cfg.Share, "terminal-data", "rack-logger"), false));
-            rows.Add(r);
-            r = new Row("C5", "Other PCs and terminals", "ERP PC heartbeat", delegate { return Checks.GreyFile(Path.Combine(Cfg.Share, "_heartbeat_PRODUCTION.txt"), "retired? (owner to confirm)"); });
-            rows.Add(r);
-            r = new Row("C7", "Other PCs and terminals", "ERP explorer tool", delegate { return new Result(St.Grey, "manual tool, no status", null); });
-            r.Cmds.Add(new Cmd("Open tool folder", "folder", Path.Combine(Cfg.Share, "ErpExplorerWork"), false));
-            rows.Add(r);
-
-            r = new Row("B1", "Platform streams (grey = not in use)", "Terminal heartbeats", Checks.Terminals); r.Platform = true;
-            r.Cmds.Add(new Cmd("Open _terminals folder", "folder", Path.Combine(df, "_terminals"), false)); rows.Add(r);
-            r = new Row("B2", "Platform streams (grey = not in use)", "Terminal stats", delegate { return Checks.NewestIn("_stats", "newest stats file"); }); r.Platform = true; rows.Add(r);
-            r = new Row("B3", "Platform streams (grey = not in use)", "Clock probes", delegate { return Checks.NewestIn("_clock", "newest clock probe"); }); r.Platform = true; rows.Add(r);
-            r = new Row("B4", "Platform streams (grey = not in use)", "Platform health check", Checks.PlatformHealth); r.Platform = true;
-            r.Cmds.Add(new Cmd("Open _health folder", "folder", Path.Combine(df, "_health"), false)); rows.Add(r);
-            r = new Row("B8", "Platform streams (grey = not in use)", "Inbox / outbox queues", Checks.Queues); r.Platform = true; rows.Add(r);
-            r = new Row("B6", "Platform streams (grey = not in use)", "Rack notes from trackers", Checks.RackNotes);
-            r.Cmds.Add(new Cmd("Open rack-notes folder", "folder", Path.Combine(df, "data", "rack-notes"), false)); rows.Add(r);
-            return rows;
-        }
-    }
-
     class RowControl : Control
     {
         public Row Row; public Button More; public Font Bold;
@@ -501,12 +401,12 @@ namespace FpHealth
 
         public MainForm(int w, int h)
         {
-            Text = "Systems health - BP-QC-TX (read-only status; commands ask first)";
+            Text = "Systems health - read-only status; commands ask first   [manifest: " + Mf.Source + "]";
             StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(w, h); MinimumSize = new Size(900, 520);
             float fs = h >= 900 ? 11f : (h >= 700 ? 9.5f : 9f);
             fNorm = new Font("Segoe UI", fs); fBold = new Font("Segoe UI", fs, FontStyle.Bold); fHead = new Font("Segoe UI", fs, FontStyle.Bold);
             Font = fNorm; BackColor = Color.White;
-            rows = Model.Build();
+            rows = ManifestModel.Build();
 
             var top = new Panel(); top.Dock = DockStyle.Top; top.Height = (int)(fs * 3.1);
             var bRef = new Button(); bRef.Text = "Refresh now"; bRef.AutoSize = true; bRef.Location = new Point(6, 4); bRef.Click += delegate { Refresh(); };
@@ -532,7 +432,7 @@ namespace FpHealth
             Controls.Add(tc); Controls.Add(log);
 
             int rh = (int)(fs * 2.35);
-            string[] leftGroups = { "Host programs", "This PC" };
+            var leftGroups = Mf.SL(Mf.D(Mf.Root, "ui"), "leftGroups");
             foreach (var grp in rows.Select(x => x.Group).Distinct())
             {
                 var panel = leftGroups.Contains(grp) ? left : right;
@@ -655,20 +555,22 @@ namespace FpHealth
         [STAThread]
         static int Main(string[] args)
         {
-            bool dump = false, plan = false; int tab = 0; string shot = null; int w = 1280, h = 720;
+            string manifest = null; var over = new Dictionary<string, string>(); bool dump = false, plan = false; int tab = 0; string shot = null; int w = 1280, h = 720;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
-                if (a == "--share" && i + 1 < args.Length) Cfg.Share = args[++i];
-                else if (a == "--backups" && i + 1 < args.Length) Cfg.Backups = args[++i];
+                if (a == "--share" && i + 1 < args.Length) over["share"] = args[++i];
+                else if (a == "--backups" && i + 1 < args.Length) over["backups"] = args[++i];
                 else if (a == "--dump") dump = true;
                 else if (a == "--platform-alarms") Cfg.PlatformAlarms = true;
-                else if (a == "--repo" && i + 1 < args.Length) Ops.Repo = args[++i];
+                else if (a == "--repo" && i + 1 < args.Length) over["repo"] = args[++i];
+                else if (a == "--manifest" && i + 1 < args.Length) manifest = args[++i];
                 else if (a == "--plan") plan = true;
                 else if (a == "--tab" && i + 1 < args.Length) tab = int.Parse(args[++i]);
                 else if (a == "--shot" && i + 1 < args.Length) shot = args[++i];
                 else if (a == "--size" && i + 1 < args.Length) { var m = Regex.Match(args[++i], @"^(\d+)x(\d+)$"); if (m.Success) { w = int.Parse(m.Groups[1].Value); h = int.Parse(m.Groups[2].Value); } }
             }
+            try { Mf.Load(manifest, over); } catch (Exception ex) { MessageBox.Show("Cannot read the host manifest: " + ex.Message, "Systems health", MessageBoxButtons.OK, MessageBoxIcon.Error); return 2; }
             Application.EnableVisualStyles();
             var f = new MainForm(w, h);
             if (plan)
