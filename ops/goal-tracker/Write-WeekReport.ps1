@@ -53,16 +53,16 @@ foreach ($ws in $weeks.Keys) {
   $keys = [ordered]@{}
   foreach ($n in $needs) {
     $k = (N $n.number) + '|' + (N $n.length) + '|' + (N $n.colour)
-    if (-not $keys.Contains($k)) { $keys[$k] = [pscustomobject]@{ number = T $n.number; alias = T $n.displayName; cut = T $n.cutTo; length = T $n.length; colour = T $n.colour; lines = @(); setup = @(); target = 0.0; ongoing = $false; trial = [bool]$n.trial } }
+    if (-not $keys.Contains($k)) { $keys[$k] = [pscustomobject]@{ number = T $n.number; alias = T $n.displayName; cut = T $n.cutTo; length = T $n.length; colour = T $n.colour; lines = @(); setup = @(); strip = T $n.weatherstrip; target = 0.0; ongoing = $false; trial = [bool]$n.trial } }
     $g = $keys[$k]; if ((T $n.line) -and $g.lines -notcontains (T $n.line)) { $g.lines += (T $n.line) }
     if ($null -ne $n.racks -and (T $n.racks) -ne '') { $g.target += [double]$n.racks } else { $g.ongoing = $true }
-    if (-not $g.alias) { $g.alias = T $n.displayName }; if (-not $g.cut) { $g.cut = T $n.cutTo }
+    if (-not $g.strip) { $g.strip = T $n.weatherstrip }; if (-not $g.alias) { $g.alias = T $n.displayName }; if (-not $g.cut) { $g.cut = T $n.cutTo }
     $s = Set-Up $needs $n $k; if ($s -and $g.setup -notcontains $s) { $g.setup += $s }
   }
   $unfinished = @(); $ongoing = @()
   foreach ($k in $keys.Keys) {
     $g = $keys[$k]; $made = @($wr | Where-Object { $_.key -eq $k }).Count
-    $row = [ordered]@{ number = $g.number; alias = $g.alias; cut = $g.cut; length = $g.length; colour = $g.colour; lines = ($g.lines -join ', '); setup = ($g.setup -join '; '); target = $g.target; made = $made; remaining = [Math]::Max(0, $g.target - $made); trial = $g.trial }
+    $row = [ordered]@{ number = $g.number; alias = $g.alias; cut = $g.cut; strip = $g.strip; length = $g.length; colour = $g.colour; lines = ($g.lines -join ', '); setup = ($g.setup -join '; '); target = $g.target; made = $made; remaining = [Math]::Max(0, $g.target - $made); trial = $g.trial }
     if ($g.ongoing) { $ongoing += [pscustomobject]$row } elseif ($made -lt $g.target) { $unfinished += [pscustomobject]$row }
   }
   $orph = @($wr | Where-Object { -not $keys.Contains($_.key) } | Group-Object key | ForEach-Object { $l = $_.Group | Sort-Object at | Select-Object -Last 1; [pscustomobject]@{ number = $l.number; name = ''; length = $l.length; colour = $l.colour; racks = $_.Count; last = $l.at.ToString('ddd h:mm tt', $us) } } | Sort-Object racks -Descending)

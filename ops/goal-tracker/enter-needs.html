@@ -28,7 +28,7 @@
   tr.grp td{background:#e9f0f8;border-top:3px solid var(--g);padding:6px 8px;border-left:6px solid var(--g)} .gsum{margin-top:3px}
   .addc{border-left:6px solid #1f7a3d;background:#f6fbf7} .addc .bar label{display:inline-flex;gap:5px;align-items:center} .addc select.line{width:92px} .addc .days label{display:inline-flex;flex-direction:column;align-items:center;font-size:11px;margin-right:3px;color:#52606f} #lineCounts{margin:8px 0}
   .fl{display:inline-flex;align-items:center;gap:4px;vertical-align:middle} .fl .fcol{display:inline-flex;flex-direction:column;gap:3px} .fl i.c{display:block;width:18px;height:8px;background:#1f4e79;border-radius:2px} .fl i.r{display:block;width:18px;height:8px;border:2px solid #1f7a3d;background:#e6f4ea;border-radius:2px;box-sizing:content-box;margin:-2px 0} .fl .a{font-size:12px;color:#52606f;line-height:1}
-  .rkb{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfe3d6;border-radius:6px;padding:3px 8px;margin:2px 8px 2px 0;background:#fff;font-size:13px} select.cn,select.rkn{width:auto;padding:3px 4px}
+  .rkb{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfe3d6;border-radius:6px;padding:3px 8px;margin:2px 8px 2px 0;background:#fff;font-size:13px} select.cn,select.rkn{width:auto;padding:3px 4px} input.ws{width:130px}
   button.fp{padding:3px 7px;margin-right:4px;background:#fff} button.fp.on{border-color:#1f7a3d;background:#e6f4ea;box-shadow:0 0 0 1px #1f7a3d inset} .fpl{font-size:11px;color:#52606f;margin-right:5px}
   tr.ing td:first-child{border-left:6px solid var(--g)} tr.ing td{background:#fafcfe}
 </style></head>
@@ -58,7 +58,7 @@
     <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
   </div>
 </main>
-<datalist id="partList"></datalist>
+<datalist id="partList"></datalist><datalist id="stripList"></datalist>
 <script>
 'use strict';
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -82,7 +82,7 @@ function loadProfiles(obj) {
     const dl = $('partList'); dl.innerHTML = obj.profiles.filter(p => p.active).map(p => '<option value="' + esc(p.number) + '">' + esc(p.name) + '</option>').join('');
   }
 }
-function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', displayName: n.displayName || '', cutTo: n.cutTo || '', cuts: n.cuts == null ? 1 : n.cuts, rackSlots: n.rackSlots == null ? '' : n.rackSlots, toRack: Array.isArray(n.toRack) ? n.toRack.slice() : null, _into: n.into, _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note','displayName','cutTo','cuts','into','rackSlots','toRack','_into'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
+function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', displayName: n.displayName || '', cutTo: n.cutTo || '', cuts: n.cuts == null ? 1 : n.cuts, rackSlots: n.rackSlots == null ? '' : n.rackSlots, toRack: Array.isArray(n.toRack) ? n.toRack.slice() : null, weatherstrip: n.weatherstrip || '', _into: n.into, _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note','displayName','cutTo','cuts','into','rackSlots','toRack','weatherstrip','_into'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
 function loadSchedule(doc) {
   state.doc = doc || {};
   const thisMon = iso(mondayOf(new Date()));
@@ -101,6 +101,7 @@ function buildDoc() {
     if (r.displayName.trim()) o.displayName = r.displayName.trim(); if (r.cutTo.trim()) o.cutTo = r.cutTo.trim();
     // the set-up the planner intends: cuts on this die, the racks on the line (run), and which rack each cut goes to; into = how many racks this die fills (kept for the trackers)
     if (cutsOf(r) > 1) o.cuts = cutsOf(r); const nR = runSlots(rows, r); if (nR > 1) { o.rackSlots = nR; o.toRack = toRackOf(r); } if (intoOf(r) > 1) o.into = intoOf(r);
+    const ws = runStrip(rows, r); if (ws) o.weatherstrip = ws;   // weatherstripping type of the need (the run)
     return Object.assign(o, r._extra || {}); };
   doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
   doc.weekStart = state.weeks.this.weekStart; doc.needs = state.weeks.this.rows.map(r => strip(r, state.weeks.this.rows));
@@ -114,6 +115,7 @@ const toInt = (v, lo, hi, d) => { const s = String(v == null ? '' : v).trim(), n
 const cutsOf = r => toInt(r.cuts, 1, 6, 1);
 const slotsOf = r => toInt(r.rackSlots, 1, 99, 1);
 const runOf = (rows, r) => rows.filter(x => x.line === r.line && String(x.priority).trim() === String(r.priority).trim());
+const runStrip = (rows, r) => { const x = runOf(rows, r).concat([r]).find(y => String(y.weatherstrip || '').trim()); return x ? String(x.weatherstrip).trim() : ''; };
 const runSlots = (rows, r) => Math.max.apply(null, runOf(rows, r).concat([r]).map(slotsOf));
 const toRackOf = r => { const a = Array.isArray(r.toRack) ? r.toRack : [], out = []; for (let i = 0; i < cutsOf(r); i++) out.push(toInt(a[i], 1, 99, 1)); return out; };
 const intoOf = r => new Set(toRackOf(r)).size;
@@ -203,7 +205,7 @@ function draw() {
       const members = order.filter(j => (wk.rows[j].line || '') === key).map(j => wk.rows[j]), errs = members.filter(m => check(m, wk.rows).e.length).length;
       const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) + ' racks' : ' ongoing');
       const tiers = []; members.forEach(m => { const t = tiers.find(x => x.p === pri(m)); if (t) t.m.push(m); else tiers.push({ p: pri(m), m: [m] }); });
-      const summary = tiers.map(t => '<b>Order ' + (t.p === 999 ? '?' : t.p) + '</b>: ' + t.m.map(one).join(' + ') + '<div style="margin:2px 0 4px 10px">' + rackPreview(t.m, runSlots(wk.rows, t.m[0])) + '</div>').join('');      const tiersTxt = ' &middot; ' + members.length + (members.length === 1 ? ' die' : ' dies');
+      const summary = tiers.map(t => '<b>Order ' + (t.p === 999 ? '?' : t.p) + '</b>' + (runStrip(wk.rows, t.m[0]) ? ' <span class="small">[' + esc(runStrip(wk.rows, t.m[0])) + ']</span>' : '') + ': ' + t.m.map(one).join(' + ') + '<div style="margin:2px 0 4px 10px">' + rackPreview(t.m, runSlots(wk.rows, t.m[0])) + '</div>').join('');      const tiersTxt = ' &middot; ' + members.length + (members.length === 1 ? ' die' : ' dies');
       const h = document.createElement('tr'); h.className = 'grp'; h.dataset.line = key; h.style.setProperty('--g', hue);
       h.innerHTML = '<td colspan="9"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + tiers.length + (tiers.length === 1 ? ' need' : ' needs') + tiersTxt + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + '<div class="small gsum">' + summary + '</div>' + '</td>';
       tb.appendChild(h);
@@ -230,6 +232,7 @@ function draw() {
     sub.innerHTML = '<td></td><td colspan="8"><div class="subline"><label title="A test / trial row: part, length and colour are typed freely and not checked against the ERP"><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '> Test</label>'
       + '<span style="white-space:nowrap">Cuts <select class="cn" data-f="cuts">' + [1, 2, 3, 4, 5, 6].map(n => '<option' + (n === cutsOf(r) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></span>'
       + '<span style="white-space:nowrap" title="Which rack each cut of this die fills. A rack holds one profile.">to ' + toRackOf(r).map((k, ci) => '<select class="rkn" data-f="toRack" data-ci="' + ci + '">' + rackOpts(runSlots(wk.rows, r), k) + '</select>').join(' ') + '</span>'
+      + '<span style="white-space:nowrap" title="The weatherstripping type of this need (all dies of the run share it)">Weatherstrip <input class="ws" data-f="weatherstrip" list="stripList" value="' + esc(runStrip(wk.rows, r)) + '"></span>'
       + '<span style="white-space:nowrap" title="How many racks this line fills at the same time on this run (all dies of the run share it)">Racks on this line <input class="cnt" data-f="rackSlots" inputmode="numeric" value="' + esc(runSlots(wk.rows, r)) + '"></span>'
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
@@ -245,6 +248,7 @@ function draw() {
   else $('goalNote').textContent = 'Next week\'s needs become this week\'s by themselves when its Monday arrives.';
   const per = {}; wk.rows.forEach(r => { const k = r.line || 'No line yet'; (per[k] = per[k] || new Set()).add(String(r.priority).trim()); });
   const pk = Object.keys(per).sort(); $('lineCounts').innerHTML = pk.length ? '<b>Needs per line:</b> ' + pk.map(k => esc(k) + ' <b>' + per[k].size + '</b>').join(' &nbsp;&middot;&nbsp; ') + ' &nbsp;(a need is one run on a line: its dies and cuts count once)' : '';
+  const used = new Set(); ['this', 'next'].forEach(k => state.weeks[k].rows.forEach(r => { if (String(r.weatherstrip || '').trim()) used.add(String(r.weatherstrip).trim()); })); $('stripList').innerHTML = Array.from(used).sort().map(v => '<option value="' + esc(v) + '">').join('');
   drawDraft();
   const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0;
   $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : (state.dirty ? 'Unsaved changes.' : '');
@@ -253,11 +257,11 @@ function status(kind, text) { $('status').innerHTML = text ? '<div class="status
 
 // ---------- the new-need form (top): fill it in, press Add, and the need moves to its line below ----------
 const newDie = rack => ({ number: '', displayName: '', length: '', cutTo: '', colour: '', racks: '', cuts: 1, toRack: [rack || 1] });
-state.draft = { slots: 1, line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(1)] };
+state.draft = { strip: '', slots: 1, line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(1)] };
 function nextOrder(line) { const ps = state.weeks[state.cur].rows.filter(r => r.line === line).map(r => /^[1-9]\d*$/.test(String(r.priority)) ? +r.priority : 0); return ps.length ? Math.max.apply(null, ps) + 1 : 1; }
 function draftRows() {   // the dies as rows; die 2 and later take die 1's colour when left empty (a line runs one colour; each die has its own length)
   const d = state.draft, first = d.dies[0];
-  return d.dies.map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length, colour: x.colour || first.colour, racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, toRack: toRackOf(x), rackSlots: d.slots }));
+  return d.dies.map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length, colour: x.colour || first.colour, racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, toRack: toRackOf(x), rackSlots: d.slots, weatherstrip: d.strip }));
 }
 function draftProblems() {
   const d = state.draft, rows = draftRows(), all = state.weeks[state.cur].rows.concat(rows), e = [], w = [];
@@ -276,6 +280,7 @@ function drawDraft() {
     + '<label title="Order on the line: 1 runs first. A number already used on this line adds these dies to that run.">Order <input class="num" data-k="order" inputmode="numeric" value="' + esc(d.order) + '"></label>'
     + '<span class="days">' + DAYS.map(x => '<label>' + x.slice(0, 2) + '<input type="checkbox" data-dd="' + x + '"' + (d.days.includes(x) ? ' checked' : '') + '></label>').join('') + '</span>'
     + '<label title="A test / trial: part, length and colour are typed freely"><input type="checkbox" data-k="trial"' + (d.trial ? ' checked' : '') + '> Test</label>'
+    + '<label title="The weatherstripping type of this need">Weatherstrip <input class="ws" data-k="strip" list="stripList" placeholder="type" value="' + esc(d.strip) + '"></label>'
     + '<input class="note" data-k="note" placeholder="note" style="max-width:260px" value="' + esc(d.note) + '"></div>'
     + '<div style="margin:8px 0 4px"><b>1. Racks to make on this line</b> <input class="num" data-k="slots" inputmode="numeric" value="' + esc(d.slots) + '" title="How many racks are filling at the same time on this line. Any number."> <span class="small">filling at the same time</span></div>'
     + '<div style="margin:0 0 8px 14px">' + rackPreview(draftRows(), nSl) + '</div>'
@@ -295,7 +300,7 @@ function drawDraft() {
   h += '</tbody></table><div id="draftMsg"></div><div class="bar"><button id="btnAddDie">+ Add die</button>' + (d.dies.length > 1 ? '<button id="btnDelDie">Remove last die</button>' : '') + '<button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span class="small">Colour left empty on die 2 and later copies die 1; each die has its own length. A rack holds one profile.</span></div>';
   $('addCard').innerHTML = h; draftStatus();
 }
-function resetDraft() { const d = state.draft; d.dies = [newDie(1)]; d.slots = 1; d.note = ''; d.trial = false; d.orderTouched = false; d.order = d.line ? nextOrder(d.line) : ''; }
+function resetDraft() { const d = state.draft; d.dies = [newDie(1)]; d.slots = 1; d.note = ''; d.trial = false; d.orderTouched = false; d.strip = ''; d.order = d.line ? nextOrder(d.line) : ''; }
 $('addCard').addEventListener('input', ev => {
   const t = ev.target, d = state.draft;
   if (t.dataset.dd) d.days = t.checked ? d.days.concat(t.dataset.dd) : d.days.filter(x => x !== t.dataset.dd);
@@ -329,6 +334,7 @@ $('rows').addEventListener('input', ev => {
   else if (t.dataset.f === 'trial') r.trial = t.checked;
   else if (t.dataset.f === 'cuts') { r.cuts = +t.value; r.toRack = toRackOf(r); }
   else if (t.dataset.f === 'toRack') { const a = toRackOf(r); a[+t.dataset.ci] = +t.value; r.toRack = a; }
+  else if (t.dataset.f === 'weatherstrip') { runOf(state.weeks[state.cur].rows, r).forEach(x => { x.weatherstrip = t.value; }); }
   else if (t.dataset.f === 'rackSlots') { runOf(state.weeks[state.cur].rows, r).forEach(x => { x.rackSlots = t.value; }); }
   else if (t.dataset.f) { r[t.dataset.f] = t.value; if (t.dataset.f === 'number' && !r.trial) { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) r.length = p.lengths[0]; if (p.colours.length === 1) r.colour = p.colours[0]; } } }
   state.dirty = true; softCheck();   // while typing only the Save button and the note under the table update
@@ -367,7 +373,7 @@ async function showLastWeek(dir) {
     for await (const [name] of rd.entries()) { const m = /^week-(\d{4}-\d{2}-\d{2})\.json$/.exec(name); if (m && m[1] < monIso) names.push(name); }
     if (!names.length) { box.innerHTML = '<b>Last week</b><div class="small">No saved week report yet (the feed writes one while a week runs, so the first one appears after a full week).</div>'; box.style.display = 'block'; return; }
     names.sort(); const rep = await readJson(rd, names[names.length - 1]); if (!rep) return;
-    const nm = x => esc(x.alias || x.number) + (x.alias ? ' <span class="small">(ERP ' + esc(x.number) + ')</span>' : '') + ' ' + esc(x.cut || x.length) + ' ' + esc(x.colour);
+    const nm = x => esc(x.alias || x.number) + (x.alias ? ' <span class="small">(ERP ' + esc(x.number) + ')</span>' : '') + ' ' + esc(x.cut || x.length) + ' ' + esc(x.colour) + (x.strip ? ' <span class="small">[' + esc(x.strip) + ']</span>' : '');
     const un = rep.unfinished || [], orp = rep.orphaned || [];
     let h = '<div class="bar" style="margin:0 0 6px"><b>Last week (week of ' + esc(rep.weekStart) + (rep.sample ? ', SAMPLE data' : '') + '): ' + un.length + ' unfinished goal' + (un.length === 1 ? '' : 's') + ', ' + orp.reduce((a, x) => a + (x.racks || 0), 0) + ' orphaned rack' + (orp.reduce((a, x) => a + (x.racks || 0), 0) === 1 ? '' : 's') + '</b><span class="sp" style="flex:1"></span><button class="xs" id="btnHideLast">Hide</button></div>';
     h += '<div class="small" style="margin-bottom:4px">' + (rep.final ? 'Final report' : 'Report so far (the week was not closed yet)') + ', written ' + esc(String(rep.generated || '').replace('T', ' ').slice(0, 16)) + '; the week ran to ' + esc(String(rep.end || '').replace('T', ' ').slice(0, 16)) + '. ' + (rep.warning ? '<b style="color:#b3261e">' + esc(rep.warning) + '</b> ' : '') + 'Carry anything still needed into this week\'s needs.</div>';
