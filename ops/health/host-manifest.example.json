@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 1,
+  "host": { "name": "BP-QC-TX", "user": "{HOSTUSER}", "note": "account the tasks run as; filled in at setup, never stored with a password" },
+  "roots": {
+    "share": "C:\\BavarianApps",
+    "goalTracker": "{share}\\GoalTracker",
+    "hostTools": "{share}\\host",
+    "backups": "C:\\FPBackups",
+    "kit": "{share}\\host\\kit",
+    "kitNote": "a folder of the files Setup copies from; on the current host this is filled from the repo"
+  },
+  "share": { "name": "BavarianApps", "readWrite": ["terminal account"], "adminOnly": ["host"], "note": "created with commands shown first; needs administrator" },
+  "files": [
+    { "from": "kit\\goal-tracker\\*", "to": "{goalTracker}\\app", "compare": "text-hash", "backupOld": true },
+    { "from": "kit\\backup\\backup-fp.ps1", "to": "{hostTools}\\backup\\backup-fp.ps1", "compare": "text-hash", "backupOld": true }
+  ],
+  "tasks": [
+    { "name": "FP Tracker Feed - at sign-in", "run": "{goalTracker}\\app\\FpTrackerFeed.exe", "args": "--data-dir \"{goalTracker}\"", "trigger": "logon+30s", "priority": 4, "account": "{HOSTUSER}", "keepRunning": true },
+    { "name": "FP Tracker Feed - watchdog", "run": "powershell.exe", "args": "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{goalTracker}\\app\\Check-TrackerFeed.ps1\" -DataDir \"{goalTracker}\"", "trigger": "every 5 min + logon+2m", "priority": 4, "account": "{HOSTUSER}" },
+    { "name": "FormPlatformBackup", "run": "powershell", "args": "-ExecutionPolicy Bypass -File {hostTools}\\backup\\backup-fp.ps1", "trigger": "daily 02:00", "account": "{HOSTUSER}", "resetDefault": "excluded" }
+  ],
+  "power": { "sleep": "never", "hibernate": "off", "note": "the host slept over the weekend (Modern Standby); tasks need the user signed in" },
+  "secrets": [
+    { "name": "ERP read-only SQL login", "where": "%LOCALAPPDATA%\\FpErp\\connection.xml", "how": "entered by hand on this host; protected to this user and machine; never copied, never shown" }
+  ],
+  "data": [ "{share}\\DataForms\\data", "{goalTracker} (everything except app\\)", "{share}\\terminal-data", "{backups}" ],
+  "neverReset": [ "data", "{backups}", "ERP connection file", "repo clone", "FpHealth and host\\health" ],
+  "health": [
+    { "id": "A1", "name": "Tracker feed", "process": "FpTrackerFeed", "status": "{goalTracker}\\feed-status.json", "timeKey": "at", "green": 60, "amber": 180 },
+    { "id": "A7", "name": "Nightly backup", "status": "{backups}\\backup-status.json", "timeKey": "time", "green": 93600, "amber": 180000 }
+  ],
+  "cutover": [
+    "export old host state (read-only)",
+    "setup preview on new host",
+    "copy data old -> new, verify counts and hashes",
+    "reset old (tasks saved), setup new, all rows green",
+    "repoint terminals (list shown), keep old untouched until owner says"
+  ]
+}
