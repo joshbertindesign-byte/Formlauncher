@@ -8,8 +8,8 @@ Text check without a window:  FpHealth.exe --dump        Screenshot test:  FpHea
 
 STATUS 7 Dec 2026
 Built and tested in scratch only: row values checked against the live share (read-only); window fits 1366x768 and 1920x1080 without scrolling.
-NOT tested: clicking the command buttons (start/stop/restart/run now); this needs the owner at the keyboard.
-NOT deployed: the exe is not on the share. Waiting for IT's answer on compiled C# (see memory note on C# approval). Plan: copy to host\health, check it still exists a few minutes later, run once with the owner watching. If blocked: PowerShell fallback (not written yet; the checks in FpHealth.cs are plain file/task/process reads and map one to one).
+TESTED 7 Dec 12:25-12:30 by the owner on the host: deployed copy at host\health\FpHealth.exe ran (not blocked, survived the wait); open folder/log, run task now, and Restart (stop, kill, start) all worked and were logged; feed came back ok in under 10 s. Not yet tried: Stop the feed alone, task enable/disable, run-script buttons (week report, W/S, backup).
+DEPLOYED for testing at C:\BavarianApps\host\health\FpHealth.exe (owner ran Test-DeployHealth.ps1). Owner decided no IT answer is needed: we simply test it. Plan: copy to host\health, check it still exists a few minutes later, run once with the owner watching. If blocked: PowerShell fallback (not written yet; the checks in FpHealth.cs are plain file/task/process reads and map one to one).
 Deployed already (host\): backup\backup-fp.ps1 (task FormPlatformBackup runs it), backup\backup-settings.json, tools\drift-check.ps1, retired\.
 
 Files: INVENTORY.md (what is tracked), HOST-AUDIT-PROPOSAL.md (what moved), Apply-Batch[A-D].ps1 (the owner ran A-C; D prepared), ../tools/Sync-Host.ps1 (batch E).
