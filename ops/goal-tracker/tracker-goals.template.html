@@ -82,6 +82,29 @@
   .report table { font-size:14px; } .report th { text-align:left; font-size:11px; letter-spacing:.6px; text-transform:uppercase; color:var(--mute); border-bottom:2px solid #9fb0c4; padding:6px 8px; } .report td { padding:6px 8px; border-bottom:1px solid #e3eaf3; vertical-align:top; }
   .report td.n, .report th.n { text-align:right; font-variant-numeric:tabular-nums; } .report tr.tot td { font-weight:700; border-top:2px solid #9fb0c4; border-bottom:0; } .report .warn { background:#fff3d6; color:#7a4d00; padding:8px 12px; border-radius:8px; margin-bottom:12px; font-size:13px; }
   .report .lh td { background:#eef3f9; font-weight:700; }
+  /* ---- compact layout: fit the screen first, scroll last ---- */
+  .top { padding:5px 14px; gap:14px; flex-wrap:nowrap; } .top .ttl { white-space:nowrap; } .top h1 { display:inline; font-size:16px; font-weight:600; } .top .sub { display:inline; margin:0 0 0 10px; font-size:12px; }
+  .top .right { display:flex; align-items:center; gap:12px; font-size:12px; line-height:1.2; white-space:nowrap; } .top .pill { margin:0; font-size:10px; padding:2px 8px; }
+  .top .conn { margin:0; font-size:12px; padding:3px 12px; }
+  .modes { border-radius:8px; border:0; } .mode { font-size:14px; padding:5px 18px; }
+  #stale { padding:4px 14px; font-size:13px; }
+  .wrap { padding:8px 14px 10px; max-width:none; }
+  .card { margin-bottom:8px; border-radius:10px; } .card h2 { padding:6px 12px 2px; font-size:14px; } .card h2 small { font-size:11px; margin-left:6px; }
+  .opk { gap:8px; margin-bottom:8px; } .opk .k { padding:3px 14px; min-width:0; display:flex; align-items:baseline; gap:8px; border-radius:10px; } .opk .k b { display:inline; font-size:22px; } .opk .k span { font-size:11px; }
+  #v-op .opk .k b { font-size:28px; } #v-op .opk .k span { font-size:12px; }
+  #supLines, #opNeeds { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap:8px; align-items:start; margin-bottom:8px; } #supLines .more, #opNeeds .more, #supLines .card:only-child, #opNeeds .card:only-child { grid-column:1 / -1; }
+  .lcard { margin:0; } .lcard h2 { font-size:14px; }
+  .nrow { padding:3px 10px; grid-template-columns:minmax(110px,1.5fr) 100px minmax(40px,.7fr) 70px; gap:6px; border-bottom:1px solid #eef2f7; }
+  .nname b { font-size:14px; } .nname .chip { font-size:11px; padding:1px 7px; } .ncount { font-size:15px; } .ncount small { font-size:11px; } .nbar { height:8px; border-radius:4px; } .nbar i { border-radius:4px; } .pst { font-size:10px; padding:2px 7px; }
+  .nrow.big { padding:7px 14px; grid-template-columns:minmax(150px,1.5fr) 140px minmax(70px,1fr); } .nrow.big { padding:10px 16px; } .nrow.big .nname b { font-size:clamp(20px, 2.3vh, 28px); } .nrow.big .nname .chip { font-size:clamp(12px, 1.4vh, 16px); } .nrow.big .ncount { font-size:clamp(22px, 2.6vh, 32px); } .nrow.big .ncount small { font-size:clamp(12px, 1.4vh, 16px); } .nrow.big .nbar { height:14px; border-radius:7px; } .nrow.big .nbar i { border-radius:7px; }
+  .lsel { margin:0 0 8px; gap:6px; } .lsel span { font-size:12px; } .lbtn { font-size:14px; padding:4px 14px; border-width:1px; }
+  .cur h2 { font-size:13px; } .cur .none { padding:4px 12px 8px; font-size:13px; } .row { min-height:34px; } .row > div { padding:3px 6px; } .rhead { min-height:22px; } .rno { font-size:13px; } .rpart b { font-size:13px; } .row input, .row select { font-size:13px; padding:4px 6px; }
+  .tab { font-size:13px; padding:5px 14px; } .tab .n { font-size:11px; line-height:17px; min-width:18px; }
+  .rrow { padding:4px 12px; font-size:13px; } .rman { padding:2px 12px 6px; font-size:12px; } #manOp .rman { padding:2px 4px; } .more { padding:6px 12px; font-size:12px; } .reasons { padding:2px 12px 6px; }
+  .allok { padding:12px 14px; font-size:17px; }
+  @media (max-height: 820px) { .wrap { padding:6px 12px 6px; } .card { margin-bottom:6px; } .opk { margin-bottom:6px; } .opk .k { padding:1px 12px; } #v-op .opk .k b { font-size:24px; } .nrow { padding:2px 8px; } .nrow.big { padding:4px 12px; } .nrow.big .nname b { font-size:18px; } .nrow.big .ncount { font-size:20px; } .lcard h2 { padding:4px 10px 0; } .cur .none { padding:2px 12px 6px; } .lsel { margin-bottom:6px; } .foot { margin-top:6px; } }
+  body[data-mode=op] .foot { display:none; }
+  .repd summary { padding:5px 12px; font-size:13px; font-weight:600; cursor:pointer; color:#46586d; }
   @page { margin:12mm; }
   @media print {
     body { background:#fff; } .top, #stale, .bar2, .noprint, .foot, #v-op, #v-sup, .admctl { display:none !important; }
@@ -91,19 +114,19 @@
 </head>
 <body>
 <div class="top">
-  <div><h1 id="title">Goal Tracker</h1><div class="sub" id="sub"></div></div>
-  <div class="right"><div class="pill" id="pill" style="display:none">Sample goals &middot; demonstration</div><div id="last"></div><div id="gen"></div></div>
+  <div class="ttl"><h1 id="title">Goal Tracker</h1><span class="sub" id="sub"></span></div>
+  <div class="modes" id="modes"><button class="mode" type="button" data-mode="op">Operator</button><button class="mode" type="button" data-mode="sup">Supervisor</button><button class="mode" type="button" data-mode="adm">Admin</button></div>
+  <div class="right"><span class="pill" id="pill" style="display:none">Sample goals</span><span id="last"></span><span id="gen"></span><button class="conn" id="conn" type="button"></button></div>
 </div>
 <div id="stale"></div>
 <div class="wrap">
-  <div class="bar2"><div class="modes" id="modes"><button class="mode" type="button" data-mode="op">Operator</button><button class="mode" type="button" data-mode="sup">Supervisor</button><button class="mode" type="button" data-mode="adm">Admin</button></div><button class="conn" id="conn" type="button"></button></div>
   <div class="view" id="v-op">
     <div class="opk" id="opKpi"></div>
     <div class="card" id="repOp" style="display:none;border-left:6px solid #e29a1f"></div>
-    <div class="card" id="manOp" style="padding:4px 0"></div>
     <div class="card cur" id="cur"></div>
     <div class="lsel" id="lsel"></div>
     <div id="opNeeds"></div>
+    <div id="manOp"></div>
   </div>
   <div class="view" id="v-sup">
     <div class="opk" id="supKpi"></div>
@@ -197,6 +220,7 @@ function drawReprints(box, pendOnly) {
   });
   if (!pendOnly) h += manualBox();
   if (!pendOnly && !pend.length && !linked.length) h += '<div class="rrow"><div class="gp">No reprints to confirm.</div></div>';
+  if (!pendOnly) { const m = /^<h2>.*?<\/h2>/.exec(h), sum = 'Reprints &middot; ' + linked.length + ' linked' + (pend.length ? ', ' + pend.length + ' to answer' : '') + (miss.length ? ', ' + miss.length + ' not applied' : ''); h = '<details class="repd"' + (pend.length || miss.length ? ' open' : '') + '><summary>' + sum + '</summary>' + h.slice(m[0].length) + '</details>'; }
   box.innerHTML = h; box.style.display = 'block';
 }
 const manualBox = () => '<details class="rman"><summary>Make a rack a reprint (worst case: nothing else linked it)</summary>New rack # <input class="repN" size="8" inputmode="numeric"> replaced doomed rack # <input class="repD" size="8" inputmode="numeric"> <button class="edit" type="button" data-rep="manual">Link</button> <span class="gp">Works for a rack doomed at any time. The new rack then counts when the doomed one was first scanned.</span></details>';
@@ -220,11 +244,13 @@ const TABS = [
   { id: 'unassigned', name: 'Unassigned', n: D.counts.unassigned, note: 'labels printed but not yet scanned into a warehouse; they do not count yet' },
   { id: 'fg', name: 'Finished Goods', n: D.counts.fg, note: 'racks that have moved on; they still count toward the goals' }
 ];
+const showAll = {}; let tabOpen = store.getItem('fpt-tabopen') === '1';   // the rack lists stay closed until a tab is clicked: the screen holds goals first
 let tab = store.getItem(LS_TAB); if (!TABS.some(t => t.id === tab)) tab = 'production';
 function drawTabs() {
-  document.getElementById('tabs').innerHTML = TABS.map(t => '<button type="button" class="tab ' + (t.id === tab ? 'on ' : '') + (t.bad && t.n ? 'bad' : '') + '" data-tab="' + t.id + '">' + t.name + '<span class="n">' + t.n + '</span></button>').join('');
+  document.getElementById('tabs').innerHTML = TABS.map(t => '<button type="button" class="tab ' + (t.id === tab && tabOpen ? 'on ' : '') + (t.bad && t.n ? 'bad' : '') + '" data-tab="' + t.id + '">' + t.name + '<span class="n">' + t.n + '</span></button>').join('');
 }
 function drawPanel() {
+  const pn = document.getElementById('panel'); if (!tabOpen) { pn.style.display = 'none'; pn.innerHTML = ''; return; } pn.style.display = '';
   const t = TABS.find(x => x.id === tab); let h = '<h2>' + esc(t.name) + '<small>' + esc(t.note) + '</small></h2>';
   if (tab === 'goals') {
     D.goals.forEach(g => {
@@ -237,15 +263,17 @@ function drawPanel() {
     });
     if (D.other.racks > 0) h += '<div class="more">' + fmt(D.other.racks) + ' more racks made with no goal listed</div>';
   } else {
-    const list = D.racks[tab].filter(r => !(tab === 'production' && isFresh(r) && fresh.includes(r)));
+    const all = D.racks[tab].filter(r => !(tab === 'production' && isFresh(r) && fresh.includes(r))), LIM = 10, list = showAll[tab] ? all : all.slice(0, LIM);
     if (tab === 'doomed' && D.reasons.length) h += '<div class="reasons">' + D.reasons.map(r => '<span class="chip">' + esc(r.reason) + ' &times; ' + r.n + '</span>').join('') + '</div>';
+    if (all.length > LIM) h += '<div class="more">' + (showAll[tab] ? '<button class="edit" type="button" data-showall="0">Show the latest ' + LIM + '</button>' : 'Showing ' + LIM + ' of ' + all.length + ' <button class="edit" type="button" data-showall="1">Show all</button>') + '</div>';
     h += list.length ? HEAD + list.map(r => rackRow(r)).join('') : '<div class="more">' + (tab === 'production' ? 'No other racks in ' + esc(D.plant) + ' right now.' : 'Nothing here.') + '</div>';
     if (D.counts[tab] > D.racks[tab].length) h += '<div class="more">Showing the latest ' + D.racks[tab].length + ' of ' + D.counts[tab] + '.</div>';
   }
-  document.getElementById('panel').innerHTML = h + '<datalist id="ops">' + ops.map(o => '<option value="' + esc(o) + '">').join('') + '</datalist>';
+  pn.innerHTML = h;
 }
 drawTabs(); drawPanel();
-document.getElementById('tabs').addEventListener('click', ev => { const b = ev.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; store.setItem(LS_TAB, tab); drawTabs(); drawPanel(); });
+document.body.insertAdjacentHTML('beforeend', '<datalist id="ops">' + ops.map(o => '<option value="' + esc(o) + '">').join('') + '</datalist>');
+document.getElementById('tabs').addEventListener('click', ev => { const b = ev.target.closest('[data-tab]'); if (!b) return; if (b.dataset.tab === tab && tabOpen) tabOpen = false; else { tab = b.dataset.tab; tabOpen = true; } store.setItem(LS_TAB, tab); store.setItem('fpt-tabopen', tabOpen ? '1' : '0'); drawTabs(); drawPanel(); });
 
 /* ---------- Edit button: opens an old rack for 5 minutes ---------- */
 function openEdit(ev) {
@@ -264,6 +292,7 @@ async function markReprint(ev) {
   alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the link is only waiting in this browser and the reports will not change. Click the orange button at the top right, choose the DataForms folder, and it will be saved.' : 'Saved. Rack #' + n + ' will count when #' + d + ' was first scanned, within a minute. Check the Reprints card on the Supervisor page.');
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', markReprint));
+document.getElementById('panel').addEventListener('click', ev => { const b = ev.target.closest('[data-showall]'); if (!b) return; showAll[tab] = b.dataset.showall === '1'; drawPanel(); });
 
 /* ---------- saving: the platform's own entry format, into <DataForms>\data\rack-notes\<date>\<terminal>.jsonl ---------- */
 let rootDir = null, busy = false, editing = 0, picking = 0;   // picking: a folder or permission dialog is open; the page must not reload under it
@@ -494,7 +523,7 @@ document.getElementById('rptPrint').addEventListener('click', () => window.print
 /* ----- mode switch ----- */
 let mode = store.getItem('fpt-mode'); if (!['op', 'sup', 'adm'].includes(mode)) mode = 'op';
 function setMode(m) {
-  mode = m; store.setItem('fpt-mode', m);
+  mode = m; store.setItem('fpt-mode', m); document.body.dataset.mode = m;
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   ['op', 'sup', 'adm'].forEach(k => document.getElementById('v-' + k).classList.toggle('on', k === m));
   if (m === 'op') drawOperator(); else if (m === 'sup') drawSupervisor(); else drawAdmin();
