@@ -328,7 +328,7 @@ async function exClick(ev) {   // 'Don't count towards goals' (with a reason) an
   let reason = '';
   if (on) { reason = (prompt('Rack #' + n + ' will NOT count towards goals, totals or reports. Why? (required)') || '').trim(); if (!reason) { alert('A reason is required, so nothing was changed.'); return; } }
   await queueSave(n, { exclude: on, reason }, 'exclude');
-  const row = b.closest('.row'), r = allRacks().find(x => x.serial === n); if (row && r) { const tmp = document.createElement('div'); tmp.innerHTML = rackRow(r); row.replaceWith(tmp.firstChild); }
+  const row = b.closest('.row'), r = allRacks().find(x => x.serial === n); if (row && r) { const tmp = document.createElement('div'); tmp.innerHTML = rackRow(r); row.replaceWith(tmp.firstChild); } editing = 0;
   alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the change is only waiting in this browser. Click the orange button at the top right, choose the DataForms folder, and it will be saved.' : (on ? 'Saved. Rack #' + n + ' will stop counting towards goals within a minute.' : 'Saved. Rack #' + n + ' will count again within a minute.'));
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', exClick));
@@ -416,7 +416,9 @@ function queueSave(serial, values, kind) {
 /* ---------- reload for fresh numbers (the host rebuilds this file every ~10 s), but never while someone is typing ---------- */
 window.scrollTo(0, +store.getItem(LS_SCROLL) || 0);
 setInterval(() => {
-  if (editing || busy || picking || mode === 'adm' || document.activeElement.matches('input,select')) return;
+  // 'editing' counts focus-ins; if a focused row was replaced (Edit, Don't count) the matching focus-out never comes and the page would stop refreshing for good: no rack field has focus, so nobody is typing
+  if (editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#cur,#panel'))) editing = 0;
+  if (editing || busy || picking || document.activeElement.matches('input,select')) return;   // the Admin view refreshes too now (its report choice, day and filter are remembered)
   store.setItem(LS_SCROLL, window.scrollY); location.reload();
 }, 10000);
 
@@ -518,7 +520,9 @@ function reportToday() {
   const parts = (rptDate.value || dateVal(new Date())).split('-').map(Number), from = +rptFrom.value;
   const start = new Date(parts[0], parts[1] - 1, parts[2], from, 0, 0, 0).getTime(), end = start + 86400000;
   const rs = madeRacks().filter(r => r.atEpoch >= start && r.atEpoch < end && keepKind(r)).sort((a, b) => a.atEpoch - b.atEpoch);
-  const dm = D.racks.doomed.filter(r => r.atEpoch >= start && r.atEpoch < end).sort((a, b) => a.atEpoch - b.atEpoch);
+  // a reprint is a PAIR of labels: the doomed one and the new one. Both are left out of 'Made only' and both are shown under 'Reprints only'.
+  const replacedBy = {}; [].concat(D.racks.production, D.racks.fg).forEach(r => { if (r.reprintOf) replacedBy[r.reprintOf] = r; });
+  const dm = D.racks.doomed.filter(r => r.atEpoch >= start && r.atEpoch < end && (rptKind.value === 'all' || (rptKind.value === 'rep') === !!replacedBy[r.serial])).sort((a, b) => a.atEpoch - b.atEpoch);
   const fgCut = D.counts.fg > D.racks.fg.length && D.racks.fg.length && Math.min.apply(null, D.racks.fg.map(r => r.atEpoch)) > start;
   const g = {}; rs.forEach(r => { const k = [r.number, r.length, r.colour, r.ws].join('|'); (g[k] = g[k] || { r, n: 0, rp: 0, pc: 0, lines: {}, goal: r.goal }).n++; if (r.reprintOf) g[k].rp++; g[k].pc += r.pieces || 0; const ln = effective(r).line || r.line; if (ln) g[k].lines[ln] = 1; });
   const rows = Object.keys(g).map(k => g[k]).sort((a, b) => b.n - a.n);
@@ -533,8 +537,8 @@ function reportToday() {
     rs.map(r => { const e = effective(r); return '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + wsOf(r) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(e.line || r.line || '') + '</td><td>' + (r.reprintOf ? 'Reprint of #' + esc(r.reprintOf) : 'Made') + '</td><td>' + esc(e.operator) + '</td><td>' + esc(e.notes) + '</td></tr>'; }).join('') + '</table>';
   const exr = [].concat(D.racks.production, D.racks.fg).filter(r => !r.doomed && exOf(r).on && r.atEpoch >= start && r.atEpoch < end);
   if (exr.length) h += '<h3>Racks marked "don\'t count towards goals" in this period</h3><table><tr><th>Counted</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th></tr>' + exr.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(exOf(r).reason) + '</td></tr>').join('') + '</table>';
-  if (dm.length) h += '<h3>Doomed racks made in this period (not counted)</h3><table><tr><th>Made</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th></tr>' + dm.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(r.reason || '') + '</td></tr>').join('') + '</table>';
-  return h + '<div class="rsub" style="margin-top:14px">A rack counts when first scanned into ' + esc(D.plant) + ' or Finished Goods; reprints count when the original was scanned.</div>';
+  if (dm.length) h += '<h3>' + (rptKind.value === 'rep' ? 'Reprinted racks: the doomed label of each pair' : 'Doomed racks made in this period (not counted)') + '</h3><table><tr><th>Made</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th><th>Replaced by</th></tr>' + dm.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(r.reason || '') + '</td><td>' + (replacedBy[r.serial] ? 'reprint #' + esc(replacedBy[r.serial].serial) : '') + '</td></tr>').join('') + '</table>';
+  return h + '<div class="rsub" style="margin-top:14px">A rack counts when first scanned into ' + esc(D.plant) + ' or Finished Goods; reprints count when the original was scanned. A reprint is a pair of labels, the doomed one and the new one: Made only leaves out both, Reprints only shows both.</div>';
 }
 function reportWeek() {
   let h = rhead('Weekly goals', D.sub.replace(/^.*week of/, 'week of') + ' · counting ' + KIND_TXT[rptKind.value]);
