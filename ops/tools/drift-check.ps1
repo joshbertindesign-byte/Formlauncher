@@ -61,10 +61,7 @@ try {
   if (Test-Path (Join-Path $Share 'host\health\FpHealth.exe')) { Info 'host\health\FpHealth.exe is deployed (built from ops\health\csharp; compare by rebuilding)' }
   $sc = Join-Path $Share 'FpScanCopy'
   Same 'ops\scan-copier\fp-scan-copy.exe' (Join-Path $sc 'fp-scan-copy.exe') -binary
-  if (Test-Path (Join-Path $Repo 'ops\scan-copier\fp-scan-copy-BACKGROUND-TEST.exe')) {
-    Same 'ops\scan-copier\fp-scan-copy-BACKGROUND-TEST.exe' (Join-Path $sc 'fp-scan-copy-BACKGROUND-TEST.exe') -binary
-  }
-  foreach ($f in '9-TEST-Start-Invisible.bat', '9b-TEST-Stop-Invisible.bat', 'Scan-Copier-Window.bat', 'FP-Scan-Copier-Window.ps1', 'FP-Scan-Copier-Guard.ps1', 'Install-Autostart.ps1', '4-Keep-Copying-Leave-Window-Open.bat', '8-Status.bat', 'README.txt', 'CONTRACT.md') {
+  foreach ($f in 'Scan-Copier-Window.bat', 'FP-Scan-Copier-Window.ps1', 'FP-Scan-Copier-Guard.ps1', 'Install-Autostart.ps1', '4-Keep-Copying-Leave-Window-Open.bat', '8-Status.bat', 'README.txt', 'CONTRACT.md') {
     Same "ops\scan-copier\$f" (Join-Path $sc $f)
   }
 

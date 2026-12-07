@@ -64,12 +64,6 @@ Where it keeps its notes (always run it as the same Windows user)
 Settings: fp-scan-copy.ini, next to the program. See fp-scan-copy.ini.example.
 
 
-BACKGROUND TEST (Dec 2026)
-  fp-scan-copy-BACKGROUND-TEST.exe is the same program with no window at all: with no option it keeps copying, like --watch.
-  9-TEST-Start-Invisible.bat starts it, 9b-TEST-Stop-Invisible.bat stops it, 8-Status.bat shows how it is doing; its notes go to log.txt in the state folder.
-  Only one copy may run: close the 4-Keep-Copying window first. It uses the same fp-scan-copy.ini and baseline as the normal program.
-
-
 SCAN COPIER WINDOW (prototype, Dec 2026)
   Scan-Copier-Window.bat opens a small window: a green / amber / red light in plain words, a RESTART button, and Send help info.
   It restarts the ordinary fp-scan-copy.exe --watch with no window, as the Windows user who opens it (use the same user every time).
