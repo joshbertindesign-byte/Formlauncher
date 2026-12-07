@@ -93,6 +93,12 @@
   .opk { gap:8px; margin-bottom:8px; } .opk .k { padding:3px 14px; min-width:0; display:flex; align-items:baseline; gap:8px; border-radius:10px; } .opk .k b { display:inline; font-size:22px; } .opk .k span { font-size:11px; }
   #v-op .opk .k b { font-size:28px; } #v-op .opk .k span { font-size:12px; }
   #supLines, #opNeeds { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap:8px; align-items:start; margin-bottom:8px; } #supLines .more, #opNeeds .more, #supLines .card:only-child, #opNeeds .card:only-child { grid-column:1 / -1; }
+  #supLines, #opNeeds { grid-template-columns:repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+  .tile { background:#fff; border-radius:8px; border-left:6px solid #9aa7b6; box-shadow:0 1px 2px rgba(18,38,63,.08); padding:5px 10px 7px; height:62px; display:flex; flex-direction:column; justify-content:space-between; min-width:0; overflow:hidden; }
+  .tile.fin { opacity:.5; } .tile .t1 { display:flex; align-items:center; gap:6px; min-width:0; } .tile .t1 b { font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
+  .tile .lb { color:#fff; font-size:11px; font-weight:700; border-radius:4px; padding:1px 6px; flex:none; } .tile .t2 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; min-width:0; }
+  .tile .tch { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; } .tile .tch .chip { font-size:11px; padding:1px 7px; } .tile .ncount { font-size:14px; white-space:nowrap; } .tile .nbar.og { background:repeating-linear-gradient(90deg,#e8edf4 0 6px,#f6f8fb 6px 12px); }
+  .tile.big { height:clamp(90px, 13vh, 140px); padding:8px 14px 10px; } .tile.big .t1 b { font-size:clamp(20px, 2.6vh, 28px); } .tile.big .lb { font-size:clamp(12px, 1.5vh, 16px); padding:2px 8px; } .tile.big .tch .chip { font-size:clamp(12px, 1.5vh, 16px); } .tile.big .ncount { font-size:clamp(20px, 2.8vh, 30px); } .tile.big .ncount small { font-size:clamp(12px, 1.5vh, 16px); } .tile.big .nbar { height:14px; border-radius:7px; } .tile.big .nbar i { border-radius:7px; }
   .lcard { margin:0; } .lcard h2 { font-size:14px; }
   .nrow { padding:3px 10px; grid-template-columns:minmax(110px,1.5fr) 100px minmax(40px,.7fr) 70px; gap:6px; border-bottom:1px solid #eef2f7; }
   .nname b { font-size:14px; } .nname .chip { font-size:11px; padding:1px 7px; } .ncount { font-size:15px; } .ncount small { font-size:11px; } .nbar { height:8px; border-radius:4px; } .nbar i { border-radius:4px; } .pst { font-size:10px; padding:2px 7px; }
@@ -410,6 +416,18 @@ function groupByLine(goals) {
   return keys.map(k => ({ line: k, goals: m[k] }));
 }
 
+const LCOL = ['#1f8fa0', '#7b5ea7', '#d2691e', '#2a9d62', '#3b6fd4', '#b8860b', '#be3a6a', '#5a6b7c', '#8a5a2b'];
+const lineCol = ln => { const m = String(ln).match(/\d+/); return m ? LCOL[(+m[0] - 1) % LCOL.length] : '#9aa7b6'; };
+function goalTile(g, big) {   // every goal is one tile of the same size; the coloured line badge says where it runs
+  const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0'), ln = lineOf(g);
+  const cnt = g.ongoing ? fmt(g.made) + ' <small>made</small>' : fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small>';
+  return '<div class="tile ' + (big ? 'big ' : '') + (g.finished ? 'fin' : '') + '" style="border-left-color:' + lineCol(ln) + '">' +
+    '<div class="t1"><span class="lb" style="background:' + lineCol(ln) + '">' + (ln ? ln.replace('Line ', 'L') : '?') + '</span>' + sw(g.colour) + '<b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b>' + (big ? '' : '<span class="pst ' + ps.k + '">' + ps.t + '</span>') + '</div>' +
+    '<div class="t2"><span class="tch"><span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</span><span class="ncount">' + cnt + '</span></div>' +
+    (g.ongoing ? '<div class="nbar og"></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>') + '</div>';
+}
+const byLine = goals => goals.slice().sort((a, b) => (lineOf(a) || '~').localeCompare(lineOf(b) || '~', 'en', { numeric: true }) || (a.finished - b.finished) || ((a.ongoing ? 1 : 0) - (b.ongoing ? 1 : 0)));
+
 /* ----- operator: what is made, what is left, nothing else ----- */
 let myLine = store.getItem('fpt-myline') || '';
 function drawOperator() {
@@ -417,8 +435,7 @@ function drawOperator() {
   document.getElementById('opKpi').innerHTML = '<div class="k good"><b>' + fmt(todayRacks().length) + '</b><span>racks made today</span></div><div class="k"><b>' + fmt(week) + '</b><span>racks this week</span></div><div class="k"><b>' + left + '</b><span>goals still open</span></div>';
   document.getElementById('lsel').innerHTML = '<span>Show</span>' + ['All lines'].concat(D.lineNames).map((n, i) => '<button type="button" class="lbtn ' + ((i === 0 ? '' : n) === myLine ? 'on' : '') + '" data-line="' + (i === 0 ? '' : esc(n)) + '">' + esc(n) + '</button>').join('');
   const open = D.goals.filter(g => !g.finished && (!myLine || lineOf(g) === myLine || lineOf(g) === '')), done = D.goals.filter(g => g.finished && (!myLine || lineOf(g) === myLine)).length;
-  let h = '';
-  groupByLine(open).forEach(gr => { h += '<div class="card lcard"><h2>' + esc(gr.line || 'Not assigned to a line') + '<small>' + gr.goals.length + ' to run</small></h2>' + gr.goals.map(g => needRow(g, true)).join('') + '</div>'; });
+  let h = byLine(open).map(g => goalTile(g, true)).join('');
   if (!open.length) h = '<div class="card"><div class="allok">&#10003; Every goal ' + (myLine ? 'for ' + esc(myLine) + ' ' : '') + 'is made.</div></div>';
   else if (done) h += '<div class="more">' + done + ' goal' + (done === 1 ? '' : 's') + ' already finished this week.</div>';
   document.getElementById('opNeeds').innerHTML = h;
@@ -431,10 +448,7 @@ function drawSupervisor() {
   document.getElementById('supKpi').innerHTML = '<div class="k good"><b>' + gs.filter(g => g.finished).length + ' / ' + gs.filter(g => !g.ongoing).length + '</b><span>goals finished</span></div>' +
     '<div class="k ' + (behind ? 'bad' : '') + '"><b>' + behind + '</b><span>behind pace</span></div><div class="k"><b>' + fmt(todayRacks().length) + '</b><span>racks today</span></div><div class="k"><b>' + fmt(D.totals.racks) + '</b><span>racks this week</span></div>' +
     '<div class="k ' + (dm ? 'bad' : '') + '"><b>' + fmt(dm) + '</b><span>doomed</span></div><div class="k"><b>' + fmt(Math.round(weekFrac * 100)) + '%</b><span>of the week gone</span></div>';
-  let h = ''; groupByLine(gs).forEach(gr => {
-    const sorted = gr.goals.slice().sort((a, b) => (a.finished - b.finished) || ((a.ongoing ? 1 : 0) - (b.ongoing ? 1 : 0)));
-    h += '<div class="card lcard"><h2>' + esc(gr.line || 'Not assigned to a line') + '<small>' + gr.goals.filter(g => g.finished).length + ' of ' + gr.goals.length + ' finished</small></h2>' + sorted.map(g => needRow(g, false)).join('') + '</div>';
-  });
+  let h = byLine(gs).map(g => goalTile(g, false)).join('');
   if (D.other.racks > 0) h += '<div class="more">' + fmt(D.other.racks) + ' racks made this week with no goal listed.</div>';
   document.getElementById('supLines').innerHTML = h || '<div class="card"><div class="more">No goals entered for this week.</div></div>';
 }
