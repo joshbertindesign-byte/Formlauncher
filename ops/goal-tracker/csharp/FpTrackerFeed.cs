@@ -29,6 +29,7 @@ namespace FpTrackerFeed
         public bool Doomed, Counted;
         public DateTime Printed;   // when the label was printed (first entry in the ERP chronicle)
         public string PUser = "", ColCode = "", ReprintOf = "", ReprintState = "";   // reprint: this rack replaced a doomed one that was really made earlier
+        public bool Excluded; public string ExcludeReason = "";   // owner/operator said: do not count this rack towards goals (reason typed on the page)
         public DateTime? ScannedAt;   // the real first scan, when At has been moved back to the original rack's
     }
 
@@ -46,7 +47,7 @@ namespace FpTrackerFeed
         public List<Rack> Racks = new List<Rack>();
     }
 
-    class Note { public string Operator, Line, Notes, At, By, Of; public bool Rep; }
+    class Note { public string Operator, Line, Notes, At, By, Of, ExReason; public bool Rep, IsEx, ExOn; }
 
     static class Program
     {
@@ -334,6 +335,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
         // ---------- operator notes typed on the trackers (platform-format entries) ----------
         static readonly Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>> NoteFiles = new Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>>();
         static Dictionary<string, string> RepChoice = new Dictionary<string, string>();
+        static Dictionary<string, Note> ExChoice = new Dictionary<string, Note>();   // newest "do not count towards goals" entry per rack serial
         static Dictionary<string, Note> ReadRackNotes()
         {
             var map = new Dictionary<string, Note>();
@@ -351,16 +353,18 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     if (ln.Trim() == "") continue; object e; try { e = Ser.DeserializeObject(ln); } catch { continue; }
                     object commit = G(e, "commit"); object id = G(G(e, "item"), "id");
                     string kind = S(G(e, "entry"));
-                    if (!(commit is bool) || !(bool)commit || (kind != "rack-notes.note" && kind != "rack-notes.reprint") || id == null) continue;
+                    if (!(commit is bool) || !(bool)commit || (kind != "rack-notes.note" && kind != "rack-notes.reprint" && kind != "rack-notes.exclude") || id == null) continue;
                     var v = G(e, "values");
+                    if (kind == "rack-notes.exclude") { rows.Add(new KeyValuePair<string, Note>(S(id), new Note { IsEx = true, ExOn = !(G(v, "exclude") is bool) || (bool)G(v, "exclude"), ExReason = S(G(v, "reason")).Trim(), At = S(G(e, "writtenAt")), By = S(G(e, "terminalId")) })); continue; }
                     if (kind == "rack-notes.reprint") { rows.Add(new KeyValuePair<string, Note>(S(id), new Note { Rep = true, Of = S(G(v, "of")).Trim(), At = S(G(e, "writtenAt")), By = S(G(e, "terminalId")) })); continue; }
                     rows.Add(new KeyValuePair<string, Note>(S(id), new Note { Operator = S(G(v, "operator")), Line = S(G(v, "line")), Notes = S(G(v, "notes")), At = S(G(e, "writtenAt")), By = S(G(e, "terminalId")) }));
                 }
                 NoteFiles[f] = new KeyValuePair<string, List<KeyValuePair<string, Note>>>(stamp, rows);
             }
-            var rmap = new Dictionary<string, Note>();
+            var rmap = new Dictionary<string, Note>(); var emap = new Dictionary<string, Note>();
             foreach (var kv in NoteFiles.Values) foreach (var r in kv.Value)
-                { var tgt = r.Value.Rep ? rmap : map; Note old; if (!tgt.TryGetValue(r.Key, out old) || string.CompareOrdinal(r.Value.At, old.At) > 0) tgt[r.Key] = r.Value; }
+                { var tgt = r.Value.Rep ? rmap : r.Value.IsEx ? emap : map; Note old; if (!tgt.TryGetValue(r.Key, out old) || string.CompareOrdinal(r.Value.At, old.At) > 0) tgt[r.Key] = r.Value; }
+            ExChoice = emap;
             RepChoice = new Dictionary<string, string>(); foreach (var kv in rmap) RepChoice[kv.Key] = kv.Value.Of;   // the newest choice per NEW rack: a doomed rack's serial, or "none" = not a reprint
             return map;
         }
@@ -483,6 +487,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     Loc = loc, Tab = tab, Counted = made && !doomed, Key = Norm(num) + "|" + Norm(len) + "|" + Norm(colName),
                     Printed = r["PrintedAt"] is DBNull ? DateTime.MinValue : FromUtc((DateTime)r["PrintedAt"]), PUser = r["PUser"] is DBNull ? "" : S(r["PUser"]), ColCode = col
                 };
+                Note ex; if (ExChoice.TryGetValue(serial, out ex) && ex.ExOn) { rk.Excluded = true; rk.ExcludeReason = ex.ExReason; rk.Counted = false; }   // not counted towards goals, totals or reprint matching, but still listed
                 if (n != null) { rk.Operator = n.Operator; rk.NoteText = n.Notes; rk.NotesAt = n.At; rk.LineTyped = n.Line; }
                 racks.Add(rk);
             }
@@ -631,14 +636,14 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 foreach (var m in mine) matched.Add(m.Serial);
                 double target = N(G(g, "racksTarget")) ?? 0; bool fin = mine.Count >= target && target > 0;
                 goalOut.Add(O("number", S(G(g, "number")), "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", S(G(g, "length")), "colour", S(G(g, "colour")),
-                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "strip", S(G(g, "strip")), "lines", S(G(g, "lines")), "setup", S(G(g, "setup")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
+                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "strip", S(G(g, "strip")), "lines", S(G(g, "lines")), "setup", S(G(g, "setup")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "reprints", mine.Count(x => x.ReprintOf != ""), "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
                     "countFrom", monday.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
                 var nd0 = needs.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Length) == gl) && Norm(x.Colour) == gc).OrderBy(x => x.Priority).ThenBy(x => x.Id).FirstOrDefault();
                 var go = goalOut[goalOut.Count - 1];
                 // the same part on several lines is ONE goal above (racks are matched by part, length and colour); "per" gives each line its own share so every line shows its own tile
                 var per = new List<object>();
                 foreach (var pn in needs.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Length) == gl) && Norm(x.Colour) == gc).OrderBy(x => x.Priority).ThenBy(x => x.Id))
-                { string pk = pn.Line + "|" + pn.Priority; per.Add(O("line", pn.Line, "pri", pn.Priority, "setState", setState.ContainsKey(pk) ? setState[pk] : "later", "setNo", setNo.ContainsKey(pk) ? setNo[pk] : 99, "planned", pn.Planned, "made", pn.Racks.Count)); }
+                { string pk = pn.Line + "|" + pn.Priority; per.Add(O("line", pn.Line, "pri", pn.Priority, "setState", setState.ContainsKey(pk) ? setState[pk] : "later", "setNo", setNo.ContainsKey(pk) ? setNo[pk] : 99, "planned", pn.Planned, "made", pn.Racks.Count, "reprints", pn.Racks.Count(x => x.ReprintOf != ""))); }
                 goalOut[goalOut.Count - 1]["per"] = per;
                 if (nd0 != null) { string sk = nd0.Line + "|" + nd0.Priority; go["line"] = nd0.Line; go["pri"] = nd0.Priority; go["setState"] = setState.ContainsKey(sk) ? setState[sk] : "later"; go["setNo"] = setNo.ContainsKey(sk) ? setNo[sk] : 99; }
                 else { go["line"] = ""; go["pri"] = -1; go["setState"] = "later"; go["setNo"] = 99; }
@@ -652,7 +657,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 int gi = -1;
                 for (int i = 0; i < goalOut.Count; i++) { var gg = goalOut[i]; if (Norm(gg["number"]) == Norm(x.Number) && (Norm(gg["length"]) == "" || Norm(gg["length"]) == Norm(x.Len)) && Norm(gg["colour"]) == Norm(x.Colour)) { gi = i; break; } }
                 return O("serial", x.Serial, "number", x.Number, "name", x.Name, "length", x.Len, "colour", x.Colour, "atEpoch", x.AtEpoch, "pieces", x.Pieces, "time", When(x.At), "loc", x.Loc, "doomed", x.Doomed,
-                    "reason", x.Reason, "ws", rackWs(x.Number, x.At), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "scanned", x.ScannedAt.HasValue ? When(x.ScannedAt.Value) : "", "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
+                    "reason", x.Reason, "ws", rackWs(x.Number, x.At), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "excluded", x.Excluded, "excludeReason", x.ExcludeReason, "scanned", x.ScannedAt.HasValue ? When(x.ScannedAt.Value) : "", "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
             };
             var byTab = new Dictionary<string, List<Rack>>();
             foreach (string k in new[] { "production", "fg", "unassigned", "doomed" }) byTab[k] = racks.Where(x => x.Tab == k).ToList();
@@ -661,7 +666,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 "site", S(G(goalDoc, "site")) != "" ? S(G(goalDoc, "site")) : null, "currentMinutes", curMin,
                 "totals", O("racks", good.Count, "pieces", good.Sum(x => x.Pieces), "feet", good.Sum(x => x.Feet), "doomed", doomedRacks.Count),
                 "goals", goalOut, "other", O("racks", good.Count(x => !matched.Contains(x.Serial))),
-                "madeWeek", good.Where(x => x.At >= weekBegin && x.At < weekEndT).GroupBy(x => Norm(x.Number) + "|" + Norm(x.Len) + "|" + Norm(x.Colour)).Select(gp => (object)O("number", gp.First().Number, "length", gp.First().Len, "colour", gp.First().Colour, "n", gp.Count(), "pieces", gp.Sum(x => x.Pieces))).ToList(),
+                "madeWeek", good.Where(x => x.At >= weekBegin && x.At < weekEndT).GroupBy(x => Norm(x.Number) + "|" + Norm(x.Len) + "|" + Norm(x.Colour)).Select(gp => (object)O("number", gp.First().Number, "length", gp.First().Len, "colour", gp.First().Colour, "n", gp.Count(), "reprints", gp.Count(x => x.ReprintOf != ""), "pieces", gp.Sum(x => x.Pieces))).ToList(),
                 "fgCompare", FgCompare(weekBegin, prof), "prevWeek", PrevWeek(monday),
                 "weekBegin", weekBegin.ToString("ddd MMM d h:mm tt", US), "weekBeginEpoch", (long)(TimeZoneInfo.ConvertTimeToUtc(weekBegin, Tz) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds, "reasons", reasons, "reprints", reprintInfo,
                 "lineNames", Enumerable.Range(1, LineCount).Select(i => (object)("Line " + i)).ToList(),

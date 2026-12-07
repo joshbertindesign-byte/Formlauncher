@@ -164,6 +164,7 @@
     <div class="card admctl">
       <b>Report</b>
       <select id="rptSel"><option value="today">Made today</option><option value="week">Weekly goals</option><option value="orph">Orphaned racks, previous week</option><option value="comp">Comparative: Finished Goods, week start vs now</option></select>
+      <label title="Reprints are replacement labels for racks that were already made. Every report can show both; pick what the printed report should count.">Count <select id="rptKind"><option value="all">Made + reprints</option><option value="made">Made only</option><option value="rep">Reprints only</option></select></label>
       <span id="rptDay">Day <input type="date" id="rptDate"> starting at <select id="rptFrom"></select></span>
       <button class="btn" id="rptPrint" type="button">Print</button>
     </div>
@@ -178,13 +179,16 @@ FPT.header(D);
 const { fmt, esc, sw } = FPT;
 const store = (() => { try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return localStorage; } catch (_) { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; } })();
 // one tile per line a goal runs on: the same part on two lines is one goal in the feed (racks match by part, length and colour), split here by each line's own share
-const GOALS = [].concat.apply([], D.goals.map(g => (g.per && g.per.length > 1) ? g.per.map(pn => Object.assign({}, g, { line: pn.line, pri: pn.pri, setState: pn.setState, setNo: pn.setNo, target: pn.planned || 0, ongoing: !pn.planned, made: pn.made, remaining: pn.planned ? Math.max(0, pn.planned - pn.made) : 0, finished: !!pn.planned && pn.made >= pn.planned, shared: true })) : [g]));
+const GOALS = [].concat.apply([], D.goals.map(g => (g.per && g.per.length > 1) ? g.per.map(pn => Object.assign({}, g, { line: pn.line, pri: pn.pri, setState: pn.setState, setNo: pn.setNo, target: pn.planned || 0, ongoing: !pn.planned, made: pn.made, reprints: pn.reprints || 0, remaining: pn.planned ? Math.max(0, pn.planned - pn.made) : 0, finished: !!pn.planned && pn.made >= pn.planned, shared: true })) : [g]));
 const T = D.totals, NOW = Date.now(), FRESH = (D.currentMinutes || 20) * 60000;
 const LS_KEY = 'fpt-notes', LS_Q = 'fpt-queue', LS_TERM = 'fpt-term', LS_SEQ = 'fpt-seq', LS_TAB = 'fpt-tab', LS_UNLOCK = 'fpt-unlock', LS_SCROLL = 'fpt-scroll';
 const lsGet = (k, d) => { try { return JSON.parse(store.getItem(k)) || d; } catch (_) { return d; } };
 const local = lsGet(LS_KEY, {});            // what this terminal typed: shown at once, until the feed has it
 const unlocked = lsGet(LS_UNLOCK, {});      // stale racks opened with Edit: serial -> time it locks again
 const lineNames = D.lineNames, ops = D.operators || [];
+const LS_EX = 'fpt-ex'; const localEx = lsGet(LS_EX, {});   // exclusions typed on this terminal until the feed has them: serial -> { on, reason, at }
+Object.keys(localEx).forEach(k => { if (Date.now() - localEx[k].at > 15 * 60000) delete localEx[k]; });
+const exOf = r => localEx[r.serial] ? { on: localEx[r.serial].on, reason: localEx[r.serial].reason } : { on: !!r.excluded, reason: r.excludeReason || '' };
 const LS_REP = 'fpt-rep'; const localRep = lsGet(LS_REP, {});   // reprint answers typed on this terminal until the feed has them: rack serial -> { of, at }
 Object.keys(localRep).forEach(k => { if (NOW - localRep[k].at > 15 * 60000) delete localRep[k]; });
 function effective(r) {
@@ -215,7 +219,7 @@ function rackRow(r, tag) {
       '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><span class="saved">✓</span></div>'
     : '<div>' + ro(e.operator, '–') + '</div><div>' + ro(e.line || r.line, '–') + '</div><div>' + ro(e.notes, '') + '</div><div><button class="edit" type="button" data-edit="' + esc(r.serial) + '">Edit</button></div>';
   return '<div class="row ' + (r.doomed ? 'dm' : '') + '" data-serial="' + esc(r.serial) + '"><div class="rno">#' + esc(r.serial) + '</div>' +
-    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + (!r.doomed && !r.reprintOf ? ' <button class="edit" type="button" data-mkrep="' + esc(r.serial) + '" title="Mark this rack as the reprint of a doomed one">reprint?</button>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (tag || '') + '</div>' +
+    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + (!r.doomed && !r.reprintOf ? ' <button class="edit" type="button" data-mkrep="' + esc(r.serial) + '" title="Mark this rack as the reprint of a doomed one">reprint?</button>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (() => { const x = exOf(r); return (x.on ? ' <span class="chip" style="background:#fde8e8;color:#8a1c1c" title="Not counted towards goals, totals or reports">not counted: ' + esc(x.reason || 'no reason') + '</span>' + (open ? ' <button class="edit" type="button" data-incl="' + esc(r.serial) + '">Count it again</button>' : '') : (open && !r.doomed ? ' <button class="edit" type="button" data-excl="' + esc(r.serial) + '" title="This rack will not count towards goals, totals or reports">Don\'t count towards goals</button>' : '')); })() + (tag || '') + '</div>' +
     '<div style="font-size:13px;color:var(--mute)">' + when + '</div>' + goalCell(r) + cells + '</div>';
 }
 const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked</div><div>Goal</div><div>Operator</div><div>Line</div><div>Notes</div><div></div></div>';
@@ -319,6 +323,15 @@ async function markReprint(ev) {
   alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the link is only waiting in this browser and the reports will not change. Click the orange button at the top right, choose the DataForms folder, and it will be saved.' : 'Saved. Rack #' + n + ' will count when #' + d + ' was first scanned, within a minute. Check the Reprints card on the Supervisor page.');
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', markReprint));
+async function exClick(ev) {   // 'Don't count towards goals' (with a reason) and 'Count it again'
+  const b = ev.target.closest('[data-excl],[data-incl]'); if (!b) return; const n = b.dataset.excl || b.dataset.incl, on = !!b.dataset.excl;
+  let reason = '';
+  if (on) { reason = (prompt('Rack #' + n + ' will NOT count towards goals, totals or reports. Why? (required)') || '').trim(); if (!reason) { alert('A reason is required, so nothing was changed.'); return; } }
+  await queueSave(n, { exclude: on, reason }, 'exclude');
+  const row = b.closest('.row'), r = allRacks().find(x => x.serial === n); if (row && r) { const tmp = document.createElement('div'); tmp.innerHTML = rackRow(r); row.replaceWith(tmp.firstChild); }
+  alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the change is only waiting in this browser. Click the orange button at the top right, choose the DataForms folder, and it will be saved.' : (on ? 'Saved. Rack #' + n + ' will stop counting towards goals within a minute.' : 'Saved. Rack #' + n + ' will count again within a minute.'));
+}
+['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', exClick));
 document.getElementById('panel').addEventListener('click', ev => { const b = ev.target.closest('[data-showall]'); if (!b) return; showAll[tab] = b.dataset.showall === '1'; drawPanel(); });
 
 /* ---------- saving: the platform's own entry format, into <DataForms>\data\rack-notes\<date>\<terminal>.jsonl ---------- */
@@ -365,7 +378,7 @@ async function appendEntry(serial, v, at, kind) {
   const now = new Date(at), y = now.getFullYear(), mo = p2(now.getMonth() + 1), d = p2(now.getDate());
   const seq = (+store.getItem(LS_SEQ) || 0) + 1; store.setItem(LS_SEQ, seq);
   const term = termId(), entryId = term + '-' + y + mo + d + '-' + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + '-' + String(seq).padStart(4, '0');
-  const obj = { v: 6, entryId, entry: kind === 'reprint' ? 'rack-notes.reprint' : 'rack-notes.note', item: { structure: 'rack-notes', id: serial }, refs: {}, form: { id: 'goal-tracker', version: null }, writtenAt: now.toISOString(), terminalId: term, site: D.site || undefined, userId: null, corrects: null, submissionId: 'S-' + entryId, commit: true, values: kind === 'reprint' ? { of: v.of } : { operator: v.operator, line: v.line, notes: v.notes } };
+  const obj = { v: 6, entryId, entry: kind === 'reprint' ? 'rack-notes.reprint' : kind === 'exclude' ? 'rack-notes.exclude' : 'rack-notes.note', item: { structure: 'rack-notes', id: serial }, refs: {}, form: { id: 'goal-tracker', version: null }, writtenAt: now.toISOString(), terminalId: term, site: D.site || undefined, userId: null, corrects: null, submissionId: 'S-' + entryId, commit: true, values: kind === 'reprint' ? { of: v.of } : kind === 'exclude' ? { exclude: v.exclude, reason: v.reason } : { operator: v.operator, line: v.line, notes: v.notes } };
   const dir = await (await (await rootDir.getDirectoryHandle('data')).getDirectoryHandle('rack-notes', { create: true })).getDirectoryHandle(y + '-' + mo + '-' + d, { create: true });
   const fh = await dir.getFileHandle(term + '.jsonl', { create: true });
   const size = (await fh.getFile()).size, w = await fh.createWritable({ keepExistingData: true });
@@ -381,6 +394,7 @@ async function flushQueue() {
 function queueSave(serial, values, kind) {
   const at = Date.now(), q = lsGet(LS_Q, []); q.push({ serial, values, at, kind }); store.setItem(LS_Q, JSON.stringify(q));
   if (kind === 'reprint') { localRep[serial] = { of: values.of, at }; store.setItem(LS_REP, JSON.stringify(localRep)); }
+  else if (kind === 'exclude') { localEx[serial] = { on: !!values.exclude, reason: values.reason || '', at }; store.setItem(LS_EX, JSON.stringify(localEx)); }
   else { local[serial] = Object.assign({ at: new Date(at).toISOString() }, values); store.setItem(LS_KEY, JSON.stringify(local)); }
   return flushQueue().then(refreshConn);
 }
@@ -412,7 +426,7 @@ setInterval(() => {
 })();
 
 /* ================= views: Operator / Supervisor / Admin ================= */
-const madeRacks = () => [].concat(D.racks.production, D.racks.fg).filter(r => !r.doomed);
+const madeRacks = () => [].concat(D.racks.production, D.racks.fg).filter(r => !r.doomed && !exOf(r).on);   // racks marked 'don't count towards goals' are left out everywhere
 const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
 const todayRacks = () => madeRacks().filter(r => r.atEpoch >= dayStart.getTime());
 const weekBegin = (() => { const d = new Date(); d.setHours(18, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); if (d.getTime() > NOW) d.setDate(d.getDate() - 7); return d.getTime(); })();   // Sunday 18:00, same rule as the feed
@@ -493,39 +507,46 @@ const rptSel = document.getElementById('rptSel'), rptDate = document.getElementB
 rptFrom.innerHTML = Array.from({ length: 24 }, (_, h) => '<option value="' + h + '">' + (h % 12 || 12) + ':00 ' + (h < 12 ? 'AM' : 'PM') + '</option>').join('');
 rptDate.value = store.getItem('fpt-rdate') && store.getItem('fpt-rdate-for') === dateVal(new Date()) ? store.getItem('fpt-rdate') : dateVal(new Date()); rptFrom.value = store.getItem('fpt-rfrom') || '0';
 rptSel.value = store.getItem('fpt-rsel') || 'today';
+const rptKind = document.getElementById('rptKind'); rptKind.value = ['all', 'made', 'rep'].includes(store.getItem('fpt-rkind')) ? store.getItem('fpt-rkind') : 'all';
+const KIND_TXT = { all: 'made + reprints', made: 'made only, reprints left out', rep: 'reprints only' };
+const keepKind = r => rptKind.value === 'all' || (rptKind.value === 'rep') === !!r.reprintOf;   // for a rack
+const cntKind = (n, rp) => rptKind.value === 'all' ? n : rptKind.value === 'rep' ? (rp || 0) : n - (rp || 0);   // for a made count n that includes rp reprints
+const kindLbl = () => rptKind.value === 'rep' ? 'Reprints' : rptKind.value === 'made' ? 'Made' : 'Racks';
 const rhead = (title, sub) => '<h1>' + esc(title) + '</h1><div class="rsub">' + esc(D.plant) + ' &middot; ' + esc(sub) + ' &middot; printed ' + esc(new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' &middot; data as of ' + esc(D.generated) + (D.sample ? ' &middot; SAMPLE DATA' : '') + '</div>';
 function wsOf(r) { return r.ws ? ' <span class="chip">' + esc(r.ws) + '</span>' : ''; }
 function reportToday() {
   const parts = (rptDate.value || dateVal(new Date())).split('-').map(Number), from = +rptFrom.value;
   const start = new Date(parts[0], parts[1] - 1, parts[2], from, 0, 0, 0).getTime(), end = start + 86400000;
-  const rs = madeRacks().filter(r => r.atEpoch >= start && r.atEpoch < end).sort((a, b) => a.atEpoch - b.atEpoch);
+  const rs = madeRacks().filter(r => r.atEpoch >= start && r.atEpoch < end && keepKind(r)).sort((a, b) => a.atEpoch - b.atEpoch);
   const dm = D.racks.doomed.filter(r => r.atEpoch >= start && r.atEpoch < end).sort((a, b) => a.atEpoch - b.atEpoch);
   const fgCut = D.counts.fg > D.racks.fg.length && D.racks.fg.length && Math.min.apply(null, D.racks.fg.map(r => r.atEpoch)) > start;
-  const g = {}; rs.forEach(r => { const k = [r.number, r.length, r.colour, r.ws].join('|'); (g[k] = g[k] || { r, n: 0, pc: 0, lines: {}, goal: r.goal }).n++; g[k].pc += r.pieces || 0; const ln = effective(r).line || r.line; if (ln) g[k].lines[ln] = 1; });
+  const g = {}; rs.forEach(r => { const k = [r.number, r.length, r.colour, r.ws].join('|'); (g[k] = g[k] || { r, n: 0, rp: 0, pc: 0, lines: {}, goal: r.goal }).n++; if (r.reprintOf) g[k].rp++; g[k].pc += r.pieces || 0; const ln = effective(r).line || r.line; if (ln) g[k].lines[ln] = 1; });
   const rows = Object.keys(g).map(k => g[k]).sort((a, b) => b.n - a.n);
   const span = fmtD(start) + (from ? ', ' + fmtT(start) + ' to ' + fmtT(end) : '');
-  let h = rhead('Made today report', span);
+  let h = rhead('Made today report', span + ' · counting ' + KIND_TXT[rptKind.value]);
   if (fgCut) h += '<div class="warn">The page only keeps the latest ' + D.racks.fg.length + ' Finished Goods racks, so racks from the start of this period may be missing.</div>';
   if (!rs.length) return h + '<div class="empty">No racks were counted in this period.</div>';
-  h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">Racks</th><th class="n">Pieces</th><th class="n">This week vs goal</th></tr>' +
-    rows.map(x => { const gl = x.goal >= 0 ? D.goals[x.goal] : null; return '<tr><td><b>' + esc(x.r.number) + '</b></td><td>' + esc(x.r.length) + '</td><td>' + sw(x.r.colour) + ' ' + esc(x.r.colour) + '</td><td>' + esc(x.r.ws || '') + '</td><td>' + esc(Object.keys(x.lines).join(', ')) + '</td><td class="n">' + x.n + '</td><td class="n">' + (x.pc ? fmt(x.pc) : '') + '</td><td class="n">' + (gl ? (gl.ongoing ? fmt(gl.made) + ' made (ongoing)' : fmt(gl.made) + ' / ' + fmt(gl.target)) : 'no goal') + '</td></tr>'; }).join('') +
-    '<tr class="tot"><td colspan="5">Total</td><td class="n">' + rs.length + '</td><td class="n">' + fmt(rs.reduce((s, r) => s + (r.pieces || 0), 0)) + '</td><td></td></tr></table>';
-  h += '<h3>Every rack</h3><table><tr><th>Counted</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Line</th><th>Operator</th><th>Notes</th></tr>' +
-    rs.map(r => { const e = effective(r); return '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + wsOf(r) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(e.line || r.line || '') + '</td><td>' + esc(e.operator) + '</td><td>' + esc(e.notes) + (r.reprintOf ? ' <i>reprint of #' + esc(r.reprintOf) + '</i>' : '') + '</td></tr>'; }).join('') + '</table>';
+  h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">' + kindLbl() + '</th>' + (rptKind.value === 'all' ? '<th class="n" title="how many of these are reprints">of which reprints</th>' : '') + '<th class="n">Pieces</th><th class="n">This week vs goal</th></tr>' +
+    rows.map(x => { const gl = x.goal >= 0 ? D.goals[x.goal] : null; return '<tr><td><b>' + esc(x.r.number) + '</b></td><td>' + esc(x.r.length) + '</td><td>' + sw(x.r.colour) + ' ' + esc(x.r.colour) + '</td><td>' + esc(x.r.ws || '') + '</td><td>' + esc(Object.keys(x.lines).join(', ')) + '</td><td class="n">' + x.n + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + (x.rp || '') + '</td>' : '') + '<td class="n">' + (x.pc ? fmt(x.pc) : '') + '</td><td class="n">' + (gl ? (gl.ongoing ? fmt(gl.made) + ' made (ongoing)' : fmt(gl.made) + ' / ' + fmt(gl.target)) : 'no goal') + '</td></tr>'; }).join('') +
+    '<tr class="tot"><td colspan="5">Total</td><td class="n">' + rs.length + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + rs.filter(r => r.reprintOf).length + '</td>' : '') + '<td class="n">' + fmt(rs.reduce((s, r) => s + (r.pieces || 0), 0)) + '</td><td></td></tr></table>';
+  h += '<h3>Every rack</h3><table><tr><th>Counted</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Line</th><th>Type</th><th>Operator</th><th>Notes</th></tr>' +
+    rs.map(r => { const e = effective(r); return '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + wsOf(r) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(e.line || r.line || '') + '</td><td>' + (r.reprintOf ? 'Reprint of #' + esc(r.reprintOf) : 'Made') + '</td><td>' + esc(e.operator) + '</td><td>' + esc(e.notes) + '</td></tr>'; }).join('') + '</table>';
+  const exr = [].concat(D.racks.production, D.racks.fg).filter(r => !r.doomed && exOf(r).on && r.atEpoch >= start && r.atEpoch < end);
+  if (exr.length) h += '<h3>Racks marked "don\'t count towards goals" in this period</h3><table><tr><th>Counted</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th></tr>' + exr.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(exOf(r).reason) + '</td></tr>').join('') + '</table>';
   if (dm.length) h += '<h3>Doomed racks made in this period (not counted)</h3><table><tr><th>Made</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th></tr>' + dm.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(r.reason || '') + '</td></tr>').join('') + '</table>';
   return h + '<div class="rsub" style="margin-top:14px">A rack counts when first scanned into ' + esc(D.plant) + ' or Finished Goods; reprints count when the original was scanned.</div>';
 }
 function reportWeek() {
-  let h = rhead('Weekly goals', D.sub.replace(/^.*week of/, 'week of'));
+  let h = rhead('Weekly goals', D.sub.replace(/^.*week of/, 'week of') + ' · counting ' + KIND_TXT[rptKind.value]);
   const body = GOALS.slice().sort((a, b) => (a.ongoing - b.ongoing));
-  h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">Goal</th><th class="n">Made</th><th class="n">Left</th><th>Status</th></tr>';
+  h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">Goal</th><th class="n">' + (rptKind.value === 'all' ? 'Made' : kindLbl()) + '</th>' + (rptKind.value === 'all' ? '<th class="n" title="how many of the made racks are reprints">of which reprints</th>' : '') + '<th class="n">Left</th><th>Status</th></tr>';
   groupByLine(body).forEach(gr => {
     h += '<tr class="lh"><td colspan="9">' + esc(gr.line || 'Not assigned to a line') + '</td></tr>';
-    gr.goals.forEach(g => { const ps = pace(g); h += '<tr><td><b>' + esc(g.alias || g.number) + '</b>' + (g.alias ? ' <span class="chip">' + esc(g.number) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</td><td>' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</td><td>' + esc(g.colour) + '</td><td>' + esc(g.strip || '') + '</td><td>' + esc(lineOf(g)) + '</td><td class="n">' + (g.ongoing ? 'ongoing' : fmt(g.target)) + '</td><td class="n">' + fmt(g.made) + '</td><td class="n">' + (g.ongoing ? '' : fmt(g.remaining)) + '</td><td>' + (g.finished ? 'Met' + (g.finishedAt ? ' ' + esc(g.finishedAt) : '') : ps.t) + '</td></tr>'; });
+    gr.goals.forEach(g => { const ps = pace(g); h += '<tr><td><b>' + esc(g.alias || g.number) + '</b>' + (g.alias ? ' <span class="chip">' + esc(g.number) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</td><td>' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</td><td>' + esc(g.colour) + '</td><td>' + esc(g.strip || '') + '</td><td>' + esc(lineOf(g)) + '</td><td class="n">' + (g.ongoing ? 'ongoing' : fmt(g.target)) + '</td><td class="n">' + fmt(cntKind(g.made, g.reprints)) + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + (g.reprints || '') + '</td>' : '') + '<td class="n">' + (g.ongoing ? '' : fmt(g.remaining)) + '</td><td>' + (g.finished ? 'Met' + (g.finishedAt ? ' ' + esc(g.finishedAt) : '') : ps.t) + '</td></tr>'; });
   });
-  h += '<tr class="tot"><td colspan="5">' + GOALS.filter(g => g.finished).length + ' of ' + GOALS.filter(g => !g.ongoing).length + ' goals met</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.target), 0)) + '</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + g.made, 0)) + '</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.remaining), 0)) + '</td><td></td></tr></table>';
+  h += '<tr class="tot"><td colspan="5">' + GOALS.filter(g => g.finished).length + ' of ' + GOALS.filter(g => !g.ongoing).length + ' goals met</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.target), 0)) + '</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + cntKind(g.made, g.reprints), 0)) + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.reprints || 0), 0)) + '</td>' : '') + '<td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.remaining), 0)) + '</td><td></td></tr></table>';
   if (D.other.racks > 0) h += '<div class="rsub" style="margin-top:12px">' + fmt(D.other.racks) + ' more racks were made this week with no goal listed.</div>';
-  return h + '<div class="rsub" style="margin-top:8px">Status compares each goal with how much of the week has passed (' + Math.round(weekFrac * 100) + '%); a goal more than 15 points behind that is "behind pace".</div>';
+  return h + '<div class="rsub" style="margin-top:8px">Status compares each goal with how much of the week has passed (' + Math.round(weekFrac * 100) + '%); a goal more than 15 points behind that is "behind pace". A reprint stands in for a rack that was already made, so Left and Status always count made + reprints; the Made column follows the Count choice.</div>';
 }
 function reportOrphans() {
   const w = D.prevWeek;
@@ -535,6 +556,7 @@ function reportOrphans() {
   const o = w.orphaned || [], un = w.unfinished || [];
   let h = rhead('Orphaned racks, previous week', 'week of ' + fm(mon) + ' to ' + fm(sun) + (w.final ? '' : ' (not final yet)'));
   if (w.warning) h += '<div class="warn">' + esc(w.warning) + '</div>';
+  if (rptKind.value !== 'all') h += '<div class="warn">The saved week report does not separate reprints from made racks, so this report always shows everything.</div>';
   h += '<p class="rsub" style="margin-top:-6px">Racks that were counted that week but matched no need entered for it: made without a goal, or the part, length or colour differs from the need.</p>';
   h += o.length ? '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th class="n">Racks</th><th>Last made</th></tr>' + o.map(x => '<tr><td><b>' + esc(x.number) + '</b></td><td>' + esc(x.length) + '</td><td>' + sw(x.colour) + ' ' + esc(x.colour) + '</td><td class="n">' + x.racks + '</td><td>' + esc(x.last) + '</td></tr>').join('') + '<tr class="tot"><td colspan="3">Total</td><td class="n">' + o.reduce((s, x) => s + x.racks, 0) + '</td><td></td></tr></table>' : '<div class="empty">No orphaned racks: everything made matched a need.</div>';
   if (un.length) h += '<h3>Goals that were not finished</h3><table><tr><th>Part</th><th>Length</th><th>Colour</th><th>Line</th><th class="n">Goal</th><th class="n">Made</th><th class="n">Short</th></tr>' + un.map(x => '<tr><td><b>' + esc(x.alias || x.number) + '</b></td><td>' + esc(x.cut ? 'cut ' + x.cut : x.length) + '</td><td>' + esc(x.colour) + '</td><td>' + esc(x.lines) + '</td><td class="n">' + fmt(x.target) + '</td><td class="n">' + fmt(x.made) + '</td><td class="n">' + fmt(x.remaining) + '</td></tr>').join('') + '</table>';
@@ -545,12 +567,13 @@ function reportCompare() {
   if (!c) return rhead('Comparative: Finished Goods', 'week start vs now') + '<div class="empty">Reading the Finished Goods history from the ERP (it takes about 15 seconds the first time). This page refreshes by itself; open the report again in a moment.</div>';
   const key = (n, l, co) => String(n).toLowerCase().trim() + '|' + String(l).toLowerCase().trim() + '|' + String(co).toLowerCase().trim();
   const made = {}; (D.madeWeek || []).forEach(m => { made[key(m.number, m.length, m.colour)] = m; });
+  const mn = m => cntKind(m.n, m.reprints);
   const rows = {}; c.rows.forEach(r => { rows[key(r.number, r.length, r.colour)] = { number: r.number, length: r.length, colour: r.colour, start: r.start, now: r.now, made: 0, goal: null }; });
-  Object.keys(made).forEach(k => { const m = made[k]; (rows[k] = rows[k] || { number: m.number, length: m.length, colour: m.colour, start: 0, now: 0, made: 0, goal: null }).made = m.n; });
+  Object.keys(made).forEach(k => { const m = made[k]; (rows[k] = rows[k] || { number: m.number, length: m.length, colour: m.colour, start: 0, now: 0, made: 0, goal: null }).made = mn(m); });
   D.goals.forEach(g => { const k = key(g.number, g.length, g.colour); if (rows[k]) rows[k].goal = g; else { const hit = Object.keys(rows).find(x => x.startsWith(String(g.number).toLowerCase().trim() + '|') && !g.length && x.endsWith('|' + String(g.colour).toLowerCase().trim())); if (hit) rows[hit].goal = g; } });
   const all = Object.keys(rows).map(k => rows[k]), shown = all.filter(r => r.now !== r.start || r.made || r.goal).sort((a, b) => ((b.now - b.start) - (a.now - a.start)) || b.made - a.made);
   const sum = f => all.reduce((s, r) => s + f(r), 0), rest = all.length - shown.length;
-  let h = rhead('Comparative: Finished Goods, week start vs now', 'since ' + D.weekBegin + ' · stock read from the ERP ' + c.asOf);
+  let h = rhead('Comparative: Finished Goods, week start vs now', 'since ' + D.weekBegin + ' · stock read from the ERP ' + c.asOf + ' · Made column counts ' + KIND_TXT[rptKind.value]);
   h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th class="n">FG at start</th><th class="n">FG now</th><th class="n">Change</th><th class="n">Made this week</th><th class="n">Goal</th></tr>' +
     shown.map(r => { const d = r.now - r.start, g = r.goal; return '<tr><td><b>' + esc(r.number) + '</b></td><td>' + esc(r.length) + '</td><td>' + sw(r.colour) + ' ' + esc(r.colour) + '</td><td class="n">' + r.start + '</td><td class="n">' + r.now + '</td><td class="n"><b>' + (d > 0 ? '+' : '') + d + '</b></td><td class="n">' + (r.made || '') + '</td><td class="n">' + (g ? (g.ongoing ? 'ongoing' : g.made + ' / ' + g.target) : '') + '</td></tr>'; }).join('') +
     '<tr class="tot"><td colspan="3">All parts</td><td class="n">' + sum(r => r.start) + '</td><td class="n">' + sum(r => r.now) + '</td><td class="n">' + (sum(r => r.now - r.start) > 0 ? '+' : '') + sum(r => r.now - r.start) + '</td><td class="n">' + sum(r => r.made) + '</td><td></td></tr></table>';
@@ -561,6 +584,7 @@ function drawAdmin() {
   document.getElementById('rptDay').style.display = rptSel.value === 'today' ? '' : 'none';
   document.getElementById('rpt').innerHTML = ({ week: reportWeek, orph: reportOrphans, comp: reportCompare })[rptSel.value] ? ({ week: reportWeek, orph: reportOrphans, comp: reportCompare })[rptSel.value]() : reportToday();
 }
+rptKind.addEventListener('change', () => { store.setItem('fpt-rkind', rptKind.value); drawAdmin(); });
 rptSel.addEventListener('change', () => { store.setItem('fpt-rsel', rptSel.value); drawAdmin(); });
 [rptDate, rptFrom].forEach(e => e.addEventListener('change', () => { store.setItem('fpt-rdate', rptDate.value); store.setItem('fpt-rdate-for', dateVal(new Date())); store.setItem('fpt-rfrom', rptFrom.value); drawAdmin(); }));
 document.getElementById('rptPrint').addEventListener('click', () => window.print());
