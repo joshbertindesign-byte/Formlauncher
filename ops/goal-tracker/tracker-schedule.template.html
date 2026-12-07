@@ -81,8 +81,10 @@ document.getElementById('kpis').innerHTML =
 // what the floor calls the part (displayName) and the length it is really cut to (cutTo) replace the ERP's number and length when filled; the ERP values stay in the tooltip
 const pn = x => x.alias ? x.alias : x.number, ln = x => x.cut ? 'cut ' + x.cut : x.length, tip = x => 'ERP ' + x.number + ' ' + x.length;
 const part = x => sw(x.colour) + ' <b title="' + esc(tip(x)) + '">' + esc(pn(x)) + '</b> <span>' + esc(ln(x)) + ' ' + esc(x.colour) + '</span>';
-const nextBox = (n, wk) => '<div class="nx ' + (wk ? 'wk' : '') + '"><div class="lab">' + (wk ? 'Next up for next week' + (D.nextWeekLabel ? ' (' + esc(D.nextWeekLabel) + ')' : '') : 'Next up') + '</div><div class="rl">' + part(n) + (n.trial ? ' <span class="chip">trial</span>' : '') + (n.planned != null ? '<span class="cnt">' + fmt(n.planned) + ' <small>racks</small></span>' : '') + '</div>' +
-  (n.name ? '<div class="rs">' + esc(n.name) + '</div>' : '') + (!wk && n.days ? '<div class="rs">scheduled ' + esc(n.days) + (n.made ? ' &middot; ' + n.made + ' made so far' : '') + '</div>' : '') + '</div>';
+const nextRow = (n, wk) => '<div class="rl">' + part(n) + (n.trial ? ' <span class="chip">trial</span>' : '') + (n.planned != null ? '<span class="cnt">' + fmt(n.planned) + ' <small>racks</small></span>' : '') + '</div>' +
+  (n.name ? '<div class="rs">' + esc(n.name) + '</div>' : '') + (!wk && n.days ? '<div class="rs">scheduled ' + esc(n.days) + (n.made ? ' &middot; ' + n.made + ' made so far' : '') + '</div>' : '');
+// a line can run several profiles at once (same line, same priority number): the next set is shown whole
+const nextBox = (list, wk) => '<div class="nx ' + (wk ? 'wk' : '') + '"><div class="lab">' + (wk ? 'Next up for next week' + (D.nextWeekLabel ? ' (' + esc(D.nextWeekLabel) + ')' : '') : 'Next up') + (list.length > 1 ? ' &middot; ' + list.length + ' run together' : '') + '</div>' + list.map(n => nextRow(n, wk)).join('') + '</div>';
 let th = '<h2>Today <small>' + esc(D.todayText) + ' &mdash; what is actually running, against the need</small></h2><table class="tt"><colgroup><col style="width:11%"><col style="width:46%"><col style="width:43%"></colgroup><tr><th>Line</th><th>Running today</th><th>Next up</th></tr>';
 D.today.forEach(L => {
   const quiet = !L.running.length && !L.next && !L.scheduled;
@@ -96,7 +98,7 @@ D.today.forEach(L => {
     th += '</div>';
   }); else th += '<div class="none">Nothing made on this line today yet</div>';
   th += '</td><td>';
-  if (L.next) th += nextBox(L.next, L.next.nextWeek); else th += '<div class="none">' + (L.scheduled ? 'Everything scheduled is done' : 'Nothing scheduled') + '</div>';
+  if (L.next) th += nextBox(L.nextSet && L.nextSet.length ? L.nextSet : [L.next], L.next.nextWeek); else th += '<div class="none">' + (L.scheduled ? 'Everything scheduled is done' : 'Nothing scheduled') + '</div>';
   if (L.nextWeekFirst) th += '<div class="nx2">Next week: <b title="' + esc(tip(L.nextWeekFirst)) + '">' + esc(pn(L.nextWeekFirst)) + '</b> ' + esc(ln(L.nextWeekFirst)) + ' ' + esc(L.nextWeekFirst.colour) + (L.nextWeekFirst.planned != null ? ' &middot; ' + fmt(L.nextWeekFirst.planned) + ' racks' : '') + (L.nextWeekFirst.more ? ' (+' + L.nextWeekFirst.more + ' more)' : '') + '</div>';
   th += '</td></tr>';
 });

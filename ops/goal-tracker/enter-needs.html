@@ -41,7 +41,7 @@
       <div class="bar" style="margin:0 0 10px"><label>Week starts (a Monday) <input type="date" id="weekStart" style="width:auto"></label>
         <span class="small" id="weekMsg"></span><span class="sp" style="flex:1"></span>
         <button id="btnCopy" class="xs" title="Copy all rows of this week into the other week (replaces its rows)">Copy these rows to the other week</button></div>
-      <table><thead><tr><th>Pri</th><th>Line</th><th>Part number (ERP)</th><th title="What the floor calls it, e.g. V819. Shown on the schedule instead of the ERP part number.">Display name</th><th>Length (ERP)</th><th title="The length it is really cut to, if different. Shown on the schedule instead of the ERP length.">Cut to</th><th>Colour</th><th>Racks (week)</th><th>Days</th><th title="A trial / test row: part, length and colour are typed freely and not checked against the ERP">Test</th><th>Note</th><th></th></tr></thead>
+      <table><thead><tr><th title="Order on the line. 1 runs first, 2 next. Needs on the same line with the SAME number run together (several cuts on one die, or several dies; up to 6).">Order</th><th>Line</th><th>Part number (ERP)</th><th title="What the floor calls it, e.g. V819. Shown on the schedule instead of the ERP part number.">Display name</th><th>Length (ERP)</th><th title="The length it is really cut to, if different. Shown on the schedule instead of the ERP length.">Cut to</th><th>Colour</th><th>Racks (week)</th><th>Days</th><th title="A trial / test row: part, length and colour are typed freely and not checked against the ERP">Test</th><th>Note</th><th></th></tr></thead>
         <tbody id="rows"></tbody></table>
       <div class="bar"><button id="btnAdd">+ Add a row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely.</span></div>
     </div>
@@ -109,6 +109,7 @@ function check(r, all) {
   if (!r.days.length) e.push('Tick at least one day.');
   const key = x => [x.line, norm(x.number), norm(x.length), norm(x.colour)].join('|');
   if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same line, part, length and colour is listed twice.');
+  if (/^Line [1-9]$/.test(r.line) && String(r.priority).trim() !== '' && all.filter(x => x.line === r.line && String(x.priority).trim() === String(r.priority).trim()).length > 6) w.push('More than 6 needs run together on ' + r.line + ' at order ' + r.priority + '.');
   if (state.haveProfiles && r.number.trim() && !r.trial) {   // a trial row may be a part the ERP does not know yet: typed freely, not checked
     const p = state.profiles[norm(r.number)];
     if (!p) w.push('This part number is not in the ERP list, so racks will not match it.');
@@ -140,16 +141,20 @@ function draw() {
   const tb = $('rows'); tb.innerHTML = '';
   // needs on the same line sit together in a marked group that can be collapsed (display order only; the saved order is unchanged)
   const lineNo = r => { const m = /^Line (\d)$/.exec(r.line); return m ? +m[1] : 99; };
-  const order = wk.rows.map((r, i) => i).sort((a, b) => lineNo(wk.rows[a]) - lineNo(wk.rows[b]) || a - b);
+  const pri = r => /^[1-9]\d*$/.test(String(r.priority)) ? +r.priority : 999;
+  const order = wk.rows.map((r, i) => i).sort((a, b) => lineNo(wk.rows[a]) - lineNo(wk.rows[b]) || pri(wk.rows[a]) - pri(wk.rows[b]) || a - b);
   const counts = {}; wk.rows.forEach(r => { const k = r.line || ''; counts[k] = (counts[k] || 0) + 1; });
   let lastKey = null;
   order.forEach(i => {
     const r = wk.rows[i], key = r.line || '', grouped = counts[key] > 1, gkey = state.cur + '|' + key, collapsed = grouped && state.collapsed.has(gkey), hue = 'hsl(' + ((lineNo(r) * 47) % 360) + ' 55% 42%)';
     if (grouped && key !== lastKey) {
       const members = order.filter(j => (wk.rows[j].line || '') === key).map(j => wk.rows[j]), errs = members.filter(m => check(m, wk.rows).e.length).length;
-      const summary = members.map(m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) : ' ongoing')).join(' &nbsp;&middot;&nbsp; ');
+      const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) : ' ongoing');
+      const tiers = []; members.forEach(m => { const t = tiers.find(x => x.p === pri(m)); if (t) t.m.push(m); else tiers.push({ p: pri(m), m: [m] }); });
+      const summary = tiers.map(t => '<b>' + (t.p === 999 ? '?' : t.p) + '</b>: ' + t.m.map(one).join(', ')).join(' &nbsp;|&nbsp; ');
+      const tiersTxt = tiers.length > 1 || tiers[0].m.length > 1 ? ' &middot; ' + tiers.map(t => (t.m.length > 1 ? t.m.length + ' together' : '1') + ' at ' + (t.p === 999 ? '?' : t.p)).join(', then ') : '';
       const h = document.createElement('tr'); h.className = 'grp'; h.style.setProperty('--g', hue);
-      h.innerHTML = '<td colspan="12"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + (collapsed ? '<div class="small gsum">' + summary + '</div>' : '') + '</td>';
+      h.innerHTML = '<td colspan="12"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + tiersTxt + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + (collapsed ? '<div class="small gsum">' + summary + '</div>' : '') + '</td>';
       tb.appendChild(h);
     }
     lastKey = key; if (collapsed) return;

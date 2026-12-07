@@ -349,9 +349,13 @@ ORDER BY r.FirstIn DESC";
                 var nw = nextNeeds.Where(x => x.Line == ln).OrderBy(x => x.Priority).ThenBy(x => x.Id).ToList();
                 object next = null;
                 if (pickN != null) next = NeedOut(pickN, O("nextWeek", false)); else if (nw.Count > 0) next = NeedOut(nw[0], O("nextWeek", true));
+                // a line can run several profiles at once (several cuts on one die, or several dies): needs on one line with the same priority number run together, so "next up" is the whole next set
+                var nextSet = new List<object>();
+                if (pickN != null) foreach (var x in (ahead.Count > 0 ? ahead : open).Where(x => x.Priority == pickN.Priority)) nextSet.Add(NeedOut(x, O("nextWeek", false)));
+                else if (nw.Count > 0) foreach (var x in nw.Where(x => x.Priority == nw[0].Priority)) nextSet.Add(NeedOut(x, O("nextWeek", true)));
                 object nwOut = (nw.Count > 0 && pickN != null) ? NeedOut(nw[0], O("more", nw.Count - 1)) : null;
                 var lo = lineOut.First(x => (string)x["name"] == ln);
-                todayOut.Add(O("line", ln, "state", lo["state"], "stateText", lo["stateText"], "running", runOut, "next", next, "nextWeekFirst", nwOut, "scheduled", needs.Count(x => x.Line == ln)));
+                todayOut.Add(O("line", ln, "state", lo["state"], "stateText", lo["stateText"], "running", runOut, "next", next, "nextSet", nextSet, "nextWeekFirst", nwOut, "scheduled", needs.Count(x => x.Line == ln)));
             }
             var noLine = todayRacks.Where(x => x.Line == "").GroupBy(x => x.Key).Select(gp => { var f = gp.OrderBy(x => x.At).Last(); return (object)O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Count(), "last", When(f.At)); }).ToList();
 
