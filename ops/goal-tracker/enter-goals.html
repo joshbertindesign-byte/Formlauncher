@@ -19,7 +19,7 @@
   .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
   .status{padding:8px 12px;border-radius:6px;margin:0 0 12px} .status.ok{background:#e6f4ea;color:#1e5c2e} .status.err{background:#fdecea;color:#8c1d18} .status.info{background:#e8f0fa;color:#1f4e79}
   .small{font-size:12px;color:#52606f} #setup{text-align:center;padding:40px} h2{font-size:15px;margin:0 0 8px}
-  .xs{padding:2px 8px;font-size:12px}
+  .xs{padding:2px 8px;font-size:12px} td.len{min-width:100px} td.col{min-width:118px} table{min-width:980px}
 </style></head>
 <body>
 <header><h1>Enter goals</h1><span class="sp"></span><span id="folderName" class="small" style="color:#d6f0de"></span><button id="btnFolder">Choose folder</button></header>
@@ -38,9 +38,9 @@
         <span class="sp" style="flex:1"></span>
         <button id="btnImport" class="xs" title="Add a goal for each need in this week's schedule that has none yet">Add goals from this week's needs</button>
       </div>
-      <table><thead><tr><th>Part number</th><th>Length</th><th>Colour</th><th>Racks goal</th><th>Count from (optional)</th><th>Note</th><th></th></tr></thead>
+      <table><thead><tr><th>Part number</th><th>Length</th><th>Colour</th><th>Racks goal</th><th>Count from (optional)</th><th>Note</th><th title="A test goal: part, length and colour are typed freely and not checked against the ERP">Test</th><th></th></tr></thead>
         <tbody id="rows"></tbody></table>
-      <div class="bar"><button id="btnAdd">+ Add a goal</button><span class="small">Leave Racks goal empty for an ongoing goal (counted, no end). Length can stay on "Any length". Without a date, racks count from the start of the schedule week.</span></div>
+      <div class="bar"><button id="btnAdd">+ Add a goal</button><span class="small">Leave Racks goal empty for an ongoing goal (counted, no end). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely. Length can stay on "Any length". Without a date, racks count from the start of the schedule week.</span></div>
     </div>
     <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
   </div>
@@ -62,15 +62,15 @@ function loadProfiles(obj) {
     $('partList').innerHTML = obj.profiles.filter(p => p.active).map(p => '<option value="' + esc(p.number) + '">' + esc(p.name) + '</option>').join('');
   }
 }
-const KNOWN = ['number', 'length', 'colour', 'racksTarget', 'countFrom', 'note'];
-function rowFrom(g) { return { number: g.number || '', length: g.length || '', colour: g.colour || '', target: g.racksTarget == null ? '' : g.racksTarget, from: g.countFrom || '', note: g.note || '', _extra: Object.keys(g).filter(k => !KNOWN.includes(k)).reduce((o, k) => (o[k] = g[k], o), {}) }; }
+const KNOWN = ['number', 'length', 'colour', 'racksTarget', 'countFrom', 'note', 'trial'];
+function rowFrom(g) { return { trial: !!g.trial, number: g.number || '', length: g.length || '', colour: g.colour || '', target: g.racksTarget == null ? '' : g.racksTarget, from: g.countFrom || '', note: g.note || '', _extra: Object.keys(g).filter(k => !KNOWN.includes(k)).reduce((o, k) => (o[k] = g[k], o), {}) }; }
 function loadGoals(doc) { state.doc = doc || {}; state.rows = (state.doc.goals || []).map(rowFrom); state.title = state.doc.title || 'Goal Tracker'; state.curMin = state.doc.currentMinutes == null ? '' : state.doc.currentMinutes; state.dirty = false; }
 function buildDoc() {
   const doc = Object.assign({}, state.doc); doc.sample = false; doc.title = ($('title').value || '').trim() || 'Goal Tracker';
   const cm = String(state.curMin).trim(); if (cm) doc.currentMinutes = Number(cm); else delete doc.currentMinutes;
   doc.goals = state.rows.map(r => { const o = { number: r.number.trim(), length: r.length.trim(), colour: r.colour.trim() };
     if (String(r.target).trim() !== '') o.racksTarget = Number(r.target);   // no target = an ongoing goal: racks are counted, no end and no progress bar
-    if (!o.length) delete o.length; if (r.from.trim()) o.countFrom = r.from.trim(); if (r.note.trim()) o.note = r.note.trim(); return Object.assign(o, r._extra || {}); });
+    if (!o.length) delete o.length; if (r.trial) o.trial = true; if (r.from.trim()) o.countFrom = r.from.trim(); if (r.note.trim()) o.note = r.note.trim(); return Object.assign(o, r._extra || {}); });
   return doc;
 }
 
@@ -83,7 +83,7 @@ function check(r, all) {
   if (r.from.trim() && !parseIso(r.from.trim())) e.push('Count-from is not a valid date.');
   const key = x => [norm(x.number), norm(x.length), norm(x.colour)].join('|');
   if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same part, length and colour is listed twice.');
-  if (state.haveProfiles && r.number.trim()) {
+  if (state.haveProfiles && r.number.trim() && !r.trial) {   // a test goal may be a part the ERP does not know yet: typed freely, not checked
     const p = state.profiles[norm(r.number)];
     if (!p) w.push('This part number is not in the ERP list, so racks will not match it.');
     else {
@@ -108,19 +108,20 @@ function draw() {
   state.rows.forEach((r, i) => {
     const c = check(r, state.rows), p = state.profiles[norm(r.number)];
     const tr = document.createElement('tr'); tr.className = c.e.length ? 'bad' : (c.w.length ? 'warn' : '');
-    const lenCell = state.haveProfiles && p ? '<select data-f="length">' + selOpts(p.lengths, r.length, 'Any length') + '</select>' : '<input data-f="length" value="' + esc(r.length) + '" placeholder="any">';
-    const colCell = state.haveProfiles && p ? '<select data-f="colour">' + selOpts(p.colours, r.colour, 'Colour?') + '</select>' : '<input data-f="colour" value="' + esc(r.colour) + '" placeholder="White">';
+    const lenCell = state.haveProfiles && p && !r.trial ?'<select data-f="length">' + selOpts(p.lengths, r.length, 'Any length') + '</select>' : '<input data-f="length" value="' + esc(r.length) + '" placeholder="any">';
+    const colCell = state.haveProfiles && p && !r.trial ?'<select data-f="colour">' + selOpts(p.colours, r.colour, 'Colour?') + '</select>' : '<input data-f="colour" value="' + esc(r.colour) + '" placeholder="White">';
     tr.innerHTML = '<td><input class="part" data-f="number" list="partList" value="' + esc(r.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
       + '<td class="len">' + lenCell + '</td><td class="col">' + colCell + '</td>'
       + '<td><input class="tgt" data-f="target" inputmode="numeric" placeholder="ongoing" value="' + esc(r.target) + '"></td>'
       + '<td><input class="from" type="date" data-f="from" value="' + esc(r.from) + '"></td>'
       + '<td><input class="note" data-f="note" value="' + esc(r.note) + '"></td>'
+      + '<td><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '></td>'
       + '<td style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this goal">Copy</button> <button class="xs" data-act="del" title="Delete this goal">Delete</button></td>';
     tr.dataset.i = i; tb.appendChild(tr);
     const msgs = c.e.map(m => '<div class="msg e">' + esc(m) + '</div>').concat(c.w.map(m => '<div class="msg w">' + esc(m) + '</div>'));
-    if (msgs.length) { const m = document.createElement('tr'); m.innerHTML = '<td colspan="7">' + msgs.join('') + '</td>'; tb.appendChild(m); }
+    if (msgs.length) { const m = document.createElement('tr'); m.innerHTML = '<td colspan="8">' + msgs.join('') + '</td>'; tb.appendChild(m); }
   });
-  if (!state.rows.length) tb.innerHTML = '<tr><td colspan="7" class="small" style="padding:14px">No goals yet. Click "+ Add a goal".</td></tr>';
+  if (!state.rows.length) tb.innerHTML = '<tr><td colspan="8" class="small" style="padding:14px">No goals yet. Click "+ Add a goal".</td></tr>';
   softCheck();
 }
 function softCheck() { const pr = problems(); $('btnSave').disabled = !state.dir || pr.length > 0; $('saveInfo').textContent = pr.length ? ('Fix first: ' + pr[0] + (pr.length > 1 ? ' (+' + (pr.length - 1) + ' more)' : '')) : (state.dirty ? 'Unsaved changes.' : ''); }
@@ -129,8 +130,8 @@ function status(kind, text) { $('status').innerHTML = text ? '<div class="status
 // ---------- events ----------
 $('rows').addEventListener('input', ev => {
   const tr = ev.target.closest('tr'); if (!tr || tr.dataset.i == null) return; const r = state.rows[+tr.dataset.i], t = ev.target, f = t.dataset.f; if (!f) return;
-  r[f] = t.value;
-  if (f === 'number') { const p = state.profiles[norm(t.value)]; if (p && p.colours.length === 1) r.colour = p.colours[0]; }
+  r[f] = t.type === 'checkbox' ? t.checked : t.value;
+  if (f === 'number' && !r.trial) { const p = state.profiles[norm(t.value)]; if (p && p.colours.length === 1) r.colour = p.colours[0]; }
   state.dirty = true; softCheck();
 });
 $('rows').addEventListener('change', ev => { const tr = ev.target.closest('tr'); if (tr && tr.dataset.i != null) draw(); });   // redraw when a box is left: dropdowns follow the part number
