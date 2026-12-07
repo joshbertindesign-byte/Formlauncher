@@ -52,8 +52,8 @@ Rules:
 
 | Batch | Steps | Needs admin? | Undo |
 |---|---|---|---|
-| **A: create and copy** | Create `host\` folders, copy (not move) `backup-fp.ps1`, `backup-settings.json`, `drift-check.ps1` in. Originals untouched, task untouched. Verify hashes. | Yes, share is write-denied for this session: the owner or an admin runs a 6-line command I prepare | delete `host\` |
-| **B: re-point backup** | After the task is found (above): change its script path to `host\backup\backup-fp.ps1`; run it once by hand with the owner watching; check `backup-status.json` updates and `uploaded:true`. | Yes (task owner / admin) | change the path back |
+| **A: create and copy (DONE 7 Dec, owner ran it elevated; 3 files hash-identical after 60 s, originals untouched)** | Create `host\` folders, copy (not move) `backup-fp.ps1`, `backup-settings.json`, `drift-check.ps1` in. Originals untouched, task untouched. Verify hashes. | Yes, share is write-denied for this session: the owner or an admin runs a 6-line command I prepare | delete `host\` |
+| **B: re-point backup (script ready: `Apply-BatchB.ps1`, awaiting owner yes; checked that `backup-fp.ps1` reads `backup-settings.json` from its own folder and hard-codes no C:\Scripts path)** | After the task is found (above): change its script path to `host\backup\backup-fp.ps1`; run it once by hand with the owner watching; check `backup-status.json` updates and `uploaded:true`. | Yes (task owner / admin) | change the path back |
 | **C: retire** | Move `.bak` files and `Update-*` helpers into `host\retired\` (move, not delete). Leave `C:\Scripts\` with a short `MOVED.txt`. Later (owner's choice) remove `C:\Scripts`. | Yes | move back |
 | **D: tidy share root** | Move loose test files and zips into `host\retired\` or an `_old\` folder. | Yes | move back |
 | **E: repo sync** | `drift-check.ps1` learns `host\`; a `Sync-Host.ps1` copies repo to `host\` (visible, confirmed). | No | revert commit |
