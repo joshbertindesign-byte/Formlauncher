@@ -55,7 +55,10 @@ try {
   Info 'Note: the repo kernel on a trim branch has code removed; the share still runs the full 0.73.1 until a trimmed release is built and installed.'
 
   # 3. Scripts and tools that were copied out of the repo to a live place
-  Same 'ops\backup\backup-fp.ps1' (Join-Path $Scripts 'backup-fp.ps1')
+  # the live backup script now runs from host\backup (moved 7 Dec 2026, batch B); C:\Scripts is retired
+  Same 'ops\backup\backup-fp.ps1' (Join-Path $Share 'host\backup\backup-fp.ps1')
+  Same 'ops\tools\drift-check.ps1' (Join-Path $Share 'host\tools\drift-check.ps1')
+  if (Test-Path (Join-Path $Share 'host\health\FpHealth.exe')) { Info 'host\health\FpHealth.exe is deployed (built from ops\health\csharp; compare by rebuilding)' }
   $sc = Join-Path $Share 'FpScanCopy'
   Same 'ops\scan-copier\fp-scan-copy.exe' (Join-Path $sc 'fp-scan-copy.exe') -binary
   if (Test-Path (Join-Path $Repo 'ops\scan-copier\fp-scan-copy-BACKGROUND-TEST.exe')) {
