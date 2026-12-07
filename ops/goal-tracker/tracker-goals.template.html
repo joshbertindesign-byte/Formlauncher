@@ -172,6 +172,8 @@ const D = /*DATA*/null;
 FPT.header(D);
 const { fmt, esc, sw } = FPT;
 const store = (() => { try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return localStorage; } catch (_) { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; } })();
+// one tile per line a goal runs on: the same part on two lines is one goal in the feed (racks match by part, length and colour), split here by each line's own share
+const GOALS = [].concat.apply([], D.goals.map(g => (g.per && g.per.length > 1) ? g.per.map(pn => Object.assign({}, g, { line: pn.line, pri: pn.pri, setState: pn.setState, setNo: pn.setNo, target: pn.planned || 0, ongoing: !pn.planned, made: pn.made, remaining: pn.planned ? Math.max(0, pn.planned - pn.made) : 0, finished: !!pn.planned && pn.made >= pn.planned, shared: true })) : [g]));
 const T = D.totals, NOW = Date.now(), FRESH = (D.currentMinutes || 20) * 60000;
 const LS_KEY = 'fpt-notes', LS_Q = 'fpt-queue', LS_TERM = 'fpt-term', LS_SEQ = 'fpt-seq', LS_TAB = 'fpt-tab', LS_UNLOCK = 'fpt-unlock', LS_SCROLL = 'fpt-scroll';
 const lsGet = (k, d) => { try { return JSON.parse(store.getItem(k)) || d; } catch (_) { return d; } };
@@ -455,10 +457,10 @@ function lineRows(goals, big) {   // one row per line; inside it one box per SET
 /* ----- operator: what is made, what is left, nothing else ----- */
 let myLine = store.getItem('fpt-myline') || '';
 function drawOperator() {
-  const week = D.totals.racks, left = D.goals.filter(g => !g.finished && !g.ongoing).length;
+  const week = D.totals.racks, left = GOALS.filter(g => !g.finished && !g.ongoing).length;
   document.getElementById('opKpi').innerHTML = '<div class="k good"><b>' + fmt(todayRacks().length) + '</b><span>racks made today</span></div><div class="k"><b>' + fmt(week) + '</b><span>racks this week</span></div><div class="k"><b>' + left + '</b><span>goals still open</span></div>';
   document.getElementById('lsel').innerHTML = '<span>Show</span>' + ['All lines'].concat(D.lineNames).map((n, i) => '<button type="button" class="lbtn ' + ((i === 0 ? '' : n) === myLine ? 'on' : '') + '" data-line="' + (i === 0 ? '' : esc(n)) + '">' + esc(n) + '</button>').join('');
-  const open = D.goals.filter(g => !g.finished && (!myLine || lineOf(g) === myLine || lineOf(g) === '')), done = D.goals.filter(g => g.finished && (!myLine || lineOf(g) === myLine)).length;
+  const open = GOALS.filter(g => !g.finished && (!myLine || lineOf(g) === myLine || lineOf(g) === '')), done = GOALS.filter(g => g.finished && (!myLine || lineOf(g) === myLine)).length;
   const lr = lineRows(open, true); let h = lr.html; document.getElementById('opNeeds').style.setProperty('--lr', Math.max(1, lr.rows)); document.getElementById('opNeeds').style.setProperty('--lc', lr.cols); document.getElementById('opNeeds').style.setProperty('--ln', lr.lines);
   if (!open.length) h = '<div class="card"><div class="allok">&#10003; Every goal ' + (myLine ? 'for ' + esc(myLine) + ' ' : '') + 'is made.</div></div>';
   else if (done) h += '<div class="more">' + done + ' goal' + (done === 1 ? '' : 's') + ' already finished this week.</div>';
@@ -468,7 +470,7 @@ document.getElementById('lsel').addEventListener('click', ev => { const b = ev.t
 
 /* ----- supervisor: every goal, by line, against the pace of the week ----- */
 function drawSupervisor() {
-  const gs = D.goals, behind = gs.filter(g => pace(g).k === 'behind').length, dm = D.totals.doomed;
+  const gs = GOALS, behind = gs.filter(g => pace(g).k === 'behind').length, dm = D.totals.doomed;
   document.getElementById('supKpi').innerHTML = '<div class="k good"><b>' + gs.filter(g => g.finished).length + ' / ' + gs.filter(g => !g.ongoing).length + '</b><span>goals finished</span></div>' +
     '<div class="k ' + (behind ? 'bad' : '') + '"><b>' + behind + '</b><span>behind pace</span></div><div class="k"><b>' + fmt(todayRacks().length) + '</b><span>racks today</span></div><div class="k"><b>' + fmt(D.totals.racks) + '</b><span>racks this week</span></div>' +
     '<div class="k ' + (dm ? 'bad' : '') + '"><b>' + fmt(dm) + '</b><span>doomed</span></div><div class="k"><b>' + fmt(Math.round(weekFrac * 100)) + '%</b><span>of the week gone</span></div>';
@@ -510,13 +512,13 @@ function reportToday() {
 }
 function reportWeek() {
   let h = rhead('Weekly goals', D.sub.replace(/^.*week of/, 'week of'));
-  const body = D.goals.slice().sort((a, b) => (a.ongoing - b.ongoing));
+  const body = GOALS.slice().sort((a, b) => (a.ongoing - b.ongoing));
   h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">Goal</th><th class="n">Made</th><th class="n">Left</th><th>Status</th></tr>';
   groupByLine(body).forEach(gr => {
     h += '<tr class="lh"><td colspan="9">' + esc(gr.line || 'Not assigned to a line') + '</td></tr>';
     gr.goals.forEach(g => { const ps = pace(g); h += '<tr><td><b>' + esc(g.alias || g.number) + '</b>' + (g.alias ? ' <span class="chip">' + esc(g.number) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</td><td>' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</td><td>' + esc(g.colour) + '</td><td>' + esc(g.strip || '') + '</td><td>' + esc(lineOf(g)) + '</td><td class="n">' + (g.ongoing ? 'ongoing' : fmt(g.target)) + '</td><td class="n">' + fmt(g.made) + '</td><td class="n">' + (g.ongoing ? '' : fmt(g.remaining)) + '</td><td>' + (g.finished ? 'Met' + (g.finishedAt ? ' ' + esc(g.finishedAt) : '') : ps.t) + '</td></tr>'; });
   });
-  h += '<tr class="tot"><td colspan="5">' + D.goals.filter(g => g.finished).length + ' of ' + D.goals.filter(g => !g.ongoing).length + ' goals met</td><td class="n">' + fmt(D.goals.reduce((s, g) => s + (g.ongoing ? 0 : g.target), 0)) + '</td><td class="n">' + fmt(D.goals.reduce((s, g) => s + g.made, 0)) + '</td><td class="n">' + fmt(D.goals.reduce((s, g) => s + (g.ongoing ? 0 : g.remaining), 0)) + '</td><td></td></tr></table>';
+  h += '<tr class="tot"><td colspan="5">' + GOALS.filter(g => g.finished).length + ' of ' + GOALS.filter(g => !g.ongoing).length + ' goals met</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.target), 0)) + '</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + g.made, 0)) + '</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.remaining), 0)) + '</td><td></td></tr></table>';
   if (D.other.racks > 0) h += '<div class="rsub" style="margin-top:12px">' + fmt(D.other.racks) + ' more racks were made this week with no goal listed.</div>';
   return h + '<div class="rsub" style="margin-top:8px">Status compares each goal with how much of the week has passed (' + Math.round(weekFrac * 100) + '%); a goal more than 15 points behind that is "behind pace".</div>';
 }

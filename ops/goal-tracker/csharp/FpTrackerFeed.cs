@@ -635,6 +635,11 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     "countFrom", monday.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
                 var nd0 = needs.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Length) == gl) && Norm(x.Colour) == gc).OrderBy(x => x.Priority).ThenBy(x => x.Id).FirstOrDefault();
                 var go = goalOut[goalOut.Count - 1];
+                // the same part on several lines is ONE goal above (racks are matched by part, length and colour); "per" gives each line its own share so every line shows its own tile
+                var per = new List<object>();
+                foreach (var pn in needs.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Length) == gl) && Norm(x.Colour) == gc).OrderBy(x => x.Priority).ThenBy(x => x.Id))
+                { string pk = pn.Line + "|" + pn.Priority; per.Add(O("line", pn.Line, "pri", pn.Priority, "setState", setState.ContainsKey(pk) ? setState[pk] : "later", "setNo", setNo.ContainsKey(pk) ? setNo[pk] : 99, "planned", pn.Planned, "made", pn.Racks.Count)); }
+                goalOut[goalOut.Count - 1]["per"] = per;
                 if (nd0 != null) { string sk = nd0.Line + "|" + nd0.Priority; go["line"] = nd0.Line; go["pri"] = nd0.Priority; go["setState"] = setState.ContainsKey(sk) ? setState[sk] : "later"; go["setNo"] = setNo.ContainsKey(sk) ? setNo[sk] : 99; }
                 else { go["line"] = ""; go["pri"] = -1; go["setState"] = "later"; go["setNo"] = 99; }
             }
