@@ -237,6 +237,73 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
             return infos;
         }
 
+        // the host's saved report for the week before (Write-WeekReport.ps1): its orphaned racks and unfinished goals go to the Orphaned report
+        static object PrevWeek(DateTime monday)
+        {
+            string f = Path.Combine(DataDir, "week-reports", "week-" + monday.AddDays(-7).ToString("yyyy-MM-dd") + ".json");
+            if (!File.Exists(f)) return null;
+            try
+            {
+                var m = Cached<object>(f, p => Ser.DeserializeObject(File.ReadAllText(p, Utf8))) as Dictionary<string, object>; if (m == null) return null;
+                return O("weekStart", S(G(m, "weekStart")), "begin", S(G(m, "begin")), "end", S(G(m, "end")), "final", G(m, "final") is bool && (bool)G(m, "final"), "warning", S(G(m, "warning")), "goals", G(m, "goals"), "orphaned", G(m, "orphaned"), "unfinished", G(m, "unfinished"));
+            }
+            catch { return null; }
+        }
+        // ---------- comparative report: Finished Goods stock at the start of the week against now ----------
+        // The location of a rack at a past moment is the destination of its last chronicle entry up to then, so the start-of-week stock can be rebuilt any time.
+        // Slow (a few seconds over the whole warehouse table), so it runs on a worker thread, at most every 10 minutes, and the page gets the last result.
+        const string FgSql = @"SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+DECLARE @fgid uniqueidentifier = (SELECT TOP 1 ID_Warehouse FROM dbo.Warehouses WHERE WarehouseName = @fg);
+WITH r AS (
+  SELECT w.ID_Warehouse,
+    CASE WHEN w.StoredInWarehouse_ID = @fgid AND w.doomed = 0 THEN 1 ELSE 0 END AS IsNow,
+    CASE WHEN (w.doomed = 0 OR w.ChangeDate > @t0) AND (SELECT TOP 1 c.StoredInWarehouse_ID FROM dbo.WarehouseChronicles c WHERE c.Warehouse_ID = w.ID_Warehouse AND c.EntranceTime <= @t0 ORDER BY c.EntranceTime DESC) = @fgid THEN 1 ELSE 0 END AS IsThen
+  FROM dbo.Warehouses w WHERE w.WarehouseName LIKE '%Virtu%'),
+s AS (SELECT * FROM r WHERE IsNow = 1 OR IsThen = 1)
+SELECT a.Number, ln.VarArtNo AS Len, cl.VarArtNo AS Col, SUM(s.IsThen) AS AtStart, SUM(s.IsNow) AS NowN
+FROM s
+OUTER APPLY (SELECT TOP 1 c2.Article_ID FROM dbo.WarehouseChronicles c2 WHERE c2.Warehouse_ID = s.ID_Warehouse ORDER BY c2.EntranceTime) fa
+LEFT JOIN dbo.Articles a ON a.ID_Article = fa.Article_ID
+LEFT JOIN dbo.WarehouseVirtuShipsCharact ln ON ln.Warehouse_ID = s.ID_Warehouse AND ln.Characteristic_ID = 2
+LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = s.ID_Warehouse AND cl.Characteristic_ID = 3
+GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
+        static List<object> FgRows; static string FgFor = ""; static DateTime FgAt = DateTime.MinValue; static string FgAsOf = ""; static int FgBusy = 0;
+        static void FgRun(DateTime weekBegin)
+        {
+            try
+            {
+                var t = new DataTable();
+                using (var cn = OpenErp())
+                using (var cmd = cn.CreateCommand())
+                {
+                    cmd.CommandText = FgSql; cmd.CommandTimeout = 90; cmd.Parameters.AddWithValue("@fg", FinishedGoods); cmd.Parameters.AddWithValue("@t0", TimeZoneInfo.ConvertTimeToUtc(weekBegin, Tz));
+                    new SqlDataAdapter(cmd).Fill(t);
+                }
+                var rows = new List<object>();
+                foreach (DataRow d in t.Rows) rows.Add(O("number", S(d["Number"]).Trim(), "length", S(d["Len"]).Trim(), "colour", S(d["Col"]).Trim(), "start", Convert.ToInt32(d["AtStart"]), "now", Convert.ToInt32(d["NowN"])));
+                FgRows = rows; FgFor = weekBegin.ToString("s"); FgAt = DateTime.Now; FgAsOf = DateTime.Now.ToString("ddd MMM d h:mm tt", US);
+            }
+            catch (Exception ex) { FgAt = DateTime.Now.AddMinutes(-7); Log("FG comparison failed: " + ex.Message); }   // try again in about 3 minutes
+            finally { Interlocked.Exchange(ref FgBusy, 0); }
+        }
+        static object FgCompare(DateTime weekBegin, Func<string, object> prof)
+        {
+            string key = weekBegin.ToString("s");
+            if ((FgFor != key || (DateTime.Now - FgAt).TotalMinutes >= 10) && Interlocked.CompareExchange(ref FgBusy, 1, 0) == 0)
+            {
+                if (Once) FgRun(weekBegin); else { var wb = weekBegin; ThreadPool.QueueUserWorkItem(_ => FgRun(wb)); }
+            }
+            if (FgRows == null || FgFor != key) return null;
+            var named = new List<object>();   // colour codes from the ERP become the profile's colour names, as on the racks
+            foreach (var o in FgRows)
+            {
+                var d = (Dictionary<string, object>)o; string col = S(d["colour"]); object p = prof(S(d["number"]));
+                if (p != null) foreach (var c in L(G(p, "colours"))) if (Norm(G(c, "code")) == Norm(col) && S(G(c, "name")) != "") { col = S(G(c, "name")); break; }
+                named.Add(O("number", d["number"], "length", d["length"], "colour", col, "start", d["start"], "now", d["now"]));
+            }
+            return O("start", weekBegin.ToString("ddd MMM d h:mm tt", US), "asOf", FgAsOf, "rows", named);
+        }
+
         // ---------- operator notes typed on the trackers (platform-format entries) ----------
         static readonly Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>> NoteFiles = new Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>>();
         static Dictionary<string, string> RepChoice = new Dictionary<string, string>();
@@ -542,7 +609,10 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                 "sub", Location + "  " + dot + "  week of " + monday.ToString("MMM d", US), "generated", genText, "generatedEpoch", epoch, "lastBooked", lastText,
                 "site", S(G(goalDoc, "site")) != "" ? S(G(goalDoc, "site")) : null, "currentMinutes", curMin,
                 "totals", O("racks", good.Count, "pieces", good.Sum(x => x.Pieces), "feet", good.Sum(x => x.Feet), "doomed", doomedRacks.Count),
-                "goals", goalOut, "other", O("racks", good.Count(x => !matched.Contains(x.Serial))), "reasons", reasons, "reprints", reprintInfo,
+                "goals", goalOut, "other", O("racks", good.Count(x => !matched.Contains(x.Serial))),
+                "madeWeek", good.Where(x => x.At >= weekBegin && x.At < weekEndT).GroupBy(x => Norm(x.Number) + "|" + Norm(x.Len) + "|" + Norm(x.Colour)).Select(gp => (object)O("number", gp.First().Number, "length", gp.First().Len, "colour", gp.First().Colour, "n", gp.Count(), "pieces", gp.Sum(x => x.Pieces))).ToList(),
+                "fgCompare", FgCompare(weekBegin, prof), "prevWeek", PrevWeek(monday),
+                "weekBegin", weekBegin.ToString("ddd MMM d h:mm tt", US), "weekBeginEpoch", (long)(TimeZoneInfo.ConvertTimeToUtc(weekBegin, Tz) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds, "reasons", reasons, "reprints", reprintInfo,
                 "lineNames", Enumerable.Range(1, LineCount).Select(i => (object)("Line " + i)).ToList(),
                 "operators", notes.Values.Select(x => x.Operator).Where(x => x != "").Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Take(40).Cast<object>().ToList(),
                 "counts", O("production", byTab["production"].Count, "fg", byTab["fg"].Count, "unassigned", byTab["unassigned"].Count, "doomed", byTab["doomed"].Count),

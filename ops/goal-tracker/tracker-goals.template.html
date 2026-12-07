@@ -114,7 +114,7 @@
   <div class="view" id="v-adm">
     <div class="card admctl">
       <b>Report</b>
-      <select id="rptSel"><option value="today">Made today</option><option value="week">Weekly goals</option><option value="orph" disabled>Orphaned racks, previous week (next)</option><option value="comp" disabled>Comparative: week start vs now (next)</option></select>
+      <select id="rptSel"><option value="today">Made today</option><option value="week">Weekly goals</option><option value="orph">Orphaned racks, previous week</option><option value="comp">Comparative: Finished Goods, week start vs now</option></select>
       <span id="rptDay">Day <input type="date" id="rptDate"> starting at <select id="rptFrom"></select></span>
       <button class="btn" id="rptPrint" type="button">Print</button>
     </div>
@@ -433,9 +433,39 @@ function reportWeek() {
   if (D.other.racks > 0) h += '<div class="rsub" style="margin-top:12px">' + fmt(D.other.racks) + ' more racks were made this week with no goal listed.</div>';
   return h + '<div class="rsub" style="margin-top:8px">Status compares each goal with how much of the week has passed (' + Math.round(weekFrac * 100) + '%); a goal more than 15 points behind that is "behind pace".</div>';
 }
+function reportOrphans() {
+  const w = D.prevWeek;
+  if (!w) return rhead('Orphaned racks, previous week', 'no report yet') + '<div class="empty">The host has not saved a report for the previous week yet (it writes one every 5 minutes once a week has ended and its needs were entered).</div>';
+  const mon = new Date(w.weekStart + 'T00:00:00'), sun = new Date(mon.getTime() + 6 * 86400000);
+  const fm = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const o = w.orphaned || [], un = w.unfinished || [];
+  let h = rhead('Orphaned racks, previous week', 'week of ' + fm(mon) + ' to ' + fm(sun) + (w.final ? '' : ' (not final yet)'));
+  if (w.warning) h += '<div class="warn">' + esc(w.warning) + '</div>';
+  h += '<p class="rsub" style="margin-top:-6px">Racks that were counted that week but matched no need entered for it: made without a goal, or the part, length or colour differs from the need.</p>';
+  h += o.length ? '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th class="n">Racks</th><th>Last made</th></tr>' + o.map(x => '<tr><td><b>' + esc(x.number) + '</b></td><td>' + esc(x.length) + '</td><td>' + sw(x.colour) + ' ' + esc(x.colour) + '</td><td class="n">' + x.racks + '</td><td>' + esc(x.last) + '</td></tr>').join('') + '<tr class="tot"><td colspan="3">Total</td><td class="n">' + o.reduce((s, x) => s + x.racks, 0) + '</td><td></td></tr></table>' : '<div class="empty">No orphaned racks: everything made matched a need.</div>';
+  if (un.length) h += '<h3>Goals that were not finished</h3><table><tr><th>Part</th><th>Length</th><th>Colour</th><th>Line</th><th class="n">Goal</th><th class="n">Made</th><th class="n">Short</th></tr>' + un.map(x => '<tr><td><b>' + esc(x.alias || x.number) + '</b></td><td>' + esc(x.cut ? 'cut ' + x.cut : x.length) + '</td><td>' + esc(x.colour) + '</td><td>' + esc(x.lines) + '</td><td class="n">' + fmt(x.target) + '</td><td class="n">' + fmt(x.made) + '</td><td class="n">' + fmt(x.remaining) + '</td></tr>').join('') + '</table>';
+  return h;
+}
+function reportCompare() {
+  const c = D.fgCompare;
+  if (!c) return rhead('Comparative: Finished Goods', 'week start vs now') + '<div class="empty">Reading the Finished Goods history from the ERP (it takes about 15 seconds the first time). This page refreshes by itself; open the report again in a moment.</div>';
+  const key = (n, l, co) => String(n).toLowerCase().trim() + '|' + String(l).toLowerCase().trim() + '|' + String(co).toLowerCase().trim();
+  const made = {}; (D.madeWeek || []).forEach(m => { made[key(m.number, m.length, m.colour)] = m; });
+  const rows = {}; c.rows.forEach(r => { rows[key(r.number, r.length, r.colour)] = { number: r.number, length: r.length, colour: r.colour, start: r.start, now: r.now, made: 0, goal: null }; });
+  Object.keys(made).forEach(k => { const m = made[k]; (rows[k] = rows[k] || { number: m.number, length: m.length, colour: m.colour, start: 0, now: 0, made: 0, goal: null }).made = m.n; });
+  D.goals.forEach(g => { const k = key(g.number, g.length, g.colour); if (rows[k]) rows[k].goal = g; else { const hit = Object.keys(rows).find(x => x.startsWith(String(g.number).toLowerCase().trim() + '|') && !g.length && x.endsWith('|' + String(g.colour).toLowerCase().trim())); if (hit) rows[hit].goal = g; } });
+  const all = Object.keys(rows).map(k => rows[k]), shown = all.filter(r => r.now !== r.start || r.made || r.goal).sort((a, b) => ((b.now - b.start) - (a.now - a.start)) || b.made - a.made);
+  const sum = f => all.reduce((s, r) => s + f(r), 0), rest = all.length - shown.length;
+  let h = rhead('Comparative: Finished Goods, week start vs now', 'since ' + D.weekBegin + ' · stock read from the ERP ' + c.asOf);
+  h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th class="n">FG at start</th><th class="n">FG now</th><th class="n">Change</th><th class="n">Made this week</th><th class="n">Goal</th></tr>' +
+    shown.map(r => { const d = r.now - r.start, g = r.goal; return '<tr><td><b>' + esc(r.number) + '</b></td><td>' + esc(r.length) + '</td><td>' + sw(r.colour) + ' ' + esc(r.colour) + '</td><td class="n">' + r.start + '</td><td class="n">' + r.now + '</td><td class="n"><b>' + (d > 0 ? '+' : '') + d + '</b></td><td class="n">' + (r.made || '') + '</td><td class="n">' + (g ? (g.ongoing ? 'ongoing' : g.made + ' / ' + g.target) : '') + '</td></tr>'; }).join('') +
+    '<tr class="tot"><td colspan="3">All parts</td><td class="n">' + sum(r => r.start) + '</td><td class="n">' + sum(r => r.now) + '</td><td class="n">' + (sum(r => r.now - r.start) > 0 ? '+' : '') + sum(r => r.now - r.start) + '</td><td class="n">' + sum(r => r.made) + '</td><td></td></tr></table>';
+  if (rest > 0) h += '<div class="rsub" style="margin-top:10px">' + rest + ' other part/length/colour combinations held stock that did not change and were not made this week.</div>';
+  return h + '<div class="rsub" style="margin-top:8px">FG at start = racks that were in Finished Goods at the start of the week (rebuilt from the ERP movement history); FG now = racks in Finished Goods now, not doomed. Change is not the same as Made: a rack counts as made when first scanned into Production, but only adds to Finished Goods when it is later moved there, and racks moved there now may have been made earlier.</div>';
+}
 function drawAdmin() {
   document.getElementById('rptDay').style.display = rptSel.value === 'today' ? '' : 'none';
-  document.getElementById('rpt').innerHTML = rptSel.value === 'week' ? reportWeek() : reportToday();
+  document.getElementById('rpt').innerHTML = ({ week: reportWeek, orph: reportOrphans, comp: reportCompare })[rptSel.value] ? ({ week: reportWeek, orph: reportOrphans, comp: reportCompare })[rptSel.value]() : reportToday();
 }
 rptSel.addEventListener('change', () => { store.setItem('fpt-rsel', rptSel.value); drawAdmin(); });
 [rptDate, rptFrom].forEach(e => e.addEventListener('change', () => { store.setItem('fpt-rdate', rptDate.value); store.setItem('fpt-rdate-for', dateVal(new Date())); store.setItem('fpt-rfrom', rptFrom.value); drawAdmin(); }));
