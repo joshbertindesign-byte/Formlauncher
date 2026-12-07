@@ -40,7 +40,7 @@
         <button id="btnCopy" class="xs" title="Copy all rows of this week into the other week (replaces its rows)">Copy these rows to the other week</button></div>
       <table><thead><tr><th>Pri</th><th>Line</th><th>Part number</th><th>Length</th><th>Colour</th><th>Racks (week)</th><th>Days</th><th>Trial</th><th>Note</th><th></th></tr></thead>
         <tbody id="rows"></tbody></table>
-      <div class="bar"><button id="btnAdd">+ Add a row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry.</span></div>
+      <div class="bar"><button id="btnAdd">+ Add a row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count).</span></div>
     </div>
     <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
   </div>
@@ -81,7 +81,8 @@ function loadSchedule(doc) {
 }
 function buildDoc() {
   const doc = Object.assign({}, state.doc);
-  const strip = r => { const o = { priority: Number(r.priority), line: r.line, number: r.number.trim(), length: r.length.trim(), colour: r.colour.trim(), racks: Number(r.racks), days: DAYS.filter(d => r.days.includes(d)) };
+  const strip = r => { const o = { priority: Number(r.priority), line: r.line, number: r.number.trim(), length: r.length.trim(), colour: r.colour.trim(), days: DAYS.filter(d => r.days.includes(d)) };
+    if (String(r.racks).trim() !== '') o.racks = Number(r.racks);   // no racks = an ongoing need (runs until changed; counted, no progress bar)
     if (r.trial) o.trial = true; if (r.note.trim()) o.note = r.note.trim(); return Object.assign(o, r._extra || {}); };
   doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
   doc.weekStart = state.weeks.this.weekStart; doc.needs = state.weeks.this.rows.map(strip);
@@ -98,7 +99,7 @@ function check(r, all) {
   if (!r.number.trim()) e.push('Part number is empty.');
   if (!r.length.trim()) e.push('Length is empty.');
   if (!r.colour.trim()) e.push('Colour is empty.');
-  if (!/^[1-9]\d*$/.test(String(r.racks))) e.push('Racks is a whole number above 0.');
+  if (String(r.racks).trim() !== '' && !/^[1-9]\d*$/.test(String(r.racks).trim())) e.push('Racks is a whole number above 0, or leave it empty for an ongoing need.');
   if (!r.days.length) e.push('Tick at least one day.');
   const key = x => [x.line, norm(x.number), norm(x.length), norm(x.colour)].join('|');
   if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same line, part, length and colour is listed twice.');
@@ -141,7 +142,7 @@ function draw() {
       + '<td><select class="line" data-f="line">' + lineOpts(r.line) + '</select></td>'
       + '<td><input class="part" data-f="number" list="partList" value="' + esc(r.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
       + '<td class="len">' + lenCell + '</td><td class="col">' + colCell + '</td>'
-      + '<td><input class="racks" data-f="racks" inputmode="numeric" value="' + esc(r.racks) + '"></td>'
+      + '<td><input class="racks" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(r.racks) + '"></td>'
       + '<td class="days">' + DAYS.map(d => '<label>' + d.slice(0, 2) + '<input type="checkbox" data-d="' + d + '"' + (r.days.includes(d) ? ' checked' : '') + '></label>').join('') + '</td>'
       + '<td><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '></td>'
       + '<td><input class="note" data-f="note" value="' + esc(r.note) + '"></td>'

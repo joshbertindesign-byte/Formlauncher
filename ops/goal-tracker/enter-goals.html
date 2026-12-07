@@ -40,7 +40,7 @@
       </div>
       <table><thead><tr><th>Part number</th><th>Length</th><th>Colour</th><th>Racks goal</th><th>Count from (optional)</th><th>Note</th><th></th></tr></thead>
         <tbody id="rows"></tbody></table>
-      <div class="bar"><button id="btnAdd">+ Add a goal</button><span class="small">Length can stay on "Any length". Without a date, racks count from the start of the schedule week.</span></div>
+      <div class="bar"><button id="btnAdd">+ Add a goal</button><span class="small">Leave Racks goal empty for an ongoing goal (counted, no end). Length can stay on "Any length". Without a date, racks count from the start of the schedule week.</span></div>
     </div>
     <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
   </div>
@@ -68,7 +68,8 @@ function loadGoals(doc) { state.doc = doc || {}; state.rows = (state.doc.goals |
 function buildDoc() {
   const doc = Object.assign({}, state.doc); doc.sample = false; doc.title = ($('title').value || '').trim() || 'Goal Tracker';
   const cm = String(state.curMin).trim(); if (cm) doc.currentMinutes = Number(cm); else delete doc.currentMinutes;
-  doc.goals = state.rows.map(r => { const o = { number: r.number.trim(), length: r.length.trim(), colour: r.colour.trim(), racksTarget: Number(r.target) };
+  doc.goals = state.rows.map(r => { const o = { number: r.number.trim(), length: r.length.trim(), colour: r.colour.trim() };
+    if (String(r.target).trim() !== '') o.racksTarget = Number(r.target);   // no target = an ongoing goal: racks are counted, no end and no progress bar
     if (!o.length) delete o.length; if (r.from.trim()) o.countFrom = r.from.trim(); if (r.note.trim()) o.note = r.note.trim(); return Object.assign(o, r._extra || {}); });
   return doc;
 }
@@ -78,7 +79,7 @@ function check(r, all) {
   const e = [], w = [];
   if (!r.number.trim()) e.push('Part number is empty.');
   if (!r.colour.trim()) e.push('Colour is empty.');
-  if (!/^[1-9]\d*$/.test(String(r.target))) e.push('Racks goal is a whole number above 0.');
+  if (String(r.target).trim() !== '' && !/^[1-9]\d*$/.test(String(r.target).trim())) e.push('Racks goal is a whole number above 0, or leave it empty for an ongoing goal.');
   if (r.from.trim() && !parseIso(r.from.trim())) e.push('Count-from is not a valid date.');
   const key = x => [norm(x.number), norm(x.length), norm(x.colour)].join('|');
   if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same part, length and colour is listed twice.');
@@ -111,7 +112,7 @@ function draw() {
     const colCell = state.haveProfiles && p ? '<select data-f="colour">' + selOpts(p.colours, r.colour, 'Colour?') + '</select>' : '<input data-f="colour" value="' + esc(r.colour) + '" placeholder="White">';
     tr.innerHTML = '<td><input class="part" data-f="number" list="partList" value="' + esc(r.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
       + '<td class="len">' + lenCell + '</td><td class="col">' + colCell + '</td>'
-      + '<td><input class="tgt" data-f="target" inputmode="numeric" value="' + esc(r.target) + '"></td>'
+      + '<td><input class="tgt" data-f="target" inputmode="numeric" placeholder="ongoing" value="' + esc(r.target) + '"></td>'
       + '<td><input class="from" type="date" data-f="from" value="' + esc(r.from) + '"></td>'
       + '<td><input class="note" data-f="note" value="' + esc(r.note) + '"></td>'
       + '<td style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this goal">Copy</button> <button class="xs" data-act="del" title="Delete this goal">Delete</button></td>';

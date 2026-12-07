@@ -98,6 +98,7 @@ function goalCell(r) {
   const g = r.goal >= 0 ? D.goals[r.goal] : null;
   if (!g) return '<div class="gp">no goal for this part</div>';
   const p = g.target > 0 ? g.made / g.target * 100 : 0, col = g.finished ? '#2a9d62' : (p >= 70 ? '#1f8fa0' : '#e29a1f');
+  if (g.ongoing) return '<div class="gp"><span class="c">' + fmt(g.made) + ' <small>made</small></span> <span class="chip">ongoing</span></div>';   // no racks target: just count
   return '<div class="gp"><span class="c">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + '</small></span> ' + (g.finished ? '<span class="done">goal met</span>' : fmt(g.remaining) + ' to go') +
     '<div class="bar"><i style="width:' + Math.min(p, 100) + '%;background:' + col + '"></i></div></div>';
 }
@@ -141,8 +142,9 @@ function drawPanel() {
       const p = g.target > 0 ? g.made / g.target * 100 : 0, col = g.finished ? '#2a9d62' : (p >= 70 ? '#1f8fa0' : '#e29a1f');
       h += '<div class="grow"><div><div class="box ' + (g.finished ? 'done' : '') + '">' + (g.finished ? '✓' : '') + '</div></div><div>' + sw(g.colour) + ' <b style="font-size:17px">' + esc(g.number) + '</b> ' + (g.length ? '<span class="chip">' + esc(g.length) + '</span> ' : '') + '<span class="chip">' + esc(g.colour) + '</span>' +
         '<div class="gp">' + esc(g.name) + (g.note ? ' &middot; ' + esc(g.note) : '') + ' &middot; since ' + esc(g.countFrom) + '</div></div>' +
-        '<div class="gp"><div class="bar"><i style="width:' + Math.min(p, 100) + '%;background:' + col + '"></i></div></div>' +
-        '<div class="gp" style="text-align:right"><span class="c">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + '</small></span><br>' + (g.finished ? '<span class="done">done ' + esc(g.finishedAt) + '</span>' : fmt(g.remaining) + ' to go') + '</div></div>';
+        '<div class="gp">' + (g.ongoing ? '' : '<div class="bar"><i style="width:' + Math.min(p, 100) + '%;background:' + col + '"></i></div>') + '</div>' +
+        '<div class="gp" style="text-align:right">' + (g.ongoing ? '<span class="c">' + fmt(g.made) + ' <small>made</small></span><br><span class="chip">ongoing, no end</span>'
+          : '<span class="c">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + '</small></span><br>' + (g.finished ? '<span class="done">done ' + esc(g.finishedAt) + '</span>' : fmt(g.remaining) + ' to go')) + '</div></div>';
     });
     if (D.other.racks > 0) h += '<div class="more">' + fmt(D.other.racks) + ' more racks made with no goal listed</div>';
   } else {

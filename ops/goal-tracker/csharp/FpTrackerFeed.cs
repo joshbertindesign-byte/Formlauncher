@@ -379,7 +379,7 @@ ORDER BY r.FirstIn DESC";
                 foreach (var m in mine) matched.Add(m.Serial);
                 double target = N(G(g, "racksTarget")) ?? 0; bool fin = mine.Count >= target && target > 0;
                 goalOut.Add(O("number", S(G(g, "number")), "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", S(G(g, "length")), "colour", S(G(g, "colour")),
-                    "target", target, "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
+                    "target", target, "ongoing", target <= 0, "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
                     "countFrom", from.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
             }
             var doomedRacks = racks.Where(x => x.Doomed).OrderByDescending(x => x.ChangedAt).ToList();

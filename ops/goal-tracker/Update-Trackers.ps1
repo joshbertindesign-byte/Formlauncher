@@ -300,7 +300,7 @@ function Build-All {
     $fin = $mine.Count -ge $target -and $target -gt 0
     $goalOut += [ordered]@{
       number = [string]$g.number; name = if ($p) { ([string]$p.labelName).Trim() } else { '' }; length = [string]$g.length; colour = [string]$g.colour
-      target = $target; made = $mine.Count; remaining = [Math]::Max(0, $target - $mine.Count); finished = $fin
+      target = $target; ongoing = ($target -le 0); made = $mine.Count; remaining = [Math]::Max(0, $target - $mine.Count); finished = $fin
       finishedAt = if ($fin) { (When $mine[[int]$target - 1].At) } else { '' }; countFrom = $from.ToString('ddd MMM d', $us); note = [string]$g.note
       pieces = [double](($mine | Measure-Object Pieces -Sum).Sum); feet = [double](($mine | Measure-Object Feet -Sum).Sum)
     }
