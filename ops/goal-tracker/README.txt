@@ -41,6 +41,7 @@ ENTERING THE NEEDS (enter-needs.html, 7 Dec 2026)
   old file in schedule-history\ first, writes schedule.json with "sample": false, and reads it back. The trackers pick it up within 10 seconds.
   A TEST row (Test box ticked, saved as "trial": true) may be a part the ERP does not know yet: part, length and colour are typed freely and not checked.
   On the needs form, needs on the same line are grouped under a coloured header that can be collapsed (display only).
+  DISPLAY ONLY: a need can carry "displayName" (what the floor calls the part, e.g. V819 for ERP V081905) and "cutTo" (the length it is really cut to, e.g. 196" when the ERP says 192"). The schedule shows them instead of the ERP part and length (the ERP values are in the tooltip); matching racks to needs always uses the ERP part, length and colour.
   An ONGOING need or goal (no end count) is entered by leaving Racks empty: the racks are counted and shown as "ongoing", with no progress bar and no "to go".`r`n  enter-goals.html does the same for goals.json (part, length (or any), colour, racks goal, optional count-from date, note, screen title, minutes a
   rack stays "current"); "Add goals from this week's needs" creates a goal for each need that has none; the old file goes to goals-history\.
 

@@ -33,6 +33,7 @@ namespace FpTrackerFeed
     {
         public int Id;
         public string Line, Number, Length, Colour, Name, Key;
+        public string Alias = "", Cut = "";   // display only (what the floor calls the part; the length it is really cut to); matching always uses Number/Length/Colour from the ERP
         public double? Planned;
         public List<string> Days = new List<string>();
         public int Priority;
@@ -199,7 +200,7 @@ ORDER BY r.FirstIn DESC";
 
         static Dictionary<string, object> NeedOut(Need n, Dictionary<string, object> extra)
         {
-            var o = O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "days", string.Join(" ", n.Days.ToArray()), "trial", n.Trial);
+            var o = O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "days", string.Join(" ", n.Days.ToArray()), "trial", n.Trial, "alias", n.Alias, "cut", n.Cut);
             foreach (var kv in extra) o[kv.Key] = kv.Value; return o;
         }
 
@@ -267,7 +268,7 @@ ORDER BY r.FirstIn DESC";
                 ni++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = ni, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
                     Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0,
-                    Trial = G(n, "trial") is bool && (bool)G(n, "trial") };
+                    Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim() };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d));
                 nd.Key = Norm(nd.Number) + "|" + Norm(nd.Length) + "|" + Norm(nd.Colour); needs.Add(nd);
             }
@@ -308,7 +309,7 @@ ORDER BY r.FirstIn DESC";
                     if (lastRack != null && (!lastAt.HasValue || lastRack.At > lastAt.Value)) lastAt = lastRack.At;
                     if (n.Planned.HasValue) { plannedSum += n.Planned.Value; if (n.Racks.Count >= n.Planned.Value) needsDone++; }
                     madeSum += n.Racks.Count;
-                    needOut.Add(O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "trial", n.Trial, "cells", cells));
+                    needOut.Add(O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "cells", cells));
                 }
                 string state = "idle", stateText = "Idle";
                 if (lastAt.HasValue && (nowLocal - lastAt.Value).TotalHours <= ActiveHours) { state = "run"; stateText = "Running"; running++; }
@@ -326,7 +327,7 @@ ORDER BY r.FirstIn DESC";
             {
                 if (n == null) continue; nj++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = nj, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
-                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial") };
+                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim() };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d)); nextNeeds.Add(nd);
             }
             string nextWeekStart = S(G(G(sched, "nextWeek"), "weekStart"));
@@ -340,7 +341,7 @@ ORDER BY r.FirstIn DESC";
                 foreach (var gp in groups)
                 {
                     var f = gp.Last; var need = needs.FirstOrDefault(x => x.Line == ln && x.Key == gp.Key); if (need != null) runKeys.Add(gp.Key);
-                    runOut.Add(O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Racks.Count, "last", When(f.At), "matched", need != null, "planned", need != null ? need.Planned : null, "week", need != null ? (object)need.Racks.Count : null));
+                    runOut.Add(O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Racks.Count, "last", When(f.At), "matched", need != null, "alias", need != null ? need.Alias : "", "cut", need != null ? need.Cut : "", "planned", need != null ? need.Planned : null, "week", need != null ? (object)need.Racks.Count : null));
                 }
                 var open = needs.Where(x => x.Line == ln && (!x.Planned.HasValue || x.Racks.Count < x.Planned.Value) && !runKeys.Contains(x.Key)).OrderBy(x => x.Priority).ThenBy(x => x.Id).ToList();
                 var ahead = open.Where(x => x.Days.Any(d => Array.IndexOf(DayNames, d) >= todayIdx)).ToList();

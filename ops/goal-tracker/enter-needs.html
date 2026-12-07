@@ -22,7 +22,7 @@
   .status{padding:8px 12px;border-radius:6px;margin:0 0 12px} .status.ok{background:#e6f4ea;color:#1e5c2e} .status.err{background:#fdecea;color:#8c1d18} .status.info{background:#e8f0fa;color:#1f4e79}
   .small{font-size:12px;color:#52606f} #setup{text-align:center;padding:40px} h2{font-size:15px;margin:0 0 8px}
   .xs{padding:2px 8px;font-size:12px}
-  td.len{min-width:96px} td.col{min-width:118px} table{min-width:1100px}
+  td.len{min-width:96px} td.col{min-width:118px} table{min-width:1350px} .dn{width:100px} .cut{width:86px}
   tr.grp td{background:#e9f0f8;border-top:3px solid var(--g);padding:6px 8px;border-left:6px solid var(--g)} .gsum{margin-top:3px}
   tr.ing td:first-child{border-left:6px solid var(--g)} tr.ing td{background:#fafcfe}
 </style></head>
@@ -41,7 +41,7 @@
       <div class="bar" style="margin:0 0 10px"><label>Week starts (a Monday) <input type="date" id="weekStart" style="width:auto"></label>
         <span class="small" id="weekMsg"></span><span class="sp" style="flex:1"></span>
         <button id="btnCopy" class="xs" title="Copy all rows of this week into the other week (replaces its rows)">Copy these rows to the other week</button></div>
-      <table><thead><tr><th>Pri</th><th>Line</th><th>Part number</th><th>Length</th><th>Colour</th><th>Racks (week)</th><th>Days</th><th title="A trial / test row: part, length and colour are typed freely and not checked against the ERP">Test</th><th>Note</th><th></th></tr></thead>
+      <table><thead><tr><th>Pri</th><th>Line</th><th>Part number (ERP)</th><th title="What the floor calls it, e.g. V819. Shown on the schedule instead of the ERP part number.">Display name</th><th>Length (ERP)</th><th title="The length it is really cut to, if different. Shown on the schedule instead of the ERP length.">Cut to</th><th>Colour</th><th>Racks (week)</th><th>Days</th><th title="A trial / test row: part, length and colour are typed freely and not checked against the ERP">Test</th><th>Note</th><th></th></tr></thead>
         <tbody id="rows"></tbody></table>
       <div class="bar"><button id="btnAdd">+ Add a row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely.</span></div>
     </div>
@@ -72,7 +72,7 @@ function loadProfiles(obj) {
     const dl = $('partList'); dl.innerHTML = obj.profiles.filter(p => p.active).map(p => '<option value="' + esc(p.number) + '">' + esc(p.name) + '</option>').join('');
   }
 }
-function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
+function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', displayName: n.displayName || '', cutTo: n.cutTo || '', _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note','displayName','cutTo'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
 function loadSchedule(doc) {
   state.doc = doc || {};
   const thisMon = iso(mondayOf(new Date()));
@@ -86,7 +86,10 @@ function buildDoc() {
   const doc = Object.assign({}, state.doc);
   const strip = r => { const o = { priority: Number(r.priority), line: r.line, number: r.number.trim(), length: r.length.trim(), colour: r.colour.trim(), days: DAYS.filter(d => r.days.includes(d)) };
     if (String(r.racks).trim() !== '') o.racks = Number(r.racks);   // no racks = an ongoing need (runs until changed; counted, no progress bar)
-    if (r.trial) o.trial = true; if (r.note.trim()) o.note = r.note.trim(); return Object.assign(o, r._extra || {}); };
+    if (r.trial) o.trial = true; if (r.note.trim()) o.note = r.note.trim();
+    // display only: matching always uses the ERP part, length and colour
+    if (r.displayName.trim()) o.displayName = r.displayName.trim(); if (r.cutTo.trim()) o.cutTo = r.cutTo.trim();
+    return Object.assign(o, r._extra || {}); };
   doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
   doc.weekStart = state.weeks.this.weekStart; doc.needs = state.weeks.this.rows.map(strip);
   if (state.weeks.next.rows.length) doc.nextWeek = { weekStart: state.weeks.next.weekStart, needs: state.weeks.next.rows.map(strip) }; else delete doc.nextWeek;
@@ -144,9 +147,9 @@ function draw() {
     const r = wk.rows[i], key = r.line || '', grouped = counts[key] > 1, gkey = state.cur + '|' + key, collapsed = grouped && state.collapsed.has(gkey), hue = 'hsl(' + ((lineNo(r) * 47) % 360) + ' 55% 42%)';
     if (grouped && key !== lastKey) {
       const members = order.filter(j => (wk.rows[j].line || '') === key).map(j => wk.rows[j]), errs = members.filter(m => check(m, wk.rows).e.length).length;
-      const summary = members.map(m => esc(m.number || '?') + ' ' + esc(m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) : ' ongoing')).join(' &nbsp;&middot;&nbsp; ');
+      const summary = members.map(m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) : ' ongoing')).join(' &nbsp;&middot;&nbsp; ');
       const h = document.createElement('tr'); h.className = 'grp'; h.style.setProperty('--g', hue);
-      h.innerHTML = '<td colspan="10"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + (collapsed ? '<div class="small gsum">' + summary + '</div>' : '') + '</td>';
+      h.innerHTML = '<td colspan="12"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + (collapsed ? '<div class="small gsum">' + summary + '</div>' : '') + '</td>';
       tb.appendChild(h);
     }
     lastKey = key; if (collapsed) return;
@@ -158,7 +161,10 @@ function draw() {
     tr.innerHTML = '<td><input class="num" data-f="priority" inputmode="numeric" value="' + esc(r.priority) + '"></td>'
       + '<td><select class="line" data-f="line">' + lineOpts(r.line) + '</select></td>'
       + '<td><input class="part" data-f="number" list="partList" value="' + esc(r.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
-      + '<td class="len">' + lenCell + '</td><td class="col">' + colCell + '</td>'
+      + '<td><input class="dn" data-f="displayName" placeholder="e.g. V819" value="' + esc(r.displayName) + '"></td>'
+      + '<td class="len">' + lenCell + '</td>'
+      + '<td><input class="cut" data-f="cutTo" placeholder="e.g. 196&quot;" value="' + esc(r.cutTo) + '"></td>'
+      + '<td class="col">' + colCell + '</td>'
       + '<td><input class="racks" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(r.racks) + '"></td>'
       + '<td class="days">' + DAYS.map(d => '<label>' + d.slice(0, 2) + '<input type="checkbox" data-d="' + d + '"' + (r.days.includes(d) ? ' checked' : '') + '></label>').join('') + '</td>'
       + '<td><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '></td>'
@@ -166,9 +172,9 @@ function draw() {
       + '<td style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></td>';
     tr.dataset.i = i; tb.appendChild(tr);
     const msgs = c.e.map(m => '<div class="msg e">' + esc(m) + '</div>').concat(c.w.map(m => '<div class="msg w">' + esc(m) + '</div>'));
-    if (msgs.length) { const m = document.createElement('tr'); if (grouped) { m.className = 'ing'; m.style.setProperty('--g', hue); } m.innerHTML = '<td></td><td colspan="9">' + msgs.join('') + '</td>'; tb.appendChild(m); }
+    if (msgs.length) { const m = document.createElement('tr'); if (grouped) { m.className = 'ing'; m.style.setProperty('--g', hue); } m.innerHTML = '<td></td><td colspan="11">' + msgs.join('') + '</td>'; tb.appendChild(m); }
   });
-  if (!wk.rows.length) tb.innerHTML = '<tr><td colspan="10" class="small" style="padding:14px">No rows for this week yet. Click "+ Add a row".</td></tr>';
+  if (!wk.rows.length) tb.innerHTML = '<tr><td colspan="12" class="small" style="padding:14px">No rows for this week yet. Click "+ Add a row".</td></tr>';
   const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0;
   $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : (state.dirty ? 'Unsaved changes.' : '');
 }
