@@ -533,7 +533,7 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
             {
                 int gi = -1;
                 for (int i = 0; i < goalOut.Count; i++) { var gg = goalOut[i]; if (Norm(gg["number"]) == Norm(x.Number) && (Norm(gg["length"]) == "" || Norm(gg["length"]) == Norm(x.Len)) && Norm(gg["colour"]) == Norm(x.Colour)) { gi = i; break; } }
-                return O("serial", x.Serial, "number", x.Number, "name", x.Name, "length", x.Len, "colour", x.Colour, "atEpoch", x.AtEpoch, "time", When(x.At), "loc", x.Loc, "doomed", x.Doomed,
+                return O("serial", x.Serial, "number", x.Number, "name", x.Name, "length", x.Len, "colour", x.Colour, "atEpoch", x.AtEpoch, "pieces", x.Pieces, "time", When(x.At), "loc", x.Loc, "doomed", x.Doomed,
                     "reason", x.Reason, "ws", rackWs(x.Number, x.At), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "scanned", x.ScannedAt.HasValue ? When(x.ScannedAt.Value) : "", "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
             };
             var byTab = new Dictionary<string, List<Rack>>();

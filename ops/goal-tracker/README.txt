@@ -85,3 +85,6 @@ COMPILED FEED (optional, tested 4 Dec 2026)
   csharp\FpTrackerFeed.cs is a port of Update-Trackers.ps1 -Watch that uses ~20-40 MB instead of ~100 MB and a 1-2 s cycle. Same inputs, same output files.
   Build: csharp\build.ps1 (the C# compiler that ships with Windows). Install it with: Install-TrackerFeed.ps1 -UseExe (the exe sits beside the scripts).
   New unsigned exes may be quarantined by SentinelOne and IT's C# approval scope is unconfirmed: ask IT before using it for real.
+
+GOAL TRACKER VIEWS (Dec 7)
+One page, three modes (buttons at the top, remembered per terminal): Operator = racks made today/this week, current rack entry, reprint questions, goals still to run by line (pick a line); Supervisor = KPIs, every goal by line with a pace tick (where the week is) and status, rack lists; Admin = printable reports: Made today (pick day and start hour) and Weekly goals. Orphaned (previous week) and Comparative (stock at week start vs now) are next. Print with the Print button.

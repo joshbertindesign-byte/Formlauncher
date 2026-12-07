@@ -53,6 +53,40 @@
   .box.done { background:var(--green); border-color:var(--green); }
   .rrow { display:flex; justify-content:space-between; gap:14px; align-items:center; padding:9px 18px; border-bottom:1px solid #e3eaf3; font-size:14px; flex-wrap:wrap; } .rrow.ok { color:#25384d; background:#f6fbf8; }
   .rrow select { font:inherit; font-size:13px; padding:4px; } .rman { padding:8px 18px 12px; font-size:13px; color:var(--mute); } .rman input { font:inherit; padding:4px 6px; border:1px solid #cdd8e5; border-radius:6px; }
+  /* modes */
+  .bar2 { display:flex; align-items:center; gap:14px; margin:0 0 16px; flex-wrap:wrap; }
+  .modes { display:flex; gap:0; border-radius:12px; overflow:hidden; border:1px solid #c5d1df; background:#fff; }
+  .mode { font:inherit; font-size:16px; font-weight:600; padding:10px 28px; border:0; background:#fff; color:#46586d; cursor:pointer; border-right:1px solid #e3eaf3; }
+  .mode:last-child { border-right:0; } .mode.on { background:var(--navy2); color:#fff; }
+  .view { display:none; } .view.on { display:block; }
+  .opk { display:flex; gap:18px; flex-wrap:wrap; margin-bottom:16px; }
+  .opk .k { background:#fff; border-radius:14px; padding:12px 24px; box-shadow:0 1px 2px rgba(18,38,63,.06), 0 6px 18px rgba(18,38,63,.06); min-width:170px; }
+  .opk .k b { display:block; font-size:42px; line-height:1.05; font-weight:600; font-variant-numeric:tabular-nums; } .opk .k span { font-size:13px; text-transform:uppercase; letter-spacing:.7px; color:var(--mute); font-weight:600; }
+  .opk .k.bad b { color:var(--red); } .opk .k.good b { color:var(--green); }
+  .lsel { display:flex; gap:8px; margin:0 0 12px; flex-wrap:wrap; align-items:center; } .lsel span { color:var(--mute); font-size:14px; margin-right:4px; }
+  .lbtn { font:inherit; font-size:17px; font-weight:600; padding:9px 22px; border-radius:24px; border:2px solid #c5d1df; background:#fff; color:#46586d; cursor:pointer; } .lbtn.on { background:var(--teal); border-color:var(--teal); color:#fff; }
+  .lcard h2 { display:flex; justify-content:space-between; align-items:baseline; } .lcard h2 small { font-size:13px; }
+  .nrow { display:grid; grid-template-columns:minmax(260px,1.6fr) 170px minmax(160px,1fr) 110px; align-items:center; gap:10px; padding:11px 18px; border-bottom:1px solid #e3eaf3; }
+  .nrow.big { grid-template-columns:minmax(260px,1.6fr) 200px minmax(160px,1fr); padding:16px 20px; } .nrow.big .nname b { font-size:26px; } .nrow.big .ncount { font-size:30px; }
+  .nrow.fin { opacity:.5; } .nname b { font-size:19px; } .nname .chip { font-size:13px; } .nname .chip.ws { background:#e5eefb; color:#24508f; font-weight:600; }
+  .ncount { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; } .ncount small { font-size:14px; color:var(--mute); font-weight:400; }
+  .nbar { position:relative; height:14px; background:#e8edf4; border-radius:7px; } .nbar i { display:block; height:100%; border-radius:7px; } .nbar u { position:absolute; top:-3px; bottom:-3px; width:3px; background:#12263f; opacity:.55; border-radius:2px; }
+  .nrow.big .nbar { height:20px; border-radius:10px; } .nrow.big .nbar i { border-radius:10px; }
+  .pst { font-size:12px; font-weight:700; padding:3px 10px; border-radius:20px; text-align:center; white-space:nowrap; } .pst.met { background:#dff3e8; color:#1b7a47; } .pst.on { background:#dcf0f3; color:#17707f; } .pst.behind { background:#fdeccf; color:#9a6208; } .pst.og { background:#eceff4; color:#5d6b7c; }
+  .allok { padding:22px 20px; font-size:20px; color:#1b7a47; font-weight:600; }
+  /* admin / reports */
+  .admctl { display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:14px 18px; } .admctl select, .admctl input { font:inherit; font-size:15px; padding:7px 9px; border:1px solid #cdd8e5; border-radius:8px; }
+  .btn { font:inherit; font-size:15px; font-weight:600; padding:9px 22px; border-radius:10px; border:0; background:var(--navy2); color:#fff; cursor:pointer; }
+  .report { background:#fff; border-radius:14px; padding:26px 30px; box-shadow:0 1px 2px rgba(18,38,63,.06), 0 6px 18px rgba(18,38,63,.06); }
+  .report h1 { margin:0 0 2px; font-size:26px; } .report .rsub { color:var(--mute); font-size:14px; margin-bottom:16px; } .report h3 { margin:22px 0 8px; font-size:16px; }
+  .report table { font-size:14px; } .report th { text-align:left; font-size:11px; letter-spacing:.6px; text-transform:uppercase; color:var(--mute); border-bottom:2px solid #9fb0c4; padding:6px 8px; } .report td { padding:6px 8px; border-bottom:1px solid #e3eaf3; vertical-align:top; }
+  .report td.n, .report th.n { text-align:right; font-variant-numeric:tabular-nums; } .report tr.tot td { font-weight:700; border-top:2px solid #9fb0c4; border-bottom:0; } .report .warn { background:#fff3d6; color:#7a4d00; padding:8px 12px; border-radius:8px; margin-bottom:12px; font-size:13px; }
+  .report .lh td { background:#eef3f9; font-weight:700; }
+  @page { margin:12mm; }
+  @media print {
+    body { background:#fff; } .top, #stale, .bar2, .noprint, .foot, #v-op, #v-sup, .admctl { display:none !important; }
+    .wrap { padding:0; max-width:none; } .report { box-shadow:none; padding:0; border-radius:0; } .report table { page-break-inside:auto; } .report tr { page-break-inside:avoid; }
+  }
 </style>
 </head>
 <body>
@@ -62,11 +96,30 @@
 </div>
 <div id="stale"></div>
 <div class="wrap">
-  <div class="stats" id="stats"></div>
-  <div class="card cur" id="cur"></div>
-  <div class="card" id="rep" style="display:none;border-left:6px solid #e29a1f"></div>
-  <div class="tabs" id="tabs"></div>
-  <div class="card panel" id="panel"></div>
+  <div class="bar2"><div class="modes" id="modes"><button class="mode" type="button" data-mode="op">Operator</button><button class="mode" type="button" data-mode="sup">Supervisor</button><button class="mode" type="button" data-mode="adm">Admin</button></div><button class="conn" id="conn" type="button"></button></div>
+  <div class="view" id="v-op">
+    <div class="opk" id="opKpi"></div>
+    <div class="card" id="repOp" style="display:none;border-left:6px solid #e29a1f"></div>
+    <div class="card cur" id="cur"></div>
+    <div class="lsel" id="lsel"></div>
+    <div id="opNeeds"></div>
+  </div>
+  <div class="view" id="v-sup">
+    <div class="opk" id="supKpi"></div>
+    <div id="supLines"></div>
+    <div class="card" id="rep" style="display:none;border-left:6px solid #e29a1f"></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="card panel" id="panel"></div>
+  </div>
+  <div class="view" id="v-adm">
+    <div class="card admctl">
+      <b>Report</b>
+      <select id="rptSel"><option value="today">Made today</option><option value="week">Weekly goals</option><option value="orph" disabled>Orphaned racks, previous week (next)</option><option value="comp" disabled>Comparative: week start vs now (next)</option></select>
+      <span id="rptDay">Day <input type="date" id="rptDate"> starting at <select id="rptFrom"></select></span>
+      <button class="btn" id="rptPrint" type="button">Print</button>
+    </div>
+    <div class="report" id="rpt"></div>
+  </div>
   <div class="foot" id="foot"></div>
 </div>
 <script>
@@ -91,12 +144,6 @@ function effective(r) {
 const allRacks = () => [].concat(D.racks.production, D.racks.fg, D.racks.unassigned, D.racks.doomed);
 const isFresh = r => !r.doomed && NOW - r.atEpoch < FRESH && r.loc === D.plant;
 const isOpen = r => isFresh(r) || (unlocked[r.serial] && unlocked[r.serial] > NOW);
-
-/* ---------- summary line ---------- */
-document.getElementById('stats').innerHTML =
-  '<span><b>' + fmt(T.racks) + '</b>racks made</span><span><b>' + D.goals.filter(g => g.finished).length + ' of ' + D.goals.length + '</b>goals finished</span>' +
-  '<span class="' + (T.doomed > 0 ? 'bad' : '') + '"><b>' + fmt(T.doomed) + '</b>doomed</span><span>' + fmt(T.pieces) + ' pieces &middot; ' + fmt(T.feet) + ' ft</span>' +
-  '<button class="conn" id="conn" type="button"></button>';
 
 /* ---------- one rack row ---------- */
 function goalCell(r) {
@@ -129,42 +176,44 @@ document.getElementById('cur').innerHTML = '<h2>Current rack <small>scanned in t
     : '<div class="none">No rack scanned into ' + esc(D.plant) + ' in the last ' + (D.currentMinutes || 20) + ' minutes. The next rack you scan shows up here.</div>');
 
 /* ---------- reprints: a rack that was really made earlier, doomed, and printed again. Linked ones count when the ORIGINAL was made; unsure ones ask for a tap ---------- */
-function drawReprints() {
-  const box = document.getElementById('rep'), all = D.reprints || [];
+function drawReprints(box, pendOnly) {
+  const all = D.reprints || [];
   const mine = x => localRep[x.new] || localRep[x.doomed];
   const pend = all.filter(x => x.state === 'suggest' && !mine(x));
   const linked = all.filter(x => x.state !== 'suggest' && !(localRep[x.new] && localRep[x.new].of === 'none'));
-  let h = '<h2>Reprints <small>the ERP cannot tell a reprint from a new rack, so a reprint would count on the day it was reprinted instead of the day it was made</small></h2>';
+  if (pendOnly && !pend.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  let h = '<h2>' + (pendOnly ? 'Was this a reprint? <small>tap Yes or No so the racks count on the right day</small>' : 'Reprints <small>the ERP cannot tell a reprint from a new rack, so a reprint would count on the day it was reprinted instead of the day it was made</small>') + '</h2>';
   pend.forEach(x => {
     h += '<div class="rrow" data-doomed="' + esc(x.doomed) + '"><div><b>Doomed #' + esc(x.doomed) + '</b> ' + esc(x.dPart) + ' ' + esc(x.dLen || '') + ' ' + esc(x.dCol || '') + ' &middot; made ' + esc(x.dMade) + ' &middot; doomed ' + esc(x.dDoomed) + (x.dReason ? ' <span class="chip">' + esc(x.dReason) + '</span>' : '') + '</div>' +
       '<div>Was it replaced by ' + (x.cands.length > 1 ? '<select class="rsel">' + x.cands.map(c => '<option value="' + esc(c.serial) + '">#' + esc(c.serial) + ' ' + esc(c.part) + ' ' + esc(c.col || '') + ' (printed ' + esc(c.printed) + ')</option>').join('') + '</select>' : '<b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' ' + esc(x.newCol || '') + ' <span class="gp">(printed ' + esc(x.newPrinted) + ')</span>') + ' ? ' +
       '<button class="edit" type="button" data-rep="yes" data-new="' + esc(x.new) + '">Yes, a reprint</button> <button class="edit" type="button" data-rep="no">No</button></div></div>';
   });
-  linked.forEach(x => {
+  if (!pendOnly) linked.forEach(x => {
     h += '<div class="rrow ok"><div>&#10003; <b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' is a reprint of <b>#' + esc(x.doomed) + '</b> ' + esc(x.dPart) + ' <span class="gp">&middot; counted when the original was made, ' + esc(x.dMade) + (x.state === 'auto' ? ' &middot; linked automatically' : '') + '</span></div>' +
       '<div><button class="edit" type="button" data-rep="undo" data-new="' + esc(x.new) + '">Undo</button></div></div>';
   });
-  h += '<details class="rman"><summary>Link a reprint by hand</summary>New rack # <input id="repN" size="8" inputmode="numeric"> replaced doomed rack # <input id="repD" size="8" inputmode="numeric"> <button class="edit" type="button" data-rep="manual">Link</button> <span class="gp">The doomed rack must have been doomed in the last 4 days.</span></details>';
-  if (!pend.length && !linked.length) h += '<div class="rrow"><div class="gp">No reprints to confirm.</div></div>';
+  if (!pendOnly) h += '<details class="rman"><summary>Link a reprint by hand</summary>New rack # <input id="repN" size="8" inputmode="numeric"> replaced doomed rack # <input id="repD" size="8" inputmode="numeric"> <button class="edit" type="button" data-rep="manual">Link</button> <span class="gp">The doomed rack must have been doomed in the last 4 days.</span></details>';
+  if (!pendOnly && !pend.length && !linked.length) h += '<div class="rrow"><div class="gp">No reprints to confirm.</div></div>';
   box.innerHTML = h; box.style.display = 'block';
 }
-document.getElementById('rep').addEventListener('click', async ev => {
+const drawAllRep = () => { drawReprints(document.getElementById('rep'), false); drawReprints(document.getElementById('repOp'), true); };
+async function repClick(ev) {
   const b = ev.target.closest('button[data-rep]'); if (!b) return; const row = b.closest('.rrow'), a = b.dataset.rep;
   if (a === 'yes') { const sel = row.querySelector('.rsel'); await queueSave(sel ? sel.value : b.dataset.new, { of: row.dataset.doomed }, 'reprint'); }
   else if (a === 'no') await queueSave(row.dataset.doomed, { of: 'none' }, 'reprint');
   else if (a === 'undo') await queueSave(b.dataset.new, { of: 'none' }, 'reprint');
   else if (a === 'manual') { const n = document.getElementById('repN').value.trim(), d = document.getElementById('repD').value.trim(); if (!/^\d+$/.test(n) || !/^\d+$/.test(d) || n === d) { alert('Type the two rack numbers (digits only).'); return; } await queueSave(n, { of: d }, 'reprint'); }
-  drawReprints();
-});
-drawReprints();
+  drawAllRep();
+}
+['rep', 'repOp'].forEach(id => document.getElementById(id).addEventListener('click', repClick));
+drawAllRep();
 
 /* ---------- tabs ---------- */
 const TABS = [
   { id: 'production', name: 'Production', n: D.counts.production, note: 'racks now in ' + D.plant },
   { id: 'doomed', name: 'Doomed', n: D.counts.doomed, bad: true, note: 'voided racks, with the reason typed at the ERP; never counted' },
   { id: 'unassigned', name: 'Unassigned', n: D.counts.unassigned, note: 'labels printed but not yet scanned into a warehouse; they do not count yet' },
-  { id: 'fg', name: 'Finished Goods', n: D.counts.fg, note: 'racks that have moved on; they still count toward the goals' },
-  { id: 'goals', name: 'Goals', n: D.goals.length, note: 'all goals' }
+  { id: 'fg', name: 'Finished Goods', n: D.counts.fg, note: 'racks that have moved on; they still count toward the goals' }
 ];
 let tab = store.getItem(LS_TAB); if (!TABS.some(t => t.id === tab)) tab = 'production';
 function drawTabs() {
@@ -277,7 +326,7 @@ function queueSave(serial, values, kind) {
 /* ---------- reload for fresh numbers (the host rebuilds this file every ~10 s), but never while someone is typing ---------- */
 window.scrollTo(0, +store.getItem(LS_SCROLL) || 0);
 setInterval(() => {
-  if (editing || busy || document.activeElement.matches('input,select')) return;
+  if (editing || busy || mode === 'adm' || document.activeElement.matches('input,select')) return;
   store.setItem(LS_SCROLL, window.scrollY); location.reload();
 }, 10000);
 
@@ -286,6 +335,122 @@ setInterval(() => {
   await refreshConn(); await flushQueue();
 })();
 
+/* ================= views: Operator / Supervisor / Admin ================= */
+const madeRacks = () => [].concat(D.racks.production, D.racks.fg).filter(r => !r.doomed);
+const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+const todayRacks = () => madeRacks().filter(r => r.atEpoch >= dayStart.getTime());
+const weekBegin = (() => { const d = new Date(); d.setHours(18, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); if (d.getTime() > NOW) d.setDate(d.getDate() - 7); return d.getTime(); })();   // Sunday 18:00, same rule as the feed
+const weekFrac = Math.min(1, Math.max(0, (NOW - weekBegin) / (7 * 86400000)));
+const lineOf = g => { const m = String(g.setup || g.lines || '').match(/Line \d+/); return m ? m[0] : ''; };
+function pace(g) {   // met / on pace / behind pace (the dark tick on the bar is where the week is)
+  if (g.ongoing) return { k: 'og', t: 'ongoing' };
+  if (g.finished) return { k: 'met', t: 'goal met' };
+  const p = g.target > 0 ? g.made / g.target : 0;
+  return p + 0.15 < weekFrac ? { k: 'behind', t: 'behind pace' } : { k: 'on', t: 'on pace' };
+}
+function needRow(g, big) {
+  const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
+  const name = '<div class="nname">' + sw(g.colour) + ' <b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b> <span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</div>';
+  const cnt = g.ongoing ? '<div class="ncount">' + fmt(g.made) + ' <small>made</small></div>' : '<div class="ncount">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small></div>';
+  const bar = g.ongoing ? '<div></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>';
+  return '<div class="nrow ' + (big ? 'big' : '') + (g.finished ? ' fin' : '') + '">' + name + cnt + bar + (big ? '' : '<div><span class="pst ' + ps.k + '">' + ps.t + '</span></div>') + '</div>';
+}
+function groupByLine(goals) {
+  const m = {}; goals.forEach(g => { (m[lineOf(g)] = m[lineOf(g)] || []).push(g); });
+  const keys = D.lineNames.filter(n => m[n]).concat(m[''] ? [''] : []);
+  return keys.map(k => ({ line: k, goals: m[k] }));
+}
+
+/* ----- operator: what is made, what is left, nothing else ----- */
+let myLine = store.getItem('fpt-myline') || '';
+function drawOperator() {
+  const week = D.totals.racks, left = D.goals.filter(g => !g.finished && !g.ongoing).length;
+  document.getElementById('opKpi').innerHTML = '<div class="k good"><b>' + fmt(todayRacks().length) + '</b><span>racks made today</span></div><div class="k"><b>' + fmt(week) + '</b><span>racks this week</span></div><div class="k"><b>' + left + '</b><span>goals still open</span></div>';
+  document.getElementById('lsel').innerHTML = '<span>Show</span>' + ['All lines'].concat(D.lineNames).map((n, i) => '<button type="button" class="lbtn ' + ((i === 0 ? '' : n) === myLine ? 'on' : '') + '" data-line="' + (i === 0 ? '' : esc(n)) + '">' + esc(n) + '</button>').join('');
+  const open = D.goals.filter(g => !g.finished && (!myLine || lineOf(g) === myLine || lineOf(g) === '')), done = D.goals.filter(g => g.finished && (!myLine || lineOf(g) === myLine)).length;
+  let h = '';
+  groupByLine(open).forEach(gr => { h += '<div class="card lcard"><h2>' + esc(gr.line || 'Not assigned to a line') + '<small>' + gr.goals.length + ' to run</small></h2>' + gr.goals.map(g => needRow(g, true)).join('') + '</div>'; });
+  if (!open.length) h = '<div class="card"><div class="allok">&#10003; Every goal ' + (myLine ? 'for ' + esc(myLine) + ' ' : '') + 'is made.</div></div>';
+  else if (done) h += '<div class="more">' + done + ' goal' + (done === 1 ? '' : 's') + ' already finished this week.</div>';
+  document.getElementById('opNeeds').innerHTML = h;
+}
+document.getElementById('lsel').addEventListener('click', ev => { const b = ev.target.closest('[data-line]'); if (!b) return; myLine = b.dataset.line; store.setItem('fpt-myline', myLine); drawOperator(); });
+
+/* ----- supervisor: every goal, by line, against the pace of the week ----- */
+function drawSupervisor() {
+  const gs = D.goals, behind = gs.filter(g => pace(g).k === 'behind').length, dm = D.totals.doomed;
+  document.getElementById('supKpi').innerHTML = '<div class="k good"><b>' + gs.filter(g => g.finished).length + ' / ' + gs.filter(g => !g.ongoing).length + '</b><span>goals finished</span></div>' +
+    '<div class="k ' + (behind ? 'bad' : '') + '"><b>' + behind + '</b><span>behind pace</span></div><div class="k"><b>' + fmt(todayRacks().length) + '</b><span>racks today</span></div><div class="k"><b>' + fmt(D.totals.racks) + '</b><span>racks this week</span></div>' +
+    '<div class="k ' + (dm ? 'bad' : '') + '"><b>' + fmt(dm) + '</b><span>doomed</span></div><div class="k"><b>' + fmt(Math.round(weekFrac * 100)) + '%</b><span>of the week gone</span></div>';
+  let h = ''; groupByLine(gs).forEach(gr => {
+    const sorted = gr.goals.slice().sort((a, b) => (a.finished - b.finished) || ((a.ongoing ? 1 : 0) - (b.ongoing ? 1 : 0)));
+    h += '<div class="card lcard"><h2>' + esc(gr.line || 'Not assigned to a line') + '<small>' + gr.goals.filter(g => g.finished).length + ' of ' + gr.goals.length + ' finished</small></h2>' + sorted.map(g => needRow(g, false)).join('') + '</div>';
+  });
+  if (D.other.racks > 0) h += '<div class="more">' + fmt(D.other.racks) + ' racks made this week with no goal listed.</div>';
+  document.getElementById('supLines').innerHTML = h || '<div class="card"><div class="more">No goals entered for this week.</div></div>';
+}
+
+/* ----- admin: printable reports ----- */
+const fmtT = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const fmtD = ms => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+const p2n = n => String(n).padStart(2, '0');
+const dateVal = d => d.getFullYear() + '-' + p2n(d.getMonth() + 1) + '-' + p2n(d.getDate());
+const rptSel = document.getElementById('rptSel'), rptDate = document.getElementById('rptDate'), rptFrom = document.getElementById('rptFrom');
+rptFrom.innerHTML = Array.from({ length: 24 }, (_, h) => '<option value="' + h + '">' + (h % 12 || 12) + ':00 ' + (h < 12 ? 'AM' : 'PM') + '</option>').join('');
+rptDate.value = store.getItem('fpt-rdate') && store.getItem('fpt-rdate-for') === dateVal(new Date()) ? store.getItem('fpt-rdate') : dateVal(new Date()); rptFrom.value = store.getItem('fpt-rfrom') || '0';
+rptSel.value = store.getItem('fpt-rsel') || 'today';
+const rhead = (title, sub) => '<h1>' + esc(title) + '</h1><div class="rsub">' + esc(D.plant) + ' &middot; ' + esc(sub) + ' &middot; printed ' + esc(new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' &middot; data as of ' + esc(D.generated) + (D.sample ? ' &middot; SAMPLE DATA' : '') + '</div>';
+function wsOf(r) { return r.ws ? ' <span class="chip">' + esc(r.ws) + '</span>' : ''; }
+function reportToday() {
+  const parts = (rptDate.value || dateVal(new Date())).split('-').map(Number), from = +rptFrom.value;
+  const start = new Date(parts[0], parts[1] - 1, parts[2], from, 0, 0, 0).getTime(), end = start + 86400000;
+  const rs = madeRacks().filter(r => r.atEpoch >= start && r.atEpoch < end).sort((a, b) => a.atEpoch - b.atEpoch);
+  const dm = D.racks.doomed.filter(r => r.atEpoch >= start && r.atEpoch < end).sort((a, b) => a.atEpoch - b.atEpoch);
+  const fgCut = D.counts.fg > D.racks.fg.length && D.racks.fg.length && Math.min.apply(null, D.racks.fg.map(r => r.atEpoch)) > start;
+  const g = {}; rs.forEach(r => { const k = [r.number, r.length, r.colour, r.ws].join('|'); (g[k] = g[k] || { r, n: 0, pc: 0, lines: {}, goal: r.goal }).n++; g[k].pc += r.pieces || 0; const ln = effective(r).line || r.line; if (ln) g[k].lines[ln] = 1; });
+  const rows = Object.keys(g).map(k => g[k]).sort((a, b) => b.n - a.n);
+  const span = fmtD(start) + (from ? ', ' + fmtT(start) + ' to ' + fmtT(end) : '');
+  let h = rhead('Made today report', span);
+  if (fgCut) h += '<div class="warn">The page only keeps the latest ' + D.racks.fg.length + ' Finished Goods racks, so racks from the start of this period may be missing.</div>';
+  if (!rs.length) return h + '<div class="empty">No racks were counted in this period.</div>';
+  h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">Racks</th><th class="n">Pieces</th><th class="n">This week vs goal</th></tr>' +
+    rows.map(x => { const gl = x.goal >= 0 ? D.goals[x.goal] : null; return '<tr><td><b>' + esc(x.r.number) + '</b></td><td>' + esc(x.r.length) + '</td><td>' + sw(x.r.colour) + ' ' + esc(x.r.colour) + '</td><td>' + esc(x.r.ws || '') + '</td><td>' + esc(Object.keys(x.lines).join(', ')) + '</td><td class="n">' + x.n + '</td><td class="n">' + (x.pc ? fmt(x.pc) : '') + '</td><td class="n">' + (gl ? (gl.ongoing ? fmt(gl.made) + ' made (ongoing)' : fmt(gl.made) + ' / ' + fmt(gl.target)) : 'no goal') + '</td></tr>'; }).join('') +
+    '<tr class="tot"><td colspan="5">Total</td><td class="n">' + rs.length + '</td><td class="n">' + fmt(rs.reduce((s, r) => s + (r.pieces || 0), 0)) + '</td><td></td></tr></table>';
+  h += '<h3>Every rack</h3><table><tr><th>Counted</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Line</th><th>Operator</th><th>Notes</th></tr>' +
+    rs.map(r => { const e = effective(r); return '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + wsOf(r) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(e.line || r.line || '') + '</td><td>' + esc(e.operator) + '</td><td>' + esc(e.notes) + (r.reprintOf ? ' <i>reprint of #' + esc(r.reprintOf) + '</i>' : '') + '</td></tr>'; }).join('') + '</table>';
+  if (dm.length) h += '<h3>Doomed racks made in this period (not counted)</h3><table><tr><th>Made</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th></tr>' + dm.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(r.reason || '') + '</td></tr>').join('') + '</table>';
+  return h + '<div class="rsub" style="margin-top:14px">A rack counts when first scanned into ' + esc(D.plant) + ' or Finished Goods; reprints count when the original was scanned.</div>';
+}
+function reportWeek() {
+  let h = rhead('Weekly goals', D.sub.replace(/^.*week of/, 'week of'));
+  const body = D.goals.slice().sort((a, b) => (a.ongoing - b.ongoing));
+  h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">Goal</th><th class="n">Made</th><th class="n">Left</th><th>Status</th></tr>';
+  groupByLine(body).forEach(gr => {
+    h += '<tr class="lh"><td colspan="9">' + esc(gr.line || 'Not assigned to a line') + '</td></tr>';
+    gr.goals.forEach(g => { const ps = pace(g); h += '<tr><td><b>' + esc(g.alias || g.number) + '</b>' + (g.alias ? ' <span class="chip">' + esc(g.number) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</td><td>' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</td><td>' + esc(g.colour) + '</td><td>' + esc(g.strip || '') + '</td><td>' + esc(lineOf(g)) + '</td><td class="n">' + (g.ongoing ? 'ongoing' : fmt(g.target)) + '</td><td class="n">' + fmt(g.made) + '</td><td class="n">' + (g.ongoing ? '' : fmt(g.remaining)) + '</td><td>' + (g.finished ? 'Met' + (g.finishedAt ? ' ' + esc(g.finishedAt) : '') : ps.t) + '</td></tr>'; });
+  });
+  h += '<tr class="tot"><td colspan="5">' + D.goals.filter(g => g.finished).length + ' of ' + D.goals.filter(g => !g.ongoing).length + ' goals met</td><td class="n">' + fmt(D.goals.reduce((s, g) => s + (g.ongoing ? 0 : g.target), 0)) + '</td><td class="n">' + fmt(D.goals.reduce((s, g) => s + g.made, 0)) + '</td><td class="n">' + fmt(D.goals.reduce((s, g) => s + (g.ongoing ? 0 : g.remaining), 0)) + '</td><td></td></tr></table>';
+  if (D.other.racks > 0) h += '<div class="rsub" style="margin-top:12px">' + fmt(D.other.racks) + ' more racks were made this week with no goal listed.</div>';
+  return h + '<div class="rsub" style="margin-top:8px">Status compares each goal with how much of the week has passed (' + Math.round(weekFrac * 100) + '%); a goal more than 15 points behind that is "behind pace".</div>';
+}
+function drawAdmin() {
+  document.getElementById('rptDay').style.display = rptSel.value === 'today' ? '' : 'none';
+  document.getElementById('rpt').innerHTML = rptSel.value === 'week' ? reportWeek() : reportToday();
+}
+rptSel.addEventListener('change', () => { store.setItem('fpt-rsel', rptSel.value); drawAdmin(); });
+[rptDate, rptFrom].forEach(e => e.addEventListener('change', () => { store.setItem('fpt-rdate', rptDate.value); store.setItem('fpt-rdate-for', dateVal(new Date())); store.setItem('fpt-rfrom', rptFrom.value); drawAdmin(); }));
+document.getElementById('rptPrint').addEventListener('click', () => window.print());
+
+/* ----- mode switch ----- */
+let mode = store.getItem('fpt-mode'); if (!['op', 'sup', 'adm'].includes(mode)) mode = 'op';
+function setMode(m) {
+  mode = m; store.setItem('fpt-mode', m);
+  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  ['op', 'sup', 'adm'].forEach(k => document.getElementById('v-' + k).classList.toggle('on', k === m));
+  if (m === 'op') drawOperator(); else if (m === 'sup') drawSupervisor(); else drawAdmin();
+}
+document.getElementById('modes').addEventListener('click', ev => { const b = ev.target.closest('[data-mode]'); if (b) { setMode(b.dataset.mode); window.scrollTo(0, 0); } });
+setMode(mode);
 document.getElementById('foot').innerHTML = 'A rack counts when it is first scanned into ' + esc(D.plant) + ' or Finished Goods; doomed racks and unassigned labels never count. Operator, Line and Notes you type are saved to the shared data folder in the platform&rsquo;s entry format; every terminal picks them up within a minute.';
 </script>
 </body>
