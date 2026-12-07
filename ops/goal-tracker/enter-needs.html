@@ -27,6 +27,8 @@
   tr.sub td{padding-top:0} tr.sub input.note{width:auto}
   tr.grp td{background:#e9f0f8;border-top:3px solid var(--g);padding:6px 8px;border-left:6px solid var(--g)} .gsum{margin-top:3px}
   .addc{border-left:6px solid #1f7a3d;background:#f6fbf7} .addc .bar label{display:inline-flex;gap:5px;align-items:center} .addc select.line{width:92px} .addc .days label{display:inline-flex;flex-direction:column;align-items:center;font-size:11px;margin-right:3px;color:#52606f} #lineCounts{margin:8px 0}
+  .fl{display:inline-flex;align-items:center;gap:4px;vertical-align:middle} .fl .fcol{display:inline-flex;flex-direction:column;gap:3px} .fl i.c{display:block;width:18px;height:8px;background:#1f4e79;border-radius:2px} .fl i.r{display:block;width:18px;height:8px;border:2px solid #1f7a3d;background:#e6f4ea;border-radius:2px;box-sizing:content-box;margin:-2px 0} .fl .a{font-size:12px;color:#52606f;line-height:1}
+  button.fp{padding:3px 7px;margin-right:4px;background:#fff} button.fp.on{border-color:#1f7a3d;background:#e6f4ea;box-shadow:0 0 0 1px #1f7a3d inset} .fpl{font-size:11px;color:#52606f;margin-right:5px}
   tr.ing td:first-child{border-left:6px solid var(--g)} tr.ing td{background:#fafcfe}
 </style></head>
 <body>
@@ -106,7 +108,16 @@ function buildDoc() {
   return doc;
 }
 
-// ---------- checks ----------
+// how a die's cuts flow into racks: blue bars are cuts, green boxes are racks (a rack holds one profile, so cuts that share a rack come from the same die)
+function flow(cuts, into) {
+  cuts = cuts === 2 ? 2 : 1; into = into === 2 ? 2 : 1; const c = '<i class="c"></i>', r = '<i class="r"></i>';
+  return '<span class="fl"><span class="fcol">' + c.repeat(cuts) + '</span><span class="a">&rarr;</span><span class="fcol">' + r.repeat(into) + '</span></span>';
+}
+const FLOWS = [[1, 1, '1 cut fills 1 rack'], [2, 1, '2 cuts fill the same rack'], [2, 2, '2 cuts fill 2 racks, one each']];
+function flowPick(cuts, into) {
+  const cu = +cuts === 2 ? 2 : 1, inn = +into === 2 ? 2 : 1;
+  return '<span class="fpl">Flow into racks:</span>' + FLOWS.map(f => '<button type="button" class="fp' + (f[0] === cu && f[1] === inn ? ' on' : '') + '" data-flow="' + f[0] + '-' + f[1] + '" title="' + f[2] + '">' + flow(f[0], f[1]) + '</button>').join('');
+}// ---------- checks ----------
 function check(r, all) {
   const e = [], w = [];
   if (!/^[1-9]\d*$/.test(String(r.priority))) e.push('Priority is a whole number, 1 is first.');
@@ -167,7 +178,7 @@ function draw() {
     if (grouped && key !== lastKey) {
       const members = order.filter(j => (wk.rows[j].line || '') === key).map(j => wk.rows[j]), errs = members.filter(m => check(m, wk.rows).e.length).length;
       const nz = v => /^[1-6]$/.test(String(v)) ? +v : 1, plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-      const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) + ' racks' : ' ongoing') + (nz(m.cuts) > 1 || nz(m.into) > 1 ? ' <i>(' + plural(nz(m.cuts), 'cut') + ' &rarr; ' + plural(nz(m.into), 'rack') + ')</i>' : '');
+      const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) + ' racks' : ' ongoing') + ' ' + flow(nz(m.cuts), nz(m.into));
       const tiers = []; members.forEach(m => { const t = tiers.find(x => x.p === pri(m)); if (t) t.m.push(m); else tiers.push({ p: pri(m), m: [m] }); });
       const summary = tiers.map(t => '<b>Order ' + (t.p === 999 ? '?' : t.p) + '</b>: ' + t.m.map(one).join(' + ') + (t.m.length > 1 || t.m.some(m => nz(m.cuts) > 1 || nz(m.into) > 1) ? ' &rArr; <b>' + plural(t.m.reduce((s, m) => s + nz(m.into), 0), 'rack') + ' at once</b>' : '')).join('<br>');
       const tiersTxt = ' &middot; ' + members.length + (members.length === 1 ? ' die' : ' dies');
@@ -195,7 +206,7 @@ function draw() {
     // second line of the same need: Test box, note, Copy and Delete (kept on their own line so nothing slides off the side)
     const sub = document.createElement('tr'); sub.className = 'sub' + (grouped ? ' ing' : ''); if (grouped) sub.style.setProperty('--g', hue); sub.dataset.i = i;
     sub.innerHTML = '<td></td><td colspan="8"><div class="subline"><label title="A test / trial row: part, length and colour are typed freely and not checked against the ERP"><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '> Test</label>'
-      + '<span class="small" style="white-space:nowrap" title="A die is one profile with 1 or 2 cuts. Racks at once: do the cuts of this die fill one rack (2 and 1) or two racks (2 and 2)? Up to 3 dies (rows) per line and Order, all the same colour.">Cuts on this die <input class="cnt" data-f="cuts" inputmode="numeric" value="' + esc(r.cuts) + '"> fill <input class="cnt" data-f="into" inputmode="numeric" value="' + esc(r.into) + '"> rack' + (String(r.into) === '1' ? '' : 's') + ' at once</span>'
+      + '<span style="white-space:nowrap" title="A die is one profile with 1 or 2 cuts. Do its cuts fill one rack or two? Up to 3 dies per line and Order, all the same colour.">' + flowPick(r.cuts, r.into) + '</span>'
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
     tb.appendChild(sub);
@@ -218,16 +229,16 @@ function status(kind, text) { $('status').innerHTML = text ? '<div class="status
 
 // ---------- the new-need form (top): fill it in, press Add, and the need moves to its line below ----------
 const newDie = () => ({ number: '', displayName: '', length: '', cutTo: '', colour: '', racks: '', cuts: 1, into: 1 });
-state.draft = { line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(), newDie(), newDie()] };
+state.draft = { nDies: 1, line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(), newDie(), newDie()] };
 function nextOrder(line) { const ps = state.weeks[state.cur].rows.filter(r => r.line === line).map(r => /^[1-9]\d*$/.test(String(r.priority)) ? +r.priority : 0); return ps.length ? Math.max.apply(null, ps) + 1 : 1; }
-function draftRows() {   // the filled dies as rows; the others take die 1's colour when left empty (a line runs one colour; each die has its own length)
-  const d = state.draft, first = d.dies.find(x => x.number.trim());
-  return d.dies.filter(x => x.number.trim()).map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length, colour: x.colour || (first ? first.colour : ''), racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, into: x.into }));
+function draftRows() {   // the chosen dies as rows; die 2 and 3 take die 1's colour when left empty (a line runs one colour; each die has its own length)
+  const d = state.draft, first = d.dies[0];
+  return d.dies.slice(0, d.nDies).map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length, colour: x.colour || first.colour, racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, into: x.into }));
 }
 function draftProblems() {
   const d = state.draft, rows = draftRows(), all = state.weeks[state.cur].rows.concat(rows), e = [], w = [];
-  if (!d.line) e.push('Choose a line.'); if (!rows.length) e.push('Enter a part number for die 1.');
-  rows.forEach(r => { const c = check(r, all); c.e.forEach(m => { if (!e.includes(m)) e.push(m); }); c.w.forEach(m => { if (!w.includes(m)) w.push(m); }); });
+  if (!d.line) e.push('Choose a line.');
+  rows.forEach((r, i) => { const c = check(r, all); c.e.forEach(m => { const mm = (rows.length > 1 ? 'Die ' + (i + 1) + ': ' : '') + m; if (!e.includes(mm)) e.push(mm); }); c.w.forEach(m => { if (!w.includes(m)) w.push(m); }); });
   return { e, w, n: rows.length };
 }
 function draftStatus() {
@@ -236,24 +247,27 @@ function draftStatus() {
 }
 function drawDraft() {
   const d = state.draft;
-  let h = '<div class="bar" style="margin:0 0 8px"><b>New need</b> <span class="small">goes to ' + (state.cur === 'this' ? 'this week' : 'next week') + ' under its line. One need = one run on one line: up to 3 dies (one profile each) with 1 or 2 cuts each, one colour (each die has its own cut length).</span></div>'
+  let h = '<div class="bar" style="margin:0 0 8px"><b>New need</b> <span class="small">goes to ' + (state.cur === 'this' ? 'this week' : 'next week') + ' under its line. One need = one run on one line. First set up how it flows into racks, then say what each die makes.</span></div>'
     + '<div class="bar" style="margin:0 0 6px"><label>Line <select class="line" data-k="line">' + lineOpts(d.line) + '</select></label>'
     + '<label title="Order on the line: 1 runs first. A number already used on this line adds these dies to that run.">Order <input class="num" data-k="order" inputmode="numeric" value="' + esc(d.order) + '"></label>'
     + '<span class="days">' + DAYS.map(x => '<label>' + x.slice(0, 2) + '<input type="checkbox" data-dd="' + x + '"' + (d.days.includes(x) ? ' checked' : '') + '></label>').join('') + '</span>'
     + '<label title="A test / trial: part, length and colour are typed freely"><input type="checkbox" data-k="trial"' + (d.trial ? ' checked' : '') + '> Test</label>'
     + '<input class="note" data-k="note" placeholder="note" style="max-width:260px" value="' + esc(d.note) + '"></div>'
-    + '<table><thead><tr><th></th><th>Part number (ERP)</th><th>Display name</th><th>Length (ERP)</th><th>Cut to</th><th>Colour</th><th>Racks (week)</th><th title="Cuts on this die (1 or 2)">Cuts</th><th title="Racks the cuts fill at once">Racks at once</th></tr></thead><tbody>';
-  d.dies.forEach((x, i) => {
+    + '<div style="margin:8px 0 4px"><b>1. Set-up</b> <span class="small">dies on this line (up to 3, each one profile with 1 or 2 cuts):</span> ' + [1, 2, 3].map(n => '<button type="button" class="fp' + (d.nDies === n ? ' on' : '') + '" data-nd="' + n + '">' + n + (n === 1 ? ' die' : ' dies') + '</button>').join('') + '</div>'
+    + d.dies.slice(0, d.nDies).map((x, i) => '<div data-i="' + i + '" style="margin:3px 0 3px 14px;white-space:nowrap"><span class="small" style="display:inline-block;width:40px">Die ' + (i + 1) + '</span>' + flowPick(x.cuts, x.into) + '</div>').join('')
+    + '<div class="small" style="margin:2px 0 8px 14px">This run fills <b>' + d.dies.slice(0, d.nDies).reduce((s, x) => s + (+x.into === 2 ? 2 : 1), 0) + '</b> rack(s) at once. A rack holds one profile, so racks are counted once, on the die that fills them.</div>'
+    + '<div style="margin:4px 0"><b>2. What each die makes</b></div>'
+    + '<table><thead><tr><th>Die</th><th>Part number (ERP)</th><th>Display name</th><th>Length (ERP)</th><th>Cut to</th><th>Colour</th><th title="All the racks of this part for the week, counted once: the racks of every cut of this die together. Empty = ongoing.">Racks of this part (week)</th></tr></thead><tbody>';
+  d.dies.slice(0, d.nDies).forEach((x, i) => {
     const p = state.profiles[norm(x.number)], free = !(state.haveProfiles && p && !d.trial);
     const lenCell = free ? '<input data-i="' + i + '" data-f="length" value="' + esc(x.length) + '" placeholder="194&quot;">' : '<select data-i="' + i + '" data-f="length">' + selOpts(p.lengths, x.length, 'Length?') + '</select>';
     const colCell = free ? '<input data-i="' + i + '" data-f="colour" value="' + esc(x.colour) + '" placeholder="White">' : '<select data-i="' + i + '" data-f="colour">' + selOpts(p.colours, x.colour, 'Colour?') + '</select>';
-    h += '<tr><td class="small" style="white-space:nowrap">Die ' + (i + 1) + '</td><td><input class="part" list="partList" data-i="' + i + '" data-f="number" value="' + esc(x.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
+    h += '<tr><td class="small" style="white-space:nowrap">Die ' + (i + 1) + ' ' + flow(+x.cuts, +x.into) + '</td><td><input class="part" list="partList" data-i="' + i + '" data-f="number" value="' + esc(x.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
       + '<td><input class="dn" data-i="' + i + '" data-f="displayName" placeholder="e.g. V819" value="' + esc(x.displayName) + '"></td><td class="len">' + lenCell + '</td>'
       + '<td><input class="cut" data-i="' + i + '" data-f="cutTo" placeholder="e.g. 196&quot;" value="' + esc(x.cutTo) + '"></td><td class="col">' + colCell + '</td>'
-      + '<td><input class="racks" data-i="' + i + '" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(x.racks) + '"></td>'
-      + '<td><input class="cnt" data-i="' + i + '" data-f="cuts" inputmode="numeric" value="' + esc(x.cuts) + '"></td><td><input class="cnt" data-i="' + i + '" data-f="into" inputmode="numeric" value="' + esc(x.into) + '"></td></tr>';
+      + '<td><input class="racks" data-i="' + i + '" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(x.racks) + '"></td></tr>';
   });
-  h += '</tbody></table><div id="draftMsg"></div><div class="bar"><button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span class="small">Leave die 2 and 3 empty if the line runs one die. Colour left empty on die 2 and 3 copies die 1; each die has its own length.</span></div>';
+  h += '</tbody></table><div id="draftMsg"></div><div class="bar"><button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span class="small">Colour left empty on die 2 and 3 copies die 1; each die has its own length.</span></div>';
   $('addCard').innerHTML = h; draftStatus();
 }
 function resetDraft() { const d = state.draft; d.dies = [newDie(), newDie(), newDie()]; d.note = ''; d.trial = false; d.orderTouched = false; d.order = d.line ? nextOrder(d.line) : ''; }
@@ -269,6 +283,8 @@ $('addCard').addEventListener('input', ev => {
 $('addCard').addEventListener('change', ev => { const t = ev.target, d = state.draft; if (t.dataset.k === 'line' && !d.orderTouched) d.order = d.line ? nextOrder(d.line) : ''; drawDraft(); });
 $('addCard').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const d = state.draft;
+  if (b.dataset.nd) { d.nDies = +b.dataset.nd; drawDraft(); return; }
+  if (b.dataset.flow) { const x = d.dies[+b.closest('[data-i]').dataset.i], v = b.dataset.flow.split('-'); x.cuts = +v[0]; x.into = +v[1]; drawDraft(); return; }
   if (b.id === 'btnClearDraft') { resetDraft(); drawDraft(); return; }
   if (b.id === 'btnAddNeed') {
     if (draftProblems().e.length) return;
@@ -293,6 +309,7 @@ $('rows').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.grp !== undefined) { const gk = state.cur + '|' + b.dataset.grp; if (state.collapsed.has(gk)) state.collapsed.delete(gk); else state.collapsed.add(gk); draw(); return; }
   const tr = b.closest('tr'); const rows = state.weeks[state.cur].rows; const i = +tr.dataset.i;
+  if (b.dataset.flow) { const v = b.dataset.flow.split('-'); rows[i].cuts = +v[0]; rows[i].into = +v[1]; state.dirty = true; draw(); return; }
   if (b.dataset.act === 'del') { rows.splice(i, 1); } else if (b.dataset.act === 'dup') { rows.splice(i + 1, 0, JSON.parse(JSON.stringify(rows[i]))); }
   state.dirty = true; draw();
 });
