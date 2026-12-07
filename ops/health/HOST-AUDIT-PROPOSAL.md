@@ -54,7 +54,7 @@ Rules:
 |---|---|---|---|
 | **A: create and copy (DONE 7 Dec, owner ran it elevated; 3 files hash-identical after 60 s, originals untouched)** | Create `host\` folders, copy (not move) `backup-fp.ps1`, `backup-settings.json`, `drift-check.ps1` in. Originals untouched, task untouched. Verify hashes. | Yes, share is write-denied for this session: the owner or an admin runs a 6-line command I prepare | delete `host\` |
 | **B: re-point backup (DONE 7 Dec, owner ran it elevated: task now runs host\backup\backup-fp.ps1; manual run status=ok, uploaded=True, 12:04:18, 1395 files; script `Apply-BatchB.ps1`; checked that `backup-fp.ps1` reads `backup-settings.json` from its own folder and hard-codes no C:\Scripts path)** | After the task is found (above): change its script path to `host\backup\backup-fp.ps1`; run it once by hand with the owner watching; check `backup-status.json` updates and `uploaded:true`. | Yes (task owner / admin) | change the path back |
-| **C: retire (script ready: `Apply-BatchC.ps1`, awaiting owner yes; moves .bak files and Update-* helpers, leaves backup-fp.ps1/settings and the setup exe)** | Move `.bak` files and `Update-*` helpers into `host\retired\` (move, not delete). Leave `C:\Scripts\` with a short `MOVED.txt`. Later (owner's choice) remove `C:\Scripts`. | Yes | move back |
+| **C: retire (DONE 7 Dec, owner ran it elevated: 3 .bak + Update-Share.cmd + Update-FromZip.ps1 moved to host\retired, MOVED.txt left; C:\Scripts now holds backup-fp.ps1, backup-settings.json, FormPlatformSetup.exe, MOVED.txt; script `Apply-BatchC.ps1`; moves .bak files and Update-* helpers, leaves backup-fp.ps1/settings and the setup exe)** | Move `.bak` files and `Update-*` helpers into `host\retired\` (move, not delete). Leave `C:\Scripts\` with a short `MOVED.txt`. Later (owner's choice) remove `C:\Scripts`. | Yes | move back |
 | **D: tidy share root** | Move loose test files and zips into `host\retired\` or an `_old\` folder. | Yes | move back |
 | **E: repo sync** | `drift-check.ps1` learns `host\`; a `Sync-Host.ps1` copies repo to `host\` (visible, confirmed). | No | revert commit |
 
@@ -65,3 +65,8 @@ Not moving: feed and watchdog tasks (already inside the share), ERP PC / scan PC
 1. Approve batch A (copy only)? I will write the exact command.
 2. Run the task-finding command above and send back what it prints (backup is batch B's blocker).
 3. OK to treat `C:\Scripts` as retired once B and C succeed?
+
+## 5. Exe approval evidence (recorded 7 Dec, no test run)
+Survived on the share today: GoalTracker\app\FpTrackerFeed.exe (rebuilt about 7 times, running), FpScanCopy\fp-scan-copy.exe and its background test copy, three fp-install-test exes. FormPlatformSetup.exe was never deleted (C:\Scripts and inside FormPlatformSetup.zip), so the earlier trouble was probably at run time. Caveats: the feed exe keeps one file name (approval may be by name, path or hash); surviving a copy does not prove it may run. Plan (owner's idea): the health app is the test: build in scratch, copy to host\health, check it still exists a few minutes later, run once with the owner watching; if blocked, use the PowerShell fallback.
+
+Remaining: D (tidy share root, only if the owner wants it), E (Sync-Host.ps1 and drift-check learning host\).
