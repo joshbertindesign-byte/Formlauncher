@@ -38,9 +38,28 @@ body.tv { background: #0b1623; color: #eef3f9; font-family: 'Segoe UI', system-u
 .ft { flex: none; display: flex; align-items: center; gap: .6rem; padding: .3rem 1rem .6rem; }
 .dy { flex: 1; background: #14263b; border-radius: .5rem; padding: .25rem .6rem; text-align: center; line-height: 1.15; color: #aebdd0; font-size: .95rem; } .dy b { display: block; font-size: 1.6rem; color: #eef3f9; font-variant-numeric: tabular-nums; } .dy.today { background: #1a6f80; color: #fff; } .dy.past { opacity: .75; }
 .off { background: #6b4a10; color: #ffd98a; border-radius: .5rem; padding: .3rem .8rem; font-size: 1.05rem; font-weight: 600; }
+/* ---------- daytime theme: light, quiet colours (the default between 6 AM and 6 PM; add ?theme=day or ?theme=night to the address to force one) ---------- */
+body.tv.day { background: #eef1f5; color: #1d2b3a; }
+.day .top { background: #ffffff; color: #1d2b3a; border-bottom: 1px solid #d5dce5; }
+.day .top .sub, .day .clock div, .day .kp span, .day .upd { color: #5d6b7c; opacity: 1; }
+.day .kp b, .day .clock b { color: #1d2b3a; } .day .kp small { color: #6b7a8c; }
+.day #stale { background: #f6ead0; color: #6a4d10; } .day #stale.bad { background: #f4d9d5; color: #7a2a20; }
+.day .lc { background: #ffffff; border-left-color: #b4bfcc; box-shadow: 0 1px 3px rgba(29,43,58,.12); }
+.day .lc.run { border-left-color: #5f8f78; background: linear-gradient(90deg, #eaf3ee, #ffffff 55%); } .day .lc.today { border-left-color: #6f87a6; } .day .lc.behind { border-left-color: #c99a4a; } .day .lc.idle { opacity: .6; }
+.day .lh .ln { color: #1d2b3a; } .day .lh .wk { color: #5d6b7c; }
+.day .st { background: #e4e9ef; color: #5d6b7c; } .day .st.run { background: #5f8f78; color: #fff; } .day .st.today { background: #6f87a6; color: #fff; }
+.day .rr .sw { border-color: #00000033; } .day .rr .nm { color: #1d2b3a; }
+.day .rr .dt, .day .dl .dt, .day .pt, .day .nx { color: #5d6b7c; } .day .nx { border-top-color: #e1e6ed; } .day .nx b { color: #1d2b3a; }
+.day .rr .big { color: #2f6f55; } .day .rr .big small { color: #6b7a8c; }
+.day .chip { background: #e8edf3; color: #3d4c5e; } .day .chip.ws { background: #dbe6f4; color: #24508f; } .day .chip.warn { background: #f6ead0; color: #7a5a12; }
+.day .pbar { background: #e1e6ed; }
+.day .idle-t { color: #8795a6; }
+.day .dy { background: #ffffff; color: #5d6b7c; box-shadow: 0 1px 2px rgba(29,43,58,.1); } .day .dy b { color: #1d2b3a; } .day .dy.today { background: #6f87a6; color: #fff; } .day .dy.today b { color: #fff; }
+.day .off { background: #f6ead0; color: #7a5a12; }
 </style>
 </head>
 <body class="tv">
+<script>(function () { var q = (location.search.match(/theme=(day|night|auto)/) || [])[1] || 'auto', h = new Date().getHours(); document.body.classList.toggle('day', q === 'day' || (q === 'auto' && h >= 6 && h < 18)); })();</script>
 <div class="top">
   <div><h1 id="title">Weekly Schedule</h1><div class="sub" id="sub"></div></div>
   <div class="pill" id="pill" style="display:none">Sample schedule &middot; demonstration</div>
