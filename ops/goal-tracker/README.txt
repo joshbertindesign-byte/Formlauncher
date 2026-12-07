@@ -32,6 +32,14 @@ FILES IN THE DATA FOLDER YOU EDIT (plant data: never in the repository)
   ErpSnapshot\erp-profiles.json  frozen profile list (Export-Profiles.ps1)
   "sample": true shows a "SAMPLE ... DEMONSTRATION" tag on the screen: set it to false when the data is real.
 
+ENTERING THE NEEDS (enter-needs.html, 7 Dec 2026)
+  The real needs schedule still lives on paper/Excel, so the owner copies it in by hand with a small form instead of editing schedule.json:
+  open C:\BavarianApps\GoalTracker\enter-needs.html in Edge (file:///C:/BavarianApps/GoalTracker/enter-needs.html on the host), choose the GoalTracker
+  folder once, enter this week and next week. Part number, length and colour are picked from profile-list.json (made from the frozen ERP snapshot by
+  Make-ProfileList.ps1; plant data, not committed), so they match what the racks carry. Hard errors block Save (empty field, racks not a whole
+  number, no day, duplicate row, week not a Monday); a part/length/colour not in the ERP list is a warning (racks will not match it). Save keeps the
+  old file in schedule-history\ first, writes schedule.json with "sample": false, and reads it back. The trackers pick it up within 10 seconds.
+
 RUN
   powershell -NoProfile -ExecutionPolicy Bypass -File .\Update-Trackers.ps1                 build once, open both windows
   powershell -NoProfile -ExecutionPolicy Bypass -File .\Update-Trackers.ps1 -Watch          rebuild every 10 s (one copy per data folder and Windows user)

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Enter needs</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='8' width='48' height='48' rx='9' fill='%231f4e79'/%3E%3Cpath d='M18 34l9 9 19-21' stroke='%23fff' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  *{box-sizing:border-box} body{font:14px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1c2733}
+  header{background:#1f4e79;color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;font-weight:600} header .sp{flex:1}
+  main{padding:16px 20px;max-width:1250px;margin:0 auto}
+  button{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid #9fb0c3;background:#fff;cursor:pointer}
+  button.primary{background:#1f7a3d;border-color:#1f7a3d;color:#fff;font-weight:600} button:disabled{opacity:.45;cursor:default}
+  header button{border-color:#fff3}
+  .card{background:#fff;border:1px solid #d5dce5;border-radius:8px;padding:14px;margin-bottom:14px}
+  .tabs{display:flex;gap:6px;margin-bottom:12px} .tabs button{border-radius:6px 6px 0 0} .tabs button.on{background:#1f4e79;color:#fff;border-color:#1f4e79}
+  table{border-collapse:collapse;width:100%} th{font-size:12px;text-align:left;color:#52606f;padding:4px 4px;white-space:nowrap}
+  td{padding:3px 3px;vertical-align:top} input,select{font:inherit;padding:5px 6px;border:1px solid #b6c1ce;border-radius:5px;width:100%;background:#fff}
+  input[type=checkbox]{width:auto} td.days{white-space:nowrap;min-width:230px} main{overflow-x:auto} .days label{display:inline-flex;flex-direction:column;align-items:center;font-size:11px;margin-right:3px;color:#52606f}
+  .num{width:64px} .part{width:130px} .len{width:92px} .col{width:112px} .racks{width:72px} .line{width:92px} .note{min-width:150px}
+  tr.bad input,tr.bad select{border-color:#c0392b;background:#fff5f4} tr.warn input,tr.warn select{border-color:#d68a00}
+  .msg{font-size:12px;padding:1px 4px 5px} .msg.e{color:#b3261e} .msg.w{color:#9a5b00} .pname{font-size:11px;color:#52606f}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .status{padding:8px 12px;border-radius:6px;margin:0 0 12px} .status.ok{background:#e6f4ea;color:#1e5c2e} .status.err{background:#fdecea;color:#8c1d18} .status.info{background:#e8f0fa;color:#1f4e79}
+  .small{font-size:12px;color:#52606f} #setup{text-align:center;padding:40px} h2{font-size:15px;margin:0 0 8px}
+  .xs{padding:2px 8px;font-size:12px}
+</style></head>
+<body>
+<header><h1>Enter needs</h1><span class="sp"></span><span id="folderName" class="small" style="color:#cfe0f3"></span><button id="btnFolder">Choose folder</button></header>
+<main>
+  <div id="status"></div>
+  <div id="setup" class="card" style="display:none">
+    <h2>Choose the GoalTracker folder once</h2>
+    <p class="small">This page saves the schedule into the shared GoalTracker folder (the one that holds schedule.json). Click the button, pick that folder, then allow editing.</p>
+    <button class="primary" id="btnSetup">Choose the GoalTracker folder</button>
+  </div>
+  <div id="editor" style="display:none">
+    <div class="tabs"><button id="tabThis" class="on">This week</button><button id="tabNext">Next week</button></div>
+    <div class="card">
+      <div class="bar" style="margin:0 0 10px"><label>Week starts (a Monday) <input type="date" id="weekStart" style="width:auto"></label>
+        <span class="small" id="weekMsg"></span><span class="sp" style="flex:1"></span>
+        <button id="btnCopy" class="xs" title="Copy all rows of this week into the other week (replaces its rows)">Copy these rows to the other week</button></div>
+      <table><thead><tr><th>Pri</th><th>Line</th><th>Part number</th><th>Length</th><th>Colour</th><th>Racks (week)</th><th>Days</th><th>Trial</th><th>Note</th><th></th></tr></thead>
+        <tbody id="rows"></tbody></table>
+      <div class="bar"><button id="btnAdd">+ Add a row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry.</span></div>
+    </div>
+    <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
+  </div>
+</main>
+<datalist id="partList"></datalist>
+<script>
+'use strict';
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const LINES = 9;
+const state = { dir: null, doc: null, profiles: {}, haveProfiles: false, weeks: { this: null, next: null }, cur: 'this', dirty: false };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = s => String(s == null ? '' : s).trim().toLowerCase();
+
+// ---------- dates ----------
+function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function parseIso(s) { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function isMonday(s) { const d = parseIso(s); return !!d && d.getDay() === 1; }
+
+// ---------- data in / out (pure, so they can be tested without a folder) ----------
+function loadProfiles(obj) {
+  state.profiles = {}; state.haveProfiles = false;
+  if (obj && Array.isArray(obj.profiles)) {
+    obj.profiles.forEach(p => { state.profiles[norm(p.number)] = p; }); state.haveProfiles = true;
+    const dl = $('partList'); dl.innerHTML = obj.profiles.filter(p => p.active).map(p => '<option value="' + esc(p.number) + '">' + esc(p.name) + '</option>').join('');
+  }
+}
+function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
+function loadSchedule(doc) {
+  state.doc = doc || {};
+  const thisMon = iso(mondayOf(new Date()));
+  const nm = mondayOf(new Date()); nm.setDate(nm.getDate() + 7);
+  const nw = state.doc.nextWeek || {};
+  state.weeks.this = { weekStart: state.doc.weekStart || thisMon, rows: (state.doc.needs || []).map(rowFrom) };
+  state.weeks.next = { weekStart: nw.weekStart || iso(nm), rows: (nw.needs || []).map(rowFrom) };
+  state.dirty = false;
+}
+function buildDoc() {
+  const doc = Object.assign({}, state.doc);
+  const strip = r => { const o = { priority: Number(r.priority), line: r.line, number: r.number.trim(), length: r.length.trim(), colour: r.colour.trim(), racks: Number(r.racks), days: DAYS.filter(d => r.days.includes(d)) };
+    if (r.trial) o.trial = true; if (r.note.trim()) o.note = r.note.trim(); return Object.assign(o, r._extra || {}); };
+  doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
+  doc.weekStart = state.weeks.this.weekStart; doc.needs = state.weeks.this.rows.map(strip);
+  if (state.weeks.next.rows.length) doc.nextWeek = { weekStart: state.weeks.next.weekStart, needs: state.weeks.next.rows.map(strip) }; else delete doc.nextWeek;
+  if (/sample/i.test(doc.note || '')) delete doc.note;
+  return doc;
+}
+
+// ---------- checks ----------
+function check(r, all) {
+  const e = [], w = [];
+  if (!/^[1-9]\d*$/.test(String(r.priority))) e.push('Priority is a whole number, 1 is first.');
+  if (!/^Line [1-9]$/.test(r.line) || Number(r.line.slice(5)) > LINES) e.push('Choose a line.');
+  if (!r.number.trim()) e.push('Part number is empty.');
+  if (!r.length.trim()) e.push('Length is empty.');
+  if (!r.colour.trim()) e.push('Colour is empty.');
+  if (!/^[1-9]\d*$/.test(String(r.racks))) e.push('Racks is a whole number above 0.');
+  if (!r.days.length) e.push('Tick at least one day.');
+  const key = x => [x.line, norm(x.number), norm(x.length), norm(x.colour)].join('|');
+  if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same line, part, length and colour is listed twice.');
+  if (state.haveProfiles && r.number.trim()) {
+    const p = state.profiles[norm(r.number)];
+    if (!p) w.push('This part number is not in the ERP list, so racks will not match it.');
+    else {
+      if (!p.active) w.push('This profile is inactive in the ERP.');
+      if (r.length && !p.lengths.some(l => norm(l) === norm(r.length))) w.push('Length ' + r.length + ' is not one of this profile\'s lengths (' + (p.lengths.join(', ') || 'none listed') + ').');
+      if (r.colour && !p.colours.some(c => norm(c) === norm(r.colour))) w.push('Colour ' + r.colour + ' is not one of this profile\'s colours (' + (p.colours.join(', ') || 'none listed') + ').');
+    }
+  }
+  return { e, w };
+}
+function weekProblems() {
+  const out = [];
+  ['this', 'next'].forEach(k => { const wk = state.weeks[k];
+    if (wk.rows.length || k === 'this') { if (!isMonday(wk.weekStart)) out.push((k === 'this' ? 'This week' : 'Next week') + ': the start date must be a Monday.'); }
+    wk.rows.forEach((r, i) => { const c = check(r, wk.rows); if (c.e.length) out.push((k === 'this' ? 'This week' : 'Next week') + ' row ' + (i + 1) + ': ' + c.e[0]); });
+  });
+  const a = state.weeks.this.weekStart, b = state.weeks.next.weekStart;
+  if (state.weeks.next.rows.length && isMonday(a) && isMonday(b) && parseIso(b) <= parseIso(a)) out.push('Next week must start after this week.');
+  return out;
+}
+
+// ---------- drawing ----------
+function lineOpts(v) { let h = '<option value="">Line?</option>'; for (let i = 1; i <= LINES; i++) { const t = 'Line ' + i; h += '<option' + (v === t ? ' selected' : '') + '>' + t + '</option>'; } return h; }
+function selOpts(list, v, ph) { const have = list.some(x => norm(x) === norm(v)); let h = '<option value="">' + ph + '</option>'; list.forEach(x => h += '<option' + (norm(x) === norm(v) ? ' selected' : '') + ' value="' + esc(x) + '">' + esc(x) + '</option>'); if (v && !have) h += '<option selected value="' + esc(v) + '">' + esc(v) + ' (not in list)</option>'; return h; }
+function draw() {
+  const wk = state.weeks[state.cur]; $('weekStart').value = wk.weekStart; $('tabThis').className = state.cur === 'this' ? 'on' : ''; $('tabNext').className = state.cur === 'next' ? 'on' : '';
+  $('weekMsg').textContent = isMonday(wk.weekStart) ? '' : 'Pick a Monday.';
+  const tb = $('rows'); tb.innerHTML = '';
+  wk.rows.forEach((r, i) => {
+    const c = check(r, wk.rows), p = state.profiles[norm(r.number)];
+    const lens = p ? p.lengths : [], cols = p ? p.colours : [];
+    const tr = document.createElement('tr'); tr.className = c.e.length ? 'bad' : (c.w.length ? 'warn' : '');
+    const lenCell = state.haveProfiles && p ? '<select data-f="length">' + selOpts(lens, r.length, 'Length?') + '</select>' : '<input data-f="length" value="' + esc(r.length) + '" placeholder="194&quot;">';
+    const colCell = state.haveProfiles && p ? '<select data-f="colour">' + selOpts(cols, r.colour, 'Colour?') + '</select>' : '<input data-f="colour" value="' + esc(r.colour) + '" placeholder="White">';
+    tr.innerHTML = '<td><input class="num" data-f="priority" inputmode="numeric" value="' + esc(r.priority) + '"></td>'
+      + '<td><select class="line" data-f="line">' + lineOpts(r.line) + '</select></td>'
+      + '<td><input class="part" data-f="number" list="partList" value="' + esc(r.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
+      + '<td class="len">' + lenCell + '</td><td class="col">' + colCell + '</td>'
+      + '<td><input class="racks" data-f="racks" inputmode="numeric" value="' + esc(r.racks) + '"></td>'
+      + '<td class="days">' + DAYS.map(d => '<label>' + d.slice(0, 2) + '<input type="checkbox" data-d="' + d + '"' + (r.days.includes(d) ? ' checked' : '') + '></label>').join('') + '</td>'
+      + '<td><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '></td>'
+      + '<td><input class="note" data-f="note" value="' + esc(r.note) + '"></td>'
+      + '<td style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></td>';
+    tr.dataset.i = i; tb.appendChild(tr);
+    const msgs = c.e.map(m => '<div class="msg e">' + esc(m) + '</div>').concat(c.w.map(m => '<div class="msg w">' + esc(m) + '</div>'));
+    if (msgs.length) { const m = document.createElement('tr'); m.innerHTML = '<td></td><td colspan="9">' + msgs.join('') + '</td>'; tb.appendChild(m); }
+  });
+  if (!wk.rows.length) tb.innerHTML = '<tr><td colspan="10" class="small" style="padding:14px">No rows for this week yet. Click "+ Add a row".</td></tr>';
+  const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0;
+  $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : (state.dirty ? 'Unsaved changes.' : '');
+}
+function status(kind, text) { $('status').innerHTML = text ? '<div class="status ' + kind + '">' + esc(text) + '</div>' : ''; }
+
+// ---------- events ----------
+$('rows').addEventListener('input', ev => {
+  const tr = ev.target.closest('tr'); if (!tr || tr.dataset.i == null) return; const r = state.weeks[state.cur].rows[+tr.dataset.i]; const t = ev.target;
+  if (t.dataset.d) { const d = t.dataset.d; r.days = t.checked ? r.days.concat(d) : r.days.filter(x => x !== d); }
+  else if (t.dataset.f === 'trial') r.trial = t.checked;
+  else if (t.dataset.f) { r[t.dataset.f] = t.value; if (t.dataset.f === 'number') { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) r.length = p.lengths[0]; if (p.colours.length === 1) r.colour = p.colours[0]; } } }
+  state.dirty = true; softCheck();   // while typing only the Save button and the note under the table update
+});
+// when a box is left (or a list item is chosen) redraw the table: dropdowns follow the part number, messages refresh
+$('rows').addEventListener('change', ev => { if (ev.target.closest('tr') && ev.target.closest('tr').dataset.i != null) draw(); });
+function softCheck() { const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0; $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : 'Unsaved changes.'; }
+$('rows').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; const tr = b.closest('tr'); const rows = state.weeks[state.cur].rows; const i = +tr.dataset.i;
+  if (b.dataset.act === 'del') { rows.splice(i, 1); } else if (b.dataset.act === 'dup') { rows.splice(i + 1, 0, JSON.parse(JSON.stringify(rows[i]))); }
+  state.dirty = true; draw();
+});
+$('btnAdd').onclick = () => { const rows = state.weeks[state.cur].rows; const last = rows[rows.length - 1]; rows.push(rowFrom({ priority: 1, line: last ? last.line : '', days: ['Mon', 'Tue', 'Wed', 'Thu'] })); state.dirty = true; draw(); };
+$('tabThis').onclick = () => { state.cur = 'this'; draw(); }; $('tabNext').onclick = () => { state.cur = 'next'; draw(); };
+$('weekStart').onchange = e => { state.weeks[state.cur].weekStart = e.target.value; state.dirty = true; draw(); };
+$('btnCopy').onclick = () => { const from = state.weeks[state.cur], toK = state.cur === 'this' ? 'next' : 'this', to = state.weeks[toK];
+  if (to.rows.length && !confirm('The other week already has ' + to.rows.length + ' rows. Replace them with these ' + from.rows.length + '?')) return;
+  to.rows = JSON.parse(JSON.stringify(from.rows)); state.dirty = true; status('info', 'Copied ' + from.rows.length + ' rows to ' + (toK === 'next' ? 'next week' : 'this week') + '. Open that tab to adjust them.'); draw(); };
+window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- folder ----------
+const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
+  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
+  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
+async function readJson(dir, name) { try { const fh = await dir.getFileHandle(name); return JSON.parse(await (await fh.getFile()).text()); } catch (e) { return null; } }
+async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
+async function useFolder(dir) {
+  state.dir = dir; $('folderName').textContent = 'Folder: ' + dir.name; $('setup').style.display = 'none'; $('editor').style.display = 'block';
+  const prof = await readJson(dir, 'profile-list.json'); loadProfiles(prof);
+  const sch = await readJson(dir, 'schedule.json'); loadSchedule(sch);
+  if (!prof) status('err', 'profile-list.json was not found in this folder, so part, length and colour are not checked against the ERP. Run Make-ProfileList.ps1 on the host, then reload.');
+  else status('info', sch ? 'Loaded the current schedule (' + state.weeks.this.rows.length + ' rows this week, ' + state.weeks.next.rows.length + ' next week).' : 'No schedule.json yet in this folder: starting empty.');
+  if (sch && sch.sample) status('info', 'The current schedule is SAMPLE data. Delete the rows you do not want and enter the real ones; saving marks it as real.');
+  draw();
+}
+async function pickFolder() { try { const dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', dir); await useFolder(dir); } catch (e) { if (e.name !== 'AbortError') status('err', 'Could not open the folder: ' + e.message); } }
+$('btnSetup').onclick = pickFolder; $('btnFolder').onclick = pickFolder;
+$('btnSave').onclick = async () => {
+  const probs = weekProblems(); if (probs.length) { status('err', probs[0]); return; }
+  try {
+    if (state.dir.queryPermission && (await state.dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await state.dir.requestPermission({ mode: 'readwrite' })) !== 'granted') { status('err', 'Saving was not allowed. Click Save again and allow editing.'); return; } }
+    const doc = buildDoc(), stamp = new Date(); const sd = n => String(n).padStart(2, '0');
+    const tag = stamp.getFullYear() + sd(stamp.getMonth() + 1) + sd(stamp.getDate()) + '-' + sd(stamp.getHours()) + sd(stamp.getMinutes()) + sd(stamp.getSeconds());
+    const old = await readJson(state.dir, 'schedule.json');
+    if (old) { const hist = await state.dir.getDirectoryHandle('schedule-history', { create: true }); await writeText(hist, 'schedule-' + tag + '.json', JSON.stringify(old, null, 2)); }
+    await writeText(state.dir, 'schedule.json', JSON.stringify(doc, null, 2) + '\n');
+    const back = await readJson(state.dir, 'schedule.json');
+    if (!back || (back.needs || []).length !== doc.needs.length) throw new Error('The saved file did not read back correctly.');
+    state.doc = doc; state.dirty = false;
+    status('ok', 'Saved at ' + stamp.toLocaleTimeString() + ': ' + doc.needs.length + ' rows this week, ' + ((doc.nextWeek || {}).needs || []).length + ' next week. The tracker updates within about 10 seconds. The previous version is in schedule-history.');
+    draw();
+  } catch (e) { status('err', 'Not saved: ' + e.message); }
+};
+(async () => {
+  if (!window.showDirectoryPicker) { status('err', 'This browser cannot save to a folder. Open this page in Microsoft Edge or Chrome.'); return; }
+  try { const h = await idb.get('dir'); if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted') { await useFolder(h); return; }
+    if (h) { $('setup').style.display = 'block'; $('btnSetup').textContent = 'Reconnect the GoalTracker folder (' + h.name + ')'; $('btnSetup').onclick = async () => { try { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') await useFolder(h); else await pickFolder(); } catch (e) { await pickFolder(); } }; return; }
+  } catch (e) { /* fall through to the first-time screen */ }
+  $('setup').style.display = 'block';
+})();
+</script>
+</body></html>
