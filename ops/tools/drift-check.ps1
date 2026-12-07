@@ -64,6 +64,19 @@ try {
   foreach ($f in '9-TEST-Start-Invisible.bat', '9b-TEST-Stop-Invisible.bat', 'Scan-Copier-Window.bat', 'FP-Scan-Copier-Window.ps1', 'FP-Scan-Copier-Guard.ps1', 'Install-Autostart.ps1', '4-Keep-Copying-Leave-Window-Open.bat', '8-Status.bat', 'README.txt', 'CONTRACT.md') {
     Same "ops\scan-copier\$f" (Join-Path $sc $f)
   }
+
+  # 4. The goal trackers: the runnable copy on the share (GoalTracker\app) must match ops\goal-tracker. The exe is built from csharp\ on the host, so only its source is compared.
+  $gt = Join-Path $Share 'GoalTracker\app'
+  if (Test-Path $gt) {
+    foreach ($f in 'Update-Trackers.ps1', 'Install-TrackerFeed.ps1', 'Check-TrackerFeed.ps1', 'tracker-goals.template.html', 'tracker-schedule.template.html', 'tracker.css', 'tracker-common.js', 'README.txt') {
+      Same "ops\goal-tracker\$f" (Join-Path $gt $f)
+    }
+    if (-not (Test-Path (Join-Path $gt 'FpTrackerFeed.exe'))) { Drift "$gt\FpTrackerFeed.exe is missing (build it: ops\goal-tracker\csharp\build.ps1 -Out $gt)" }
+    else {
+      $exeTime = (Get-Item (Join-Path $gt 'FpTrackerFeed.exe')).LastWriteTime; $srcTime = (Get-Item (Join-Path $Repo 'ops\goal-tracker\csharp\FpTrackerFeed.cs')).LastWriteTime
+      if ($srcTime -gt $exeTime) { Drift "FpTrackerFeed.cs is newer than the deployed FpTrackerFeed.exe: rebuild and redeploy" } else { Ok "FpTrackerFeed.exe is not older than its source" }
+    }
+  } else { Info "(no GoalTracker\app on this share)" }
 }
 finally { Pop-Location }
 Write-Host ''
