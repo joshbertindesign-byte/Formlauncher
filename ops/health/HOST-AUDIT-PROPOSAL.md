@@ -72,3 +72,4 @@ Survived on the share today: GoalTracker\app\FpTrackerFeed.exe (rebuilt about 7 
 Remaining: D (tidy share root, only if the owner wants it), E (Sync-Host.ps1 and drift-check learning host\).
 
 Open: a stray C:\BavarianApps\ops\tools\Copy-OneDriveByName.ps1 appeared on the share root at 12:01 on 7 Dec (not from this session). Owner to say whose it is; candidate for host\tools (batch F).
+Owner answer 7 Dec: Copy-OneDriveByName.ps1 is the owner's; leave it where it is. It will be integrated into the health program later (not a migration item now).
