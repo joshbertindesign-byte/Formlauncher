@@ -112,13 +112,20 @@ function check(r, all) {
   if (!r.length.trim()) e.push('Length is empty.');
   if (!r.colour.trim()) e.push('Colour is empty.');
   if (String(r.racks).trim() !== '' && !/^[1-9]\d*$/.test(String(r.racks).trim())) e.push('Racks is a whole number above 0, or leave it empty for an ongoing need.');
-  if (!/^[1-6]$/.test(String(r.cuts).trim())) e.push('Cuts is a whole number from 1 to 6.');
-  if (!/^[1-6]$/.test(String(r.into).trim())) e.push('Racks at once is a whole number from 1 to 6.');
-  else if (/^[1-6]$/.test(String(r.cuts).trim()) && Number(r.into) > Number(r.cuts)) e.push('The cuts cannot fill more racks at once (' + r.into + ') than there are cuts (' + r.cuts + ').');
+  if (!/^[1-2]$/.test(String(r.cuts).trim())) e.push('A die has 1 or 2 cuts.');
+  if (!/^[1-2]$/.test(String(r.into).trim())) e.push('Racks at once is 1 or 2.');
+  else if (/^[1-2]$/.test(String(r.cuts).trim()) && Number(r.into) > Number(r.cuts)) e.push('The cuts cannot fill more racks at once (' + r.into + ') than there are cuts (' + r.cuts + ').');
   if (!r.days.length) e.push('Tick at least one day.');
   const key = x => [x.line, norm(x.number), norm(x.length), norm(x.colour)].join('|');
   if (r.number && all.filter(x => key(x) === key(r)).length > 1) e.push('The same line, part, length and colour is listed twice.');
-  if (/^Line [1-9]$/.test(r.line) && String(r.priority).trim() !== '') { const cuts = all.filter(x => x.line === r.line && String(x.priority).trim() === String(r.priority).trim()).reduce((s, x) => s + (/^[1-6]$/.test(String(x.cuts)) ? +x.cuts : 1), 0); if (cuts > 6) w.push('Order ' + r.priority + ' on ' + r.line + ' runs ' + cuts + ' cuts at once; the most is 6.'); }
+  if (/^Line [1-9]$/.test(r.line) && String(r.priority).trim() !== '') {
+    // a run = one line + one Order: up to 3 dies (one need row each, one profile per die), all the same colour and cut length
+    const run = all.filter(x => x.line === r.line && String(x.priority).trim() === String(r.priority).trim());
+    if (run.length > 3) e.push(r.line + ' order ' + r.priority + ' has ' + run.length + ' dies; a line runs at most 3 dies at once.');
+    const len = x => norm(x.cutTo.trim() || x.length);
+    if (run.length > 1 && run.some(x => norm(x.colour) !== norm(run[0].colour))) w.push('The dies running together on ' + r.line + ' (order ' + r.priority + ') have different colours; a line runs one colour at a time.');
+    if (run.length > 1 && run.some(x => len(x) !== len(run[0]))) w.push('The dies running together on ' + r.line + ' (order ' + r.priority + ') have different cut lengths; a line cuts one length at a time.');
+  }
   if (state.haveProfiles && r.number.trim() && !r.trial) {   // a trial row may be a part the ERP does not know yet: typed freely, not checked
     const p = state.profiles[norm(r.number)];
     if (!p) w.push('This part number is not in the ERP list, so racks will not match it.');
@@ -162,7 +169,7 @@ function draw() {
       const one = m => esc(m.displayName.trim() || m.number || '?') + ' ' + esc(m.cutTo.trim() || m.length) + ' ' + esc(m.colour) + (String(m.racks).trim() ? ' &times;' + esc(m.racks) + ' racks' : ' ongoing') + (nz(m.cuts) > 1 || nz(m.into) > 1 ? ' <i>(' + plural(nz(m.cuts), 'cut') + ' &rarr; ' + plural(nz(m.into), 'rack') + ')</i>' : '');
       const tiers = []; members.forEach(m => { const t = tiers.find(x => x.p === pri(m)); if (t) t.m.push(m); else tiers.push({ p: pri(m), m: [m] }); });
       const summary = tiers.map(t => '<b>Order ' + (t.p === 999 ? '?' : t.p) + '</b>: ' + t.m.map(one).join(' + ') + (t.m.length > 1 || t.m.some(m => nz(m.cuts) > 1 || nz(m.into) > 1) ? ' &rArr; <b>' + plural(t.m.reduce((s, m) => s + nz(m.into), 0), 'rack') + ' at once</b>' : '')).join('<br>');
-      const tiersTxt = tiers.length > 1 || tiers[0].m.length > 1 ? ' &middot; ' + tiers.map(t => (t.m.length > 1 ? t.m.length + ' together' : '1') + ' at ' + (t.p === 999 ? '?' : t.p)).join(', then ') : '';
+      const tiersTxt = tiers.length > 1 || tiers[0].m.length > 1 ? ' &middot; ' + tiers.map(t => (t.m.length > 1 ? t.m.length + ' dies together' : '1 die') + ' at ' + (t.p === 999 ? '?' : t.p)).join(', then ') : '';
       const h = document.createElement('tr'); h.className = 'grp'; h.style.setProperty('--g', hue);
       h.innerHTML = '<td colspan="9"><button class="xs" data-grp="' + esc(key) + '">' + (collapsed ? '&#9656; Show' : '&#9662; Hide') + '</button> <b>' + esc(key || 'No line chosen yet') + '</b> <span class="small">' + members.length + ' needs' + tiersTxt + (errs ? ' &middot; <span style="color:#b3261e">' + errs + ' to fix</span>' : '') + '</span>' + '<div class="small gsum">' + summary + '</div>' + '</td>';
       tb.appendChild(h);
@@ -187,7 +194,7 @@ function draw() {
     // second line of the same need: Test box, note, Copy and Delete (kept on their own line so nothing slides off the side)
     const sub = document.createElement('tr'); sub.className = 'sub' + (grouped ? ' ing' : ''); if (grouped) sub.style.setProperty('--g', hue); sub.dataset.i = i;
     sub.innerHTML = '<td></td><td colspan="8"><div class="subline"><label title="A test / trial row: part, length and colour are typed freely and not checked against the ERP"><input type="checkbox" data-f="trial"' + (r.trial ? ' checked' : '') + '> Test</label>'
-      + '<span class="small" style="white-space:nowrap" title="The set-up the planner intends: how many cuts of this part run at once, and how many racks they fill at once. Two cuts into one rack: 2 and 1. Two cuts into two racks: 2 and 2.">Cuts <input class="cnt" data-f="cuts" inputmode="numeric" value="' + esc(r.cuts) + '"> fill <input class="cnt" data-f="into" inputmode="numeric" value="' + esc(r.into) + '"> rack' + (String(r.into) === '1' ? '' : 's') + ' at once</span>'
+      + '<span class="small" style="white-space:nowrap" title="A die is one profile with 1 or 2 cuts. Racks at once: do the cuts of this die fill one rack (2 and 1) or two racks (2 and 2)? Up to 3 dies (rows) per line and Order, all the same colour and cut length.">Cuts on this die <input class="cnt" data-f="cuts" inputmode="numeric" value="' + esc(r.cuts) + '"> fill <input class="cnt" data-f="into" inputmode="numeric" value="' + esc(r.into) + '"> rack' + (String(r.into) === '1' ? '' : 's') + ' at once</span>'
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
     tb.appendChild(sub);
@@ -223,7 +230,8 @@ $('rows').addEventListener('click', ev => {
   if (b.dataset.act === 'del') { rows.splice(i, 1); } else if (b.dataset.act === 'dup') { rows.splice(i + 1, 0, JSON.parse(JSON.stringify(rows[i]))); }
   state.dirty = true; draw();
 });
-$('btnAdd').onclick = () => { const rows = state.weeks[state.cur].rows; const last = rows[rows.length - 1]; rows.push(rowFrom({ priority: 1, line: last ? last.line : '', days: ['Mon', 'Tue', 'Wed', 'Thu'] })); state.collapsed.delete(state.cur + '|' + (last ? last.line : '')); state.dirty = true; draw(); };
+// a new row starts as another die in the same run: same line, order, colour, length and days
+$('btnAdd').onclick = () => { const rows = state.weeks[state.cur].rows; const last = rows[rows.length - 1]; rows.push(rowFrom(last ? { priority: last.priority, line: last.line, colour: last.colour, length: last.length, days: last.days } : { priority: 1, days: ['Mon', 'Tue', 'Wed', 'Thu'] })); state.collapsed.delete(state.cur + '|' + (last ? last.line : '')); state.dirty = true; draw(); };
 $('tabThis').onclick = () => { state.cur = 'this'; draw(); }; $('tabNext').onclick = () => { state.cur = 'next'; draw(); };
 $('weekStart').onchange = e => { state.weeks[state.cur].weekStart = e.target.value; state.dirty = true; draw(); };
 $('btnCopy').onclick = () => { const from = state.weeks[state.cur], toK = state.cur === 'this' ? 'next' : 'this', to = state.weeks[toK];
