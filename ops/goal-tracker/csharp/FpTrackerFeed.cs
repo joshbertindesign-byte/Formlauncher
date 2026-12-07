@@ -220,9 +220,41 @@ ORDER BY r.FirstIn DESC";
             Func<string, object> prof = num => { object v; return profiles.TryGetValue(Norm(num), out v) ? v : null; };
 
             DateTime nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Tz);
-            DateTime monday = S(G(sched, "weekStart")) != "" ? DateTime.ParseExact(S(G(sched, "weekStart")), "yyyy-MM-dd", US) : nowLocal.Date.AddDays(-(((int)nowLocal.DayOfWeek + 6) % 7));
+            // when next week's needs have reached their Monday they become this week's (nobody has to re-save the schedule on Monday morning)
+            string nwStart = S(G(G(sched, "nextWeek"), "weekStart")); DateTime thisMonday = nowLocal.Date.AddDays(-(((int)nowLocal.DayOfWeek + 6) % 7)), nwDate;
+            if (nwStart != "" && DateTime.TryParseExact(nwStart, "yyyy-MM-dd", US, DateTimeStyles.None, out nwDate) && nwDate <= thisMonday)
+            {
+                var rolled = new Dictionary<string, object>((Dictionary<string, object>)sched); rolled["weekStart"] = nwStart; rolled["needs"] = G(G(sched, "nextWeek"), "needs"); rolled.Remove("nextWeek"); sched = rolled;
+            }
+            DateTime monday = S(G(sched, "weekStart")) != "" ? DateTime.ParseExact(S(G(sched, "weekStart")), "yyyy-MM-dd", US) : thisMonday;
             DateTime startLocal = monday;
-            var goalList = L(G(goalDoc, "goals"));
+            // goals: built from this week's needs (same part, length and colour on several lines add up), then the goals typed in goals.json on top (a typed goal replaces the built one for the same part)
+            var goalList = new List<object>();
+            if (!(G(goalDoc, "fromNeeds") is bool && !(bool)G(goalDoc, "fromNeeds")))
+            {
+                var byKey = new Dictionary<string, Dictionary<string, object>>(); var linesOf = new Dictionary<string, List<string>>(); var allPlanned = new Dictionary<string, bool>(); var sums = new Dictionary<string, double>();
+                foreach (var n in L(G(sched, "needs")))
+                {
+                    if (n == null) continue; string k = Norm(G(n, "number")) + "|" + Norm(G(n, "length")) + "|" + Norm(G(n, "colour")); double? rk = N(G(n, "racks"));
+                    if (!byKey.ContainsKey(k)) { byKey[k] = O("number", S(G(n, "number")), "length", S(G(n, "length")), "colour", S(G(n, "colour")), "displayName", S(G(n, "displayName")).Trim(), "cutTo", S(G(n, "cutTo")).Trim(), "trial", G(n, "trial") is bool && (bool)G(n, "trial"), "derived", true); linesOf[k] = new List<string>(); allPlanned[k] = true; sums[k] = 0; }
+                    var gd = byKey[k]; string ln = S(G(n, "line")); if (ln != "" && !linesOf[k].Contains(ln)) linesOf[k].Add(ln);
+                    if (S(gd["displayName"]) == "") gd["displayName"] = S(G(n, "displayName")).Trim(); if (S(gd["cutTo"]) == "") gd["cutTo"] = S(G(n, "cutTo")).Trim();
+                    if (rk.HasValue) sums[k] += rk.Value; else allPlanned[k] = false;
+                }
+                foreach (var kv in byKey) { if (allPlanned[kv.Key]) kv.Value["racksTarget"] = sums[kv.Key]; kv.Value["lines"] = string.Join(", ", linesOf[kv.Key].ToArray()); goalList.Add(kv.Value); }
+            }
+            foreach (var mg in L(G(goalDoc, "goals")))
+            {
+                if (mg == null) continue; string mk = Norm(G(mg, "number")) + "|" + Norm(G(mg, "length")) + "|" + Norm(G(mg, "colour")); int at = -1;
+                for (int gi = 0; gi < goalList.Count; gi++) if (Norm(G(goalList[gi], "number")) + "|" + Norm(G(goalList[gi], "length")) + "|" + Norm(G(goalList[gi], "colour")) == mk) { at = gi; break; }
+                if (at >= 0)
+                {
+                    var merged = new Dictionary<string, object>((Dictionary<string, object>)mg); var old = (Dictionary<string, object>)goalList[at];
+                    foreach (string f in new[] { "displayName", "cutTo", "lines" }) if (S(G(merged, f)) == "" && S(G(old, f)) != "") merged[f] = old[f];
+                    goalList[at] = merged;
+                }
+                else goalList.Add(mg);
+            }
             foreach (var g in goalList) if (S(G(g, "countFrom")) != "") { var d = DateTime.ParseExact(S(G(g, "countFrom")), "yyyy-MM-dd", US); if (d < startLocal) startLocal = d; }
             DateTime startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(startLocal, DateTimeKind.Unspecified), Tz);
 
@@ -384,7 +416,7 @@ ORDER BY r.FirstIn DESC";
                 foreach (var m in mine) matched.Add(m.Serial);
                 double target = N(G(g, "racksTarget")) ?? 0; bool fin = mine.Count >= target && target > 0;
                 goalOut.Add(O("number", S(G(g, "number")), "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", S(G(g, "length")), "colour", S(G(g, "colour")),
-                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
+                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "lines", S(G(g, "lines")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
                     "countFrom", from.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
             }
             var doomedRacks = racks.Where(x => x.Doomed).OrderByDescending(x => x.ChangedAt).ToList();
