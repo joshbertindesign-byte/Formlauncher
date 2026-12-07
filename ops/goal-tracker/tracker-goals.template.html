@@ -113,6 +113,11 @@
   .sbox.s-run .sh { background:#2a9d62; color:#fff; } .sbox.s-next .sh { background:#e29a1f; color:#3a2600; }
   .tile { height:38px; padding:3px 8px 5px; } .tile .t1 { gap:7px; } .tile .t1 b { flex:0 1 auto; font-size:14px; } .tile .tch { flex:1; min-width:0; } .tile .ncount { margin-left:auto; font-size:14px; } .tile .nbar { height:6px; border-radius:3px; } .tile .nbar i { border-radius:3px; }
   #opNeeds .tile.big { height:clamp(36px, calc((100vh - 280px - var(--ln, 6) * 14px) / var(--lr, 6)), 92px); padding:4px 12px 8px; justify-content:center; gap:7px; }
+  /* quiet set outlines: thin neutral border, the state shown by a muted side label */
+  .sbox { border:1px solid #cdd5df; background:#f6f8fa; border-radius:8px; }
+  .sbox.s-run { border-color:#a9c3b6; background:#f1f6f3; } .sbox.s-next { border-color:#b4c3d6; background:#f2f5f9; } .sbox.s-later { border:1px dashed #cdd5df; background:transparent; }
+  .sbox .sh { background:#e4e9ef; color:#5d6b7c; }
+  .sbox.s-run .sh { background:#5f8f78; color:#fff; } .sbox.s-next .sh { background:#6f87a6; color:#fff; }
   .lcard { margin:0; } .lcard h2 { font-size:14px; }
   .nrow { padding:3px 10px; grid-template-columns:minmax(110px,1.5fr) 100px minmax(40px,.7fr) 70px; gap:6px; border-bottom:1px solid #eef2f7; }
   .nname b { font-size:14px; } .nname .chip { font-size:11px; padding:1px 7px; } .ncount { font-size:15px; } .ncount small { font-size:11px; } .nbar { height:8px; border-radius:4px; } .nbar i { border-radius:4px; } .pst { font-size:10px; padding:2px 7px; }
@@ -432,8 +437,8 @@ function groupByLine(goals) {
   return keys.map(k => ({ line: k, goals: m[k] }));
 }
 
-const LCOL = ['#1f8fa0', '#7b5ea7', '#d2691e', '#2a9d62', '#3b6fd4', '#b8860b', '#be3a6a', '#5a6b7c', '#8a5a2b'];
-const lineCol = ln => { const m = String(ln).match(/\d+/); return m ? LCOL[(+m[0] - 1) % LCOL.length] : '#9aa7b6'; };
+const LCOL = ['#4f6178', '#7c8a9b'];   // two quiet slate tones, alternating by line number
+const lineCol = ln => { const m = String(ln).match(/\d+/); return m ? LCOL[(+m[0] - 1) % 2] : '#a3adba'; };
 function goalTile(g, big) {   // every goal is one tile of the same size: part, size/colour chips, count on one line, progress bar under it
   const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
   const cnt = g.ongoing ? fmt(g.made) + ' <small>made</small>' : fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small>';
