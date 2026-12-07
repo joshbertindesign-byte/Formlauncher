@@ -41,6 +41,11 @@
   .blk .dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #0006;vertical-align:-1px;margin-right:3px} .blk .ws{display:inline;min-width:0;width:auto;padding:0 4px;background:#1f4e79;color:#fff;border-radius:8px;font-size:10px;border:0}
   .blk i.hl,.blk i.hr{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize} .blk i.hl{left:0} .blk i.hr{right:0;background:linear-gradient(90deg,transparent,#0002)}
   .unplaced{margin-top:6px}
+  .addc{padding:8px 10px;margin-bottom:10px} .addc .nb{margin:0 0 5px;gap:8px 10px} .addc .nb2{margin:0 0 4px 4px} .addc .rkb{padding:1px 6px;margin:1px 6px 1px 0;font-size:12px}
+  .addc input,.addc select{padding:3px 5px} .addc .num{width:52px} .nt th{padding:1px 3px} .nt td{padding:1px 2px} .nt .pname{display:none} .addc .small{font-size:11px}
+  .msg{padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px;display:inline-block;vertical-align:middle;font-size:12px}
+  #editWrap{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#0007;z-index:50;overflow:auto;padding:28px 12px} #editWrap .mbox{background:#fff;max-width:1250px;margin:0 auto;border-radius:8px;padding:12px 14px;box-shadow:0 8px 30px #0006}
+  #ctx{position:fixed;z-index:80;background:#fff;border:1px solid #b6c1ce;border-radius:6px;box-shadow:0 4px 16px #0004;padding:3px 0;min-width:190px;display:none} #ctx button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 14px;font:inherit;cursor:pointer} #ctx button:hover{background:#e8f0fa} #ctx hr{margin:3px 0;border:0;border-top:1px solid #e0e6ee} #ctx .hd{padding:3px 14px;font-size:11px;color:#52606f} #ctx .dn2{color:#b3261e}
 </style></head>
 <body>
 <header><h1>Enter needs</h1><span class="sp"></span><span id="folderName" class="small" style="color:#cfe0f3"></span><button id="btnFolder">Choose folder</button></header>
@@ -58,15 +63,15 @@
       <div class="bar" style="margin:0 0 10px"><label>Week starts (a Monday) <input type="date" id="weekStart" style="width:auto"></label>
         <span class="small" id="weekMsg"></span><span class="sp" style="flex:1"></span>
         <button id="btnCopy" class="xs" title="Copy all rows of this week into the other week (replaces its rows)">Copy these rows to the other week</button></div>
+      <div class="card addc" id="addCard"></div>
       <div id="calMap"></div>
       <div class="small" id="calHint" style="margin:6px 0 10px"></div>
-      <div id="editWrap">
+      <div id="editWrap"><div class="mbox">
       <div class="bar" id="editBar" style="margin:0 0 6px"></div>
       <table><thead><tr><th title="Order on the line. 1 runs first, 2 next. Needs on the same line with the SAME number run together (several cuts on one die, or several dies; up to 6).">Order</th><th>Line</th><th>Part number (ERP)</th><th title="What the floor calls it, e.g. V819. Shown on the schedule instead of the ERP part number.">Display name</th><th>Length (ERP)</th><th title="The length it is really cut to, if different. Shown on the schedule instead of the ERP length.">Cut to</th><th>Colour</th><th>Racks (week)</th><th>Days</th></tr></thead>
         <tbody id="rows"></tbody></table>
       <div class="bar"><button id="btnAdd" title="Adds one more die row, copied from the last row (same line, order, colour, days)">+ Add a die row</button><span class="small">Part, length and colour come from the ERP list, so they match what the racks carry. Leave Racks empty for an ongoing need (no end count). Tick Test for a part the ERP does not know yet: then part, length and colour are typed freely.</span></div>
-      </div>
-      <div class="card addc" id="addCard" style="margin-top:12px"></div>
+      </div></div>
       <div id="lineCounts" class="small"></div>
       <div class="small" id="goalNote" style="margin-top:8px"></div>
     </div>
@@ -278,8 +283,7 @@ function draw() {
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
     tb.appendChild(sub);
-    const msgs = c.e.map(m => '<div class="msg e">' + esc(m) + '</div>').concat(c.w.map(m => '<div class="msg w">' + esc(m) + '</div>'));
-    if (msgs.length) { const m = document.createElement('tr'); if (grouped) { m.className = 'ing'; m.style.setProperty('--g', hue); } m.innerHTML = '<td></td><td colspan="8">' + msgs.join('') + '</td>'; tb.appendChild(m); }
+    if (c.e.length || c.w.length) { const m = document.createElement('tr'); if (grouped) { m.className = 'ing'; m.style.setProperty('--g', hue); } m.innerHTML = '<td></td><td colspan="8">' + msgLine(c.e, c.w) + '</td>'; tb.appendChild(m); }
   });
   if (!wk.rows.length) tb.innerHTML = '<tr><td colspan="9" class="small" style="padding:14px">No needs for this week yet. Use New need below, or click a day on a line in the map.</td></tr>';
   drawCal(); drawEditBar();
@@ -345,7 +349,7 @@ function drawEditBar() {
   $('editBar').innerHTML = state.listAll ? '<b>All needs as a list</b><button class="xs" id="btnMapView">Back to the map</button>'
     : run ? '<b>Editing ' + esc(run.line || 'no line') + ', order ' + esc(run.order) + ' (' + run.rows.length + (run.rows.length === 1 ? ' die' : ' dies') + ')</b><button class="xs" id="btnCloseEdit">Close</button><button class="xs" id="btnListView">Show every need as a list</button>' : '';
 }
-function selectRun(k, scroll) { state.sel = k; draw(); if (scroll) $('editWrap').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function selectRun(k) { state.sel = k; draw(); }
 function moveRun(key, deltaDays, toLine) {
   const rows = state.weeks[state.cur].rows, run = rows.filter(r => runKey(r) === key); if (!run.length) return;
   const idx = []; run.forEach(r => r.days.forEach(d => { const i = DAYS.indexOf(d); if (i >= 0 && !idx.includes(i)) idx.push(i); }));
@@ -367,7 +371,7 @@ function resizeRun(key, edge, to) {
   let drag = null;
   const map = $('calMap');
   map.addEventListener('pointerdown', ev => {
-    const b = ev.target.closest('.blk'); if (!b) return; ev.preventDefault();
+    const b = ev.target.closest('.blk'); if (!b || ev.button !== 0) return; ev.preventDefault(); closeCtx();
     const tr = b.closest('.ctrack'), w = tr.getBoundingClientRect().width / 7;
     drag = { key: b.dataset.run, h: ev.target.dataset.h || '', x: ev.clientX, y: ev.clientY, w, a: +b.dataset.a, b: +b.dataset.b, moved: false, els: Array.from(map.querySelectorAll('.blk')).filter(x => x.dataset.run === b.dataset.run) };
     try { b.setPointerCapture(ev.pointerId); } catch (e) { /* older engines */ }
@@ -393,13 +397,50 @@ function resizeRun(key, edge, to) {
     const pk = ev.target.closest('[data-pick]'); if (pk) { selectRun(pk.dataset.pick, true); return; }
     const c = ev.target.closest('.ccell'); if (!c) return;
     const ln = c.closest('.crow').dataset.line, d = state.draft; if (!ln) return;
-    d.line = ln; d.days = [DAYS[+c.dataset.day]]; d.orderTouched = false; d.order = nextOrder(ln); drawDraft(); $('addCard').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    status('info', 'New need started on ' + ln + ' for ' + DAYS[+c.dataset.day] + '. Fill in the dies below and press Add need.');
+    d.line = ln; d.days = [DAYS[+c.dataset.day]]; d.orderTouched = false; d.order = nextOrder(ln); drawDraft(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    status('info', 'New need started on ' + ln + ' for ' + DAYS[+c.dataset.day] + '. Fill in the part and press Add need.');
   });
   $('editBar').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'btnCloseEdit') { state.sel = null; draw(); } else if (b.id === 'btnListView') { state.listAll = true; draw(); } else if (b.id === 'btnMapView') { state.listAll = false; draw(); } });
 })();
 
+// ---------- the edit pop-up (modal) and the right-click menu on the map ----------
+const orderIn = (rows, line) => { const ps = rows.filter(r => r.line === line).map(r => /^[1-9]\d*$/.test(String(r.priority)) ? +r.priority : 0); return ps.length ? Math.max.apply(null, ps) + 1 : 1; };
+function runRows(key) { return state.weeks[state.cur].rows.filter(r => runKey(r) === key); }
+function cloneRun(key, toRows, line) {   // copies a run into a week's rows under the next free Order of its line
+  const src = runRows(key), ord = String(orderIn(toRows, line || src[0].line)); src.forEach(r => { const c = JSON.parse(JSON.stringify(r)); c.priority = ord; if (line) c.line = line; toRows.push(c); }); return ord;
+}
+function closeCtx() { $('ctx').style.display = 'none'; }
+function closeEdit() { if (state.sel || state.listAll) { state.sel = null; state.listAll = false; draw(); } }
+function ctxAct(a, key) {
+  const wk = state.weeks[state.cur], other = state.weeks[state.cur === 'this' ? 'next' : 'this'], otherName = state.cur === 'this' ? 'next week' : 'this week', run = runRows(key);
+  if (!run.length) return; const label = (run[0].line || 'no line') + ' order ' + String(run[0].priority).trim();
+  if (a === 'edit') selectRun(key);
+  else if (a === 'dup') { const o = cloneRun(key, wk.rows); state.dirty = true; state.sel = null; draw(); status('ok', 'Copied ' + label + ' as order ' + o + ' on the same line (same days: move it).'); }
+  else if (a === 'copy' || a === 'move') { cloneRun(key, other.rows); if (a === 'move') { for (let i = wk.rows.length - 1; i >= 0; i--) if (runKey(wk.rows[i]) === key) wk.rows.splice(i, 1); }
+    state.dirty = true; if (state.sel === key) state.sel = null; draw(); status('ok', (a === 'move' ? 'Moved ' : 'Copied ') + label + ' to ' + otherName + '. Check its week start before saving.'); }
+  else if (a === 'clear') { run.forEach(r => { r.days = []; }); state.dirty = true; draw(); status('info', label + ' now has no day: find it under the map.'); }
+  else if (a === 'del') { if (!confirm('Delete ' + label + ' (' + run.length + (run.length === 1 ? ' die' : ' dies') + ')?')) return; for (let i = wk.rows.length - 1; i >= 0; i--) if (runKey(wk.rows[i]) === key) wk.rows.splice(i, 1); state.dirty = true; if (state.sel === key) state.sel = null; draw(); status('ok', 'Deleted ' + label + '. Save to the share when you are done.'); }
+}
+(function () {
+  const menu = document.createElement('div'); menu.id = 'ctx'; document.body.appendChild(menu);
+  $('calMap').addEventListener('contextmenu', ev => {
+    const b = ev.target.closest('.blk'), c = ev.target.closest('.ccell'); if (!b && !c) return; ev.preventDefault();
+    let h;
+    if (b) { const k = b.dataset.run, run = runRows(k), other = state.cur === 'this' ? 'next week' : 'this week';
+      h = '<div class="hd">' + esc(run.length ? (run[0].line || 'No line') + ' order ' + String(run[0].priority).trim() : '') + '</div><button data-a="edit">Edit&hellip;</button><button data-a="dup">Duplicate</button><button data-a="copy">Copy to ' + other + '</button><button data-a="move">Move to ' + other + '</button><button data-a="clear">Clear days (unplace)</button><hr><button data-a="del" class="dn2">Delete</button>'; menu.dataset.run = k; menu.dataset.cell = ''; }
+    else { const ln = c.closest('.crow').dataset.line; if (!ln) return; h = '<div class="hd">' + esc(ln) + ' &middot; ' + DAYS[+c.dataset.day] + '</div><button data-a="new">New need here</button>'; menu.dataset.run = ''; menu.dataset.cell = ln + '|' + c.dataset.day; }
+    menu.innerHTML = h; menu.style.display = 'block';
+    const w = menu.offsetWidth, hh = menu.offsetHeight; menu.style.left = Math.max(4, Math.min(ev.clientX, innerWidth - w - 6)) + 'px'; menu.style.top = Math.max(4, Math.min(ev.clientY, innerHeight - hh - 6)) + 'px';
+  });
+  menu.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const a = b.dataset.a, run = menu.dataset.run, cell = menu.dataset.cell; closeCtx();
+    if (a === 'new') { const [ln, dd] = cell.split('|'), d = state.draft; d.line = ln; d.days = [DAYS[+dd]]; d.orderTouched = false; d.order = nextOrder(ln); drawDraft(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    else ctxAct(a, run); });
+  document.addEventListener('mousedown', ev => { if (!ev.target.closest('#ctx')) closeCtx(); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { if ($('ctx').style.display === 'block') closeCtx(); else closeEdit(); } });
+  window.addEventListener('scroll', closeCtx, true);
+  $('editWrap').addEventListener('mousedown', ev => { if (ev.target === $('editWrap')) closeEdit(); });
+})();
 // ---------- the new-need form (top): fill it in, press Add, and the need moves to its line below ----------
 const newDie = rack => ({ number: '', displayName: '', length: '', cutTo: '', colour: '', racks: '', cuts: 1, toRack: [rack || 1] });
 state.draft = { strip: '', slots: 1, line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(1)] };
@@ -414,35 +455,37 @@ function draftProblems() {
   rows.forEach((r, i) => { const c = check(r, all); c.e.forEach(m => { const mm = (rows.length > 1 ? 'Die ' + (i + 1) + ': ' : '') + m; if (!e.includes(mm)) e.push(mm); }); c.w.forEach(m => { if (!w.includes(m)) w.push(m); }); });
   return { e, w, n: rows.length };
 }
+// problems in ONE short line: the first error (or warning) and a count; everything is in the tooltip
+function msgLine(e, w) {
+  const one = (list, cls) => list.length ? '<span class="msg ' + cls + '" title="' + esc(list.join('\n')) + '">' + (cls === 'e' ? '&#9888; ' : '') + esc(list[0]) + (list.length > 1 ? ' (+' + (list.length - 1) + ')' : '') + '</span>' : '';
+  return e.length ? one(e, 'e') + (w.length ? ' <span class="msg w" title="' + esc(w.join('\n')) + '">+' + w.length + ' warn.</span>' : '') : one(w, 'w');
+}
 function draftStatus() {
-  const p = draftProblems(); $('draftMsg').innerHTML = p.e.map(m => '<div class="msg e">' + esc(m) + '</div>').concat(p.w.map(m => '<div class="msg w">' + esc(m) + '</div>')).join('');
+  const p = draftProblems(); $('draftMsg').innerHTML = msgLine(p.e, p.w);
   $('btnAddNeed').disabled = p.e.length > 0; $('btnAddNeed').textContent = 'Add need' + (state.draft.line ? ' to ' + state.draft.line : '') + (p.n > 1 ? ' (' + p.n + ' dies)' : '');
 }
 function drawDraft() {
   const d = state.draft, nSl = slotsOf({ rackSlots: d.slots });
-  let h = '<div class="bar" style="margin:0 0 8px"><b>New need</b> <span class="small">goes to ' + (state.cur === 'this' ? 'this week' : 'next week') + ' under its line. One need = one run on one line: say how many racks it fills, then what each die makes and which rack it goes to.</span></div>'
-    + '<div class="bar" style="margin:0 0 6px"><label>Line <select class="line" data-k="line">' + lineOpts(d.line) + '</select></label>'
+  let h = '<div class="bar nb"><b>New need</b> <span class="small">&rarr; ' + (state.cur === 'this' ? 'this week' : 'next week') + '</span><label>Line <select class="line" data-k="line">' + lineOpts(d.line) + '</select></label>'
     + '<label title="Order on the line: 1 runs first. A number already used on this line adds these dies to that run.">Order <input class="num" data-k="order" inputmode="numeric" value="' + esc(d.order) + '"></label>'
     + '<span class="days">' + DAYS.map(x => '<label>' + x.slice(0, 2) + '<input type="checkbox" data-dd="' + x + '"' + (d.days.includes(x) ? ' checked' : '') + '></label>').join('') + '</span>'
     + '<label title="A test / trial: part, length and colour are typed freely"><input type="checkbox" data-k="trial"' + (d.trial ? ' checked' : '') + '> Test</label>'
-    + '<label title="The weatherstripping type of this need">Weatherstrip <select class="ws" data-k="strip">' + wsOpts(d.strip) + '</select></label>'
-    + '<input class="note" data-k="note" placeholder="note" style="max-width:260px" value="' + esc(d.note) + '"></div>'
-    + '<div style="margin:8px 0 4px"><b>1. Racks to make on this line</b> <input class="num" data-k="slots" inputmode="numeric" value="' + esc(d.slots) + '" title="How many racks are filling at the same time on this line. Any number."> <span class="small">filling at the same time</span></div>'
-    + '<div style="margin:0 0 8px 14px">' + rackPreview(draftRows(), nSl) + '</div>'
-    + '<div style="margin:4px 0"><b>2. What each die makes, and which rack it goes to</b></div>'
-    + '<table><thead><tr><th>Die</th><th>Part number (ERP)</th><th>Display name</th><th>Length (ERP)</th><th>Cut to</th><th>Colour</th><th title="All the racks of this part for the week, counted once. Empty = ongoing.">Racks of this part (week)</th><th>Cuts</th><th title="Which rack each cut of this die fills">To this rack</th></tr></thead><tbody>';
-  d.dies.forEach((x, i) => {
+    + '<label title="The weatherstripping type of this need">W/S <select class="ws" data-k="strip">' + wsOpts(d.strip) + '</select></label>'
+    + '<label title="How many racks are filling at the same time on this line. Any number.">Racks on line <input class="num" data-k="slots" inputmode="numeric" value="' + esc(d.slots) + '"></label>'
+    + '<input class="note" data-k="note" placeholder="note" style="max-width:200px" value="' + esc(d.note) + '"></div>'
+    + '<div class="nb2">' + rackPreview(draftRows(), nSl) + '</div>'
+    + '<table class="nt"><thead><tr><th></th><th>Part (ERP)</th><th>Display</th><th>Length</th><th>Cut to</th><th>Colour</th><th title="All the racks of this part for the week, counted once. Empty = ongoing.">Racks (wk)</th><th>Cuts</th><th title="Which rack each cut of this die fills">To rack</th></tr></thead><tbody>';  d.dies.forEach((x, i) => {
     const p = state.profiles[norm(x.number)], free = !(state.haveProfiles && p && !d.trial);
     const lenCell = free ? '<input data-i="' + i + '" data-f="length" value="' + esc(x.length) + '" placeholder="194&quot;">' : '<select data-i="' + i + '" data-f="length">' + selOpts(p.lengths, x.length, 'Length?') + '</select>';
     const colCell = free ? '<input data-i="' + i + '" data-f="colour" value="' + esc(x.colour) + '" placeholder="White">' : '<select data-i="' + i + '" data-f="colour">' + selOpts(p.colours, x.colour, 'Colour?') + '</select>';
-    h += '<tr><td class="small" style="white-space:nowrap">Die ' + (i + 1) + '</td><td><input class="part" list="partList" data-i="' + i + '" data-f="number" value="' + esc(x.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
+    h += '<tr><td class="small" style="white-space:nowrap">D' + (i + 1) + '</td><td><input class="part" list="partList" data-i="' + i + '" data-f="number" value="' + esc(x.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
       + '<td><input class="dn" data-i="' + i + '" data-f="displayName" placeholder="e.g. V819" value="' + esc(x.displayName) + '"></td><td class="len">' + lenCell + '</td>'
       + '<td><input class="cut" data-i="' + i + '" data-f="cutTo" placeholder="e.g. 196&quot;" value="' + esc(x.cutTo) + '"></td><td class="col">' + colCell + '</td>'
       + '<td><input class="racks" data-i="' + i + '" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(x.racks) + '"></td>'
       + '<td><select class="cn" data-i="' + i + '" data-f="cuts">' + [1, 2, 3, 4, 5, 6].map(n => '<option' + (n === cutsOf(x) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></td>'
       + '<td style="white-space:nowrap">' + toRackOf(x).map((k, ci) => (cutsOf(x) > 1 ? '<span class="small">cut ' + (ci + 1) + '</span> ' : '') + '<select class="rkn" data-i="' + i + '" data-f="toRack" data-ci="' + ci + '">' + rackOpts(nSl, k) + '</select>').join(' ') + '</td></tr>';
   });
-  h += '</tbody></table><div id="draftMsg"></div><div class="bar"><button id="btnAddDie">+ Add die</button>' + (d.dies.length > 1 ? '<button id="btnDelDie">Remove last die</button>' : '') + '<button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span class="small">Colour left empty on die 2 and later copies die 1; each die has its own length. A rack holds one profile.</span></div>';
+  h += '</tbody></table><div class="bar nb"><button id="btnAddDie">+ Die</button>' + (d.dies.length > 1 ? '<button id="btnDelDie">- Die</button>' : '') + '<button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span id="draftMsg"></span></div>';
   $('addCard').innerHTML = h; draftStatus();
 }
 function resetDraft() { const d = state.draft; d.dies = [newDie(1)]; d.slots = 1; d.note = ''; d.trial = false; d.orderTouched = false; d.strip = ''; d.order = d.line ? nextOrder(d.line) : ''; }
