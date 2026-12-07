@@ -228,7 +228,7 @@ ORDER BY r.FirstIn DESC";
             }
             DateTime monday = S(G(sched, "weekStart")) != "" ? DateTime.ParseExact(S(G(sched, "weekStart")), "yyyy-MM-dd", US) : thisMonday;
             DateTime startLocal = monday;
-            // goals: built from this week's needs (same part, length and colour on several lines add up), then the goals typed in goals.json on top (a typed goal replaces the built one for the same part)
+            // goals are built only from this week's needs (same part, length and colour on several lines add up); there is no separate goals entry
             var goalList = new List<object>();
             if (!(G(goalDoc, "fromNeeds") is bool && !(bool)G(goalDoc, "fromNeeds")))
             {
@@ -242,18 +242,6 @@ ORDER BY r.FirstIn DESC";
                     if (rk.HasValue) sums[k] += rk.Value; else allPlanned[k] = false;
                 }
                 foreach (var kv in byKey) { if (allPlanned[kv.Key]) kv.Value["racksTarget"] = sums[kv.Key]; kv.Value["lines"] = string.Join(", ", linesOf[kv.Key].ToArray()); goalList.Add(kv.Value); }
-            }
-            foreach (var mg in L(G(goalDoc, "goals")))
-            {
-                if (mg == null) continue; string mk = Norm(G(mg, "number")) + "|" + Norm(G(mg, "length")) + "|" + Norm(G(mg, "colour")); int at = -1;
-                for (int gi = 0; gi < goalList.Count; gi++) if (Norm(G(goalList[gi], "number")) + "|" + Norm(G(goalList[gi], "length")) + "|" + Norm(G(goalList[gi], "colour")) == mk) { at = gi; break; }
-                if (at >= 0)
-                {
-                    var merged = new Dictionary<string, object>((Dictionary<string, object>)mg); var old = (Dictionary<string, object>)goalList[at];
-                    foreach (string f in new[] { "displayName", "cutTo", "lines" }) if (S(G(merged, f)) == "" && S(G(old, f)) != "") merged[f] = old[f];
-                    goalList[at] = merged;
-                }
-                else goalList.Add(mg);
             }
             foreach (var g in goalList) if (S(G(g, "countFrom")) != "") { var d = DateTime.ParseExact(S(G(g, "countFrom")), "yyyy-MM-dd", US); if (d < startLocal) startLocal = d; }
             DateTime startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(startLocal, DateTimeKind.Unspecified), Tz);
@@ -432,7 +420,7 @@ ORDER BY r.FirstIn DESC";
             };
             var byTab = new Dictionary<string, List<Rack>>();
             foreach (string k in new[] { "production", "fg", "unassigned", "doomed" }) byTab[k] = racks.Where(x => x.Tab == k).ToList();
-            var goalData = O("title", S(G(goalDoc, "title")) != "" ? S(G(goalDoc, "title")) : "Goal Tracker", "plant", Location, "sample", G(goalDoc, "sample") is bool && (bool)G(goalDoc, "sample"),
+            var goalData = O("title", S(G(goalDoc, "title")) != "" ? S(G(goalDoc, "title")) : "Goal Tracker", "plant", Location, "sample", G(sched, "sample") is bool && (bool)G(sched, "sample"),
                 "sub", Location + "  " + dot + "  since " + startLocal.ToString("ddd MMM d", US), "generated", genText, "generatedEpoch", epoch, "lastBooked", lastText,
                 "site", S(G(goalDoc, "site")) != "" ? S(G(goalDoc, "site")) : null, "currentMinutes", curMin,
                 "totals", O("racks", good.Count, "pieces", good.Sum(x => x.Pieces), "feet", good.Sum(x => x.Feet), "doomed", doomedRacks.Count),
@@ -447,7 +435,14 @@ ORDER BY r.FirstIn DESC";
             var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"),
                 "racks", racks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line)).ToList());
             WriteAtomic(Path.Combine(DataDir, "erp-feed.json"), Ser.Serialize(feed));
-            LastGoal = goalData; LastSched = schedData;
+            // week report: what was still open when the week ended (the needs form shows it when the next week is entered)
+            if (nowLocal < monday.AddDays(7))
+            {
+                var repDir = Path.Combine(DataDir, "week-reports"); Directory.CreateDirectory(repDir);
+                var unfinished = goalOut.Where(x => !(bool)x["ongoing"] && !(bool)x["finished"]).Select(x => (object)O("number", x["number"], "alias", x["alias"], "cut", x["cut"], "length", x["length"], "colour", x["colour"], "lines", x["lines"], "target", x["target"], "made", x["made"], "remaining", x["remaining"], "trial", x["trial"])).ToList();
+                var ongoingNow = goalOut.Where(x => (bool)x["ongoing"]).Select(x => (object)O("number", x["number"], "alias", x["alias"], "length", x["length"], "colour", x["colour"], "made", x["made"])).ToList();
+                WriteAtomic(Path.Combine(repDir, "week-" + monday.ToString("yyyy-MM-dd") + ".json"), Ser.Serialize(O("weekStart", monday.ToString("yyyy-MM-dd"), "generated", nowLocal.ToString("s"), "goals", goalOut.Count, "unfinished", unfinished, "ongoing", ongoingNow, "orphaned", unOut)));
+            }            LastGoal = goalData; LastSched = schedData;
             WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", goalData));
             WriteAtomic(Path.Combine(DataDir, "tracker-schedule.html"), Page("tracker-schedule.template.html", schedData));
             WriteAtomic(Path.Combine(DataDir, "feed-status.json"), Ser.Serialize(O("ok", true, "at", nowLocal.ToString("s"), "racks", racks.Count, "sqlMs", sqlMs, "totalMs", sw.ElapsedMilliseconds, "error", null, "engine", "exe")));

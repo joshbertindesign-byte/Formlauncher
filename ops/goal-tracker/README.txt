@@ -1,4 +1,4 @@
-GOAL TRACKERS (proof of concept, Dec 2026)
+﻿GOAL TRACKERS (proof of concept, Dec 2026)
 
 Two live screens fed by one read-only ERP query on the host PC. They run on different terminals; the host only runs the feed.
   Goal Tracker     (tracker-goals.html)    the operator's list. At the top, the CURRENT RACK (scanned in the last 20 minutes; Operator,
@@ -44,9 +44,8 @@ ENTERING THE NEEDS (enter-needs.html, 7 Dec 2026)
   DISPLAY ONLY: a need can carry "displayName" (what the floor calls the part, e.g. V819 for ERP V081905) and "cutTo" (the length it is really cut to, e.g. 196" when the ERP says 192"). The schedule shows them instead of the ERP part and length (the ERP values are in the tooltip); matching racks to needs always uses the ERP part, length and colour.
   CONCURRENT NEEDS: a line can run several profiles at once (several cuts on one die, or several dies; up to 6). Needs on the same line with the SAME Order number run together; Order 1 runs first, 2 next. "Next up" on the schedule shows the whole next set. The form warns above 6 in one set. (The PowerShell engine does not show display names, cut lengths or sets; only the compiled feed does.)
   An ONGOING need or goal (no end count) is entered by leaving Racks empty: the racks are counted and shown as "ongoing", with no progress bar and no "to go".
-  GOALS FROM NEEDS (compiled feed): the Goal Tracker builds one goal per part/length/colour from THIS week's needs. The same part on several lines adds up (racks summed; if any of them is ongoing the goal is ongoing), and display name, cut-to, Test and the lines it runs on are carried over. When next week's start date arrives, nextWeek becomes this week automatically (so the screens stay right if the form is not saved on Monday). goals.json is only for extras or to override the built goal for the same part; "fromNeeds": false in goals.json turns the building off (the goals form has a box for it). The needs form shows how many goals will be built.
-  enter-goals.html does the same for goals.json (part, length (or any), colour, racks goal, optional count-from date, note, screen title, minutes a
-  rack stays "current"); "Add goals from this week's needs" creates a goal for each need that has none; the old file goes to goals-history\.
+  GOALS (no goals form): the Goal Tracker builds one goal per part/length/colour from THIS week's needs, so there is nothing separate to enter. The same part on several lines adds up (racks summed; if any of them is ongoing the goal is ongoing); display name, cut-to, Test and the lines it runs on are carried over. goals.json is no longer needed for goals (its goal list is ignored); it may still hold "title", "site" and "currentMinutes". SAMPLE tag follows schedule.json "sample". When next week's start date arrives, nextWeek becomes this week automatically.
+  WEEK REPORT: while a week runs the feed keeps week-reports\week-YYYY-MM-DD.json (goals with an end count that are still open, ongoing parts, and orphaned racks = made but on no need). It stops updating when the week is over. The needs form shows the latest finished week's report in a red box when it is opened. (Only the compiled feed writes it.)
 
 RUN
   powershell -NoProfile -ExecutionPolicy Bypass -File .\Update-Trackers.ps1                 build once, open both windows
