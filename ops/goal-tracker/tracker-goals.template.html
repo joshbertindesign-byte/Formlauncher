@@ -51,6 +51,8 @@
   .grow > div { padding:6px 8px; }
   .box { width:24px; height:24px; border:2px solid #7f93a8; border-radius:5px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px; margin-left:8px; }
   .box.done { background:var(--green); border-color:var(--green); }
+  .rrow { display:flex; justify-content:space-between; gap:14px; align-items:center; padding:9px 18px; border-bottom:1px solid #e3eaf3; font-size:14px; flex-wrap:wrap; } .rrow.ok { color:#25384d; background:#f6fbf8; }
+  .rrow select { font:inherit; font-size:13px; padding:4px; } .rman { padding:8px 18px 12px; font-size:13px; color:var(--mute); } .rman input { font:inherit; padding:4px 6px; border:1px solid #cdd8e5; border-radius:6px; }
 </style>
 </head>
 <body>
@@ -62,6 +64,7 @@
 <div class="wrap">
   <div class="stats" id="stats"></div>
   <div class="card cur" id="cur"></div>
+  <div class="card" id="rep" style="display:none;border-left:6px solid #e29a1f"></div>
   <div class="tabs" id="tabs"></div>
   <div class="card panel" id="panel"></div>
   <div class="foot" id="foot"></div>
@@ -78,6 +81,8 @@ const lsGet = (k, d) => { try { return JSON.parse(store.getItem(k)) || d; } catc
 const local = lsGet(LS_KEY, {});            // what this terminal typed: shown at once, until the feed has it
 const unlocked = lsGet(LS_UNLOCK, {});      // stale racks opened with Edit: serial -> time it locks again
 const lineNames = D.lineNames, ops = D.operators || [];
+const LS_REP = 'fpt-rep'; const localRep = lsGet(LS_REP, {});   // reprint answers typed on this terminal until the feed has them: rack serial -> { of, at }
+Object.keys(localRep).forEach(k => { if (NOW - localRep[k].at > 15 * 60000) delete localRep[k]; });
 function effective(r) {
   const l = local[r.serial];
   if (l && (!r.notesAt || l.at > r.notesAt)) return { operator: l.operator, line: l.line, notes: l.notes };
@@ -104,7 +109,7 @@ function goalCell(r) {
 }
 function rackRow(r, tag) {
   const e = effective(r), open = isOpen(r);
-  const when = esc(r.time) + (r.doomed ? '<span class="why">' + esc(r.reason || 'doomed') + '</span>' : (r.loc && r.loc !== D.plant ? '<span class="gp">' + esc(r.loc) + '</span>' : ''));
+  const when = esc(r.time) + (r.scanned ? '<span class="gp">scanned ' + esc(r.scanned) + '</span>' : '') + (r.doomed ? '<span class="why">' + esc(r.reason || 'doomed') + '</span>' : (r.loc && r.loc !== D.plant ? '<span class="gp">' + esc(r.loc) + '</span>' : ''));
   const ro = (v, ph) => '<div class="ro ' + (v ? '' : 'empty') + '">' + (v ? esc(v) : ph) + '</div>';
   const cells = open
     ? '<div><input class="f-op" list="ops" maxlength="40" placeholder="operator" value="' + esc(e.operator) + '"></div>' +
@@ -112,7 +117,7 @@ function rackRow(r, tag) {
       '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><span class="saved">✓</span></div>'
     : '<div>' + ro(e.operator, '–') + '</div><div>' + ro(e.line || r.line, '–') + '</div><div>' + ro(e.notes, '') + '</div><div><button class="edit" type="button" data-edit="' + esc(r.serial) + '">Edit</button></div>';
   return '<div class="row ' + (r.doomed ? 'dm' : '') + '" data-serial="' + esc(r.serial) + '"><div class="rno">#' + esc(r.serial) + '</div>' +
-    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + (tag || '') + '</div>' +
+    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (tag || '') + '</div>' +
     '<div style="font-size:13px;color:var(--mute)">' + when + '</div>' + goalCell(r) + cells + '</div>';
 }
 const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked</div><div>Goal</div><div>Operator</div><div>Line</div><div>Notes</div><div></div></div>';
@@ -122,6 +127,36 @@ const fresh = D.racks.production.filter(isFresh).slice(0, 4);
 document.getElementById('cur').innerHTML = '<h2>Current rack <small>scanned in the last ' + (D.currentMinutes || 20) + ' minutes; type Operator, Line and Notes, they save by themselves</small></h2>' +
   (fresh.length ? HEAD + fresh.map((r, i) => rackRow(r, i === 0 ? '<span class="new">NEWEST</span>' : '')).join('')
     : '<div class="none">No rack scanned into ' + esc(D.plant) + ' in the last ' + (D.currentMinutes || 20) + ' minutes. The next rack you scan shows up here.</div>');
+
+/* ---------- reprints: a rack that was really made earlier, doomed, and printed again. Linked ones count when the ORIGINAL was made; unsure ones ask for a tap ---------- */
+function drawReprints() {
+  const box = document.getElementById('rep'), all = D.reprints || [];
+  const mine = x => localRep[x.new] || localRep[x.doomed];
+  const pend = all.filter(x => x.state === 'suggest' && !mine(x));
+  const linked = all.filter(x => x.state !== 'suggest' && !(localRep[x.new] && localRep[x.new].of === 'none'));
+  let h = '<h2>Reprints <small>the ERP cannot tell a reprint from a new rack, so a reprint would count on the day it was reprinted instead of the day it was made</small></h2>';
+  pend.forEach(x => {
+    h += '<div class="rrow" data-doomed="' + esc(x.doomed) + '"><div><b>Doomed #' + esc(x.doomed) + '</b> ' + esc(x.dPart) + ' &middot; made ' + esc(x.dMade) + ' &middot; doomed ' + esc(x.dDoomed) + (x.dReason ? ' <span class="chip">' + esc(x.dReason) + '</span>' : '') + '</div>' +
+      '<div>Was it replaced by ' + (x.cands.length > 1 ? '<select class="rsel">' + x.cands.map(c => '<option value="' + esc(c.serial) + '">#' + esc(c.serial) + ' ' + esc(c.part) + ' (printed ' + esc(c.printed) + ')</option>').join('') + '</select>' : '<b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' <span class="gp">(printed ' + esc(x.newPrinted) + ')</span>') + ' ? ' +
+      '<button class="edit" type="button" data-rep="yes" data-new="' + esc(x.new) + '">Yes, a reprint</button> <button class="edit" type="button" data-rep="no">No</button></div></div>';
+  });
+  linked.forEach(x => {
+    h += '<div class="rrow ok"><div>&#10003; <b>#' + esc(x.new) + '</b> ' + esc(x.newPart) + ' is a reprint of <b>#' + esc(x.doomed) + '</b> ' + esc(x.dPart) + ' <span class="gp">&middot; counted when the original was made, ' + esc(x.dMade) + (x.state === 'auto' ? ' &middot; linked automatically' : '') + '</span></div>' +
+      '<div><button class="edit" type="button" data-rep="undo" data-new="' + esc(x.new) + '">Undo</button></div></div>';
+  });
+  h += '<details class="rman"><summary>Link a reprint by hand</summary>New rack # <input id="repN" size="8" inputmode="numeric"> replaced doomed rack # <input id="repD" size="8" inputmode="numeric"> <button class="edit" type="button" data-rep="manual">Link</button> <span class="gp">The doomed rack must have been doomed in the last 4 days.</span></details>';
+  if (!pend.length && !linked.length) h += '<div class="rrow"><div class="gp">No reprints to confirm.</div></div>';
+  box.innerHTML = h; box.style.display = 'block';
+}
+document.getElementById('rep').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-rep]'); if (!b) return; const row = b.closest('.rrow'), a = b.dataset.rep;
+  if (a === 'yes') { const sel = row.querySelector('.rsel'); await queueSave(sel ? sel.value : b.dataset.new, { of: row.dataset.doomed }, 'reprint'); }
+  else if (a === 'no') await queueSave(row.dataset.doomed, { of: 'none' }, 'reprint');
+  else if (a === 'undo') await queueSave(b.dataset.new, { of: 'none' }, 'reprint');
+  else if (a === 'manual') { const n = document.getElementById('repN').value.trim(), d = document.getElementById('repD').value.trim(); if (!/^\d+$/.test(n) || !/^\d+$/.test(d) || n === d) { alert('Type the two rack numbers (digits only).'); return; } await queueSave(n, { of: d }, 'reprint'); }
+  drawReprints();
+});
+drawReprints();
 
 /* ---------- tabs ---------- */
 const TABS = [
@@ -201,11 +236,11 @@ document.getElementById('conn').addEventListener('click', async () => {
   if (rootDir && await haveAccess(true)) { await flushQueue(); refreshConn(); } else if (!rootDir || !(await haveAccess(false))) await pickFolder();
 });
 
-async function appendEntry(serial, v, at) {
+async function appendEntry(serial, v, at, kind) {
   const now = new Date(at), y = now.getFullYear(), mo = p2(now.getMonth() + 1), d = p2(now.getDate());
   const seq = (+store.getItem(LS_SEQ) || 0) + 1; store.setItem(LS_SEQ, seq);
   const term = termId(), entryId = term + '-' + y + mo + d + '-' + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + '-' + String(seq).padStart(4, '0');
-  const obj = { v: 6, entryId, entry: 'rack-notes.note', item: { structure: 'rack-notes', id: serial }, refs: {}, form: { id: 'goal-tracker', version: null }, writtenAt: now.toISOString(), terminalId: term, site: D.site || undefined, userId: null, corrects: null, submissionId: 'S-' + entryId, commit: true, values: { operator: v.operator, line: v.line, notes: v.notes } };
+  const obj = { v: 6, entryId, entry: kind === 'reprint' ? 'rack-notes.reprint' : 'rack-notes.note', item: { structure: 'rack-notes', id: serial }, refs: {}, form: { id: 'goal-tracker', version: null }, writtenAt: now.toISOString(), terminalId: term, site: D.site || undefined, userId: null, corrects: null, submissionId: 'S-' + entryId, commit: true, values: kind === 'reprint' ? { of: v.of } : { operator: v.operator, line: v.line, notes: v.notes } };
   const dir = await (await (await rootDir.getDirectoryHandle('data')).getDirectoryHandle('rack-notes', { create: true })).getDirectoryHandle(y + '-' + mo + '-' + d, { create: true });
   const fh = await dir.getFileHandle(term + '.jsonl', { create: true });
   const size = (await fh.getFile()).size, w = await fh.createWritable({ keepExistingData: true });
@@ -215,12 +250,13 @@ async function flushQueue() {
   if (busy || !(await haveAccess(false))) return; busy = true;
   try {
     let q = lsGet(LS_Q, []);
-    while (q.length) { const x = q[0]; await appendEntry(x.serial, x.values, x.at); q.shift(); store.setItem(LS_Q, JSON.stringify(q)); }
+    while (q.length) { const x = q[0]; await appendEntry(x.serial, x.values, x.at, x.kind); q.shift(); store.setItem(LS_Q, JSON.stringify(q)); }
   } catch (e) { setConn('warn', 'Could not save: ' + (e && e.message || e)); } finally { busy = false; }
 }
-function queueSave(serial, values) {
-  const at = Date.now(), q = lsGet(LS_Q, []); q.push({ serial, values, at }); store.setItem(LS_Q, JSON.stringify(q));
-  local[serial] = Object.assign({ at: new Date(at).toISOString() }, values); store.setItem(LS_KEY, JSON.stringify(local));
+function queueSave(serial, values, kind) {
+  const at = Date.now(), q = lsGet(LS_Q, []); q.push({ serial, values, at, kind }); store.setItem(LS_Q, JSON.stringify(q));
+  if (kind === 'reprint') { localRep[serial] = { of: values.of, at }; store.setItem(LS_REP, JSON.stringify(localRep)); }
+  else { local[serial] = Object.assign({ at: new Date(at).toISOString() }, values); store.setItem(LS_KEY, JSON.stringify(local)); }
   return flushQueue().then(refreshConn);
 }
 

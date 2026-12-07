@@ -27,6 +27,9 @@ namespace FpTrackerFeed
         public DateTime At, ChangedAt;
         public long AtEpoch;
         public bool Doomed, Counted;
+        public DateTime Printed;   // when the label was printed (first entry in the ERP chronicle)
+        public string PUser = "", ColCode = "", ReprintOf = "", ReprintState = "";   // reprint: this rack replaced a doomed one that was really made earlier
+        public DateTime? ScannedAt;   // the real first scan, when At has been moved back to the original rack's
     }
 
     class Need
@@ -43,7 +46,7 @@ namespace FpTrackerFeed
         public List<Rack> Racks = new List<Rack>();
     }
 
-    class Note { public string Operator, Line, Notes, At, By; }
+    class Note { public string Operator, Line, Notes, At, By, Of; public bool Rep; }
 
     static class Program
     {
@@ -81,11 +84,11 @@ allr AS (
   UNION ALL
   SELECT p.Warehouse_ID, p.FirstIn, 0 FROM pend p WHERE p.Warehouse_ID NOT IN (SELECT Warehouse_ID FROM mine))
 SELECT w.SerialNr, a.Number, r.FirstIn, r.Made, cur.WarehouseName AS CurLoc, w.doomed AS Doomed, w.DoomedReason, w.EntranceTime AS ChangedAt,
-       ln.VarArtNo AS Len, cl.VarArtNo AS Col
+       ln.VarArtNo AS Len, cl.VarArtNo AS Col, fa.Pr AS PrintedAt, fa.Pu AS PUser
 FROM allr r
 JOIN dbo.Warehouses w ON w.ID_Warehouse = r.Warehouse_ID AND w.WarehouseName LIKE '%Virtu%'
 LEFT JOIN dbo.Warehouses cur ON cur.ID_Warehouse = w.StoredInWarehouse_ID
-OUTER APPLY (SELECT TOP 1 c2.Article_ID FROM dbo.WarehouseChronicles c2 WHERE c2.Warehouse_ID = w.ID_Warehouse ORDER BY c2.EntranceTime) fa
+OUTER APPLY (SELECT TOP 1 c2.Article_ID, c2.EntranceTime AS Pr, c2.WarehouseUser_ID AS Pu FROM dbo.WarehouseChronicles c2 WHERE c2.Warehouse_ID = w.ID_Warehouse ORDER BY c2.EntranceTime) fa
 LEFT JOIN dbo.Articles a ON a.ID_Article = fa.Article_ID
 LEFT JOIN dbo.WarehouseVirtuShipsCharact ln ON ln.Warehouse_ID = w.ID_Warehouse AND ln.Characteristic_ID = 2
 LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse AND cl.Characteristic_ID = 3
@@ -163,8 +166,73 @@ ORDER BY r.FirstIn DESC";
             var cn = new SqlConnection(b.ConnectionString); cn.Open(); return cn;
         }
 
+        // ---------- reprints ----------
+        // The ERP never ties a doom to a reprint, and the doom can come hours or days after the rack was made. Pattern used: a doomed rack that was really scanned into
+        // production, with a label/print/part-type reason, and a new rack of the same part family, length and colour printed within 24 h of the doom, after the original was made.
+        // One clear candidate links by itself (the new rack then counts when the original was first scanned); otherwise the operator is asked to tap. A tap on the Goal Tracker
+        // writes a rack-notes.reprint entry for the NEW rack (a doomed serial, or "none") which always wins.
+        const string DoomSql = @"SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+WITH abil AS (SELECT ID_Warehouse FROM dbo.Warehouses WHERE WarehouseName IN (@loc, @fg))
+SELECT w.SerialNr, a.Number, ln.VarArtNo AS Len, cl.VarArtNo AS Col, w.DoomedReason, w.ChangeDate AS DoomAt, fa.Pr AS PrintedAt, fa.Pu AS PUser,
+  (SELECT MIN(c.EntranceTime) FROM dbo.WarehouseChronicles c WHERE c.Warehouse_ID = w.ID_Warehouse AND c.StoredInWarehouse_ID IN (SELECT ID_Warehouse FROM abil)) AS FirstIn
+FROM dbo.Warehouses w
+OUTER APPLY (SELECT TOP 1 c2.Article_ID, c2.EntranceTime AS Pr, c2.WarehouseUser_ID AS Pu FROM dbo.WarehouseChronicles c2 WHERE c2.Warehouse_ID = w.ID_Warehouse ORDER BY c2.EntranceTime) fa
+LEFT JOIN dbo.Articles a ON a.ID_Article = fa.Article_ID
+LEFT JOIN dbo.WarehouseVirtuShipsCharact ln ON ln.Warehouse_ID = w.ID_Warehouse AND ln.Characteristic_ID = 2
+LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse AND cl.Characteristic_ID = 3
+WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since";
+        static readonly Regex ReprintWhy = new Regex("part|label|print|form|wrong|incorrect|reprint|re-print|twice|duplicate|error|mislabel|colou?r|replac", RegexOptions.IgnoreCase);
+        static readonly Regex ReprintSure = new Regex("reprint|re-print|replac", RegexOptions.IgnoreCase);
+        static readonly Regex ReprintPart = new Regex("part|wrong|incorrect|colou?r", RegexOptions.IgnoreCase);
+        static DataTable DoomCache; static DateTime DoomCacheAt = DateTime.MinValue;
+        static string Fam(string n) { return Regex.Match((n ?? "").Trim(), @"^[^-\s]+").Value.ToUpperInvariant(); }
+        static DataTable DoomTable()
+        {
+            if (DoomCache != null && (DateTime.Now - DoomCacheAt).TotalSeconds < 60) return DoomCache;
+            var t = new DataTable();
+            using (var cn = OpenErp())
+            using (var cmd = cn.CreateCommand())
+            {
+                cmd.CommandText = DoomSql; cmd.CommandTimeout = 30; cmd.Parameters.AddWithValue("@loc", Location); cmd.Parameters.AddWithValue("@fg", FinishedGoods); cmd.Parameters.AddWithValue("@since", DateTime.UtcNow.AddDays(-4));
+                new SqlDataAdapter(cmd).Fill(t);
+            }
+            DoomCache = t; DoomCacheAt = DateTime.Now; return t;
+        }
+        static List<object> ApplyReprints(List<Rack> racks, DataTable dm)
+        {
+            var infos = new List<object>(); if (dm == null) return infos;
+            var used = new HashSet<string>();
+            foreach (DataRow d in dm.Rows.Cast<DataRow>().Where(r => !(r["FirstIn"] is DBNull) && !(r["PrintedAt"] is DBNull) && !(r["DoomAt"] is DBNull)).OrderByDescending(r => (DateTime)r["DoomAt"]).ToList())
+            {
+                string dsn = S(d["SerialNr"]).Trim(), dnum = S(d["Number"]), dlen = S(d["Len"]), dcol = S(d["Col"]), reason = d["DoomedReason"] is DBNull ? "" : S(d["DoomedReason"]).Trim(), dUser = S(d["PUser"]);
+                DateTime dFirstUtc = (DateTime)d["FirstIn"], dFirst = FromUtc(dFirstUtc), dDoom = FromUtc((DateTime)d["DoomAt"]);
+                string chosen; if (RepChoice.TryGetValue(dsn, out chosen) && chosen == "none") continue;   // the operator said this doomed rack was not replaced by a reprint
+                Rack manual = racks.FirstOrDefault(n => !used.Contains(n.Serial) && n.Counted && RepChoice.TryGetValue(n.Serial, out chosen) && chosen == dsn);
+                List<Rack> cands = new List<Rack>(); Rack best = manual; string state = manual != null ? "confirmed" : "suggest";
+                if (manual == null)
+                {
+                    if (!ReprintWhy.IsMatch(reason)) continue;
+                    cands = racks.Where(n => n.Counted && !n.Doomed && !used.Contains(n.Serial) && n.Serial != dsn && !RepChoice.ContainsKey(n.Serial) && n.Printed > dFirst && Math.Abs((n.Printed - dDoom).TotalHours) <= 24
+                        && Norm(n.Len) == Norm(dlen) && Norm(n.ColCode) == Norm(dcol) && Fam(n.Number) == Fam(dnum)).ToList();
+                    if (cands.Count == 0) continue;
+                    Func<Rack, int> score = n => (Norm(n.Number) != Norm(dnum) ? 2 : 0) + (n.PUser == dUser ? 1 : 0);
+                    best = cands.OrderByDescending(score).ThenBy(n => n.Printed).First();
+                    var differ = cands.Where(n => Norm(n.Number) != Norm(dnum)).ToList();
+                    bool strong = (cands.Count == 1 && (Norm(best.Number) != Norm(dnum) || ReprintSure.IsMatch(reason))) || (differ.Count == 1 && ReprintPart.IsMatch(reason));
+                    if (!strong && ((DateTime.Now - dDoom).TotalHours > 48 || cands.Count > 4)) continue;   // too old or too many look-alikes to ask about: the manual link is still there
+                    if (strong) { state = "auto"; best = differ.Count == 1 && cands.Count > 1 ? differ[0] : best; }
+                }
+                var cl = new List<object>(); foreach (var n in (manual != null ? new List<Rack> { manual } : cands.OrderByDescending(x => Norm(x.Number) != Norm(dnum)).ThenBy(x => x.Printed).Take(4).ToList()))
+                    cl.Add(O("serial", n.Serial, "part", n.Number, "printed", n.Printed.ToString("ddd MMM d h:mm tt", US)));
+                infos.Add(O("doomed", dsn, "dPart", dnum, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US), "state", state, "new", best.Serial, "newPart", best.Number, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
+                if (state != "suggest") { best.ReprintOf = dsn; best.ReprintState = state; best.ScannedAt = best.At; best.At = dFirst; best.AtEpoch = EpochOf(dFirstUtc); used.Add(best.Serial); }
+            }
+            return infos;
+        }
+
         // ---------- operator notes typed on the trackers (platform-format entries) ----------
         static readonly Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>> NoteFiles = new Dictionary<string, KeyValuePair<string, List<KeyValuePair<string, Note>>>>();
+        static Dictionary<string, string> RepChoice = new Dictionary<string, string>();
         static Dictionary<string, Note> ReadRackNotes()
         {
             var map = new Dictionary<string, Note>();
@@ -181,14 +249,18 @@ ORDER BY r.FirstIn DESC";
                 {
                     if (ln.Trim() == "") continue; object e; try { e = Ser.DeserializeObject(ln); } catch { continue; }
                     object commit = G(e, "commit"); object id = G(G(e, "item"), "id");
-                    if (!(commit is bool) || !(bool)commit || S(G(e, "entry")) != "rack-notes.note" || id == null) continue;
+                    string kind = S(G(e, "entry"));
+                    if (!(commit is bool) || !(bool)commit || (kind != "rack-notes.note" && kind != "rack-notes.reprint") || id == null) continue;
                     var v = G(e, "values");
+                    if (kind == "rack-notes.reprint") { rows.Add(new KeyValuePair<string, Note>(S(id), new Note { Rep = true, Of = S(G(v, "of")).Trim(), At = S(G(e, "writtenAt")), By = S(G(e, "terminalId")) })); continue; }
                     rows.Add(new KeyValuePair<string, Note>(S(id), new Note { Operator = S(G(v, "operator")), Line = S(G(v, "line")), Notes = S(G(v, "notes")), At = S(G(e, "writtenAt")), By = S(G(e, "terminalId")) }));
                 }
                 NoteFiles[f] = new KeyValuePair<string, List<KeyValuePair<string, Note>>>(stamp, rows);
             }
+            var rmap = new Dictionary<string, Note>();
             foreach (var kv in NoteFiles.Values) foreach (var r in kv.Value)
-                { Note old; if (!map.TryGetValue(r.Key, out old) || string.CompareOrdinal(r.Value.At, old.At) > 0) map[r.Key] = r.Value; }
+                { var tgt = r.Value.Rep ? rmap : map; Note old; if (!tgt.TryGetValue(r.Key, out old) || string.CompareOrdinal(r.Value.At, old.At) > 0) tgt[r.Key] = r.Value; }
+            RepChoice = new Dictionary<string, string>(); foreach (var kv in rmap) RepChoice[kv.Key] = kv.Value.Of;   // the newest choice per NEW rack: a doomed rack's serial, or "none" = not a reprint
             return map;
         }
 
@@ -307,11 +379,16 @@ ORDER BY r.FirstIn DESC";
                 {
                     Serial = serial, Number = num, Name = p != null ? S(G(p, "labelName")).Trim() : "", Len = len, Colour = colName, Pieces = pieces, Feet = pieces * LenInches(len) / 12,
                     At = FromUtc((DateTime)r["FirstIn"]), AtEpoch = EpochOf((DateTime)r["FirstIn"]), Doomed = doomed, Reason = reason, ChangedAt = FromUtc((DateTime)r["ChangedAt"]),
-                    Loc = loc, Tab = tab, Counted = made && !doomed, Key = Norm(num) + "|" + Norm(len) + "|" + Norm(colName)
+                    Loc = loc, Tab = tab, Counted = made && !doomed, Key = Norm(num) + "|" + Norm(len) + "|" + Norm(colName),
+                    Printed = r["PrintedAt"] is DBNull ? DateTime.MinValue : FromUtc((DateTime)r["PrintedAt"]), PUser = r["PUser"] is DBNull ? "" : S(r["PUser"]), ColCode = col
                 };
                 if (n != null) { rk.Operator = n.Operator; rk.NoteText = n.Notes; rk.NotesAt = n.At; rk.LineTyped = n.Line; }
                 racks.Add(rk);
             }
+            // reprints: a rack that was really made earlier, doomed, and printed again. The new rack counts when the ORIGINAL was first scanned.
+            DataTable dm = null; try { dm = DoomTable(); } catch (Exception ex) { DoomCacheAt = DateTime.Now; Log("reprint check failed: " + ex.Message); }
+            var reprintInfo = ApplyReprints(racks, dm);
+            racks = racks.OrderByDescending(x => x.At).ToList();
             var allRacks = racks; racks = racks.Where(x => x.At >= weekBegin).ToList();
             var good = racks.Where(x => x.Counted).ToList();
 
@@ -413,10 +490,10 @@ ORDER BY r.FirstIn DESC";
             }
             var noLine = todayRacks.Where(x => x.Line == "").GroupBy(x => x.Key).Select(gp => { var f = gp.OrderBy(x => x.At).Last(); return (object)O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Count(), "last", When(f.At)); }).ToList();
 
-            var lastRk = good.FirstOrDefault(); string lastText = null;
+            var lastRk = good.OrderByDescending(x => x.ScannedAt ?? x.At).FirstOrDefault(); string lastText = null;
             if (lastRk != null)
             {
-                int mins = (int)(nowLocal - lastRk.At).TotalMinutes;
+                int mins = (int)(nowLocal - (lastRk.ScannedAt ?? lastRk.At)).TotalMinutes;
                 lastText = mins < 2 ? "just now" : mins < 90 ? mins + " min ago" : mins < 2880 ? (int)(mins / 60) + " h ago" : lastRk.At.ToString("MMM d", US);
             }
             long epoch = EpochOf(DateTime.UtcNow); string genText = nowLocal.ToString("MMM d, h:mm:ss tt", US); string dot = "\u00B7";
@@ -450,7 +527,7 @@ ORDER BY r.FirstIn DESC";
                 int gi = -1;
                 for (int i = 0; i < goalOut.Count; i++) { var gg = goalOut[i]; if (Norm(gg["number"]) == Norm(x.Number) && (Norm(gg["length"]) == "" || Norm(gg["length"]) == Norm(x.Len)) && Norm(gg["colour"]) == Norm(x.Colour)) { gi = i; break; } }
                 return O("serial", x.Serial, "number", x.Number, "name", x.Name, "length", x.Len, "colour", x.Colour, "atEpoch", x.AtEpoch, "time", When(x.At), "loc", x.Loc, "doomed", x.Doomed,
-                    "reason", x.Reason, "ws", rackWs(x.Number, x.At), "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
+                    "reason", x.Reason, "ws", rackWs(x.Number, x.At), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "scanned", x.ScannedAt.HasValue ? When(x.ScannedAt.Value) : "", "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
             };
             var byTab = new Dictionary<string, List<Rack>>();
             foreach (string k in new[] { "production", "fg", "unassigned", "doomed" }) byTab[k] = racks.Where(x => x.Tab == k).ToList();
@@ -458,7 +535,7 @@ ORDER BY r.FirstIn DESC";
                 "sub", Location + "  " + dot + "  week of " + monday.ToString("MMM d", US), "generated", genText, "generatedEpoch", epoch, "lastBooked", lastText,
                 "site", S(G(goalDoc, "site")) != "" ? S(G(goalDoc, "site")) : null, "currentMinutes", curMin,
                 "totals", O("racks", good.Count, "pieces", good.Sum(x => x.Pieces), "feet", good.Sum(x => x.Feet), "doomed", doomedRacks.Count),
-                "goals", goalOut, "other", O("racks", good.Count(x => !matched.Contains(x.Serial))), "reasons", reasons,
+                "goals", goalOut, "other", O("racks", good.Count(x => !matched.Contains(x.Serial))), "reasons", reasons, "reprints", reprintInfo,
                 "lineNames", Enumerable.Range(1, LineCount).Select(i => (object)("Line " + i)).ToList(),
                 "operators", notes.Values.Select(x => x.Operator).Where(x => x != "").Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Take(40).Cast<object>().ToList(),
                 "counts", O("production", byTab["production"].Count, "fg", byTab["fg"].Count, "unassigned", byTab["unassigned"].Count, "doomed", byTab["doomed"].Count),
@@ -467,7 +544,7 @@ ORDER BY r.FirstIn DESC";
 
             // ---------- write ----------
             var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"), "weekBegin", weekBegin.ToString("s"), "weekEnd", weekEndT.ToString("s"), "dataFrom", startLocal.ToString("s"),
-                "racks", allRacks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line, "ws", rackWs(x.Number, x.At), "wsStatus", wsStatus(x.Number))).ToList());
+                "racks", allRacks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line, "ws", rackWs(x.Number, x.At), "wsStatus", wsStatus(x.Number), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "scanned", x.ScannedAt.HasValue ? x.ScannedAt.Value.ToString("s") : "")).ToList());
             WriteAtomic(Path.Combine(DataDir, "erp-feed.json"), Ser.Serialize(feed));
             LastGoal = goalData; LastSched = schedData;
             WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", goalData));
