@@ -113,6 +113,7 @@ ORDER BY r.FirstIn DESC";
         static double LenInches(string code) { var m = Regex.Match(code ?? "", "^\\s*([\\d.]+)\\s*\""); return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0; }
         static DateTime FromUtc(DateTime v) { return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(v, DateTimeKind.Utc), Tz); }
         static long EpochOf(DateTime v) { return (long)(DateTime.SpecifyKind(v, DateTimeKind.Utc) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
+        static long LocalEpoch(DateTime d) { if (d <= DateTime.MinValue.AddDays(2)) return 0; return (long)(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(d, DateTimeKind.Unspecified), Tz) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
         static string When(DateTime d) { return d.ToString("ddd h:mm tt", US); }
         static Dictionary<string, object> O(params object[] kv)
         {
@@ -253,7 +254,7 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                 }
                 var cl = new List<object>(); foreach (var n in (manual != null ? new List<Rack> { manual } : cands.Take(6).ToList()))
                     cl.Add(O("serial", n.Serial, "part", n.Number, "col", n.ColCode, "printed", n.Printed.ToString("ddd MMM d h:mm tt", US)));
-                infos.Add(O("doomed", dsn, "dPart", dnum, "dLen", dlen, "dCol", dcol, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US) + (unscanned ? " (label printed, never scanned)" : ""), "state", state, "new", best.Serial, "newPart", best.Number, "newCol", best.ColCode, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
+                infos.Add(O("doomed", dsn, "dPart", dnum, "dLen", dlen, "dCol", dcol, "dReason", reason, "dDoomed", dDoom.ToString("ddd MMM d h:mm tt", US), "dDoomedEpoch", LocalEpoch(dDoom), "newPrintedEpoch", LocalEpoch(best.Printed), "dMadeEpoch", LocalEpoch(dFirst), "dMade", dFirst.ToString("ddd MMM d h:mm tt", US) + (unscanned ? " (label printed, never scanned)" : ""), "state", state, "new", best.Serial, "newPart", best.Number, "newCol", best.ColCode, "newPrinted", best.Printed.ToString("ddd MMM d h:mm tt", US), "cands", cl));
                 if (state != "suggest") { best.ReprintOf = dsn; best.ReprintState = state; best.ScannedAt = best.At; best.At = dFirst; best.AtEpoch = EpochOf(dFirstUtc); used.Add(best.Serial); }
             }
             foreach (var kv in RepChoice)   // a hand link that could not be applied: say why instead of silently doing nothing

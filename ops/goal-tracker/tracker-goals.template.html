@@ -122,7 +122,14 @@
   .nrow { padding:3px 10px; grid-template-columns:minmax(110px,1.5fr) 100px minmax(40px,.7fr) 70px; gap:6px; border-bottom:1px solid #eef2f7; }
   .nname b { font-size:14px; } .nname .chip { font-size:11px; padding:1px 7px; } .ncount { font-size:15px; } .ncount small { font-size:11px; } .nbar { height:8px; border-radius:4px; } .nbar i { border-radius:4px; } .pst { font-size:10px; padding:2px 7px; }
   .nrow.big { padding:7px 14px; grid-template-columns:minmax(150px,1.5fr) 140px minmax(70px,1fr); } .nrow.big { padding:10px 16px; } .nrow.big .nname b { font-size:clamp(20px, 2.3vh, 28px); } .nrow.big .nname .chip { font-size:clamp(12px, 1.4vh, 16px); } .nrow.big .ncount { font-size:clamp(22px, 2.6vh, 32px); } .nrow.big .ncount small { font-size:clamp(12px, 1.4vh, 16px); } .nrow.big .nbar { height:14px; border-radius:7px; } .nrow.big .nbar i { border-radius:7px; }
-  .lsel { margin:0 0 8px; gap:6px; } .lsel span { font-size:12px; } .lbtn { font-size:14px; padding:4px 14px; border-width:1px; }
+  /* operator tiles: the height follows the content, so no text is ever cut off; the bar is a clear middle size (taller when one line is chosen), with the percent in it and the week's pace marked */
+  #opNeeds .tile.big { height:auto; min-height:0; overflow:visible; justify-content:flex-start; gap:3px; padding:3px 10px 4px; }
+  #opNeeds .tile.big .t1 { flex:none; } #opNeeds .tile.big .t1 b { font-size:clamp(14px, 1.9vh, 22px); line-height:1.15; } #opNeeds .tile.big .ncount { font-size:clamp(14px, 1.9vh, 22px); line-height:1.15; } #opNeeds .tile.big .ncount small, #opNeeds .tile.big .tch .chip { font-size:clamp(11px, 1.4vh, 14px); }
+  #opNeeds .tile.big .nbar { flex:none; height:clamp(14px, 2.2vh, 22px); border-radius:8px; background:#dde4ec; overflow:visible; } #opNeeds .tile.big .nbar i { border-radius:8px; min-width:6px; height:100%; } #opNeeds .tile.big .nbar.og { height:7px; border-radius:4px; }
+  #opNeeds .tile.big .nbar .pc { position:absolute; left:0; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center; font-size:clamp(10px, 1.5vh, 14px); font-weight:800; line-height:1; color:#12263f; text-shadow:0 0 3px #fff, 0 0 3px #fff; pointer-events:none; }
+  #opNeeds .tile.big .nbar u { top:-3px; bottom:-3px; width:4px; opacity:.8; }
+  #opNeeds.one .tile.big { padding:7px 14px 10px; gap:7px; } #opNeeds.one .tile.big .t1 b { font-size:clamp(20px, 2.6vh, 28px); } #opNeeds.one .tile.big .ncount { font-size:clamp(20px, 2.8vh, 30px); }
+  #opNeeds.one .tile.big .nbar { height:clamp(22px, 3.8vh, 36px); } #opNeeds.one .tile.big .nbar.og { height:9px; } #opNeeds.one .tile.big .nbar .pc { font-size:clamp(13px, 2.4vh, 22px); }  .lsel { margin:0 0 8px; gap:6px; } .lsel span { font-size:12px; } .lbtn { font-size:14px; padding:4px 14px; border-width:1px; }
   .cur h2 { font-size:13px; } .cur .none { padding:4px 12px 8px; font-size:13px; } .row { min-height:34px; } .row > div { padding:3px 6px; } .rhead { min-height:22px; } .rno { font-size:13px; } .rpart b { font-size:13px; } .row input, .row select { font-size:13px; padding:4px 6px; }
   .tab { font-size:13px; padding:5px 14px; } .tab .n { font-size:11px; line-height:17px; min-width:18px; }
   .rrow { padding:4px 12px; font-size:13px; } .rman { padding:2px 12px 6px; font-size:12px; } #manOp .rman { padding:2px 4px; } .more { padding:6px 12px; font-size:12px; } .reasons { padding:2px 12px 6px; }
@@ -444,7 +451,7 @@ function needRow(g, big) {
   const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
   const name = '<div class="nname">' + sw(g.colour) + ' <b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b> <span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</div>';
   const cnt = g.ongoing ? '<div class="ncount">' + fmt(g.made) + ' <small>made</small></div>' : '<div class="ncount">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small></div>';
-  const bar = g.ongoing ? '<div></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>';
+  const bar = g.ongoing ? '<div></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>';
   return '<div class="nrow ' + (big ? 'big' : '') + (g.finished ? ' fin' : '') + '">' + name + cnt + bar + (big ? '' : '<div><span class="pst ' + ps.k + '">' + ps.t + '</span></div>') + '</div>';
 }
 function groupByLine(goals) {
@@ -461,7 +468,7 @@ function goalTile(g, big) {   // every goal is one tile of the same size: part, 
   return '<div class="tile ' + (big ? 'big ' : '') + (g.finished ? 'fin' : '') + '"><div class="t1">' + sw(g.colour) + '<b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b>' +
     '<span class="tch"><span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</span>' +
     (big ? '' : '<span class="pst ' + ps.k + '">' + ps.t + '</span>') + '<span class="ncount">' + cnt + '</span></div>' +
-    (g.ongoing ? '<div class="nbar og"></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>') + '</div>';
+    (g.ongoing ? '<div class="nbar og"></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>') + '</div>';
 }const SET_TXT = { run: 'NOW', next: 'NEXT', later: 'LATER', done: 'DONE' };
 function lineRows(goals, big) {   // one row per line; inside it one box per SET (needs that run together), in the order the line works through them
   const gr = groupByLine(goals); let tileRows = 0, maxSets = 1;
@@ -485,7 +492,7 @@ function drawOperator() {
   const lr = lineRows(open, true); let h = lr.html; document.getElementById('opNeeds').style.setProperty('--lr', Math.max(1, lr.rows)); document.getElementById('opNeeds').style.setProperty('--lc', lr.cols); document.getElementById('opNeeds').style.setProperty('--ln', lr.lines);
   if (!open.length) h = '<div class="card"><div class="allok">&#10003; Every goal ' + (myLine ? 'for ' + esc(myLine) + ' ' : '') + 'is made.</div></div>';
   else if (done) h += '<div class="more">' + done + ' goal' + (done === 1 ? '' : 's') + ' already finished this week.</div>';
-  document.getElementById('opNeeds').innerHTML = h;
+  document.getElementById('opNeeds').classList.toggle('one', !!myLine); document.getElementById('opNeeds').innerHTML = h;
 }
 document.getElementById('lsel').addEventListener('click', ev => { const b = ev.target.closest('[data-line]'); if (!b) return; myLine = b.dataset.line; store.setItem('fpt-myline', myLine); drawOperator(); });
 
@@ -516,6 +523,13 @@ const cntKind = (n, rp) => rptKind.value === 'all' ? n : rptKind.value === 'rep'
 const kindLbl = () => rptKind.value === 'rep' ? 'Reprints' : rptKind.value === 'made' ? 'Made' : 'Racks';
 const rhead = (title, sub) => '<h1>' + esc(title) + '</h1><div class="rsub">' + esc(D.plant) + ' &middot; ' + esc(sub) + ' &middot; printed ' + esc(new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' &middot; data as of ' + esc(D.generated) + (D.sample ? ' &middot; SAMPLE DATA' : '') + '</div>';
 function wsOf(r) { return r.ws ? ' <span class="chip">' + esc(r.ws) + '</span>' : ''; }
+/* reprints are listed by WHEN THE REPRINT WAS DONE (the doom and the new label), not by when the rack was first scanned: a reprint is counted at the original's scan time, which can be an earlier week */
+const appliedReprints = () => (D.reprints || []).filter(x => x.state === 'confirmed' || x.state === 'auto');
+function pairsHtml(list, title) {
+  let h = '<h3>' + esc(title) + ' <span class="small">' + list.length + ' reprint' + (list.length === 1 ? '' : 's') + ', ' + list.length * 2 + ' labels (the doomed one and the new one)</span></h3>';
+  if (!list.length) return h + '<div class="empty">No reprints in this period.</div>';
+  return h + '<table><tr><th>Doomed label</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th><th>Doomed</th><th>New label</th><th>New part</th><th>Printed</th><th>Counted as made</th><th>Link</th></tr>' + list.map(x => '<tr><td>#' + esc(x.doomed) + '</td><td>' + esc(x.dPart) + '</td><td>' + esc(x.dLen) + '</td><td>' + esc(x.dCol) + '</td><td>' + esc(x.dReason || '') + '</td><td>' + esc(x.dDoomed) + '</td><td>#' + esc(x.new) + '</td><td>' + esc(x.newPart) + '</td><td>' + esc(x.newPrinted) + '</td><td>' + esc(x.dMade) + '</td><td>' + (x.state === 'confirmed' ? 'linked by hand' : 'automatic') + '</td></tr>').join('') + '</table>';
+}
 function reportToday() {
   const parts = (rptDate.value || dateVal(new Date())).split('-').map(Number), from = +rptFrom.value;
   const start = new Date(parts[0], parts[1] - 1, parts[2], from, 0, 0, 0).getTime(), end = start + 86400000;
@@ -528,8 +542,11 @@ function reportToday() {
   const rows = Object.keys(g).map(k => g[k]).sort((a, b) => b.n - a.n);
   const span = fmtD(start) + (from ? ', ' + fmtT(start) + ' to ' + fmtT(end) : '');
   let h = rhead('Made today report', span + ' · counting ' + KIND_TXT[rptKind.value]);
+  const inP = e => e >= start && e < end;
+  const pairsH = rptKind.value === 'made' ? '' : pairsHtml(appliedReprints().filter(x => inP(x.dDoomedEpoch) || inP(x.newPrintedEpoch)), 'Reprints done in this period');
+  if (rptKind.value === 'rep') return h + pairsH + '<div class="rsub" style="margin-top:14px">Reprints are listed by when the reprint was done. Each is counted as made when the doomed rack was first scanned (or its label printed, if it never was), which may be an earlier day or week.</div>';
   if (fgCut) h += '<div class="warn">The page only keeps the latest ' + D.racks.fg.length + ' Finished Goods racks, so racks from the start of this period may be missing.</div>';
-  if (!rs.length) return h + '<div class="empty">No racks were counted in this period.</div>';
+  if (!rs.length) return h + '<div class="empty">No racks were counted in this period.</div>' + pairsH;
   h += '<table><tr><th>Part</th><th>Length</th><th>Colour</th><th>W/S</th><th>Line</th><th class="n">' + kindLbl() + '</th>' + (rptKind.value === 'all' ? '<th class="n" title="how many of these are reprints">of which reprints</th>' : '') + '<th class="n">Pieces</th><th class="n">This week vs goal</th></tr>' +
     rows.map(x => { const gl = x.goal >= 0 ? D.goals[x.goal] : null; return '<tr><td><b>' + esc(x.r.number) + '</b></td><td>' + esc(x.r.length) + '</td><td>' + sw(x.r.colour) + ' ' + esc(x.r.colour) + '</td><td>' + esc(x.r.ws || '') + '</td><td>' + esc(Object.keys(x.lines).join(', ')) + '</td><td class="n">' + x.n + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + (x.rp || '') + '</td>' : '') + '<td class="n">' + (x.pc ? fmt(x.pc) : '') + '</td><td class="n">' + (gl ? (gl.ongoing ? fmt(gl.made) + ' made (ongoing)' : fmt(gl.made) + ' / ' + fmt(gl.target)) : 'no goal') + '</td></tr>'; }).join('') +
     '<tr class="tot"><td colspan="5">Total</td><td class="n">' + rs.length + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + rs.filter(r => r.reprintOf).length + '</td>' : '') + '<td class="n">' + fmt(rs.reduce((s, r) => s + (r.pieces || 0), 0)) + '</td><td></td></tr></table>';
@@ -538,7 +555,7 @@ function reportToday() {
   const exr = [].concat(D.racks.production, D.racks.fg).filter(r => !r.doomed && exOf(r).on && r.atEpoch >= start && r.atEpoch < end);
   if (exr.length) h += '<h3>Racks marked "don\'t count towards goals" in this period</h3><table><tr><th>Counted</th><th title="when the label was printed">Printed</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th></tr>' + exr.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>' + esc(r.printed || '') + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(exOf(r).reason) + '</td></tr>').join('') + '</table>';
   if (dm.length) h += '<h3>' + (rptKind.value === 'rep' ? 'Reprinted racks: the doomed label of each pair' : 'Doomed racks made in this period (not counted)') + '</h3><table><tr><th>Made</th><th title="when the label was printed">Printed</th><th>Serial</th><th>Part</th><th>Length</th><th>Colour</th><th>Reason</th><th>Replaced by</th></tr>' + dm.map(r => '<tr><td>' + fmtT(r.atEpoch) + '</td><td>' + esc(r.printed || '') + '</td><td>#' + esc(r.serial) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.length) + '</td><td>' + esc(r.colour) + '</td><td>' + esc(r.reason || '') + '</td><td>' + (replacedBy[r.serial] ? 'reprint #' + esc(replacedBy[r.serial].serial) : '') + '</td></tr>').join('') + '</table>';
-  return h + '<div class="rsub" style="margin-top:14px">A rack counts when first scanned into ' + esc(D.plant) + ' or Finished Goods; reprints count when the original was scanned. A reprint is a pair of labels, the doomed one and the new one: Made only leaves out both, Reprints only shows both.</div>';
+  return h + pairsH + '<div class="rsub" style="margin-top:14px">A rack counts when first scanned into ' + esc(D.plant) + ' or Finished Goods; reprints count when the original was scanned. A reprint is a pair of labels, the doomed one and the new one: Made only leaves out both, Reprints only shows both.</div>';
 }
 function reportWeek() {
   let h = rhead('Weekly goals', D.sub.replace(/^.*week of/, 'week of') + ' · counting ' + KIND_TXT[rptKind.value]);
@@ -549,6 +566,7 @@ function reportWeek() {
     gr.goals.forEach(g => { const ps = pace(g); h += '<tr><td><b>' + esc(g.alias || g.number) + '</b>' + (g.alias ? ' <span class="chip">' + esc(g.number) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</td><td>' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</td><td>' + esc(g.colour) + '</td><td>' + esc(g.strip || '') + '</td><td>' + esc(lineOf(g)) + '</td><td class="n">' + (g.ongoing ? 'ongoing' : fmt(g.target)) + '</td><td class="n">' + fmt(cntKind(g.made, g.reprints)) + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + (g.reprints || '') + '</td>' : '') + '<td class="n">' + (g.ongoing ? '' : fmt(g.remaining)) + '</td><td>' + (g.finished ? 'Met' + (g.finishedAt ? ' ' + esc(g.finishedAt) : '') : ps.t) + '</td></tr>'; });
   });
   h += '<tr class="tot"><td colspan="5">' + GOALS.filter(g => g.finished).length + ' of ' + GOALS.filter(g => !g.ongoing).length + ' goals met</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.target), 0)) + '</td><td class="n">' + fmt(GOALS.reduce((s, g) => s + cntKind(g.made, g.reprints), 0)) + '</td>' + (rptKind.value === 'all' ? '<td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.reprints || 0), 0)) + '</td>' : '') + '<td class="n">' + fmt(GOALS.reduce((s, g) => s + (g.ongoing ? 0 : g.remaining), 0)) + '</td><td></td></tr></table>';
+  if (rptKind.value !== 'made') h += pairsHtml(appliedReprints().filter(x => x.dDoomedEpoch >= D.weekBeginEpoch || x.newPrintedEpoch >= D.weekBeginEpoch), 'Reprints done this week');
   if (D.other.racks > 0) h += '<div class="rsub" style="margin-top:12px">' + fmt(D.other.racks) + ' more racks were made this week with no goal listed.</div>';
   return h + '<div class="rsub" style="margin-top:8px">Status compares each goal with how much of the week has passed (' + Math.round(weekFrac * 100) + '%); a goal more than 15 points behind that is "behind pace". A reprint stands in for a rack that was already made, so Left and Status always count made + reprints; the Made column follows the Count choice.</div>';
 }
