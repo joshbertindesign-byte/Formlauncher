@@ -6,7 +6,7 @@ Two live screens fed by one read-only ERP query on the host PC. They run on diff
                                            Doomed, Unassigned (label printed, not scanned into a warehouse yet), Finished Goods, Goals.
                                            Every rack row has a progress bar and count toward its goal (part + length + colour).
                                            Old racks are read-only; the Edit button opens one for 5 minutes.
-  Weekly Schedule  (tracker-schedule.html) Lines 1-9 by weekday, racks made against the plan, which lines are running now.
+  Weekly Schedule  (tracker-schedule.html) a WALL-TV display (7 Dec 2026): fixed to the screen, no scrolling or clicking, scales with the screen height (built for 16:9 1080p). Header: title, week, racks vs plan, lines running, needs finished, big clock. A 3 x 3 grid with one card per line: status (Running / Made today / Scheduled today), what is running with its W/S and cuts set-up, racks made today in big digits, week progress bar, and Next up. Footer: racks made per day and any racks that are on no need. Idle lines are dimmed. Open it full-screen (F11) on the TV PC.
 
 HOW IT WORKS
   Update-Trackers.ps1 asks the ERP (one SELECT every 10 s, saved read-only login of the Windows user) for racks first scanned into the
