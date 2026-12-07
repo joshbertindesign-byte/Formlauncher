@@ -208,6 +208,7 @@ async function repClick(ev) {
   else if (a === 'undo') await queueSave(b.dataset.new, { of: 'none' }, 'reprint');
   else if (a === 'manual') { const bx = b.closest('.rman'), n = bx.querySelector('.repN').value.trim(), d = bx.querySelector('.repD').value.trim(); if (!/^\d+$/.test(n) || !/^\d+$/.test(d) || n === d) { alert('Type the two rack numbers (digits only).'); return; } await queueSave(n, { of: d }, 'reprint'); }
   drawAllRep();
+  if (unsaved()) alert('NOT SAVED YET. This terminal has no access to the shared data folder, so the answer is only waiting in this browser and the reports will not change. Click the orange button at the top right, choose the DataForms folder, and it will be saved.');
 }
 ['rep', 'repOp', 'manOp'].forEach(id => document.getElementById(id).addEventListener('click', repClick));
 drawAllRep();
@@ -259,7 +260,8 @@ async function markReprint(ev) {
   const b = ev.target.closest('[data-mkrep]'); if (!b) return; const n = b.dataset.mkrep;
   const d = (prompt('Rack #' + n + ' is a reprint. Type the number of the DOOMED rack it replaced:') || '').trim().replace(/^#/, '');
   if (!d) return; if (!/^\d+$/.test(d) || d === n) { alert('Type the doomed rack number (digits only, different from #' + n + ').'); return; }
-  await queueSave(n, { of: d }, 'reprint'); drawAllRep(); alert('Saved. Rack #' + n + ' will count when #' + d + ' was first scanned, within a minute. Check the Reprints card on the Supervisor page.');
+  await queueSave(n, { of: d }, 'reprint'); drawAllRep();
+  alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the link is only waiting in this browser and the reports will not change. Click the orange button at the top right (\
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', markReprint));
 
@@ -288,10 +290,12 @@ async function pickFolder() {
   } catch (_) { }
 }
 async function refreshConn() {
-  if (await haveAccess(false)) setConn('ok', 'Saving to ' + rootDir.name + ' ✓');
-  else if (rootDir) setConn('warn', 'Click to allow saving');
-  else setConn('warn', 'Click to choose the data folder');
+  const w = lsGet(LS_Q, []).length, tail = w ? ' · ' + w + ' change' + (w === 1 ? '' : 's') + ' NOT SAVED yet' : '';
+  if (await haveAccess(false)) setConn(w ? 'warn' : 'ok', 'Saving to ' + rootDir.name + (w ? '' : ' ✓') + tail);
+  else if (rootDir) setConn('warn', 'Click to allow saving' + tail);
+  else setConn('warn', 'Click to choose the data folder' + tail);
 }
+const unsaved = () => lsGet(LS_Q, []).length;
 document.getElementById('conn').addEventListener('click', async () => {
   if (rootDir && await haveAccess(true)) { await flushQueue(); refreshConn(); } else if (!rootDir || !(await haveAccess(false))) await pickFolder();
 });
