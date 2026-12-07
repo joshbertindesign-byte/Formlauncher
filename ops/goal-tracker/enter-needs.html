@@ -58,7 +58,7 @@
   </div>
   <div id="editor" style="display:none">
     <div class="card" id="staleBar" style="display:none;border-left:6px solid #d68a00"></div>
-    <div class="card" id="lastWeek" style="display:none;border-left:6px solid #c0392b"></div>
+    <div id="lastWeek" style="display:none;position:fixed;right:10px;bottom:10px;z-index:30;max-width:min(560px,96vw);font-size:13px"></div>
     <div class="tabs"><button id="tabThis" class="on">This week</button><button id="tabNext">Next week</button></div>
     <div class="card">
       <div class="bar" style="margin:0 0 10px"><label>Week starts (a Monday) <input type="date" id="weekStart" style="width:auto"></label>
@@ -614,16 +614,23 @@ async function showLastWeek(dir) {
     const t = new Date(Date.now() + 6 * 3600 * 1000); const mon = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7)); const monIso = iso(mon);
     const rd = await dir.getDirectoryHandle('week-reports'); const names = [];
     for await (const [name] of rd.entries()) { const m = /^week-(\d{4}-\d{2}-\d{2})\.json$/.exec(name); if (m && m[1] < monIso) names.push(name); }
-    if (!names.length) { box.innerHTML = '<b>Last week</b><div class="small">No saved week report yet (the feed writes one while a week runs, so the first one appears after a full week).</div>'; box.style.display = 'block'; return; }
+    if (!names.length) return;   // no saved week report yet: nothing to warn about, so no corner chip
     names.sort(); const rep = await readJson(rd, names[names.length - 1]); if (!rep) return;
     const nm = x => esc(x.alias || x.number) + (x.alias ? ' <span class="small">(ERP ' + esc(x.number) + ')</span>' : '') + ' ' + esc(x.cut || x.length) + ' ' + esc(x.colour) + (x.strip ? ' <span class="small">[' + esc(x.strip) + ']</span>' : '');
     const un = rep.unfinished || [], orp = rep.orphaned || [];
-    let h = '<div class="bar" style="margin:0 0 6px"><b>Last week (week of ' + esc(rep.weekStart) + (rep.sample ? ', SAMPLE data' : '') + '): ' + un.length + ' unfinished goal' + (un.length === 1 ? '' : 's') + ', ' + orp.reduce((a, x) => a + (x.racks || 0), 0) + ' orphaned rack' + (orp.reduce((a, x) => a + (x.racks || 0), 0) === 1 ? '' : 's') + '</b><span class="sp" style="flex:1"></span><button class="xs" id="btnHideLast">Hide</button></div>';
+    const nOrp = orp.reduce((a, x) => a + (x.racks || 0), 0), warn = un.length > 0 || nOrp > 0;
+    let h = '<div class="bar" style="margin:0 0 6px"><b>Last week (week of ' + esc(rep.weekStart) + (rep.sample ? ', SAMPLE data' : '') + '): ' + un.length + ' unfinished goal' + (un.length === 1 ? '' : 's') + ', ' + nOrp + ' orphaned rack' + (nOrp === 1 ? '' : 's') + '</b><span class="sp" style="flex:1"></span><button class="xs" id="btnHideLast">Collapse</button></div>';
     h += '<div class="small" style="margin-bottom:4px">' + (rep.final ? 'Final report' : 'Report so far (the week was not closed yet)') + ', written ' + esc(String(rep.generated || '').replace('T', ' ').slice(0, 16)) + '; the week ran to ' + esc(String(rep.end || '').replace('T', ' ').slice(0, 16)) + '. ' + (rep.warning ? '<b style="color:#b3261e">' + esc(rep.warning) + '</b> ' : '') + 'Carry anything still needed into this week\'s needs.</div>';
     if (un.length) h += '<table><thead><tr><th>Part</th><th>Where / set-up</th><th>Made</th><th>Needed</th><th>Still to make</th></tr></thead><tbody>' + un.map(x => '<tr><td>' + nm(x) + (x.trial ? ' <span class="small">(test)</span>' : '') + '</td><td>' + esc(x.setup || x.lines) + '</td><td>' + x.made + '</td><td>' + x.target + '</td><td><b>' + x.remaining + '</b></td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">Every goal with an end count was finished.</div>';
     h += '<div style="margin-top:8px"><b>Orphaned racks</b> <span class="small">(made, but on no need that week)</span></div>';
     if (orp.length) h += '<table><thead><tr><th>Part</th><th>Racks</th><th>Last booked</th></tr></thead><tbody>' + orp.map(x => '<tr><td>' + esc(x.number) + ' ' + esc(x.length) + ' ' + esc(x.colour) + (x.name ? ' <span class="small">' + esc(x.name) + '</span>' : '') + '</td><td>' + x.racks + '</td><td>' + esc(x.last) + '</td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">None.</div>';
-    box.innerHTML = h; box.style.display = 'block'; $('btnHideLast').onclick = () => { box.style.display = 'none'; };
+    // a small chip in the bottom-right corner; click it to open the full report, Collapse to shrink it again
+    const chip = '&#9888; Last week: ' + un.length + ' unfinished, ' + nOrp + ' orphaned';
+    box.innerHTML = '<button id="lwChip" style="border:1px solid ' + (warn ? '#d68a00' : '#b8c0c8') + ';background:' + (warn ? '#fff4d6' : '#f1f4f7') + ';color:#333;border-radius:14px;padding:3px 12px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)">' + chip + ' &#9650;</button>'
+      + '<div id="lwPanel" class="card" style="display:none;margin:0;max-height:70vh;overflow:auto;border-left:6px solid ' + (warn ? '#d68a00' : '#b8c0c8') + ';box-shadow:0 2px 10px rgba(0,0,0,.3)">' + h + '</div>';
+    box.style.display = 'block';
+    $('lwChip').onclick = () => { $('lwPanel').style.display = 'block'; $('lwChip').style.display = 'none'; };
+    $('btnHideLast').onclick = () => { $('lwPanel').style.display = 'none'; $('lwChip').style.display = 'inline-block'; };
   } catch (e) { box.style.display = 'none'; }
 }
 async function useFolder(dir) {
