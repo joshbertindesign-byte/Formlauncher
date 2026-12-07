@@ -103,7 +103,7 @@ function loadProfiles(obj) {
     const dl = $('partList'); dl.innerHTML = obj.profiles.filter(p => p.active).map(p => '<option value="' + esc(p.number) + '">' + esc(p.name) + '</option>').join('');
   }
 }
-function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', displayName: n.displayName || '', cutTo: n.cutTo || '', cuts: n.cuts == null ? 1 : n.cuts, rackSlots: n.rackSlots == null ? '' : n.rackSlots, toRack: Array.isArray(n.toRack) ? n.toRack.slice() : null, weatherstrip: n.weatherstrip || '', _into: n.into, _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note','displayName','cutTo','cuts','into','rackSlots','toRack','weatherstrip','_into'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
+function rowFrom(n) { return { priority: n.priority == null ? '' : n.priority, line: n.line || '', number: n.number || '', length: n.length || '', colour: n.colour || '', racks: n.racks == null ? '' : n.racks, days: Array.isArray(n.days) ? n.days.slice() : [], trial: !!n.trial, note: n.note || '', displayName: n.displayName || '', cutTo: n.cutTo || '', cuts: n.cuts == null ? 1 : n.cuts, rackSlots: n.rackSlots == null ? '' : n.rackSlots, toRack: Array.isArray(n.toRack) ? n.toRack.slice() : null, weatherstrip: n.weatherstrip || '', material: n.material || '', cpvc: !!n.cpvc, _into: n.into, _extra: Object.keys(n).filter(k => !['priority','line','number','length','colour','racks','days','trial','note','displayName','cutTo','cuts','into','rackSlots','toRack','weatherstrip','material','cpvc','_into'].includes(k)).reduce((o, k) => (o[k] = n[k], o), {}) }; }
 function loadSchedule(doc) {
   state.doc = doc || {};
   const thisMon = iso(mondayOf(new Date()));
@@ -132,6 +132,7 @@ function buildDoc() {
     // the set-up the planner intends: cuts on this die, the racks on the line (run), and which rack each cut goes to; into = how many racks this die fills (kept for the trackers)
     if (cutsOf(r) > 1) o.cuts = cutsOf(r); const nR = runSlots(rows, r); if (nR > 1) { o.rackSlots = nR; o.toRack = toRackOf(r); } if (intoOf(r) > 1) o.into = intoOf(r);
     const ws = runStrip(rows, r) || runWant(rows, r); if (ws) o.weatherstrip = ws;   // weatherstripping type of the need (the run)
+    const mt = runMaterial(rows, r); if (mt) o.material = mt; if (runCpvc(rows, r)) o.cpvc = true;   // material of the need (the run): Virgin / Regrind / Pulverized, and the CPVC box
     return Object.assign(o, r._extra || {}); };
   [state.weeks.this.rows, state.weeks.next.rows].forEach(rs => rs.forEach(r => autoSwitchWs(rs, r)));   // safety net: never save a plain part with a W/S type that has an ERP W/S part
   doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
@@ -144,6 +145,11 @@ function buildDoc() {
 // the racks of a run (one line + one Order): "Racks to make on this line" says how many fill at once, every cut goes to one of them (a rack holds one profile)
 // weatherstripping types are tracked here, not in the ERP (its W/S data is only inside some part numbers): a fixed list saved in the needs file
 const WS_TYPES = ['White W/S', 'Gray W/S', 'Black W/S'];
+// material of a need: one of three is required on every NEW need; CPVC is a separate material box. Both belong to the run (all dies of a run share them), like W/S.
+const MATERIALS = ['Virgin', 'Regrind', 'Pulverized'];
+const matOpts = v => '<option value="">Material?</option>' + MATERIALS.map(x => '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>').join('');
+const runMaterial = (rows, r) => { const x = runOf(rows, r).concat([r]).find(y => String(y.material || '').trim()); return x ? String(x.material).trim() : ''; };
+const runCpvc = (rows, r) => runOf(rows, r).concat([r]).some(y => y.cpvc);
 // the W/S catalogue (ws-catalogue.json, kept by Watch-WsParts.ps1): what a part NAME says about weatherstripping. A "NO WS" part is the same as no selection.
 state.ws = {}; state.haveWs = false;
 function loadWs(cat) { state.ws = {}; state.haveWs = !!(cat && Array.isArray(cat.parts)); if (state.haveWs) cat.parts.forEach(p => { if (p.status !== 'rejected' && p.kind !== 'item') state.ws[norm(p.part)] = p; }); }
@@ -218,13 +224,15 @@ function check(r, all) {
     for (let k = 1; k <= n; k++) { const parts = Array.from(new Set(run.filter(x => toRackOf(x).includes(k)).map(x => norm(x.number)))); if (parts.length > 1 && mine.includes(k)) e.push('Rack ' + k + ' would get ' + parts.length + ' different parts; a rack holds one profile.'); }
     if (run[0] === r) for (let k = 1; k <= n; k++) if (!run.some(x => toRackOf(x).includes(k))) w.push('Rack ' + k + ' has nothing going to it.');
   }
+  if (!runMaterial(all, r)) w.push('Material not chosen (Virgin, Regrind or Pulverized).');   // saved needs that predate this field only warn; a NEW need cannot be added without it (see draftProblems)
   if (state.haveWs && r.number.trim()) {   // W/S: the part NAME may already say it (803-GRY W/S) or say none (806-NO-WS = no selection)
     const wp = wsOfPart(r.number), cur = runStrip(all, r);
     if (r.switchedFrom && wp && wp.want) w.push('Switched ' + r.switchedFrom + ' to ' + r.number + ' automatically: the ERP books ' + wp.want + ' racks under that part.');
     if (wp && wp.want === '' && cur) e.push(r.number + ' is a "no W/S" part, the same as no W/S selected. Clear the Weatherstrip choice.');
     else if (wp && wp.want && cur && cur !== wp.want) e.push(r.number + ' is a ' + wp.want + ' part but this need says ' + cur + '.');
     else if (wp && wp.want && !cur) w.push(r.number + ' is a ' + wp.want + ' part, so it is saved as ' + wp.want + '.');
-    else if (wp && wp.want === null) w.push(r.number + ' looks like a W/S part but its type is not confirmed yet (' + (wp.suggested || 'unknown') + '?). The owner confirms it in the W/S catalogue.');
+    else if (wp && wp.want === null && !cur) e.push(r.number + ' is a W/S part: choose its W/S type (White, Gray or Black) before saving. The choice becomes the need\'s W/S.');
+    else if (wp && wp.want === null) { /* a W/S part whose type the owner has not fixed: the planner's choice is the state */ }
     else if (!wp && cur) { const v = wsVariantFor(r.number, cur); if (v) w.push(r.number + ' does not say W/S in the ERP. For ' + cur + ' racks the ERP part is ' + v.part + '.'); }
     const wants = Array.from(new Set(runWants(all, r).map(x => x.want || '(none)'))); if (wants.length > 1) e.push('The dies of this run need different W/S (' + wants.join(' / ') + '); a run has one W/S type.');
   }
@@ -307,6 +315,7 @@ function draw() {
       + '<span style="white-space:nowrap">Cuts <select class="cn" data-f="cuts">' + [1, 2, 3, 4, 5, 6].map(n => '<option' + (n === cutsOf(r) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></span>'
       + '<span style="white-space:nowrap" title="Which rack each cut of this die fills. A rack holds one profile.">to ' + toRackOf(r).map((k, ci) => '<select class="rkn" data-f="toRack" data-ci="' + ci + '">' + rackOpts(runSlots(wk.rows, r), k) + '</select>').join(' ') + '</span>'
       + '<span style="white-space:nowrap" title="The weatherstripping type of this need (all dies of the run share it)">Weatherstrip <select class="ws" data-f="weatherstrip">' + wsOpts(runStrip(wk.rows, r)) + '</select></span>'
+      + '<span style="white-space:nowrap" title="The material of this need (all dies of the run share it)"><select class="ws" data-f="material">' + matOpts(runMaterial(wk.rows, r)) + '</select> <label title="CPVC material"><input type="checkbox" data-f="cpvc"' + (runCpvc(wk.rows, r) ? ' checked' : '') + '> CPVC</label></span>'
       + '<span style="white-space:nowrap" title="How many racks this line fills at the same time on this run (all dies of the run share it)">Racks on this line <input class="cnt" data-f="rackSlots" inputmode="numeric" value="' + esc(runSlots(wk.rows, r)) + '"></span>'
       + '<input class="note" data-f="note" placeholder="note" value="' + esc(r.note) + '">'
       + '<span style="white-space:nowrap"><button class="xs" data-act="dup" title="Copy this row">Copy</button> <button class="xs" data-act="del" title="Delete this row">Delete</button></span></div></td>';
@@ -480,15 +489,16 @@ function ctxAct(a, key) {
 })();
 // ---------- the new-need form (top): fill it in, press Add, and the need moves to its line below ----------
 const newDie = rack => ({ number: '', displayName: '', length: '', cutTo: '', colour: '', racks: '', cuts: 1, toRack: [rack || 1] });
-state.draft = { strip: '', slots: 1, line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(1)] };
+state.draft = { strip: '', material: '', cpvc: false, slots: 1, line: '', order: '', orderTouched: false, days: ['Mon', 'Tue', 'Wed', 'Thu'], trial: false, note: '', dies: [newDie(1)] };
 function nextOrder(line) { const ps = state.weeks[state.cur].rows.filter(r => r.line === line).map(r => /^[1-9]\d*$/.test(String(r.priority)) ? +r.priority : 0); return ps.length ? Math.max.apply(null, ps) + 1 : 1; }
 function draftRows() {   // the dies as rows; die 2 and later take die 1's colour when left empty (a line runs one colour; each die has its own length)
   const d = state.draft, first = d.dies[0];
-  return d.dies.map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length, colour: x.colour || first.colour, racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, toRack: toRackOf(x), rackSlots: d.slots, weatherstrip: d.strip }));
+  return d.dies.map(x => rowFrom({ priority: d.order, line: d.line, number: x.number, length: x.length, colour: x.colour || first.colour, racks: x.racks, days: d.days, trial: d.trial, displayName: x.displayName, cutTo: x.cutTo, cuts: x.cuts, toRack: toRackOf(x), rackSlots: d.slots, weatherstrip: d.strip, material: d.material, cpvc: d.cpvc }));
 }
 function draftProblems() {
   const d = state.draft, rows = draftRows(), all = state.weeks[state.cur].rows.concat(rows), e = [], w = [];
   if (!d.line) e.push('Choose a line.');
+  if (!d.material) e.push('Choose the material: Virgin, Regrind or Pulverized.');
   rows.forEach((r, i) => { const c = check(r, all); c.e.forEach(m => { const mm = (rows.length > 1 ? 'Die ' + (i + 1) + ': ' : '') + m; if (!e.includes(mm)) e.push(mm); }); c.w.forEach(m => { if (!w.includes(m)) w.push(m); }); });
   return { e, w, n: rows.length };
 }
@@ -508,6 +518,8 @@ function drawDraft() {
     + '<span class="days">' + DAYS.map(x => '<label>' + x.slice(0, 2) + '<input type="checkbox" data-dd="' + x + '"' + (d.days.includes(x) ? ' checked' : '') + '></label>').join('') + '</span>'
     + '<label title="A test / trial: part, length and colour are typed freely"><input type="checkbox" data-k="trial"' + (d.trial ? ' checked' : '') + '> Test</label>'
     + '<label title="The weatherstripping type of this need">W/S <select class="ws" data-k="strip">' + wsOpts(d.strip) + '</select></label>'
+    + '<label title="Required: the material of this need">Material <select class="ws" data-k="material">' + matOpts(d.material) + '</select></label>'
+    + '<label title="CPVC material"><input type="checkbox" data-k="cpvc"' + (d.cpvc ? ' checked' : '') + '> CPVC</label>'
     + '<label title="How many racks are filling at the same time on this line. Any number.">Racks on line <input class="num" data-k="slots" inputmode="numeric" value="' + esc(d.slots) + '"></label>'
     + '<input class="note" data-k="note" placeholder="note" style="max-width:200px" value="' + esc(d.note) + '"></div>'
     + '<div class="nb2">' + rackPreview(draftRows(), nSl) + '</div>'
@@ -525,11 +537,12 @@ function drawDraft() {
   h += '</tbody></table><div class="bar nb"><button id="btnAddDie">+ Die</button>' + (d.dies.length > 1 ? '<button id="btnDelDie">- Die</button>' : '') + '<button class="primary" id="btnAddNeed">Add need</button><button id="btnClearDraft">Clear</button><span id="draftMsg"></span></div>';
   $('addCard').innerHTML = h; draftStatus();
 }
-function resetDraft() { const d = state.draft; d.dies = [newDie(1)]; d.slots = 1; d.note = ''; d.trial = false; d.orderTouched = false; d.strip = ''; d.order = d.line ? nextOrder(d.line) : ''; }
+function resetDraft() { const d = state.draft; d.dies = [newDie(1)]; d.slots = 1; d.note = ''; d.trial = false; d.orderTouched = false; d.strip = ''; d.material = ''; d.cpvc = false; d.order = d.line ? nextOrder(d.line) : ''; }
 $('addCard').addEventListener('input', ev => {
   const t = ev.target, d = state.draft;
   if (t.dataset.dd) d.days = t.checked ? d.days.concat(t.dataset.dd) : d.days.filter(x => x !== t.dataset.dd);
   else if (t.dataset.k === 'trial') d.trial = t.checked;
+  else if (t.dataset.k === 'cpvc') d.cpvc = t.checked;
   else if (t.dataset.k === 'order') { d.order = t.value; d.orderTouched = true; }
   else if (t.dataset.k) d[t.dataset.k] = t.value;
   else if (t.dataset.f) { const x = d.dies[+t.dataset.i];
@@ -560,6 +573,8 @@ $('rows').addEventListener('input', ev => {
   else if (t.dataset.f === 'cuts') { r.cuts = +t.value; r.toRack = toRackOf(r); }
   else if (t.dataset.f === 'toRack') { const a = toRackOf(r); a[+t.dataset.ci] = +t.value; r.toRack = a; }
   else if (t.dataset.f === 'weatherstrip') { runOf(state.weeks[state.cur].rows, r).forEach(x => { x.weatherstrip = t.value; }); }
+  else if (t.dataset.f === 'material') { runOf(state.weeks[state.cur].rows, r).concat([r]).forEach(x => { x.material = t.value; }); }
+  else if (t.dataset.f === 'cpvc') { runOf(state.weeks[state.cur].rows, r).concat([r]).forEach(x => { x.cpvc = t.checked; }); }
   else if (t.dataset.f === 'rackSlots') { runOf(state.weeks[state.cur].rows, r).forEach(x => { x.rackSlots = t.value; }); }
   else if (t.dataset.f) { r[t.dataset.f] = t.value; if (t.dataset.f === 'number') { const cw = wsFromPart(t.value, runStrip(state.weeks[state.cur].rows, r)); runOf(state.weeks[state.cur].rows, r).concat([r]).forEach(x => { x.weatherstrip = cw; }); } if (t.dataset.f === 'number' && !r.trial) { const p = state.profiles[norm(t.value)]; if (p) { if (p.lengths.length === 1) r.length = p.lengths[0]; if (p.colours.length === 1) r.colour = p.colours[0]; } } }
   state.dirty = true; softCheck();   // while typing only the Save button and the note under the table update
