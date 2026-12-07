@@ -133,6 +133,7 @@ function buildDoc() {
     if (cutsOf(r) > 1) o.cuts = cutsOf(r); const nR = runSlots(rows, r); if (nR > 1) { o.rackSlots = nR; o.toRack = toRackOf(r); } if (intoOf(r) > 1) o.into = intoOf(r);
     const ws = runStrip(rows, r) || runWant(rows, r); if (ws) o.weatherstrip = ws;   // weatherstripping type of the need (the run)
     return Object.assign(o, r._extra || {}); };
+  [state.weeks.this.rows, state.weeks.next.rows].forEach(rs => rs.forEach(r => autoSwitchWs(rs, r)));   // safety net: never save a plain part with a W/S type that has an ERP W/S part
   doc.sample = false; delete doc.nextWeekNote; if (!doc.title) doc.title = 'Weekly Schedule';
   doc.weekStart = state.weeks.this.weekStart; doc.needs = state.weeks.this.rows.map(r => strip(r, state.weeks.this.rows));
   if (state.weeks.next.rows.length) doc.nextWeek = { weekStart: state.weeks.next.weekStart, needs: state.weeks.next.rows.map(r => strip(r, state.weeks.next.rows)) }; else delete doc.nextWeek;
@@ -151,6 +152,14 @@ function wsOfPart(num) { const p = state.ws[norm(num)]; if (!p) return null;
   if (p.kind === 'no-ws' || (p.status === 'confirmed' && p.type === 'None')) return { want: '', part: p.part };
   return { want: p.status === 'confirmed' && p.type ? p.type : null, part: p.part, suggested: p.suggested }; }
 function wsVariantFor(num, type) { const n = norm(num); return Object.values(state.ws).find(p => p.status === 'confirmed' && p.type === type && p.plain && norm(p.plain) === n); }
+// a plain part (803) with a W/S type chosen (Gray W/S) is booked in the ERP under the W/S part (803-GRY W/S): switch the part number automatically, remember what it was
+function autoSwitchWs(rows, r) {
+  if (!state.haveWs) return;
+  runOf(rows, r).concat(runOf(rows, r).includes(r) ? [] : [r]).forEach(x => {
+    const cur = runStrip(rows, x); if (!cur || !String(x.number || '').trim() || wsOfPart(x.number)) return;
+    const v = wsVariantFor(x.number, cur); if (v && v.part && norm(v.part) !== norm(x.number)) { x.switchedFrom = x.number.trim(); x.number = v.part; state.dirty = true; }
+  });
+}
 function runWants(rows, r) { return runOf(rows, r).concat(runOf(rows, r).includes(r) ? [] : [r]).map(x => wsOfPart(x.number)).filter(x => x && x.want !== null); }
 function runWant(rows, r) { const w = runWants(rows, r).map(x => x.want).filter(x => x); return w.length ? w[0] : ''; }
 function wsFromPart(num, cur) { const w = wsOfPart(num); return w && w.want !== null ? w.want : cur; }   // picking a part sets the choice: a W/S part its type, a NO WS part none
@@ -211,6 +220,7 @@ function check(r, all) {
   }
   if (state.haveWs && r.number.trim()) {   // W/S: the part NAME may already say it (803-GRY W/S) or say none (806-NO-WS = no selection)
     const wp = wsOfPart(r.number), cur = runStrip(all, r);
+    if (r.switchedFrom && wp && wp.want) w.push('Switched ' + r.switchedFrom + ' to ' + r.number + ' automatically: the ERP books ' + wp.want + ' racks under that part.');
     if (wp && wp.want === '' && cur) e.push(r.number + ' is a "no W/S" part, the same as no W/S selected. Clear the Weatherstrip choice.');
     else if (wp && wp.want && cur && cur !== wp.want) e.push(r.number + ' is a ' + wp.want + ' part but this need says ' + cur + '.');
     else if (wp && wp.want && !cur) w.push(r.number + ' is a ' + wp.want + ' part, so it is saved as ' + wp.want + '.');
@@ -555,7 +565,7 @@ $('rows').addEventListener('input', ev => {
   state.dirty = true; softCheck();   // while typing only the Save button and the note under the table update
 });
 // when a box is left (or a list item is chosen) redraw the table: dropdowns follow the part number, messages refresh
-$('rows').addEventListener('change', ev => { const tr = ev.target.closest('tr'); if (tr && tr.dataset.i != null) { const f = ev.target.dataset.f; if (state.sel && (f === 'line' || f === 'priority')) state.sel = runKey(state.weeks[state.cur].rows[+tr.dataset.i]); draw(); } });
+$('rows').addEventListener('change', ev => { const tr = ev.target.closest('tr'); if (tr && tr.dataset.i != null) { const f = ev.target.dataset.f; if (f === 'number' || f === 'weatherstrip') autoSwitchWs(state.weeks[state.cur].rows, state.weeks[state.cur].rows[+tr.dataset.i]); if (state.sel && (f === 'line' || f === 'priority')) state.sel = runKey(state.weeks[state.cur].rows[+tr.dataset.i]); draw(); } });
 function softCheck() { const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0; $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : 'Unsaved changes.'; }
 $('rows').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
