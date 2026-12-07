@@ -605,6 +605,21 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 "totals", O("planned", needs.Where(x => x.Planned.HasValue).Sum(x => x.Planned.Value), "made", needs.Sum(x => x.Racks.Count), "lines", LineCount, "running", running, "needs", needs.Count(x => x.Planned.HasValue), "needsDone", needsDone, "offSchedule", unmatched.Count));
             if (S(G(sched, "note")) != "") schedData["note"] = S(G(sched, "note"));
 
+            // ---------- sets: needs on one line with the same order number run together; a line works through its sets in order ----------
+            var setState = new Dictionary<string, string>(); var setNo = new Dictionary<string, int>();
+            foreach (string ln in lineNames)
+            {
+                var lnNeeds = needs.Where(x => x.Line == ln).ToList(); bool firstOpen = true; int no = 0;
+                foreach (int pr in lnNeeds.Select(x => x.Priority).Distinct().OrderBy(x => x))
+                {
+                    var set = lnNeeds.Where(x => x.Priority == pr).ToList(); no++;
+                    bool done = set.All(x => x.Planned.HasValue && x.Racks.Count >= x.Planned.Value);
+                    bool run = !done && set.Any(x => x.Racks.Any(r => (nowLocal - r.At).TotalHours <= ActiveHours));
+                    string st = done ? "done" : run ? "run" : firstOpen ? "next" : "later";
+                    if (!done && !run) firstOpen = false;
+                    setState[ln + "|" + pr] = st; setNo[ln + "|" + pr] = no;
+                }
+            }
             // ---------- goals ----------
             var goalOut = new List<Dictionary<string, object>>(); var matched = new HashSet<string>();
             foreach (var g in goalList)
@@ -618,6 +633,10 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 goalOut.Add(O("number", S(G(g, "number")), "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", S(G(g, "length")), "colour", S(G(g, "colour")),
                     "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "strip", S(G(g, "strip")), "lines", S(G(g, "lines")), "setup", S(G(g, "setup")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
                     "countFrom", monday.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
+                var nd0 = needs.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Length) == gl) && Norm(x.Colour) == gc).OrderBy(x => x.Priority).ThenBy(x => x.Id).FirstOrDefault();
+                var go = goalOut[goalOut.Count - 1];
+                if (nd0 != null) { string sk = nd0.Line + "|" + nd0.Priority; go["line"] = nd0.Line; go["pri"] = nd0.Priority; go["setState"] = setState.ContainsKey(sk) ? setState[sk] : "later"; go["setNo"] = setNo.ContainsKey(sk) ? setNo[sk] : 99; }
+                else { go["line"] = ""; go["pri"] = -1; go["setState"] = "later"; go["setNo"] = 99; }
             }
             var doomedRacks = racks.Where(x => x.Doomed).OrderByDescending(x => x.ChangedAt).ToList();
             var reasons = doomedRacks.GroupBy(x => Regex.Replace(x.Reason.ToLowerInvariant(), "[^a-z0-9 ]", "").Trim()).OrderByDescending(gp => gp.Count()).Take(6)
