@@ -378,7 +378,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
             string common = Cached<string>(Path.Combine(TemplateDir, "tracker-common.js"), p => File.ReadAllText(p, Utf8));
             string tpl = Cached<string>(Path.Combine(TemplateDir, template), p => File.ReadAllText(p, Utf8));
             // tplVer lets an open page notice that a NEW template was deployed (then it reloads once); otherwise it refreshes itself silently from the -data.js file written beside it
-            var dd = data as Dictionary<string, object>; if (dd != null) { dd = new Dictionary<string, object>(dd); dd["tplVer"] = File.GetLastWriteTimeUtc(Path.Combine(TemplateDir, template)).Ticks.ToString(); data = dd; }
+            var dd = data as Dictionary<string, object>; if (dd != null) { dd = new Dictionary<string, object>(dd); dd["tplVer"] = Math.Max(File.GetLastWriteTimeUtc(Path.Combine(TemplateDir, template)).Ticks, File.GetLastWriteTimeUtc(Path.Combine(TemplateDir, "tracker-common.js")).Ticks).ToString(); data = dd; }
             string json = Ser.Serialize(data).Replace("<", "\\u003c");
             try { WriteAtomic(Path.Combine(DataDir, template.Replace(".template.html", "-data.js")), "window.__FPT_NEXT=" + json + ";"); } catch { }
             return tpl.Replace("/*CSS*/", css).Replace("/*COMMON*/", common).Replace("/*DATA*/null", json);
