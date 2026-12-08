@@ -768,9 +768,13 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 AppDomain.CurrentDomain.ProcessExit += delegate { Log("feed exe exiting" + (OutageStart.HasValue ? " during an outage that began " + OutageStart.Value.ToString("s") : "")); if (OutageStart.HasValue) HistoryAdd(OutageStart.Value, null, OutageCycles, OutageErr); };
             }
             Log("exe started (" + (Once ? "once" : "watch") + ")");
+            DateTime lastBegan = DateTime.MinValue;
             do
             {
                 var began = DateTime.Now;
+                // a long silence between cycles means the PC slept (or the feed was suspended): say so, so a gap is visible in the log afterwards
+                if (lastBegan > DateTime.MinValue && (began - lastBegan).TotalSeconds > Math.Max(120, EverySeconds * 6)) Log("GAP: no cycle from " + lastBegan.ToString("s") + " to " + began.ToString("s") + " (" + Math.Round((began - lastBegan).TotalMinutes, 1).ToString(US) + " min); the PC was most likely asleep");
+                lastBegan = began;
                 try
                 {
                     string o = BuildAll(); Console.WriteLine(o); OnSuccess();
