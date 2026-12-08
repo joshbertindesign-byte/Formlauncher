@@ -71,6 +71,15 @@ The Start and End shift forms each save into two data sets in one save (shift lo
 
 In the workbook, sheet `L3 A-B-C 812`: the weight check header row reads A-1, A-2, B-1, B-2, C-1, C-2 (six columns). The same sheet also has the run rate row twice (A, B, C on two rows). The other sheets (`L3 A-B-C`, `A-B`, `A-C L3`) have one weight column per die (A, B, C). The sheet gives no reason for it. Likely guesses, none confirmed: the 812 part is a two-piece or two-strand profile weighed in two parts; or two weights are taken per die per hour for this part.
 
+## Owner's answers, round 2 (8 Dec 2026): decisions
+
+1. **Weight out of range: warn.** Limits per part (min and max per piece); no limits set means no warning.
+2. **Shifts are a data type** (a "run" kind) so their names and times can be adjusted without a developer; day and night are the first two entries (6:00 to 18:00 and 18:00 to 6:00 are the starting values).
+3. **Counts.** The **ending count** is the pieces an operator has left at the end of the shift for the next rack; they must count and enter it. The **starting count adopts the last shift's ending count**: the form asks the operator to accept it. If they refuse, or the line is changed over to a new need, the orphaned pieces are recorded as a **partial rack** in an inventory item (part, length, colour, pieces, line, when, why).
+4. **Trainees are designated by their ID number**; badging in marks the shift automatically.
+5. **Supervisor sign-off only on a discrepancy** that QC would otherwise not allow (a failed check or an out-of-range weight). Otherwise no sign-off.
+6. **Build the shift log and the hourly checks together.**
+7. **Die order is assumed: first A, then B, then C**, in the order of the needs in the run. Nothing is added to the needs form.
 ## Still open
 
 1. Weight limits: does the form need to warn when a weight is out of range, and where do the limits come from?
