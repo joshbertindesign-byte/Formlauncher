@@ -109,3 +109,6 @@ SHIFT SHEET (8 Dec 2026)
   Dies A, B, C = the needs of one line with the same priority, in the order listed. Report tab prints the paper-style production report per run. People tab: badge IDs (operator, trainee, supervisor). Settings tab: shifts (names and times), nominal lb/ft by hand, weight limits per part.
   WEIGHTS: nominal lb/ft per part comes from GoalTracker\profile-weights.json (raw data from the AAMA profile list: TX/Abilene first, TN/Dickson second; kept on the share, not in the repo). Allowed range = nominal -10% to +10% (policy). A nominal or limits set by hand in Settings win. A part with no nominal is not checked. Entries are lb per ft.
   Data: GoalTracker\shift-data\ (one .jsonl per terminal per month, only ever appended; operators.json; config.json). Built for a small touchscreen tablet: big touch targets, one die at a time with die tabs, hour arrows, and its own number pad for numbers and ID boxes (no Windows keyboard). Not yet tried on a real terminal.
+
+ALWAYS-ON MODE (8 Dec 2026)
+  Set-AlwaysOn.cmd: copy to any terminal and double-click. Screen and PC stay on until 150 minutes (2.5 h) without use, then sleep. No admin, nothing left running. 'Set-AlwaysOn.cmd undo' restores Windows defaults. A company power policy can override it; the script prints the values now in force.
