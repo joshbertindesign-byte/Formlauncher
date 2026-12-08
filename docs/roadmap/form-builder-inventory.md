@@ -125,14 +125,42 @@ Words (old name in brackets): **data set** (structure), **item** (item), **entry
 2. **A field is one of a handful of types:** text, long text, number (unit), yes/no, date or time, choice (one fixed list), **pick from another data set** (this is the link), signature or photo. No other types.
 3. **A form is made from a data set.** "New form for this data set" starts with its fields already on the page, and every field saves into the matching field of the set automatically (no "writes" setting to type). The author then reorders, resizes, marks required, sets limits and picks a style.
 4. **A link is a field of type "pick from another data set".** The admin chooses the other set, which of its fields to show in the picker, and which of its fields to copy into this form when one is picked (for example, pick a rack: copy its part, length and colour). That is the whole linking feature. Items of the picked set are stored by ID, so renaming a part never breaks old records.
-5. **A form saves into one data set.** If a form must save to two sets (a run and its racks) it is two forms or a table inside one; revisit only when a real form needs it.
+5. **A form can save into several data sets in one save (owner, 8 Dec 2026: the immediate need requires it).** The form has a main data set. Any field, section or table can choose "Saves into" another data set from a short list. One Save is all-or-nothing (the kernel already does this) and writes one entry per data set it touched, all carrying the same submission ID. A table or add-row section saves one entry per row into its own data set, each row carrying the ID of the main item. Example: a run sheet saves one run (Runs) and one entry per rack made (Racks, each pointing at the run). Linking sets to each other is only ever through "pick from another data set" fields, so there is one idea to learn.
 6. **Changing a process later is safe.** Adding a field: old entries simply have it blank. Renaming a field: the old name stays as an alias, so history still reads. Removing a field: it is hidden, never deleted. A choice list may add and retire values; old entries keep what they said. Nothing destroys data.
 7. **Lists can come from files.** The ERP feed already writes parts, lines, racks and operators as files. A data set can be marked "kept in a file, read only": forms can pick from it and copy from it, but never write it. This is how a form picks a rack or a part without anyone typing the list in.
 8. **Users and terminals are ordinary lists** (name, role, PIN hash; terminal, screen, keyboard mode, forms). The admin page and any program read the same files. Nothing in the health program today reads user data, so nothing has to change there for pages to read it.
 9. **Calculated values are menu picks, not formulas:** sum of, difference, count, in-range pass or fail. A general formula language is Later.
 
 Questions for the owner:
-1. Is "one form saves into one data set" acceptable to start?
+1. (Answered 8 Dec 2026: no. A form may save into several data sets in one save; see item 5.)
 2. Which templates do you actually need first: List, Records, Orders, or more?
 3. Which lists must come from the ERP feed (parts, lines, racks, operators)?
 4. Should an admin be able to rename or hide a field later without a developer? (assumed yes)
+
+## I. Predefined data sets (the data we already collect)
+
+These exist as soon as the platform is installed. Each has an owner (what writes it), a template, and whether forms may write to it. Admins can add fields to the writable ones; the read-only ones are fixed by the program that writes them. Names are suggestions.
+
+| Data set | Template | Written by | Forms may | What it holds (today's field names) | File today |
+|---|---|---|---|---|---|
+| **ERP racks** | Inventory (read only) | the tracker feed, every 10 seconds | pick, copy from | serial, part (number), length, colour, pieces, first scanned (at), location, tab (production, fg, unassigned, doomed), counted, doomed and reason, line, W/S and its status, reprint of, scanned | `GoalTracker\erp-feed.json` (`racks`); plus the ledger below |
+| **Rack ledger** | Inventory (read only) | the feed | nothing (kept so shipped racks still count) | serial, part, length, colour, pieces, first counted, reprint of, last seen | `GoalTracker\rack-ledger.json` |
+| **ERP profiles (parts)** | List (read only) | Make-ProfileList.ps1 / ERP snapshot | pick, copy from | part number, name, active, pieces per rack, lengths, colours | `GoalTracker\profile-list.json` |
+| **Profile settings** | List (admin writes through its page) | the profile settings page | pick, copy from | part, how colour is read (plain, black cap, bronze cap, solid black, solid bronze), W/S choice, base part, note, when | `GoalTracker\profile-settings.json` |
+| **W/S catalogue** | List (read only) | the W/S watcher | pick, copy from | part, kind (W/S, no W/S), type, status | `GoalTracker\ws-catalogue.json` |
+| **Scans** | Records (read only) | the scan copier | pick, copy from | scan ID, part, variant, time, scanner, operator comment, image file, TLS file | `terminal-data\Scanner` CSV pairs and PNG/TLS files |
+| **Scan measurements** | Records (read only) | the scan copier | pick, copy from | row ID, scan ID, part, tool (Dim01..), time, actual, nominal, delta, lower and upper limit, pass or fail, counted in stats | `terminal-data\Scanner` CSV |
+| **Needs (the plan)** | Orders | the needs form (a form) | write | priority, line, part, length, colour, days, material, CPVC, cap, cuts, into, strip, alias, cut-to length, target (goals); wanted and done come from racks | `GoalTracker\schedule.json`, `goals.json` (history in `schedule-history`) |
+| **Rack notes** | Records | the Goal Tracker (a form) | write | rack serial, operator, line, notes, exclude and reason, doom reprint link, time | `DataForms\data\rack-notes` |
+| **Part times (planned)** | List | Import-PartTimes.ps1 | pick, copy from | part, optional length, minutes per rack | `GoalTracker\part-times.json` |
+| **Lines** | List | admin form | write | line name, order, active | `DataForms\data\lines` |
+| **Users** | List | admin page | write | name, role, PIN hash, active | `DataForms\data\users` |
+| **Terminals and terminal groups** | List | the terminal itself and the admin page | write | terminal ID, name, screen, keyboard mode, form list, home form; group of terminals sharing a form list; the Needs Suite use per terminal | `DataForms\_terminals`, `data\terminal-groups`, `GoalTracker\needs-suite-terminals.json` |
+| **Sign-ins** | Records | the platform | none (log) | who, terminal, time | `DataForms\data\sign-ins` |
+| **Form submissions** | Records | any form | write | submission ID, form, who, terminal, time, values, the data sets it touched | `DataForms\data\submissions` |
+| **Reports** | read only outputs | the feed and report pages | none | week reports, comparison reports | `GoalTracker\week-reports`, `erp-feed.json` |
+
+Notes
+- "Read only" sets are what lets forms use ERP and scan data with no coding: a field of type "pick from ERP racks" can copy part, length and colour into the form.
+- Two sets are really one thing seen twice (Needs and goals; ERP racks and the ledger). They should be one set with a "counted" field each, decided before building.
+- Everything the platform itself keeps for health (checkpoints, changes, stats, clock) stays internal and is not shown as a data set.
