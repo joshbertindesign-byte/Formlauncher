@@ -191,6 +191,7 @@ const mkGoals = () => [].concat.apply([], D.goals.map(g => (g.per && g.per.lengt
 let GOALS = mkGoals();
 let T = D.totals, NOW = Date.now(), FRESH = (D.currentMinutes || 20) * 60000;
 const LS_KEY = 'fpt-notes', LS_Q = 'fpt-queue', LS_TERM = 'fpt-term', LS_SEQ = 'fpt-seq', LS_TAB = 'fpt-tab', LS_UNLOCK = 'fpt-unlock', LS_SCROLL = 'fpt-scroll';
+const capChip = x => x.cap ? ' <span class="chip cap" title="A white profile with a cap (profile settings)">' + esc(x.cap) + '</span>' : '';   // defined up here: the rack rows below use it while the page loads
 const lsGet = (k, d) => { try { return JSON.parse(store.getItem(k)) || d; } catch (_) { return d; } };
 const local = lsGet(LS_KEY, {});            // what this terminal typed: shown at once, until the feed has it
 const unlocked = lsGet(LS_UNLOCK, {});      // stale racks opened with Edit: serial -> time it locks again
@@ -471,7 +472,6 @@ function groupByLine(goals) {
 
 const LCOL = ['#4f6178', '#7c8a9b'];   // two quiet slate tones, alternating by line number
 const lineCol = ln => { const m = String(ln).match(/\d+/); return m ? LCOL[(+m[0] - 1) % 2] : '#a3adba'; };
-const capChip = x => x.cap ? ' <span class="chip cap" title="A white profile with a cap (profile settings)">' + esc(x.cap) + '</span>' : '';
 const matChips = x => capChip(x) + ' <span class="chip ' + (x.cpvc ? 'cpvc' : 'pvc') + '" title="' + (x.cpvc ? 'CPVC' : 'PVC (no CPVC box ticked)') + '">' + (x.cpvc ? 'CPVC' : 'PVC') + '</span>' + (x.material ? ' <span class="chip">' + esc(x.material) + '</span>' : '');
 function goalTile(g, big) {   // every goal is one tile of the same size: part, size/colour chips, count on one line, progress bar under it
   const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
