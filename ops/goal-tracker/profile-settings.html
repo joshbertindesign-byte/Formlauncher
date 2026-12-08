@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Profile settings</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box} html,body{height:100%} body{font:14px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1c2733;display:flex;flex-direction:column;overflow:hidden}
+  header{background:#1f4e79;color:#fff;padding:8px 16px;display:flex;gap:14px;align-items:center;flex:none}
+  header h1{font-size:17px;margin:0;font-weight:600} header .sp{flex:1} header .small{color:#d6e3f2}
+  button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #9fb0c3;background:#fff;cursor:pointer} header button{border-color:#fff3}
+  button.primary{background:#1f7a3d;border-color:#1f7a3d;color:#fff;font-weight:600} button:disabled{opacity:.45;cursor:default}
+  input,select{font:inherit;padding:5px 6px;border:1px solid #b6c1ce;border-radius:5px;background:#fff}
+  .small{font-size:12px;color:#52606f}
+  #status{flex:none;padding:0 16px} .status{padding:6px 10px;border-radius:6px;margin:8px 0 0;font-size:13px} .status.ok{background:#e6f4ea;color:#1e5c2e} .status.err{background:#fdecea;color:#8c1d18} .status.info{background:#e8f0fa;color:#1d3f66}
+  #setup{display:none;text-align:center;padding:40px}
+  #app{display:none;flex:1;min-height:0;grid-template-columns:minmax(320px,38%) 1fr;gap:12px;padding:10px 16px 12px}
+  .pane{background:#fff;border:1px solid #d5dce5;border-radius:8px;min-height:0;display:flex;flex-direction:column}
+  .filters{padding:8px;border-bottom:1px solid #e3e8ee;display:flex;gap:6px;flex-wrap:wrap;align-items:center} .filters input[type=search]{flex:1;min-width:120px}
+  #list{overflow:auto;flex:1;min-height:0}
+  .it{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:5px 10px;border-bottom:1px solid #eef1f5;cursor:pointer} .it:hover{background:#f3f8fd} .it.on{background:#dcebfa;border-left:4px solid #1f4e79;padding-left:6px}
+  .it b{font-weight:600} .it .nm{font-size:12px;color:#52606f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:1}
+  .tag{font-size:11px;border-radius:9px;padding:1px 7px;background:#eef1f5;color:#3d4c5e;white-space:nowrap;align-self:start} .tag.ok{background:#d9f0e0;color:#1e5c2e} .tag.sus{background:#fff0cc;color:#7a5200} .tag.off{background:#f1e6e6;color:#7a3b3b}
+  #card{padding:12px 16px;overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+  #card h2{margin:0;font-size:20px} .meta{font-size:12px;color:#52606f}
+  .assume{background:#f4f7fb;border:1px solid #dbe4ef;border-radius:6px;padding:6px 10px;font-size:13px}
+  .grp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px} .grp.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grp label{display:flex;gap:6px;align-items:flex-start;border:1px solid #d5dce5;border-radius:6px;padding:5px 8px;cursor:pointer;background:#fff} .grp label:hover{background:#f6f9fd} .grp label.sel{border-color:#1f4e79;background:#e6f0fb}
+  .grp label small{display:block;color:#52606f}
+  h3{margin:4px 0 2px;font-size:14px}
+  .sibs{display:flex;gap:6px;flex-wrap:wrap} .sibs button{padding:2px 8px;font-size:12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .push{margin-top:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:6px;border-top:1px solid #e3e8ee}
+</style></head>
+<body>
+<header><h1>Profile settings</h1><span class="small" id="folderName"></span><span class="sp"></span><span id="prog" class="small"></span><button id="btnFolder">Choose folder</button></header>
+<div id="status"></div>
+<div id="setup"><p><b>Choose the GoalTracker folder</b> (the same one the needs form uses). The settings are saved there as profile-settings.json.</p><button class="primary" id="btnSetup">Choose the GoalTracker folder</button></div>
+<div id="app">
+  <div class="pane">
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search part or name">
+      <select id="flt">
+        <option value="todo">Needs a decision (suspected cap / W/S)</option>
+        <option value="sus">Suspected black / bronze cap or solid colour</option>
+        <option value="ws">W/S related parts</option>
+        <option value="done">Already decided</option>
+        <option value="all">All profiles</option>
+      </select>
+      <label class="small"><input type="checkbox" id="act" checked> active in the ERP only</label>
+      <span class="small" id="cnt"></span>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div class="pane"><div id="card"></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const WS_TYPES = ['White W/S', 'Gray W/S', 'Black W/S'];
+// how a part's colour is READ. Nothing chosen = what the system assumes today (the ERP colour, exactly as the ERP says it).
+const COLOUR = [
+  ['', 'Keep what is assumed', 'The ERP colour is used as it is.'],
+  ['plain', 'Plain colour', 'The colour is what the ERP says. No cap.'],
+  ['blackcap', 'White profile + Black Cap', 'A white profile with a black cap. The part number may say BLK or BL.'],
+  ['bronzecap', 'White profile + Bronze Cap', 'A white profile with a bronze cap. The part number may say BRZ.'],
+  ['solidblack', 'Completely black', 'The whole profile is black (not a cap).'],
+  ['solidbronze', 'Completely bronze', 'The whole profile is bronze (not a cap).']
+];
+const WS = [
+  ['', 'Keep what is assumed', ''],
+  ['none', 'No W/S', 'This profile has no weatherstripping.'],
+  ['White W/S', 'White W/S', ''], ['Gray W/S', 'Gray W/S', ''], ['Black W/S', 'Black W/S', '']
+];
+const state = { dir: null, profiles: [], ws: {}, set: { version: 1, profiles: {} }, sel: null, draft: {}, todoOnly: true };
+
+const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),   // same store as the needs form: one folder choice for both
+  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
+  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
+async function readJson(dir, name) { try { const fh = await dir.getFileHandle(name); return JSON.parse(await (await fh.getFile()).text()); } catch (e) { return null; } }
+async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
+function status(kind, text) { $('status').innerHTML = text ? '<div class="status ' + kind + '">' + esc(text) + '</div>' : ''; }
+
+// ---- what the system assumes, and what looks like it needs a decision ----
+const SUS = /(^|[-\s_/])(BLK|BL|BLACK|BRZ|BRN|BRONZE|BC|BRC|BKC|BNZ|CAP)([-\s_/]|$)/i;
+const numKey = n => { const m = /^\d+/.exec(String(n).trim()); return m ? m[0] : String(n).trim().split(/[-\s]/)[0].toLowerCase(); };
+const wsInfo = p => state.ws[norm(p.number)] || null;
+function wsAssumed(p) { const w = wsInfo(p); if (!w) return 'nothing in the name says W/S'; if (w.kind === 'no-ws' || w.type === 'None') return 'the name says NO W/S'; if (w.kind === 'ws') return w.type && w.type !== 'None' ? 'the name says ' + w.type : 'the name says W/S (type not chosen yet)'; return 'nothing in the name says W/S'; }
+const colAssumed = p => (p.colours && p.colours.length ? p.colours.join(', ') : 'no colour set in the ERP') + ' (as the ERP says)';
+const saved = p => state.set.profiles[p.number];
+const isSus = p => SUS.test(p.number) || (p.colours || []).some(c => /black|bronze|blk|brz/i.test(c)) && !saved(p);
+const isWsRel = p => { const w = wsInfo(p); return !!(w && (w.kind === 'ws' || w.kind === 'no-ws')); };
+const decided = p => !!saved(p);
+function tagHtml(p) {
+  const s = saved(p), t = [];
+  if (s) t.push('<span class="tag ok">decided</span>'); else if (SUS.test(p.number)) t.push('<span class="tag sus">check cap</span>'); else if (isWsRel(p)) t.push('<span class="tag sus">check W/S</span>');
+  if (!p.active) t.push('<span class="tag off">not active</span>');
+  return t.join(' ');
+}
+function filtered() {
+  const q = $('q').value.trim().toLowerCase(), f = $('flt').value, act = $('act').checked;
+  return state.profiles.filter(p => {
+    if (act && !p.active) return false;
+    if (q && !(p.number + ' ' + p.name).toLowerCase().includes(q)) return false;
+    if (f === 'todo') return !decided(p) && (SUS.test(p.number) || isWsRel(p) || (p.colours || []).some(c => /black|bronze/i.test(c)));
+    if (f === 'sus') return !decided(p) && (SUS.test(p.number) || (p.colours || []).some(c => /black|bronze/i.test(c)));
+    if (f === 'ws') return isWsRel(p);
+    if (f === 'done') return decided(p);
+    return true;
+  });
+}
+function drawList() {
+  const L = filtered(); $('cnt').textContent = L.length + ' shown';
+  $('list').innerHTML = L.map(p => '<div class="it ' + (state.sel === p.number ? 'on' : '') + '" data-n="' + esc(p.number) + '"><b>' + esc(p.number) + '</b><span>' + tagHtml(p) + '</span><span class="nm">' + esc(p.name) + ((p.colours || []).length ? ' · ' + esc(p.colours.join(', ')) : '') + '</span></div>').join('') || '<div class="small" style="padding:14px">Nothing in this view.</div>';
+  const act = state.profiles.filter(p => p.active), done = act.filter(decided).length;
+  $('prog').textContent = done + ' of ' + act.length + ' active profiles decided';
+}
+function radios(name, opts, cur) {
+  return '<div class="grp ' + (opts.length === 5 ? '' : '') + '">' + opts.map(o => '<label class="' + (cur === o[0] ? 'sel' : '') + '"><input type="radio" name="' + name + '" value="' + esc(o[0]) + '"' + (cur === o[0] ? ' checked' : '') + '><span>' + esc(o[1]) + (o[2] ? '<small>' + esc(o[2]) + '</small>' : '') + '</span></label>').join('') + '</div>';
+}
+function drawCard() {
+  const p = state.profiles.find(x => x.number === state.sel); const c = $('card');
+  if (!p) { c.innerHTML = '<div class="small" style="padding:20px">Pick a profile on the left. Anything you do not decide stays exactly as the system assumes it today.</div>'; return; }
+  const d = state.draft, sibs = state.profiles.filter(x => x.number !== p.number && numKey(x.number) === numKey(p.number));
+  c.innerHTML = '<h2>' + esc(p.number) + ' <span class="small">' + esc(p.name) + '</span></h2>' +
+    '<div class="meta">' + (p.active ? 'Active in the ERP' : 'Not active in the ERP') + ' · lengths ' + esc((p.lengths || []).join(', ') || 'none') + ' · colours ' + esc((p.colours || []).join(', ') || 'none') + (p.pieces ? ' · ' + p.pieces + ' pieces per rack' : '') + '</div>' +
+    '<div class="assume"><b>Assumed today:</b> W/S: ' + esc(wsAssumed(p)) + '. Colour: ' + esc(colAssumed(p)) + '.</div>' +
+    (sibs.length ? '<div><h3>Same family (click to compare)</h3><div class="sibs">' + sibs.map(x => '<button type="button" data-n="' + esc(x.number) + '">' + esc(x.number) + ' <span class="small">' + esc((x.colours || []).join('/')) + '</span></button>').join('') + '</div></div>' : '') +
+    '<h3>How should the colour be read?</h3>' + radios('col', COLOUR, d.colourRead || '') +
+    '<div class="row" id="baseRow" style="display:' + (/cap$/.test(d.colourRead || '') ? 'flex' : 'none') + '"><span>The white profile it is a cap on</span><select id="base"><option value="">(same family, not named)</option>' + [p].concat(sibs).concat(state.profiles.filter(x => x.number !== p.number && numKey(x.number) !== numKey(p.number) && x.active && /^\d/.test(x.number)).slice(0, 0)).map(x => '<option' + (d.baseOf === x.number ? ' selected' : '') + '>' + esc(x.number) + '</option>').join('') + '</select></div>' +
+    '<h3>Weatherstripping (W/S)</h3>' + radios('ws', WS, d.ws || '') +
+    '<div class="row"><span>Note</span><input id="note" style="flex:1;min-width:200px" value="' + esc(d.note || '') + '" placeholder="anything the next person should know"></div>' +
+    '<div class="push"><button class="primary" id="btnSave">Save decision &amp; next</button><button id="btnSkip">Skip</button><button id="btnClear">Back to assumed</button><span class="small">' + (saved(p) ? 'Decided ' + esc(String(saved(p).at || '').replace('T', ' ').slice(0, 16)) : 'Not decided yet: nothing changes until you save.') + '</span></div>';
+}
+function select(n) { state.sel = n; const s = state.set.profiles[n] || {}; state.draft = { colourRead: s.colourRead || '', ws: s.ws || '', baseOf: s.baseOf || '', note: s.note || '' }; drawList(); drawCard(); const el = document.querySelector('.it.on'); if (el) el.scrollIntoView({ block: 'nearest' }); }
+function nextAfter(n) { const L = filtered().filter(p => !decided(p) || p.number === n), i = L.findIndex(p => p.number === n); const nx = L[i + 1] || L[0]; return nx && nx.number !== n ? nx.number : null; }
+
+async function persist() {
+  const dir = state.dir; if (dir.queryPermission && (await dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Saving was not allowed. Click Save again and allow editing.'); }
+  const old = await readJson(dir, 'profile-settings.json');
+  if (old) { const h = await dir.getDirectoryHandle('profile-settings-history', { create: true }); const t = new Date(), z = n => String(n).padStart(2, '0'); await writeText(h, 'profile-settings-' + t.getFullYear() + z(t.getMonth() + 1) + z(t.getDate()) + '-' + z(t.getHours()) + z(t.getMinutes()) + z(t.getSeconds()) + '.json', JSON.stringify(old)); }
+  state.set.saved = new Date().toISOString().slice(0, 19); state.set.version = 1;
+  await writeText(dir, 'profile-settings.json', JSON.stringify(state.set, null, 1) + '\n');
+  const back = await readJson(dir, 'profile-settings.json'); if (!back || Object.keys(back.profiles || {}).length !== Object.keys(state.set.profiles).length) throw new Error('The saved file did not read back correctly.');
+}
+document.addEventListener('click', async ev => {
+  const it = ev.target.closest('[data-n]'); if (it && (it.classList.contains('it') || it.tagName === 'BUTTON')) { select(it.dataset.n); return; }
+  const b = ev.target.closest('button'); if (!b) return;
+  const n = state.sel;
+  if (b.id === 'btnSkip') { const nx = nextAfter(n); if (nx) select(nx); }
+  else if (b.id === 'btnClear') { try { delete state.set.profiles[n]; await persist(); status('ok', n + ' is back to what the system assumes.'); select(n); } catch (e) { status('err', 'Not saved: ' + e.message); } }
+  else if (b.id === 'btnSave') {
+    const d = state.draft; d.note = $('note').value.trim(); d.baseOf = $('base') ? $('base').value : '';
+    try {
+      state.set.profiles[n] = { colourRead: d.colourRead || '', ws: d.ws || '', baseOf: /cap$/.test(d.colourRead || '') ? d.baseOf : '', note: d.note, at: new Date().toISOString().slice(0, 19) };
+      await persist(); const nx = nextAfter(n); status('ok', 'Saved ' + n + ' at ' + new Date().toLocaleTimeString() + '. The previous file is in profile-settings-history.');
+      if (nx) select(nx); else { drawList(); drawCard(); }
+    } catch (e) { delete state.set.profiles[n]; status('err', 'Not saved: ' + e.message); }
+  }
+});
+document.addEventListener('change', ev => {
+  const t = ev.target; if (t.name === 'col') { state.draft.colourRead = t.value; drawCard(); } else if (t.name === 'ws') { state.draft.ws = t.value; drawCard(); }
+  else if (t.id === 'flt' || t.id === 'act') drawList();
+});
+$('q').addEventListener('input', drawList);
+
+async function useFolder(dir) {
+  state.dir = dir; $('folderName').textContent = 'Folder: ' + dir.name; $('setup').style.display = 'none';
+  const pl = await readJson(dir, 'profile-list.json'); const cat = await readJson(dir, 'ws-catalogue.json'), set = await readJson(dir, 'profile-settings.json');
+  if (!pl || !pl.profiles) { status('err', 'profile-list.json was not found in this folder. Run Make-ProfileList.ps1 on the host, then reload.'); $('app').style.display = 'none'; return; }
+  state.profiles = pl.profiles.slice().sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+  state.ws = {}; if (cat && Array.isArray(cat.parts)) cat.parts.forEach(p => { if (p.status !== 'rejected' && p.kind !== 'item') state.ws[norm(p.part)] = p; });
+  state.set = set && set.profiles ? set : { version: 1, profiles: {} };
+  $('app').style.display = 'grid'; status('info', 'Loaded ' + state.profiles.length + ' ERP profiles (' + Object.keys(state.set.profiles).length + ' already decided). Anything you do not decide stays exactly as the system assumes it today.');
+  drawList(); const first = filtered()[0]; if (first) select(first.number); else drawCard();
+}
+async function pickFolder() { try { const dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', dir); await useFolder(dir); } catch (e) { if (e.name !== 'AbortError') status('err', 'Could not open the folder: ' + e.message); } }
+$('btnSetup').onclick = pickFolder; $('btnFolder').onclick = pickFolder;
+(async () => {
+  if (!window.showDirectoryPicker) { status('err', 'This browser cannot save to a folder. Open this page in Microsoft Edge or Chrome.'); return; }
+  try { const h = await idb.get('dir'); if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted') { await useFolder(h); return; }
+    if (h) { $('setup').style.display = 'block'; $('btnSetup').textContent = 'Reconnect the GoalTracker folder (' + h.name + ')'; $('btnSetup').onclick = async () => { try { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') await useFolder(h); else pickFolder(); } catch (e) { pickFolder(); } }; return; }
+  } catch (e) { /* first-time screen */ }
+  $('setup').style.display = 'block';
+})();
+</script>
+</body></html>
