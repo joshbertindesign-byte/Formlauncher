@@ -220,8 +220,9 @@ function hourlyView(sh) {
     ['color', 'gauge'].map(k => '<span>' + k[0].toUpperCase() + k.slice(1) + '</span><span class="seg"><button data-ck="' + d.letter + '|' + k + '" data-v="OK" class="' + (r[k] === 'OK' ? 'on' : '') + '">OK</button><button data-ck="' + d.letter + '|' + k + '" data-v="Fail" class="bad ' + (r[k] === 'Fail' ? 'on' : '') + '">Fail</button></span>').join('') +
     '<span>Length (in)</span><span class="row"><input type="number" step="0.01" data-len="' + d.letter + '" value="' + esc(r.length) + '"><span class="small">order: ' + esc(d.length) + '</span></span>' +
     r.weights.map((w, wi) => { const m = weightIssue(d, w, state.raw, state.cfg); return '<span>Weight lb/ft' + (r.weights.length > 1 ? ' ' + (wi + 1) : '') + '</span><span class="row"><input type="number" step="0.001" data-w="' + d.letter + '|' + wi + '" value="' + esc(w) + '" class="' + (m ? 'out' : '') + '"> ' + (m ? '<b style="color:#b3261e">' + esc(m) + '</b>' : '') + '</span>'; }).join('') + '</div>') + '</div>';
+  const claimHtml = claimCard(sh, run);
   const recent = [].concat.apply([], dies.map(x => racks[x.letter].list.map(q => ({ d: x.letter, r: q })))).sort((a, b) => ms(b.r.at) - ms(a.r.at)).slice(0, 3).map(x => x.d + ' #' + x.r.serial + ' ' + String(x.r.at).slice(11, 16)).join(' · ') || 'none yet';
-  $('main').innerHTML = '<div class="panel row"><b>' + esc(sh.crew) + ' · ' + esc(state.line) + '</b><span>' + esc(who ? who.name : sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</span><span style="flex:1"></span><button id="btnChange">Changeover</button><button class="warn" id="btnEnd">End shift</button></div>' +
+  $('main').innerHTML = '<div class="panel row"><b>' + esc(sh.crew) + ' · ' + esc(state.line) + '</b><span>' + esc(who ? who.name : sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</span><span style="flex:1"></span><button id="btnChange">Changeover</button><button class="warn" id="btnEnd">End shift</button></div>' + claimHtml +
     '<div class="panel" style="display:flex;flex-direction:column;gap:8px"><div class="row"><button id="hPrev">&lsaquo;</button><b style="font-size:19px;min-width:96px;text-align:center">Hour ' + esc(label(hr)) + (hr === nowH ? ' (now)' : '') + '</b><button id="hNext">&rsaquo;</button><div class="dtabs">' + tabs + '</div></div>' + card +
     (needSup ? '<div class="card"><b>Out of range:</b> ' + esc(bad.join(', ')) + '. Supervisor ID <input id="sup" value="' + esc(D.sup || '') + '" style="width:130px"> PIN <input id="supin" type="password" value="' + esc(D.supin || '') + '" style="width:100px"> <b id="supstat"></b></div>' : '') +
     '<div class="row"><button class="primary big" id="btnHour"' + (canSave ? '' : ' disabled') + '>Save hour ' + esc(label(hr)) + (dies.length > 1 ? ' (all dies)' : '') + '</button><span class="small">Racks made: ' + esc(recent) + '</span></div>' +
@@ -238,6 +239,59 @@ function changeView(sh) {
   const run = currentRun(state.entries, sh.shiftId), D = state.draft, runs = runsOf(state.needs, state.line); D.leftc = D.leftc || {}; D.npri = D.npri != null ? D.npri : (runs[0] ? runs[0].pri : null);
   $('main').innerHTML = '<div class="panel"><h2>Changeover: finishing ' + esc(run.dies.map(d => d.number).join(' + ')) + '</h2><div class="small">Count the parts on the unfinished racks. They are kept as a partial rack so they are not lost.</div><div class="dies" style="margin-top:6px">' + run.dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><label>Pieces left <input type="number" min="0" step="1" data-lc="' + d.letter + '" value="' + esc(D.leftc[d.letter] != null ? D.leftc[d.letter] : '') + '"></label></div>').join('') + '</div></div>' +
     '<div class="panel row"><label>New order <select id="npri">' + runs.map(r => '<option value="' + r.pri + '"' + (r.pri === D.npri ? ' selected' : '') + '>' + r.pri + ': ' + esc(r.dies.map(d => d.number).join(' + ')) + '</option>').join('') + '</select></label><button class="primary" id="btnChGo">Change over</button><button id="btnBack">Back</button></div>';
+}
+
+// ---------------- unclaimed racks: racks that look like this line's but have no line recorded yet ----------------
+// A claim is written to the Goal Tracker's rack notes (DataForms\data\rack-notes) in the same format as typing Operator and Line there,
+// and also as a rack-claim entry in the shift data. "Not mine" is a rack-dismiss entry, so no terminal asks again.
+const RN = { h: null, notes: {}, at: 0, busy: false };
+async function idbFrom(name, store, key) {   // reads another page's stored folder handle without creating or changing anything
+  try { if (indexedDB.databases) { const l = await indexedDB.databases(); if (!l.some(x => x.name === name)) return null; } const db = await new Promise((ok, no) => { const q = indexedDB.open(name, 1); q.onupgradeneeded = () => { try { q.result.createObjectStore(store); } catch (_) { } }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+    if (!db.objectStoreNames.contains(store)) return null; return await new Promise(ok => { const r = db.transaction(store).objectStore(store).get(key); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (_) { return null; }
+}
+async function rackDir(askUser) {   // the folder holding data\rack-notes: the Goal Tracker's, else one chosen here
+  let h = RN.h || await idbFrom('fp-enter-needs', 'h', 'forms') || await idbFrom('fpt-tracker', 'kv', 'root');
+  const ok = async hh => { try { return (await hh.queryPermission({ mode: 'readwrite' })) === 'granted'; } catch (_) { return false; } };
+  if (h && !(await ok(h)) && askUser) { try { await h.requestPermission({ mode: 'readwrite' }); } catch (_) { } }
+  if (!h || !(await ok(h))) { if (!askUser) return null; h = await window.showDirectoryPicker({ id: 'fp-dataforms', mode: 'readwrite' }); await idb.set('forms', h); }
+  try { await (await h.getDirectoryHandle('data')).getDirectoryHandle('rack-notes'); } catch (_) { if (askUser) throw new Error('That folder has no data\\rack-notes. Choose the DataForms folder.'); return null; }
+  RN.h = h; return h;
+}
+async function loadRackNotes() {   // latest typed Operator / Line / Notes per rack, last 8 days
+  RN.at = Date.now(); const h = await rackDir(false); if (!h) { RN.notes = {}; return false; }
+  const out = {}; try { const base = await (await h.getDirectoryHandle('data')).getDirectoryHandle('rack-notes'), cut = new Date(Date.now() - 8 * 86400000).toISOString().slice(0, 10);
+    for await (const [dn, dh] of base.entries()) { if (dh.kind !== 'directory' || dn < cut) continue; for await (const [fn, fh] of dh.entries()) { if (fh.kind !== 'file' || !/\.jsonl$/.test(fn)) continue; (await (await fh.getFile()).text()).split('\n').forEach(l => { if (!l.trim()) return; try { const e = JSON.parse(l); if (e.entry !== 'rack-notes.note' || !e.item) return; const p = out[e.item.id]; if (!p || e.writtenAt >= p.at) out[e.item.id] = { at: e.writtenAt, operator: (e.values || {}).operator || '', line: (e.values || {}).line || '', notes: (e.values || {}).notes || '' }; } catch (_) { } }); } } } catch (_) { }
+  RN.notes = out; return true;
+}
+function unclaimedRacks(sh, run) {
+  const handled = new Set(state.entries.filter(e => e.t === 'rack-claim' || e.t === 'rack-dismiss').map(e => e.serial)), keys = run.dies.map(d => d.key);
+  return ((state.feed && state.feed.racks) || []).filter(r => r.counted && !r.doomed && !handled.has(r.serial) && !(RN.notes[r.serial] && RN.notes[r.serial].line) && ms(r.at) >= ms(run.at) && keys.includes(keyOf({ number: r.number, length: r.length, colour: r.colour })))
+    .sort((a, b) => ms(b.at) - ms(a.at));
+}
+function claimCard(sh, run) {
+  if (!RN.busy && Date.now() - RN.at > 60000) { RN.busy = true; loadRackNotes().then(() => { RN.busy = false; const a = document.activeElement; if (state.tab === 'floor' && state.screen === 'line' && !state.view && !(a && /INPUT|SELECT/.test(a.tagName))) draw(); }); }
+  const un = unclaimedRacks(sh, run); if (!un.length) return '';
+  return '<div class="card claim"><b>' + un.length + ' rack' + (un.length > 1 ? 's look' : ' looks') + ' like ' + esc(state.line) + ' and ' + (un.length > 1 ? 'have' : 'has') + ' no line recorded. Yours?</b>' +
+    un.slice(0, 3).map(r => '<div class="row" style="margin-top:4px"><span>#' + esc(r.serial) + ' ' + esc(r.number) + ' ' + esc(r.length) + ' · ' + esc(String(r.at).slice(11, 16)) + '</span><button class="primary" data-claim="' + esc(r.serial) + '">Mine</button><button data-dismiss="' + esc(r.serial) + '">Not mine</button></div>').join('') +
+    (un.length > 3 ? '<div class="row" style="margin-top:4px"><span class="small">+ ' + (un.length - 3) + ' more</span></div>' : '') + (un.length > 1 ? '<div class="row" style="margin-top:4px"><button class="primary" data-claim="*">All mine</button><button data-dismiss="*">None are mine</button></div>' : '') + '</div>';
+}
+async function writeRackNote(h, serial, values) {   // same entry the Goal Tracker writes when someone types Operator and Line
+  const now = new Date(), y = now.getFullYear(), mo = pad(now.getMonth() + 1), d = pad(now.getDate()), seq = (+localStorage.getItem('fps-seq') || 0) + 1; localStorage.setItem('fps-seq', seq);
+  const entryId = TERM + '-' + y + mo + d + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '-c' + String(seq).padStart(4, '0');
+  const obj = { v: 6, entryId, entry: 'rack-notes.note', item: { structure: 'rack-notes', id: serial }, refs: {}, form: { id: 'goal-tracker', version: null }, writtenAt: now.toISOString(), terminalId: TERM, userId: null, corrects: null, submissionId: 'S-' + entryId, commit: true, values };
+  const dir = await (await (await h.getDirectoryHandle('data')).getDirectoryHandle('rack-notes', { create: true })).getDirectoryHandle(y + '-' + mo + '-' + d, { create: true });
+  const fh = await dir.getFileHandle(TERM + '.jsonl', { create: true }), size = (await fh.getFile()).size, w = await fh.createWritable({ keepExistingData: true }); await w.seek(size); await w.write(JSON.stringify(obj) + '\n'); await w.close();
+  RN.notes[serial] = { at: obj.writtenAt, operator: values.operator, line: values.line, notes: values.notes };
+}
+async function doClaim(which, claim) {
+  await ensureWrite(); const sh = openShift(state.entries, state.line), run = sh && currentRun(state.entries, sh.shiftId); if (!sh) return;
+  const list = unclaimedRacks(sh, run).filter(r => which === '*' || r.serial === which); if (!list.length) { draw(); return; }
+  let h = null; if (claim) h = await rackDir(true);
+  for (const r of list) {
+    if (claim) { const prior = RN.notes[r.serial] || {}; await writeRackNote(h, r.serial, { operator: sh.operatorName, line: state.line, notes: prior.notes || '' }); }
+    await appendEntry({ t: claim ? 'rack-claim' : 'rack-dismiss', serial: r.serial, line: state.line, shiftId: sh.shiftId, runId: run.runId, operatorId: sh.operatorId, operatorName: sh.operatorName });
+  }
+  say('ok', claim ? list.length + ' rack' + (list.length > 1 ? 's' : '') + ' recorded on ' + state.line + ' for ' + sh.operatorName + '.' : 'Left alone.'); draw();
 }
 
 // ---------------- report ----------------
@@ -338,6 +392,8 @@ document.addEventListener('click', async ev => {
     if (b.id === 'btnWl') { const p = $('wpart').value; if ($('wmin').value === '' && $('wmax').value === '') delete state.cfg.weightLimits[norm(p)]; else state.cfg.weightLimits[norm(p)] = { min: $('wmin').value, max: $('wmax').value, part: p }; draw(); return; }
     if (b.id === 'btnSaveSet') { await saveJson('config.json', { version: 1, saved: isoLocal(new Date()), shifts: state.cfg.shifts, weightLimits: state.cfg.weightLimits, nominals: state.cfg.nominals || {}, activeLines: state.cfg.activeLines }); applyLines(); say('ok', 'Settings saved.'); return; }
     if (b.id === 'btnNom') { const p = $('npart').value; state.cfg.nominals = state.cfg.nominals || {}; if ($('nval').value === '') delete state.cfg.nominals[norm(p)]; else state.cfg.nominals[norm(p)] = +$('nval').value; draw(); return; }
+    if (b.dataset.claim) { await doClaim(b.dataset.claim, true); return; }
+    if (b.dataset.dismiss) { await doClaim(b.dataset.dismiss, false); return; }
     if (b.id === 'btnFs') { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); return; }
     if (b.id === 'btnLines') { state.screen = 'cover'; state.view = null; state.from = null; state.draft = {}; draw(); return; }
     if (b.dataset.startline) { goLine(b.dataset.startline, null, 'cover'); return; }
