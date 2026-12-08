@@ -187,8 +187,8 @@ LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse 
 WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since";
         static readonly Regex ReprintWhy = new Regex("part|label|print|form|wrong|incorrect|reprint|re-print|twice|duplicate|error|mislabel|colou?r|replac", RegexOptions.IgnoreCase);
         static readonly Regex ReprintSure = new Regex("reprint|re-print|replac", RegexOptions.IgnoreCase);
-        // the agreed wording on a doomed label: "reprint for 188936" (the serial of the replacement rack); that names the pair outright
-        static readonly Regex ReprintNamed = new Regex(@"re-?print(?:ed)?\s*(?:for|as|by|with|is|to)?\s*[:#-]?\s*#?\s*(\d{5,7})", RegexOptions.IgnoreCase);
+        // a doomed rack's note that holds the serial of a valid counted rack (5 to 7 digits, with or without #, any wording) names the pair outright: "reprint for 188936", "188936", "see #188936"
+        static readonly Regex ReprintNamed = new Regex(@"(?<!\d)#?(\d{5,7})(?!\d)", RegexOptions.IgnoreCase);
         static readonly Regex ReprintColour = new Regex("colou?r", RegexOptions.IgnoreCase);
         static readonly Regex ReprintPart = new Regex("part|wrong|incorrect|colou?r", RegexOptions.IgnoreCase);
         static DataTable DoomCache; static DateTime DoomCacheAt = DateTime.MinValue;
@@ -237,8 +237,12 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                 string chosen; if (RepChoice.TryGetValue(dsn, out chosen) && chosen == "none") continue;   // the operator said this doomed rack was not replaced by a reprint
                 Rack manual = racks.FirstOrDefault(n => !used.Contains(n.Serial) && n.Counted && RepChoice.TryGetValue(n.Serial, out chosen) && chosen == dsn);
                 List<Rack> cands = new List<Rack>(); Rack best = manual; string state = manual != null ? "confirmed" : "suggest";
-                Rack named = null; Match nm = ReprintNamed.Match(reason);
-                if (manual == null && nm.Success) named = racks.FirstOrDefault(n => n.Serial == nm.Groups[1].Value && n.Counted && !n.Doomed && !used.Contains(n.Serial) && n.Serial != dsn && !RepChoice.ContainsKey(n.Serial));
+                Rack named = null;
+                if (manual == null) foreach (Match nm in ReprintNamed.Matches(reason))   // the first number in the note that is a valid replacement rack (counted, not doomed, not already paired, not this rack)
+                {
+                    named = racks.FirstOrDefault(n => n.Serial == nm.Groups[1].Value && n.Counted && !n.Doomed && !used.Contains(n.Serial) && n.Serial != dsn && !RepChoice.ContainsKey(n.Serial));
+                    if (named != null) break;
+                }
                 if (named != null) { best = named; cands = new List<Rack> { named }; state = "auto"; }
                 else if (manual == null)
                 {
