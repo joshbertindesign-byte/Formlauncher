@@ -26,13 +26,22 @@ if not errorlevel 1 goto readok
 rem An administrator window does not carry the sign-in used in a normal window (system error 5), so sign in to the host here.
 echo The host refused the administrator window ^(system error 5^). Sign in to it for this one step.
 set /p ACC=Account that opens the host's shared folder, as HOST\name or name: 
+set TRIES=0
+:again
+set /a TRIES+=1
+echo Type the password and press Enter. Nothing shows while you type: that is normal.
 net use \\%HOST%\IPC$ /user:%ACC% *
-if errorlevel 1 (
-  echo.
-  echo Could not sign in to %HOST%. Check the account and password, and that the host is on the network.
+if not errorlevel 1 goto signedin
+echo.
+echo That did not work ^(wrong account or password, or the host is not reachable^).
+if %TRIES% GEQ 3 (
+  echo Giving up after 3 tries.
   pause
   exit /b 1
 )
+echo Try again.
+goto again
+:signedin
 set SIGNEDIN=1
 
 :readok
