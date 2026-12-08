@@ -51,6 +51,18 @@ const FPT = (function () {
   function animateBars() { setTimeout(() => document.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w + '%'), 120); }
   return { fmt, esc, swatch, sw, cls, label, header, soft, animateBars };
 })();
+// full screen button on every tracker page (Goal Tracker, Weekly Schedule): small, bottom left, press again (or Esc) to leave
+(function () {
+  try {
+    if (!document.documentElement.requestFullscreen) return;
+    const b = document.createElement('button'); b.id = 'fsBtn'; b.textContent = '⛶'; b.title = 'Full screen';
+    b.style.cssText = 'position:fixed;bottom:4px;left:4px;z-index:99999;opacity:.35;border:0;border-radius:8px;background:rgba(11,34,58,.85);color:#fff;font:16px/1 Segoe UI,Arial,sans-serif;padding:6px 9px;cursor:pointer';
+    b.onmouseenter = () => b.style.opacity = 1; b.onmouseleave = () => b.style.opacity = .35;
+    b.onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { }); };
+    const pr = document.createElement('style'); pr.textContent = '@media print{#fsBtn{display:none}}'; document.head.appendChild(pr);
+    document.body.appendChild(b);
+  } catch (_) { }
+})();
 // a terminal set up through the Needs Suite (needs-suite.html) gets small tabs in the top corner: one per use it was set up for, and a reset
 (function () {
   try {

@@ -39,7 +39,7 @@
 <header><h1>Shift sheet</h1><span class="small" id="term"></span>
   <button id="btnLines" style="display:none">&lsaquo; All lines</button><b id="lineName"></b>
   <button id="tFloor" class="on">Floor</button><button id="tReport">Report</button><button id="tPeople">People</button><button id="tSet">Settings</button>
-  <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFolder">Choose folder</button></header>
+  <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFs" title="Full screen">&#9974; Full screen</button><button id="btnFolder">Choose folder</button></header>
 <div id="msg"></div>
 <main id="main"><div class="panel">Opening&hellip;</div></main>
 <div id="pad"><button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="back">&#9003;</button><button data-k="clear">Clear</button><button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k=".">.</button><button data-k="next" class="primary">Next</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="0">0</button><button data-k="done" class="primary">Done</button></div>
@@ -135,8 +135,10 @@ async function loadEntries() {
   const out = []; try { const d = await sdir(false); for await (const [n, h] of d.entries()) { if (h.kind !== 'file' || !/\.jsonl$/.test(n)) continue; const t = await (await h.getFile()).text(); t.split('\n').forEach(l => { if (!l.trim()) return; try { out.push(JSON.parse(l)); } catch (_) { } }); } } catch (e) { }
   state.entries = out;
 }
+// line limiter: with activeLines set in config, only those lines are shown and can be started (the rest are ignored here)
+function applyLines() { const al = state.cfg && state.cfg.activeLines; state.lines = Array.isArray(al) ? (state.allLines || []).filter(l => al.includes(l)) : (state.allLines || []).slice(); }
 async function loadPeople() {   // badge IDs and settings are read again from the share, so a person added on the host works on a terminal without reopening the page
-  try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {}, nominals: {} }, c2); const r2 = await readJson(state.dir, 'profile-weights.json'); if (r2 && r2.plants) state.raw = r2; } catch (e) { }
+  try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {}, nominals: {} }, c2); const r2 = await readJson(state.dir, 'profile-weights.json'); if (r2 && r2.plants) state.raw = r2; applyLines(); } catch (e) { }
 }
 async function loadAll() {
   const dir = state.dir; const sc = await readJson(dir, 'schedule.json'); state.needs = (sc && sc.needs) || [];
@@ -145,7 +147,7 @@ async function loadAll() {
   state.ops = o2 && o2.operators ? o2 : { operators: {} }; state.cfg = c2 && c2.shifts ? Object.assign({ weightLimits: {}, nominals: {} }, c2) : { shifts: DEFAULT_SHIFTS, weightLimits: {}, nominals: {} };
   state.raw = await readJson(dir, 'profile-weights.json');
   await loadEntries();
-  state.lines = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  state.allLines = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); applyLines();
   if (!state.lines.includes(state.line)) state.line = state.lines.includes(localStorage.getItem('fps-line')) ? localStorage.getItem('fps-line') : (state.lines[0] || '');
   $('stamp').textContent = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : '';
 }
@@ -154,7 +156,7 @@ const opOf = id => { const o = state.ops.operators[String(id).trim()]; return o 
 // ---------------- floor ----------------
 function goLine(line, view, from) { state.line = line; try { localStorage.setItem('fps-line', line); } catch (_) { } state.screen = 'line'; state.view = view || null; state.from = from || null; state.draft = {}; state.carry = {}; state.tab = 'floor'; draw(); }
 function coverView() {
-  if (!state.lines.length) { $('main').innerHTML = '<div class="panel">No lines in the needs yet. Enter needs first.</div>'; return; }
+  if (!state.lines.length) { $('main').innerHTML = '<div class="panel">' + (state.allLines && state.allLines.length ? 'No lines are switched on for the shift sheet. Choose them under Settings, Lines.' : 'No lines in the needs yet. Enter needs first.') + '</div>'; return; }
   const cards = state.lines.map(line => {
     const sh = openShift(state.entries, line), L = esc(line);
     if (!sh) {
@@ -265,7 +267,9 @@ function peopleView() {
 }
 function settingsView() {
   const c = state.cfg, parts = Array.from(new Set(state.needs.map(n => n.number))).sort();
-  $('main').innerHTML = '<div class="panel"><h2>Shifts</h2><div class="small">Shifts are data: change a name or time here and the sheets follow.</div>' + c.shifts.map((s, i) => '<div class="row" style="margin-top:4px"><input data-sn="' + i + '" value="' + esc(s.name) + '" style="width:120px"><input type="time" data-ss="' + i + '" value="' + esc(s.start) + '"> to <input type="time" data-se="' + i + '" value="' + esc(s.end) + '"><button data-delsh="' + i + '">Remove</button></div>').join('') + '<div class="row" style="margin-top:6px"><button id="btnAddShift">Add a shift</button></div></div>' +
+  const al = Array.isArray(c.activeLines) ? c.activeLines : null;
+  $('main').innerHTML = '<div class="panel"><h2>Lines being tested</h2><div class="small">Only ticked lines appear on the cover page and can be started. Lines left unticked are ignored by this sheet.</div><div class="row" style="margin-top:4px">' + (state.allLines || []).map(l => '<label><input type="checkbox" data-al="' + esc(l) + '"' + (!al || al.includes(l) ? ' checked' : '') + ' style="min-height:24px;width:24px"> ' + esc(l) + '</label>').join('') + '</div></div>' +
+    '<div class="panel"><h2>Shifts</h2><div class="small">Shifts are data: change a name or time here and the sheets follow.</div>' + c.shifts.map((s, i) => '<div class="row" style="margin-top:4px"><input data-sn="' + i + '" value="' + esc(s.name) + '" style="width:120px"><input type="time" data-ss="' + i + '" value="' + esc(s.start) + '"> to <input type="time" data-se="' + i + '" value="' + esc(s.end) + '"><button data-delsh="' + i + '">Remove</button></div>').join('') + '<div class="row" style="margin-top:6px"><button id="btnAddShift">Add a shift</button></div></div>' +
     '<div class="panel"><h2>Nominal weight per foot</h2><div class="small">Nominals come from the AAMA list (profile-weights.json). A value set here wins. Allowed range is the nominal plus or minus 10%.</div><div class="row" style="margin-top:4px"><select id="npart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="nval" type="number" step="0.0001" placeholder="lb/ft" style="width:110px"><button id="btnNom">Set</button></div>' +
     '<div class="small" style="margin-top:4px">' + (parts.map(p => { const d = { number: p }, n = nominalFor(d, state.raw, state.cfg); return esc(p) + ': ' + (n ? n.lbft + ' (' + esc(n.src) + ')' : '<b>none</b>'); }).join(' · ') || 'No parts') + '</div></div>' +
     '<div class="panel"><h2>Weight limits per piece (by hand)</h2><div class="small">Limits set here replace the plus or minus 10% for that part.</div><div class="row" style="margin-top:4px"><select id="wpart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="wmin" type="number" step="0.001" placeholder="min" style="width:100px"><input id="wmax" type="number" step="0.001" placeholder="max" style="width:100px"><button id="btnWl">Set</button></div>' +
@@ -301,8 +305,9 @@ document.addEventListener('click', async ev => {
     if (b.id === 'btnAddShift') { state.cfg.shifts.push({ name: 'New shift', start: '06:00', end: '14:00' }); draw(); return; }
     if (b.dataset.delsh) { state.cfg.shifts.splice(+b.dataset.delsh, 1); if (!state.cfg.shifts.length) state.cfg.shifts = DEFAULT_SHIFTS.slice(); draw(); return; }
     if (b.id === 'btnWl') { const p = $('wpart').value; if ($('wmin').value === '' && $('wmax').value === '') delete state.cfg.weightLimits[norm(p)]; else state.cfg.weightLimits[norm(p)] = { min: $('wmin').value, max: $('wmax').value, part: p }; draw(); return; }
-    if (b.id === 'btnSaveSet') { await saveJson('config.json', { version: 1, saved: isoLocal(new Date()), shifts: state.cfg.shifts, weightLimits: state.cfg.weightLimits, nominals: state.cfg.nominals || {} }); say('ok', 'Settings saved.'); return; }
+    if (b.id === 'btnSaveSet') { await saveJson('config.json', { version: 1, saved: isoLocal(new Date()), shifts: state.cfg.shifts, weightLimits: state.cfg.weightLimits, nominals: state.cfg.nominals || {}, activeLines: state.cfg.activeLines }); applyLines(); say('ok', 'Settings saved.'); return; }
     if (b.id === 'btnNom') { const p = $('npart').value; state.cfg.nominals = state.cfg.nominals || {}; if ($('nval').value === '') delete state.cfg.nominals[norm(p)]; else state.cfg.nominals[norm(p)] = +$('nval').value; draw(); return; }
+    if (b.id === 'btnFs') { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); return; }
     if (b.id === 'btnLines') { state.screen = 'cover'; state.view = null; state.from = null; state.draft = {}; draw(); return; }
     if (b.dataset.startline) { goLine(b.dataset.startline, null, 'cover'); return; }
     if (b.dataset.openline) { goLine(b.dataset.openline, null, 'cover'); return; }
@@ -320,7 +325,8 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   const t = ev.target, D = state.draft;
-  if (t.id === 'rline') { state.line = t.value; localStorage.setItem('fps-line', t.value); state.draft = {}; draw(); }
+  if (t.dataset.al) { const on = Array.from(document.querySelectorAll('[data-al]')).filter(x => x.checked).map(x => x.dataset.al); state.cfg.activeLines = on.length === (state.allLines || []).length ? undefined : on; }
+  else if (t.id === 'rline') { state.line = t.value; localStorage.setItem('fps-line', t.value); state.draft = {}; draw(); }
   else if (t.id === 'crew') D.crew = t.value; else if (t.id === 'pri') { D.pri = +t.value; state.carry = {}; draw(); } else if (t.id === 'cal') { D.cal = t.value; setStart(); } else if (t.id === 'cale') D.cale = t.value;
   else if (t.dataset.w) { keepFocus(draw); } else if (t.id === 'hour') { D.hour = +t.value; D.rows = null; draw(); } else if (t.id === 'npri') D.npri = +t.value; else if (t.id === 'rep') { D.rep = t.value; draw(); }
 });
@@ -341,7 +347,7 @@ $('pad').addEventListener('click', e => {
 if (typeof MutationObserver !== 'undefined') new MutationObserver(padify).observe($('main'), { childList: true });
 async function ensureWrite() { if (!state.dir) throw new Error('Choose the GoalTracker folder first.'); if (state.dir.queryPermission && (await state.dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await state.dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Saving was not allowed. Press the button again and allow editing.'); } }
 async function doStart() {
-  await ensureWrite(); await loadEntries(); const D = state.draft, runs = runsOf(state.needs, state.line), run = runs.find(r => r.pri === D.pri) || runs[0], who = opOf(D.badge || '');
+  await ensureWrite(); await loadEntries(); if (!state.lines.includes(state.line)) { say('err', 'This line is not switched on for the shift sheet.'); return; } const D = state.draft, runs = runsOf(state.needs, state.line), run = runs.find(r => r.pri === D.pri) || runs[0], who = opOf(D.badge || '');
   if (openShift(state.entries, state.line)) { say('err', 'A shift is already open on this line. End it first.'); draw(); return; }
   const prev = pendingCarry(state.entries, state.line), plan = carryPlan(prev, run.dies), id = TERM + '-' + Date.now().toString(36), now = isoLocal(new Date());
   const carry = []; for (const c of plan) { const use = c.fits && state.carry[c.key] === 'adopt' ? 'adopt' : 'orphan'; carry.push({ key: c.key, die: c.die, pieces: c.pieces, use }); if (use === 'orphan') await appendEntry({ t: 'partial', id: id + '-p-' + c.key, line: state.line, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, why: c.fits ? 'operator did not take the parts left by the last shift' : 'the order changed', fromShift: prev.shiftId, shiftId: id, at: now }); }
