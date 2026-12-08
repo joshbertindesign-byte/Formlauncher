@@ -264,7 +264,7 @@ async function loadRackNotes() {   // latest typed Operator / Line / Notes per r
   RN.notes = out; return true;
 }
 function unclaimedRacks(sh, run) {
-  const handled = new Set(state.entries.filter(e => e.t === 'rack-claim' || e.t === 'rack-dismiss').map(e => e.serial)), keys = run.dies.map(d => d.key);
+  const handled = new Set(state.entries.filter(e => e.t === 'rack-claim' || (e.t === 'rack-dismiss' && e.line === sh.line)).map(e => e.serial)), keys = run.dies.map(d => d.key);
   return ((state.feed && state.feed.racks) || []).filter(r => r.counted && !r.doomed && !handled.has(r.serial) && !(RN.notes[r.serial] && RN.notes[r.serial].line) && ms(r.at) >= ms(run.at) && keys.includes(keyOf({ number: r.number, length: r.length, colour: r.colour })))
     .sort((a, b) => ms(b.at) - ms(a.at));
 }
