@@ -69,6 +69,7 @@
   .lcard h2 { display:flex; justify-content:space-between; align-items:baseline; } .lcard h2 small { font-size:13px; }
   .nrow { display:grid; grid-template-columns:minmax(260px,1.6fr) 170px minmax(160px,1fr) 110px; align-items:center; gap:10px; padding:11px 18px; border-bottom:1px solid #e3eaf3; }
   .nrow.big { grid-template-columns:minmax(260px,1.6fr) 200px minmax(160px,1fr); padding:16px 20px; } .nrow.big .nname b { font-size:26px; } .nrow.big .ncount { font-size:30px; }
+  .chip.cust { background:#efe6f8; color:#4b2a7a; font-weight:600; }
   .nrow.fin { opacity:.5; } .nname b { font-size:19px; } .nname .chip { font-size:13px; } .nname .chip.ws { background:#e5eefb; color:#24508f; font-weight:600; }
   .ncount { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; } .ncount small { font-size:14px; color:var(--mute); font-weight:400; }
   /* ongoing goals have no end, so the bar is never 'empty': chevrons flow left to right while racks are being made, a calm full bar when nothing was made lately */
@@ -186,8 +187,23 @@
   </div>
   <div class="foot" id="foot"></div>
 </div>
+<script src="profile-customers.js" onerror="void 0"></script>
 <script>
 /*COMMON*/
+/* customer of a part and length (profile-customers.js next to this page, from the Abilene sheet); nothing is shown when the file or the part is missing */
+const custOf = (number, length) => {
+  const C = window.FP_CUSTOMERS; if (!C || !C.items) return '';
+  const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), cands = [], add = c => { if (c && cands.indexOf(c) < 0) { cands.push(c); const a = C.aliases && C.aliases[c]; if (a) cands.push(nm(a)); } };
+  add(nm(number)); const b = /^([A-Za-z]*\d+)/.exec(String(number || '')); if (b) add(nm(b[1]));
+  const len = parseFloat(String(length || '').replace(/[^0-9.]/g, ''));
+  for (const c of cands) {
+    const rows = C.items.filter(i => nm(i.part) === c); if (!rows.length) continue;
+    const ex = rows.filter(i => len && Math.round(i.length) === Math.round(len)), set = a => Array.from(new Set(a.map(i => i.customer))).join(' / ');
+    return ex.length ? set(ex) : (new Set(rows.map(i => i.customer)).size === 1 ? rows[0].customer : '');
+  }
+  return '';
+};
+const custChip = (number, length) => { const c = custOf(number, length); return c ? ' <span class="chip cust" title="Customer">' + String(c).replace(/[&<>"]/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x])) + '</span>' : ''; };
 let D = /*DATA*/null;
 FPT.header(D);
 const { fmt, esc, sw } = FPT;
@@ -235,7 +251,7 @@ function rackRow(r, tag) {
       '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><button class="savebtn" type="button" data-save="1" title="Save the Operator, Line and Notes of this rack (they also save by themselves when you leave a field)">Save</button></div>'
     : '<div>' + ro(e.operator, '–') + '</div><div>' + ro(e.line || r.line, '–') + '</div><div>' + ro(e.notes, '') + '</div><div><button class="edit" type="button" data-edit="' + esc(r.serial) + '">Edit</button></div>';
   return '<div class="row ' + (r.doomed ? 'dm' : '') + '" data-serial="' + esc(r.serial) + '"><div class="rno">#' + esc(r.serial) + '</div>' +
-    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + capChip(r) + (!r.doomed && !r.reprintOf ? ' <button class="edit" type="button" data-mkrep="' + esc(r.serial) + '" title="Mark this rack as the reprint of a doomed one">reprint?</button>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (() => { const x = exOf(r); return (x.on ? ' <span class="chip" style="background:#fde8e8;color:#8a1c1c" title="Not counted towards goals, totals or reports">not counted: ' + esc(x.reason || 'no reason') + '</span>' + (open ? ' <button class="edit" type="button" data-incl="' + esc(r.serial) + '">Count it again</button>' : '') : (open && !r.doomed ? ' <button class="edit" type="button" data-excl="' + esc(r.serial) + '" title="This rack will not count towards goals, totals or reports">Don\'t count towards goals</button>' : '')); })() + (tag || '') + '</div>' +
+    '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + custChip(r.number, r.length) + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + capChip(r) + (!r.doomed && !r.reprintOf ? ' <button class="edit" type="button" data-mkrep="' + esc(r.serial) + '" title="Mark this rack as the reprint of a doomed one">reprint?</button>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (() => { const x = exOf(r); return (x.on ? ' <span class="chip" style="background:#fde8e8;color:#8a1c1c" title="Not counted towards goals, totals or reports">not counted: ' + esc(x.reason || 'no reason') + '</span>' + (open ? ' <button class="edit" type="button" data-incl="' + esc(r.serial) + '">Count it again</button>' : '') : (open && !r.doomed ? ' <button class="edit" type="button" data-excl="' + esc(r.serial) + '" title="This rack will not count towards goals, totals or reports">Don\'t count towards goals</button>' : '')); })() + (tag || '') + '</div>' +
     '<div style="font-size:13px;color:var(--mute)">' + when + '</div>' + goalCell(r) + cells + '</div>';
 }
 const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked</div><div>Goal</div><div>Operator</div><div>Line</div><div>Notes</div><div></div></div>';
@@ -527,7 +543,7 @@ function pace(g) {   // met / on pace / behind pace (the dark tick on the bar is
 }
 function needRow(g, big) {
   const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
-  const name = '<div class="nname">' + sw(g.colour) + ' <b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b> <span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</div>';
+  const name = '<div class="nname">' + sw(g.colour) + ' <b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b> <span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + custChip(g.number, g.length) + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</div>';
   const cnt = g.ongoing ? '<div class="ncount">' + fmt(g.made) + ' <small>made</small></div>' : '<div class="ncount">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small></div>';
   const bar = g.ongoing ? ogBar(g) : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>';
   return '<div class="nrow ' + (big ? 'big' : '') + (g.finished ? ' fin' : '') + '">' + name + cnt + bar + (big ? '' : '<div><span class="pst ' + ps.k + '">' + ps.t + '</span></div>') + '</div>';
@@ -552,7 +568,7 @@ function goalTile(g, big) {   // every goal is one tile of the same size: part, 
   const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
   const cnt = g.ongoing ? fmt(g.made) + ' <small>made</small>' : fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small>';
   return '<div class="tile ' + (big ? 'big ' : '') + (g.finished ? 'fin' : '') + '"><div class="t1">' + sw(g.colour) + '<b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b>' +
-    '<span class="tch"><span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + matChips(g) + (g.trial ? ' <span class="chip">test</span>' : '') + '</span>' +
+    '<span class="tch"><span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + custChip(g.number, g.length) + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + matChips(g) + (g.trial ? ' <span class="chip">test</span>' : '') + '</span>' +
     (big ? '' : '<span class="pst ' + ps.k + '">' + ps.t + '</span>') + '<span class="ncount">' + cnt + '</span></div>' +
     (g.ongoing ? ogBar(g) : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>') + '</div>';
 }const SET_TXT = { run: 'NOW', next: 'NEXT', later: 'LATER', done: 'DONE' };

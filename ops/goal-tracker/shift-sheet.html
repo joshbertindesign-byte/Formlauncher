@@ -32,6 +32,7 @@
   .seg button{min-height:48px;padding:6px 14px} .chk{grid-template-columns:auto 1fr;gap:8px 12px}
   #pad{position:fixed;left:0;right:0;bottom:0;background:#dfe6ee;border-top:2px solid #9fb0c3;padding:8px;display:none;z-index:50;grid-template-columns:repeat(5,1fr);gap:6px} #pad button{min-height:50px;font-size:22px;font-weight:600;padding:0} #pad .w2{grid-column:span 2}
   body.padon #pad{display:grid} body.padon main{overflow:auto;padding-bottom:236px}
+  .cust{display:inline-block;background:#efe6f8;color:#4b2a7a;border-radius:6px;padding:0 7px;font-size:12px;font-weight:600;margin-left:4px;vertical-align:middle} .dtab.on .cust{background:#fff;color:#4b2a7a}
   .scanbar{background:#e6eef7;border:2px dashed #1f4e79;color:#1d3f66;border-radius:10px;padding:8px 14px;font-size:17px;font-weight:600;display:flex;gap:10px;align-items:center} .scanbar .ico{letter-spacing:-1px;font-size:20px}
   .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;overflow:auto;min-height:0} .lc{background:#fff;border:2px solid #d5dce5;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px} .lc h3{margin:0;font-size:20px} .lc.run{border-color:#1f7a3d} .lc.idle{background:#f0f2f5} .miss{color:#b3261e;font-weight:600}
   @media (max-width:900px){.cols{grid-template-columns:1fr} .dies{grid-auto-flow:row}}
@@ -94,6 +95,20 @@ function nominalFor(d, raw, cfg) {
   for (const c of cands) { const k = Object.keys(P.parts).find(x => norm(x) === c); if (k) { const p = P.parts[k]; return { lbft: p.lbft, min: p.min > 0 ? p.min : null, max: p.max > 0 ? p.max : null, src: 'Abilene sheet ' + k }; } }
   return null;
 }
+// customer of a part and length, from the Abilene sheet (profile-customers.json); '' when unknown. A length with no row of its own
+// shows the customer only when every row of that part names the same one.
+function customerFor(d, C) {
+  if (!C || !C.items) return '';
+  const al = C.aliases || {}, cands = [], add = c => { if (c && !cands.includes(c)) { cands.push(c); if (al[c]) cands.push(norm(al[c])); } };
+  add(norm(d.number)); const base = /^([A-Za-z]*\d+)/.exec(String(d.number || '')); if (base) add(norm(base[1])); if (d.alias) add(norm(d.alias));
+  const len = parseFloat(String(d.length || '').replace(/[^0-9.]/g, ''));
+  for (const c of cands) {
+    const rows = C.items.filter(i => norm(i.part) === c); if (!rows.length) continue;
+    const ex = rows.filter(i => len && Math.round(i.length) === Math.round(len)), set = a => Array.from(new Set(a.map(i => i.customer))).join(' / ');
+    return ex.length ? set(ex) : (new Set(rows.map(i => i.customer)).size === 1 ? rows[0].customer : '');
+  }
+  return '';
+}
 // the weight check allows nominal plus or minus 10 percent (policy), unless limits were set by hand for the part
 function weightLimitsFor(d, raw, cfg) {
   const man = cfg && cfg.weightLimits && cfg.weightLimits[norm(d.number)], nom = nominalFor(d, raw, cfg);
@@ -141,20 +156,21 @@ async function loadEntries() {
 // line limiter: with activeLines set in config, only those lines are shown and can be started (the rest are ignored here)
 function applyLines() { const al = state.cfg && state.cfg.activeLines; state.lines = Array.isArray(al) ? (state.allLines || []).filter(l => al.includes(l)) : (state.allLines || []).slice(); }
 async function loadPeople() {   // badge IDs and settings are read again from the share, so a person added on the host works on a terminal without reopening the page
-  try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {}, nominals: {} }, c2); const r2 = await readJson(state.dir, 'profile-weights.json'); if (r2 && r2.plants) state.raw = r2; applyLines(); } catch (e) { }
+  try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {}, nominals: {} }, c2); const r2 = await readJson(state.dir, 'profile-weights.json'); if (r2 && r2.plants) state.raw = r2; const c3 = await readJson(state.dir, 'profile-customers.json'); if (c3 && c3.items) state.cust = c3; applyLines(); } catch (e) { }
 }
 async function loadAll() {
   const dir = state.dir; const sc = await readJson(dir, 'schedule.json'); state.needs = (sc && sc.needs) || [];
   state.feed = await readJson(dir, 'erp-feed.json');
   const sd = await sdir(false).catch(() => null); const o2 = sd ? await readJson(sd, 'operators.json') : null, c2 = sd ? await readJson(sd, 'config.json') : null;
   state.ops = o2 && o2.operators ? o2 : { operators: {} }; state.cfg = c2 && c2.shifts ? Object.assign({ weightLimits: {}, nominals: {} }, c2) : { shifts: DEFAULT_SHIFTS, weightLimits: {}, nominals: {} };
-  state.raw = await readJson(dir, 'profile-weights.json');
+  state.raw = await readJson(dir, 'profile-weights.json'); state.cust = await readJson(dir, 'profile-customers.json');
   await loadEntries();
   state.allLines = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); applyLines();
   if (!state.lines.includes(state.line)) state.line = state.lines.includes(localStorage.getItem('fps-line')) ? localStorage.getItem('fps-line') : (state.lines[0] || '');
   $('stamp').textContent = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : '';
 }
 const idOf = v => String(v == null ? '' : v).trim().replace(/^FP/, '');   // a scanned badge types FP + the ID; a typed ID has no prefix
+const custChip = d => { const c = customerFor(d, state.cust); return c ? ' <span class="cust">' + esc(c) + '</span>' : ''; };
 const opOf = id => { const k = idOf(id), o = state.ops.operators[k]; return o ? { id: k, name: o.name, role: o.role || 'operator', pin: o.pin || null } : null; };
 // supervisor PIN: stored as salt + hash in operators.json (not the PIN itself)
 async function pinHash(salt, pin) { const s = salt + ':' + pin; if (window.crypto && crypto.subtle && window.TextEncoder) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return 'x' + h.toString(16); }
@@ -174,11 +190,11 @@ function coverView() {
     const sh = openShift(state.entries, line), L = esc(line);
     if (!sh) {
       const ends = state.entries.filter(e => e.t === 'shift-end' && e.line === line).sort((a, b) => ms(b.at) - ms(a.at)), runs = runsOf(state.needs, line);
-      return '<div class="lc idle"><h3>' + L + '</h3><div class="small">Not running</div><div>' + (runs[0] ? esc(runs[0].dies.map(d => d.number).join(' + ')) : 'no needs') + '</div><div class="small">' + (ends[0] ? 'Last shift ended ' + esc(ends[0].at.slice(0, 10) + ' ' + ends[0].at.slice(11, 16)) : 'No shift recorded yet') + '</div><div class="row"><button class="primary" data-startline="' + L + '">Start shift</button></div></div>';
+      return '<div class="lc idle"><h3>' + L + '</h3><div class="small">Not running</div><div>' + (runs[0] ? runs[0].dies.map(d => esc(d.number) + custChip(d)).join(' + ') : 'no needs') + '</div><div class="small">' + (ends[0] ? 'Last shift ended ' + esc(ends[0].at.slice(0, 10) + ' ' + ends[0].at.slice(11, 16)) : 'No shift recorded yet') + '</div><div class="row"><button class="primary" data-startline="' + L + '">Start shift</button></div></div>';
     }
     const run = currentRun(state.entries, sh.shiftId), hl = state.entries.filter(e => e.t === 'hourly' && e.shiftId === sh.shiftId).sort((a, b) => ms(b.at) - ms(a.at))[0];
     const since = Math.floor(((Date.now()) - ms(hl ? hl.at : sh.at)) / 3600000), miss = since >= 1;
-    return '<div class="lc run"><h3>' + L + ' <span class="small">' + esc(sh.crew) + '</span></h3><div><b>' + esc(run.dies.map(d => d.letter + ' ' + d.number).join(' · ')) + '</b></div><div class="small">' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</div><div class="small' + (miss ? ' miss' : '') + '">' + (hl ? 'Last hourly check ' + esc(hl.at.slice(11, 16)) : 'No hourly check yet') + (miss ? ' (' + since + ' h ago)' : '') + '</div>' +
+    return '<div class="lc run"><h3>' + L + ' <span class="small">' + esc(sh.crew) + '</span></h3><div><b>' + run.dies.map(d => d.letter + ' ' + esc(d.number) + custChip(d)).join(' · ') + '</b></div><div class="small">' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</div><div class="small' + (miss ? ' miss' : '') + '">' + (hl ? 'Last hourly check ' + esc(hl.at.slice(11, 16)) : 'No hourly check yet') + (miss ? ' (' + since + ' h ago)' : '') + '</div>' +
       '<div class="row"><button class="primary" data-openline="' + L + '">Open sheet</button><button data-changeline="' + L + '">Changeover</button><button class="warn" data-endline="' + L + '">End shift</button></div></div>';
   }).join('');
   $('main').innerHTML = '<div class="scanbar"><span class="ico">&#9646;&#9647;&#9646;&#9646;</span> Scan your badge to open the line you are running, or tap a line below.</div><div class="lines">' + cards + '</div>';
@@ -200,7 +216,7 @@ function startView() {
     '<label>Order <select id="pri">' + runs.map(r => '<option value="' + r.pri + '"' + (r.pri === D.pri ? ' selected' : '') + '>' + r.pri + ': ' + esc(r.dies.map(d => d.number).join(' + ')) + '</option>').join('') + '</select></label>' +
     '<label>Your ID <input id="badge" value="' + esc(D.badge || '') + '" placeholder="scan or type" autocomplete="off" style="width:130px"></label><b id="who">' + (who ? esc(who.name) + (who.role === 'trainee' ? ' (trainee)' : '') : (D.badge ? 'ID not found: ask a supervisor to add it (People)' : '')) + '</b>' +
     '<label>Caliper is on the line <select id="cal"><option value="">choose</option><option' + (D.cal === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cal === 'No' ? ' selected' : '') + '>No</option></select></label></div></div>' +
-    '<div class="panel"><h2>Dies</h2><div class="dies">' + (dies.length ? dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><div class="small">' + esc(d.length) + ' ' + esc(d.colour) + (d.cuts > 1 ? ' · ' + d.cuts + ' cuts' : '') + '</div><div class="small">' + nomText(d) + '</div></div>').join('') : '<div class="small">No needs on this line.</div>') + '</div></div>' +
+    '<div class="panel"><h2>Dies</h2><div class="dies">' + (dies.length ? dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + custChip(d) + '</h3><div class="small">' + esc(d.length) + ' ' + esc(d.colour) + (d.cuts > 1 ? ' · ' + d.cuts + ' cuts' : '') + '</div><div class="small">' + nomText(d) + '</div></div>').join('') : '<div class="small">No needs on this line.</div>') + '</div></div>' +
     (plan.length ? '<div class="panel"><h2>Parts left by the last shift</h2>' + plan.map(c => '<div class="row"><span><b>' + c.pieces + '</b> pieces of ' + esc(c.number) + ' ' + esc(c.length) + ' ' + esc(c.colour) + (c.fits ? ' (die ' + c.die + ')' : ' (not in this order)') + '</span>' +
       (c.fits ? '<span class="seg"><button data-carry="' + esc(c.key) + '" data-v="adopt" class="' + (state.carry[c.key] === 'adopt' ? 'on' : '') + '">Start with them</button><button data-carry="' + esc(c.key) + '" data-v="orphan" class="' + (state.carry[c.key] === 'orphan' ? 'on' : '') + '">Do not use them</button></span>' : '<span class="small">They will be kept as a partial rack.</span>') + '</div>').join('') + '</div>' : '') +
     '<div class="row"><button class="primary" id="btnStart"' + (who && D.cal && dies.length ? '' : ' disabled') + '>Start shift</button><span class="small">Shifts and times can be changed under Settings.</span></div>';
@@ -217,7 +233,7 @@ function hourlyView(sh) {
   const bad = [].concat.apply([], rows.map(r => discrepancy(r)));
   const needSup = bad.length > 0, canSave = rows.every(r => r.status) && (!needSup || !!D.supOk);
   const who = opOf(sh.operatorId), d = dies.find(x => x.letter === D.die), r = rows[dies.indexOf(d)];
-  const tabs = dies.map((x, i) => { const rr = rows[i], done = rr.status ? ' ✓' : '', flag = discrepancy(rr).length ? ' !' : ''; return '<button data-die="' + x.letter + '" class="dtab ' + (x.letter === D.die ? 'on' : '') + '"><b>' + x.letter + '</b> ' + esc(x.number) + done + flag + '<span class="small"> ' + racks[x.letter].total + ' racks</span></button>'; }).join('');
+  const tabs = dies.map((x, i) => { const rr = rows[i], done = rr.status ? ' ✓' : '', flag = discrepancy(rr).length ? ' !' : ''; return '<button data-die="' + x.letter + '" class="dtab ' + (x.letter === D.die ? 'on' : '') + '"><b>' + x.letter + '</b> ' + esc(x.number) + custChip(x) + done + flag + '<span class="small"> ' + racks[x.letter].total + ' racks</span></button>'; }).join('');
   const card = '<div class="die"><div class="seg">' + STATUSES.map(s => '<button data-st="' + d.letter + '" data-v="' + s + '" class="' + (r.status === s ? 'on' : '') + '">' + s + '</button>').join('') + '</div>' + (NODATA.includes(r.status) ? '<div class="small" style="padding:8px 0">Nothing to record while the die is ' + esc(r.status.toLowerCase()) + '. Save the hour.</div>' : '<div class="chk">' +
     ['color', 'gauge'].map(k => '<span>' + k[0].toUpperCase() + k.slice(1) + '</span><span class="seg"><button data-ck="' + d.letter + '|' + k + '" data-v="OK" class="' + (r[k] === 'OK' ? 'on' : '') + '">OK</button><button data-ck="' + d.letter + '|' + k + '" data-v="Fail" class="bad ' + (r[k] === 'Fail' ? 'on' : '') + '">Fail</button></span>').join('') +
     '<span>Length (in)</span><span class="row"><input type="number" step="0.01" data-len="' + d.letter + '" value="' + esc(r.length) + '"><span class="small">order: ' + esc(d.length) + '</span></span>' +
@@ -320,7 +336,7 @@ function sheetsHtml(sh) {
       run.dies.map(d => '<tr><td class="l">Length ' + d.letter + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter]; return '<td>' + esc(e && e.length != null ? e.length : '') + '</td>'; }).join('') + '</tr>').join('');
     const wt = [].concat.apply([], run.dies.map(d => Array.from({ length: d.cuts }, (_, wi) => '<tr><td class="l">Weight ' + d.letter + (d.cuts > 1 ? '-' + (wi + 1) : '') + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter], w = e && e.weights ? e.weights[wi] : ''; return '<td' + (e && weightIssue(d, w, state.raw, state.cfg) ? ' style="color:#b3261e;font-weight:700"' : '') + '>' + esc(w == null ? '' : w) + '</td>'; }).join('') + '</tr>')));
     const supr = '<tr><td class="l">Supervisor sign-off</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => { const e = last[i + '|' + d.letter]; return e && e.sup ? esc(e.sup.name.split(' ')[0]) : ''; }).filter(Boolean).join(',') + '</td>').join('') + '</tr>';
-    const dieHead = run.dies.map(d => '<div><b>' + d.letter + '</b> ' + esc(d.number) + ' ' + esc(d.length) + ' ' + esc(d.colour) + ' · ' + esc(d.material || '') + (d.cpvc ? ' CPVC' : '') + ' · nominal lb/ft ' + esc(d.nom != null ? d.nom : '') + ' · measured avg ' + esc(avgW(last, d)) + ' · pcs/rack ' + esc(pcsOf(d, racks[d.letter])) + '</div>').join('');
+    const dieHead = run.dies.map(d => '<div><b>' + d.letter + '</b> ' + esc(d.number) + (customerFor(d, state.cust) ? ' [' + esc(customerFor(d, state.cust)) + ']' : '') + ' ' + esc(d.length) + ' ' + esc(d.colour) + ' · ' + esc(d.material || '') + (d.cpvc ? ' CPVC' : '') + ' · nominal lb/ft ' + esc(d.nom != null ? d.nom : '') + ' · measured avg ' + esc(avgW(last, d)) + ' · pcs/rack ' + esc(pcsOf(d, racks[d.letter])) + '</div>').join('');
     const counts = '<table class="g"><tr><th class="l">Die</th><th>Starting pieces</th><th>Ending pieces</th><th>Racks this run</th><th>Pieces made</th><th>Racks before</th></tr>' + run.dies.map(d => '<tr><td class="l">' + d.letter + ' ' + esc(d.number) + '</td><td>' + esc((carry.find(c => c.key === d.key) || {}).pieces || 0) + '</td><td>' + esc((ec.find(c => c.key === d.key) || {}).pieces == null ? '' : (ec.find(c => c.key === d.key) || {}).pieces) + '</td><td>' + racks[d.letter].total + '</td><td>' + racks[d.letter].pieces + '</td><td>' + racks[d.letter].before + '</td></tr>').join('') + '</table>';
     return '<div class="sheet"><h2>PRODUCTION REPORT</h2><div class="hd"><div>Date: ' + esc(run.at.slice(0, 10)) + '</div><div>Line: ' + esc(sh.line) + '</div><div>Crew: ' + esc(sh.crew) + '</div><div>Operator: ' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + '</div><div>Caliper on: ' + esc(sh.caliperOn || '') + ' / off: ' + esc(end ? end.caliperOff || '' : '') + '</div></div><div class="hd" style="grid-template-columns:1fr">' + dieHead + '</div>' +
       '<table class="g">' + hdr + dieRows + stat + chk + wt.join('') + supr + '</table>' + counts +

@@ -122,3 +122,6 @@ BADGES, PINS AND SCANNING (8 Dec 2026)
 
 CLAIMING RACKS (8 Dec 2026)
   On the shift sheet's hourly screen, racks of the run's parts (counted, made since the run started) that have no typed line in the Goal Tracker's rack notes are offered as 'Yours?': Mine writes the same rack-notes entry as typing Operator and Line in the Goal Tracker (operator = the shift's operator, line = this line; existing notes kept) plus a rack-claim entry in shift-data; Not mine writes a rack-dismiss entry for that line only: other lines still get the offer. Needs the DataForms folder (data\rack-notes): taken from the Goal Tracker's saved folder on this terminal, else asked once.
+
+CUSTOMERS (8 Dec 2026)
+  GoalTracker\profile-customers.json (shift sheet) and profile-customers.js (Goal Tracker page, loaded next to it) hold part + length -> customer, from the customer sections of the Abilene profile sheet; kept on the share, not in the repo. The shift sheet shows a customer tag on the line cards, the die cards and tabs, and the report; the Goal Tracker shows it on rack rows, goal rows and tiles. A length with no row of its own shows the customer only if every row of that part names the same one; two customers for the same part and length show as 'A / B'. Keep the .json and .js copies identical when editing by hand.
