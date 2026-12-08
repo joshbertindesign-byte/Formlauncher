@@ -71,6 +71,11 @@
   .nrow.big { grid-template-columns:minmax(260px,1.6fr) 200px minmax(160px,1fr); padding:16px 20px; } .nrow.big .nname b { font-size:26px; } .nrow.big .ncount { font-size:30px; }
   .nrow.fin { opacity:.5; } .nname b { font-size:19px; } .nname .chip { font-size:13px; } .nname .chip.ws { background:#e5eefb; color:#24508f; font-weight:600; }
   .ncount { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; } .ncount small { font-size:14px; color:var(--mute); font-weight:400; }
+  /* ongoing goals have no end, so the bar is never 'empty': chevrons flow left to right while racks are being made, a calm full bar when nothing was made lately */
+  .nbar.og.idle, .tile .nbar.og.idle, #opNeeds .tile.big .nbar.og.idle { background:#d3e3ea !important; }
+  .nbar.og.run, .tile .nbar.og.run, #opNeeds .tile.big .nbar.og.run { background-color:#1f8fa0 !important; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='10' viewBox='0 0 16 10' preserveAspectRatio='none'><path d='M4 1.2l5 3.8-5 3.8' fill='none' stroke='white' stroke-opacity='.9' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>") !important; background-repeat:repeat-x !important; background-size:16px 100% !important; animation:ogflow 0.9s linear infinite; }
+  @keyframes ogflow { from { background-position:0 0; } to { background-position:16px 0; } }
+  @media (prefers-reduced-motion: reduce) { .nbar.og.run { animation:none; } }
   .nbar { position:relative; height:14px; background:#e8edf4; border-radius:7px; } .nbar i { display:block; height:100%; border-radius:7px; } .nbar u { position:absolute; top:-3px; bottom:-3px; width:3px; background:#12263f; opacity:.55; border-radius:2px; }
   .nrow.big .nbar { height:20px; border-radius:10px; } .nrow.big .nbar i { border-radius:10px; }
   .pst { font-size:12px; font-weight:700; padding:3px 10px; border-radius:20px; text-align:center; white-space:nowrap; } .pst.met { background:#dff3e8; color:#1b7a47; } .pst.on { background:#dcf0f3; color:#17707f; } .pst.behind { background:#fdeccf; color:#9a6208; } .pst.og { background:#eceff4; color:#5d6b7c; }
@@ -483,7 +488,7 @@ function needRow(g, big) {
   const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
   const name = '<div class="nname">' + sw(g.colour) + ' <b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b> <span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + (g.trial ? ' <span class="chip">test</span>' : '') + '</div>';
   const cnt = g.ongoing ? '<div class="ncount">' + fmt(g.made) + ' <small>made</small></div>' : '<div class="ncount">' + fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small></div>';
-  const bar = g.ongoing ? '<div></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>';
+  const bar = g.ongoing ? ogBar(g) : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>';
   return '<div class="nrow ' + (big ? 'big' : '') + (g.finished ? ' fin' : '') + '">' + name + cnt + bar + (big ? '' : '<div><span class="pst ' + ps.k + '">' + ps.t + '</span></div>') + '</div>';
 }
 function groupByLine(goals) {
@@ -495,13 +500,20 @@ function groupByLine(goals) {
 const LCOL = ['#4f6178', '#7c8a9b'];   // two quiet slate tones, alternating by line number
 const lineCol = ln => { const m = String(ln).match(/\d+/); return m ? LCOL[(+m[0] - 1) % 2] : '#a3adba'; };
 const matChips = x => capChip(x) + ' <span class="chip ' + (x.cpvc ? 'cpvc' : 'pvc') + '" title="' + (x.cpvc ? 'CPVC' : 'PVC (no CPVC box ticked)') + '">' + (x.cpvc ? 'CPVC' : 'PVC') + '</span>' + (x.material ? ' <span class="chip">' + esc(x.material) + '</span>' : '');
+// when a counted rack of this goal's part was last made, and the bar for an ongoing goal: flowing chevrons if racks were made in the last 45 minutes
+const RUNMIN = 45, gk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function lastMade(g) { let t = 0; madeRacks().forEach(r => { if (r.atEpoch > t && gk(r.number) === gk(g.number) && (!g.length || gk(r.length) === gk(g.length)) && gk(r.colour) === gk(g.colour)) t = r.atEpoch; }); return t; }
+function ogBar(g) {
+  const t = lastMade(g), run = !!t && NOW - t < RUNMIN * 60000, m = t ? Math.max(0, Math.round((NOW - t) / 60000)) : 0, ago = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  return '<div class="nbar og ' + (run ? 'run' : 'idle') + '" title="' + (run ? 'Ongoing, running: last rack ' + ago + ' ago' : (t ? 'Ongoing, nothing made for ' + ago : 'Ongoing: no racks yet this week')) + '"></div>';
+}
 function goalTile(g, big) {   // every goal is one tile of the same size: part, size/colour chips, count on one line, progress bar under it
   const ps = pace(g), p = g.target > 0 ? Math.min(100, g.made / g.target * 100) : 0, col = g.finished ? '#2a9d62' : (ps.k === 'behind' ? '#e29a1f' : '#1f8fa0');
   const cnt = g.ongoing ? fmt(g.made) + ' <small>made</small>' : fmt(g.made) + ' <small>/ ' + fmt(g.target) + (g.finished ? '' : ' &middot; ' + fmt(g.remaining) + ' to go') + '</small>';
   return '<div class="tile ' + (big ? 'big ' : '') + (g.finished ? 'fin' : '') + '"><div class="t1">' + sw(g.colour) + '<b title="' + esc(g.name || '') + '">' + esc(g.alias || g.number) + '</b>' +
     '<span class="tch"><span class="chip">' + esc(g.cut ? 'cut ' + g.cut : g.length) + '</span> <span class="chip">' + esc(g.colour) + '</span>' + (g.strip ? ' <span class="chip ws">' + esc(g.strip) + '</span>' : '') + matChips(g) + (g.trial ? ' <span class="chip">test</span>' : '') + '</span>' +
     (big ? '' : '<span class="pst ' + ps.k + '">' + ps.t + '</span>') + '<span class="ncount">' + cnt + '</span></div>' +
-    (g.ongoing ? '<div class="nbar og"></div>' : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>') + '</div>';
+    (g.ongoing ? ogBar(g) : '<div class="nbar"><i style="width:' + p + '%;background:' + col + '"></i>' + (big ? '<span class="pc">' + Math.round(p) + '%' + (g.finished ? ' &#10003;' : '') + '</span>' : '') + (g.finished ? '' : '<u style="left:' + (weekFrac * 100).toFixed(1) + '%" title="where the week is"></u>') + '</div>') + '</div>';
 }const SET_TXT = { run: 'NOW', next: 'NEXT', later: 'LATER', done: 'DONE' };
 function lineRows(goals, big) {   // one row per line; inside it one box per SET (needs that run together), in the order the line works through them
   const gr = groupByLine(goals); let tileRows = 0, maxSets = 1;
