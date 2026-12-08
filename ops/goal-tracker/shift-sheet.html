@@ -193,7 +193,7 @@ function startView() {
     '<div class="row"><button class="primary" id="btnStart"' + (who && D.cal && dies.length ? '' : ' disabled') + '>Start shift</button><span class="small">Shifts and times can be changed under Settings.</span></div>';
 }
 function nomText(d) { const L = weightLimitsFor(d, state.raw, state.cfg); return L ? (L.nom != null ? 'Nominal ' + L.nom + ' lb/ft · ' : '') + 'allowed ' + (L.min != null ? L.min : '?') + ' to ' + (L.max != null ? L.max : '?') + ' <span style="opacity:.7">(' + esc(L.src) + ')</span>' : '<b style="color:#8c1d18">No nominal weight on file</b>: weights are not checked. Add one under Settings.'; }
-const NODATA = ['Idle / down', 'Start up'];   // nothing is measured in these statuses
+const NODATA = ['Idle / down', 'Start up', 'Scrapping'];   // nothing is measured in these statuses
 function discrepancy(dieRow) { const bad = []; if (NODATA.includes(dieRow.status)) return bad; ['color', 'gauge'].forEach(k => { if (dieRow[k] === 'Fail') bad.push(k + ' check failed'); }); (dieRow.weights || []).forEach((w, i) => { const m = weightIssue(dieRow.d, w, state.raw, state.cfg); if (m) bad.push('weight ' + (i + 1) + ' ' + m); }); return bad; }
 function hourlyView(sh) {
   const run = currentRun(state.entries, sh.shiftId), dies = run.dies, shiftDef = state.cfg.shifts.find(s => s.name === sh.crew) || { name: sh.crew, start: '06:00', end: '18:00' }, hours = shiftLen(shiftDef) + 1;
