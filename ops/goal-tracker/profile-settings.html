@@ -30,7 +30,7 @@
   .push{margin-top:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:6px;border-top:1px solid #e3e8ee}
 </style></head>
 <body>
-<header><h1>Profile settings</h1><span class="small" id="folderName"></span><span class="sp"></span><span id="prog" class="small"></span><button id="btnFolder">Choose folder</button></header>
+<header><h1>Profile settings</h1><span class="small" id="folderName"></span><span class="sp"></span><span id="prog" class="small"></span><button id="btnMake" title="Save a copy of this page with all the profiles and your decisions inside, to work on away from the shared folder">Make a home copy</button><button id="btnLoad" title="Bring decisions made on a home copy back into the shared folder">Load a home file</button><button id="btnDown" style="display:none" title="Save your decisions as a file to bring back to work">Download my decisions</button><button id="btnFolder">Choose folder</button><input type="file" id="fileIn" accept=".json" style="display:none"></header>
 <div id="status"></div>
 <div id="setup"><p><b>Choose the GoalTracker folder</b> (the same one the needs form uses). The settings are saved there as profile-settings.json.</p><button class="primary" id="btnSetup">Choose the GoalTracker folder</button></div>
 <div id="app">
@@ -52,6 +52,8 @@
   <div class="pane"><div id="card"></div></div>
 </div>
 <script>
+const SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;   // this page as delivered, kept so a home copy can be made from it
+const HOME = (() => { try { const e = document.getElementById('homedata'); return e ? JSON.parse(e.textContent) : null; } catch (_) { return null; } })();   // set only in a home copy: the profiles and decisions travel inside the file
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const WS_TYPES = ['White W/S', 'Gray W/S', 'Black W/S'];
@@ -132,7 +134,12 @@ function drawCard() {
 function select(n) { state.sel = n; const s = state.set.profiles[n] || {}; state.draft = { colourRead: s.colourRead || '', ws: s.ws || '', baseOf: s.baseOf || '', note: s.note || '' }; drawList(); drawCard(); const el = document.querySelector('.it.on'); if (el) el.scrollIntoView({ block: 'nearest' }); }
 function nextAfter(n) { const L = filtered().filter(p => !decided(p) || p.number === n), i = L.findIndex(p => p.number === n); const nx = L[i + 1] || L[0]; return nx && nx.number !== n ? nx.number : null; }
 
+const HOMEKEY = 'fps-home-decisions';
+const stamp = () => new Date().toISOString().slice(0, 19);
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+const fileStamp = () => stamp().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
 async function persist() {
+  if (HOME) { state.set.saved = stamp(); localStorage.setItem(HOMEKEY, JSON.stringify(state.set)); return; }   // home copy: kept in this browser until downloaded
   const dir = state.dir; if (dir.queryPermission && (await dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Saving was not allowed. Click Save again and allow editing.'); }
   const old = await readJson(dir, 'profile-settings.json');
   if (old) { const h = await dir.getDirectoryHandle('profile-settings-history', { create: true }); const t = new Date(), z = n => String(n).padStart(2, '0'); await writeText(h, 'profile-settings-' + t.getFullYear() + z(t.getMonth() + 1) + z(t.getDate()) + '-' + z(t.getHours()) + z(t.getMinutes()) + z(t.getSeconds()) + '.json', JSON.stringify(old)); }
@@ -145,12 +152,16 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   const n = state.sel;
   if (b.id === 'btnSkip') { const nx = nextAfter(n); if (nx) select(nx); }
-  else if (b.id === 'btnClear') { try { delete state.set.profiles[n]; await persist(); status('ok', n + ' is back to what the system assumes.'); select(n); } catch (e) { status('err', 'Not saved: ' + e.message); } }
+  else if (b.id === 'btnMake') makeHome();
+  else if (b.id === 'btnLoad') $('fileIn').click();
+  else if (b.id === 'btnDown') { download('profile-decisions-from-home-' + fileStamp() + '.json', JSON.stringify({ fromHome: true, madeAt: HOME.made, savedAt: stamp(), profiles: state.set.profiles, cleared: state.set.cleared || {} }, null, 1)); status('ok', 'Downloaded. Bring that file to work and use Load a home file on this page.'); }
+  else if (b.id === 'btnClear') { try { delete state.set.profiles[n]; if (HOME) (state.set.cleared = state.set.cleared || {})[n] = stamp(); await persist(); status('ok', n + ' is back to what the system assumes.'); select(n); } catch (e) { status('err', 'Not saved: ' + e.message); } }
   else if (b.id === 'btnSave') {
     const d = state.draft; d.note = $('note').value.trim(); d.baseOf = $('base') ? $('base').value : '';
     try {
       state.set.profiles[n] = { colourRead: d.colourRead || '', ws: d.ws || '', baseOf: /cap$/.test(d.colourRead || '') ? d.baseOf : '', note: d.note, at: new Date().toISOString().slice(0, 19) };
-      await persist(); const nx = nextAfter(n); status('ok', 'Saved ' + n + ' at ' + new Date().toLocaleTimeString() + '. The previous file is in profile-settings-history.');
+      if (state.set.cleared) delete state.set.cleared[n];
+      await persist(); const nx = nextAfter(n); status('ok', 'Saved ' + n + ' at ' + new Date().toLocaleTimeString() + (HOME ? ' on this computer. Use Download my decisions when you are done.' : '. The previous file is in profile-settings-history.'));
       if (nx) select(nx); else { drawList(); drawCard(); }
     } catch (e) { delete state.set.profiles[n]; status('err', 'Not saved: ' + e.message); }
   }
@@ -166,14 +177,48 @@ async function useFolder(dir) {
   const pl = await readJson(dir, 'profile-list.json'); const cat = await readJson(dir, 'ws-catalogue.json'), set = await readJson(dir, 'profile-settings.json');
   if (!pl || !pl.profiles) { status('err', 'profile-list.json was not found in this folder. Run Make-ProfileList.ps1 on the host, then reload.'); $('app').style.display = 'none'; return; }
   state.profiles = pl.profiles.slice().sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
-  state.ws = {}; if (cat && Array.isArray(cat.parts)) cat.parts.forEach(p => { if (p.status !== 'rejected' && p.kind !== 'item') state.ws[norm(p.part)] = p; });
+  state.ws = {}; state.catParts = []; if (cat && Array.isArray(cat.parts)) cat.parts.forEach(p => { if (p.status !== 'rejected' && p.kind !== 'item') { state.ws[norm(p.part)] = p; state.catParts.push({ part: p.part, kind: p.kind, type: p.type, status: p.status }); } });
   state.set = set && set.profiles ? set : { version: 1, profiles: {} };
   $('app').style.display = 'grid'; status('info', 'Loaded ' + state.profiles.length + ' ERP profiles (' + Object.keys(state.set.profiles).length + ' already decided). Anything you do not decide stays exactly as the system assumes it today.');
+  drawList(); const first = filtered()[0]; if (first) select(first.number); else drawCard();
+}
+// ---- a home copy: this page with the profile list, the W/S catalogue and the decisions made so far inside it ----
+function makeHome() {
+  if (!state.profiles.length) { status('err', 'Choose the GoalTracker folder first, so there is something to put in the copy.'); return; }
+  const data = { made: stamp(), profiles: state.profiles, catalogue: state.catParts || [], settings: state.set };
+  const tag = '<script type="application/json" id="homedata">' + JSON.stringify(data).replace(/<\//g, '<\\/') + '<\/script>\n';
+  const k = SRC.indexOf('<script>'); if (k < 0) { status('err', 'Could not make the copy.'); return; }
+  download('profile-settings-home-' + fileStamp() + '.html', SRC.slice(0, k) + tag + SRC.slice(k), 'text/html');
+  status('ok', 'Saved a home copy (' + state.profiles.length + ' profiles, ' + Object.keys(state.set.profiles).length + ' decisions so far). Open it in Microsoft Edge or Chrome at home. It holds plant part numbers, so keep it to yourself.');
+}
+async function loadHomeFile(f) {
+  let doc; try { doc = JSON.parse(await f.text()); } catch (_) { status('err', 'That file could not be read.'); return; }
+  if (!doc || !doc.fromHome || !doc.profiles) { status('err', 'That is not a decisions file from a home copy.'); return; }
+  let took = 0, kept = 0, cleared = 0; const keep = {};
+  Object.keys(doc.profiles).forEach(n => { const mine = state.set.profiles[n], theirs = doc.profiles[n]; if (!mine || String(theirs.at || '') > String(mine.at || '')) { keep[n] = theirs; took++; } else kept++; });
+  Object.keys(doc.cleared || {}).forEach(n => { const mine = state.set.profiles[n]; if (mine && String(doc.cleared[n]) > String(mine.at || '') && !keep[n]) { keep[n] = null; cleared++; } });
+  if (!took && !cleared) { status('info', 'Nothing to bring in: everything in that file is already here or older than what is here (' + kept + ' decisions).'); return; }
+  if (!confirm('Bring in ' + took + ' decision(s) from the home file' + (cleared ? ' and put ' + cleared + ' back to assumed' : '') + '? Anything newer here is kept. The previous file is saved in profile-settings-history.')) return;
+  const before = JSON.stringify(state.set.profiles);
+  Object.keys(keep).forEach(n => { if (keep[n]) state.set.profiles[n] = keep[n]; else delete state.set.profiles[n]; });
+  try { await persist(); status('ok', 'Brought in ' + took + ' decision(s)' + (cleared ? ', ' + cleared + ' put back to assumed' : '') + (kept ? '; ' + kept + ' were older or already here' : '') + '.'); drawList(); drawCard(); }
+  catch (e) { state.set.profiles = JSON.parse(before); status('err', 'Not saved: ' + e.message); }
+}
+$('fileIn').addEventListener('change', async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await loadHomeFile(f); });
+function startHome() {
+  $('setup').style.display = 'none'; ['btnMake', 'btnLoad', 'btnFolder'].forEach(i => $('btnFolder') && ($(i).style.display = 'none')); $('btnDown').style.display = '';
+  state.profiles = HOME.profiles.slice().sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+  state.ws = {}; (HOME.catalogue || []).forEach(p => { state.ws[norm(p.part)] = p; });
+  let mine = null; try { mine = JSON.parse(localStorage.getItem(HOMEKEY) || 'null'); } catch (_) { }
+  state.set = mine && mine.profiles ? mine : (HOME.settings && HOME.settings.profiles ? JSON.parse(JSON.stringify(HOME.settings)) : { version: 1, profiles: {} });
+  $('folderName').textContent = 'Home copy made ' + String(HOME.made).replace('T', ' ').slice(0, 16);
+  $('app').style.display = 'grid'; status('info', 'Home copy: ' + state.profiles.length + ' ERP profiles (' + Object.keys(state.set.profiles).length + ' decided). Decisions are kept on this computer as you save. When you are done, press Download my decisions and bring the file to work.');
   drawList(); const first = filtered()[0]; if (first) select(first.number); else drawCard();
 }
 async function pickFolder() { try { const dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', dir); await useFolder(dir); } catch (e) { if (e.name !== 'AbortError') status('err', 'Could not open the folder: ' + e.message); } }
 $('btnSetup').onclick = pickFolder; $('btnFolder').onclick = pickFolder;
 (async () => {
+  if (HOME) { startHome(); return; }
   if (!window.showDirectoryPicker) { status('err', 'This browser cannot save to a folder. Open this page in Microsoft Edge or Chrome.'); return; }
   try { const h = await idb.get('dir'); if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted') { await useFolder(h); return; }
     if (h) { $('setup').style.display = 'block'; $('btnSetup').textContent = 'Reconnect the GoalTracker folder (' + h.name + ')'; $('btnSetup').onclick = async () => { try { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') await useFolder(h); else pickFolder(); } catch (e) { pickFolder(); } }; return; }
