@@ -500,8 +500,8 @@ function groupByLine(goals) {
 const LCOL = ['#4f6178', '#7c8a9b'];   // two quiet slate tones, alternating by line number
 const lineCol = ln => { const m = String(ln).match(/\d+/); return m ? LCOL[(+m[0] - 1) % 2] : '#a3adba'; };
 const matChips = x => capChip(x) + ' <span class="chip ' + (x.cpvc ? 'cpvc' : 'pvc') + '" title="' + (x.cpvc ? 'CPVC' : 'PVC (no CPVC box ticked)') + '">' + (x.cpvc ? 'CPVC' : 'PVC') + '</span>' + (x.material ? ' <span class="chip">' + esc(x.material) + '</span>' : '');
-// when a counted rack of this goal's part was last made, and the bar for an ongoing goal: flowing chevrons if racks were made in the last 45 minutes
-const RUNMIN = 45, gk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// when a counted rack of this goal's part was last made, and the bar for an ongoing goal: flowing chevrons if racks were made within RUNMIN minutes (6 hours for now)
+const RUNMIN = 360, gk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function lastMade(g) { let t = 0; madeRacks().forEach(r => { if (r.atEpoch > t && gk(r.number) === gk(g.number) && (!g.length || gk(r.length) === gk(g.length)) && gk(r.colour) === gk(g.colour)) t = r.atEpoch; }); return t; }
 function ogBar(g) {
   const t = lastMade(g), run = !!t && NOW - t < RUNMIN * 60000, m = t ? Math.max(0, Math.round((NOW - t) / 60000)) : 0, ago = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
