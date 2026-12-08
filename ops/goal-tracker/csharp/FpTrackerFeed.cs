@@ -38,6 +38,7 @@ namespace FpTrackerFeed
         public int Id;
         public string Line, Number, Length, Colour, Name, Key;
         public string Strip = "";   // weatherstripping type of the need
+        public string Cap = "";   // "Black Cap" / "Bronze Cap": a white profile with a cap (from the profile settings page; the part number alone cannot say it)
         public string Material = ""; public bool Cpvc;   // run-level: Virgin / Regrind / Pulverized, and CPVC (anything without the box is PVC)
         public int Cuts = 1, Into = 1;   // set-up the planner intends: how many cuts of this part run at once, and how many racks they fill at once
         public string Alias = "", Cut = "";   // display only (what the floor calls the part; the length it is really cut to); matching always uses Number/Length/Colour from the ERP
@@ -385,7 +386,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
 
         static Dictionary<string, object> NeedOut(Need n, Dictionary<string, object> extra)
         {
-            var o = O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "days", string.Join(" ", n.Days.ToArray()), "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "strip", n.Strip, "cuts", n.Cuts, "into", n.Into, "material", n.Material, "cpvc", n.Cpvc);
+            var o = O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "days", string.Join(" ", n.Days.ToArray()), "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "strip", n.Strip, "cuts", n.Cuts, "into", n.Into, "material", n.Material, "cpvc", n.Cpvc, "cap", n.Cap);
             foreach (var kv in extra) o[kv.Key] = kv.Value; return o;
         }
 
@@ -412,10 +413,22 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     foreach (var x in L(G(Ser.DeserializeObject(File.ReadAllText(p, Utf8)), "parts"))) h[Norm(G(x, "part"))] = x;
                     return h;
                 });
-            Func<string, string> partWs = num => { object e; if (!wsCat.TryGetValue(Norm(num), out e) || S(G(e, "status")) != "confirmed") return ""; string ty = S(G(e, "type")); return ty == "None" ? "" : ty; };
+            // profile settings (profile-settings.json, written by the Profile settings page): the owner's decision per ERP part. Anything not decided stays as assumed below.
+            var pset = new Dictionary<string, object>();
+            if (File.Exists(Path.Combine(DataDir, "profile-settings.json")))
+                pset = Cached<Dictionary<string, object>>(Path.Combine(DataDir, "profile-settings.json"), p =>
+                {
+                    var h = new Dictionary<string, object>(); var d = G(Ser.DeserializeObject(File.ReadAllText(p, Utf8)), "profiles") as Dictionary<string, object>;
+                    if (d != null) foreach (var kv in d) h[Norm(kv.Key)] = kv.Value;
+                    return h;
+                });
+            Func<string, string> psWs = num => { object e; if (!pset.TryGetValue(Norm(num), out e)) return null; string w = S(G(e, "ws")); return w == "" ? null : (w == "none" ? "" : w); };
+            Func<string, string> capOf = num => { object e; if (!pset.TryGetValue(Norm(num), out e)) return ""; string c = S(G(e, "colourRead")); return c == "blackcap" ? "Black Cap" : c == "bronzecap" ? "Bronze Cap" : ""; };
+            Func<string, string> partWs = num => { string o = psWs(num); if (o != null) return o; object e; if (!wsCat.TryGetValue(Norm(num), out e) || S(G(e, "status")) != "confirmed") return ""; string ty = S(G(e, "type")); return ty == "None" ? "" : ty; };
             // a rack carries its part's W/S type; racks booked before the owner's decision only when the owner said it applies to past racks
             Func<string, DateTime, string> rackWs = (num, at) =>
             {
+                string ov = psWs(num); if (ov != null) return ov;   // the owner's setting for this part wins, for racks of any date
                 object e; if (!wsCat.TryGetValue(Norm(num), out e) || S(G(e, "status")) != "confirmed") return "";
                 string ty = S(G(e, "type")); if (ty == "None") return "";
                 DateTime dec; bool past = G(e, "appliesToPast") is bool && (bool)G(e, "appliesToPast");
@@ -510,7 +523,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 ni++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = ni, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
                     Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0,
-                    Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number"))), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)), Material = S(G(n, "material")).Trim(), Cpvc = G(n, "cpvc") is bool && (bool)G(n, "cpvc") };
+                    Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number"))), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)), Material = S(G(n, "material")).Trim(), Cpvc = G(n, "cpvc") is bool && (bool)G(n, "cpvc"), Cap = S(G(n, "cap")).Trim() != "" ? S(G(n, "cap")).Trim() : capOf(S(G(n, "number"))) };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d));
                 nd.Key = Norm(nd.Number) + "|" + Norm(nd.Length) + "|" + Norm(nd.Colour); needs.Add(nd);
             }
@@ -551,7 +564,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     if (lastRack != null && (!lastAt.HasValue || lastRack.At > lastAt.Value)) lastAt = lastRack.At;
                     if (n.Planned.HasValue) { plannedSum += n.Planned.Value; if (n.Racks.Count >= n.Planned.Value) needsDone++; }
                     madeSum += n.Racks.Count;
-                    needOut.Add(O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "strip", n.Strip, "cuts", n.Cuts, "into", n.Into, "material", n.Material, "cpvc", n.Cpvc, "cells", cells));
+                    needOut.Add(O("number", n.Number, "name", n.Name, "length", n.Length, "colour", n.Colour, "planned", n.Planned, "made", n.Racks.Count, "trial", n.Trial, "alias", n.Alias, "cut", n.Cut, "strip", n.Strip, "cuts", n.Cuts, "into", n.Into, "material", n.Material, "cpvc", n.Cpvc, "cap", n.Cap, "cells", cells));
                 }
                 string state = "idle", stateText = "Idle";
                 if (lastAt.HasValue && (nowLocal - lastAt.Value).TotalHours <= ActiveHours) { state = "run"; stateText = "Running"; running++; }
@@ -569,7 +582,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
             {
                 if (n == null) continue; nj++; object p = prof(S(G(n, "number")));
                 var nd = new Need { Id = nj, Line = S(G(n, "line")) != "" ? S(G(n, "line")) : "No line yet", Number = S(G(n, "number")), Length = S(G(n, "length")), Colour = S(G(n, "colour")),
-                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number"))), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)), Material = S(G(n, "material")).Trim(), Cpvc = G(n, "cpvc") is bool && (bool)G(n, "cpvc") };
+                    Name = p != null ? S(G(p, "labelName")).Trim() : "", Planned = N(G(n, "racks")), Priority = N(G(n, "priority")).HasValue ? (int)N(G(n, "priority")).Value : 0, Trial = G(n, "trial") is bool && (bool)G(n, "trial"), Alias = S(G(n, "displayName")).Trim(), Cut = S(G(n, "cutTo")).Trim(), Strip = S(G(n, "weatherstrip")).Trim() != "" ? S(G(n, "weatherstrip")).Trim() : partWs(S(G(n, "number"))), Cuts = Math.Max(1, (int)(N(G(n, "cuts")) ?? 1)), Into = Math.Max(1, (int)(N(G(n, "into")) ?? 1)), Material = S(G(n, "material")).Trim(), Cpvc = G(n, "cpvc") is bool && (bool)G(n, "cpvc"), Cap = S(G(n, "cap")).Trim() != "" ? S(G(n, "cap")).Trim() : capOf(S(G(n, "number"))) };
                 foreach (var d in L(G(n, "days"))) nd.Days.Add(S(d)); nextNeeds.Add(nd);
             }
             string nextWeekStart = S(G(G(sched, "nextWeek"), "weekStart"));
@@ -583,7 +596,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 foreach (var gp in groups)
                 {
                     var f = gp.Last; var need = needs.FirstOrDefault(x => x.Line == ln && x.Key == gp.Key); if (need != null) runKeys.Add(gp.Key);
-                    runOut.Add(O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Racks.Count, "last", When(f.At), "matched", need != null, "alias", need != null ? need.Alias : "", "cut", need != null ? need.Cut : "", "strip", need != null ? need.Strip : "", "cuts", need != null ? need.Cuts : 1, "into", need != null ? need.Into : 1, "material", need != null ? need.Material : "", "cpvc", need != null && need.Cpvc, "planned", need != null ? need.Planned : null, "week", need != null ? (object)need.Racks.Count : null));
+                    runOut.Add(O("number", f.Number, "name", f.Name, "length", f.Len, "colour", f.Colour, "today", gp.Racks.Count, "last", When(f.At), "matched", need != null, "alias", need != null ? need.Alias : "", "cut", need != null ? need.Cut : "", "strip", need != null ? need.Strip : "", "cuts", need != null ? need.Cuts : 1, "into", need != null ? need.Into : 1, "material", need != null ? need.Material : "", "cpvc", need != null && need.Cpvc, "cap", need != null ? need.Cap : "", "planned", need != null ? need.Planned : null, "week", need != null ? (object)need.Racks.Count : null));
                 }
                 var open = needs.Where(x => x.Line == ln && (!x.Planned.HasValue || x.Racks.Count < x.Planned.Value) && !runKeys.Contains(x.Key)).OrderBy(x => x.Priority).ThenBy(x => x.Id).ToList();
                 var ahead = open.Where(x => x.Days.Any(d => Array.IndexOf(DayNames, d) >= todayIdx)).ToList();
@@ -648,10 +661,10 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 // the same part on several lines is ONE goal above (racks are matched by part, length and colour); "per" gives each line its own share so every line shows its own tile
                 var per = new List<object>();
                 foreach (var pn in needs.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Length) == gl) && Norm(x.Colour) == gc).OrderBy(x => x.Priority).ThenBy(x => x.Id))
-                { string pk = pn.Line + "|" + pn.Priority; per.Add(O("line", pn.Line, "pri", pn.Priority, "setState", setState.ContainsKey(pk) ? setState[pk] : "later", "setNo", setNo.ContainsKey(pk) ? setNo[pk] : 99, "planned", pn.Planned, "material", pn.Material, "cpvc", pn.Cpvc, "made", pn.Racks.Count, "reprints", pn.Racks.Count(x => x.ReprintOf != ""))); }
+                { string pk = pn.Line + "|" + pn.Priority; per.Add(O("line", pn.Line, "pri", pn.Priority, "setState", setState.ContainsKey(pk) ? setState[pk] : "later", "setNo", setNo.ContainsKey(pk) ? setNo[pk] : 99, "planned", pn.Planned, "material", pn.Material, "cpvc", pn.Cpvc, "cap", pn.Cap, "made", pn.Racks.Count, "reprints", pn.Racks.Count(x => x.ReprintOf != ""))); }
                 goalOut[goalOut.Count - 1]["per"] = per;
-                if (nd0 != null) { string sk = nd0.Line + "|" + nd0.Priority; go["material"] = nd0.Material; go["cpvc"] = nd0.Cpvc; go["line"] = nd0.Line; go["pri"] = nd0.Priority; go["setState"] = setState.ContainsKey(sk) ? setState[sk] : "later"; go["setNo"] = setNo.ContainsKey(sk) ? setNo[sk] : 99; }
-                else { go["material"] = ""; go["cpvc"] = false; go["line"] = ""; go["pri"] = -1; go["setState"] = "later"; go["setNo"] = 99; }
+                if (nd0 != null) { string sk = nd0.Line + "|" + nd0.Priority; go["material"] = nd0.Material; go["cpvc"] = nd0.Cpvc; go["cap"] = nd0.Cap; go["line"] = nd0.Line; go["pri"] = nd0.Priority; go["setState"] = setState.ContainsKey(sk) ? setState[sk] : "later"; go["setNo"] = setNo.ContainsKey(sk) ? setNo[sk] : 99; }
+                else { go["material"] = ""; go["cpvc"] = false; go["cap"] = ""; go["line"] = ""; go["pri"] = -1; go["setState"] = "later"; go["setNo"] = 99; }
             }
             var replacedDoomed = new HashSet<string>(racks.Where(x => x.ReprintOf != "").Select(x => x.ReprintOf));   // doomed labels already replaced by an applied reprint
             var doomedRacks = racks.Where(x => x.Doomed && !replacedDoomed.Contains(x.Serial)).OrderByDescending(x => x.ChangedAt).ToList();
@@ -663,7 +676,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 int gi = -1;
                 for (int i = 0; i < goalOut.Count; i++) { var gg = goalOut[i]; if (Norm(gg["number"]) == Norm(x.Number) && (Norm(gg["length"]) == "" || Norm(gg["length"]) == Norm(x.Len)) && Norm(gg["colour"]) == Norm(x.Colour)) { gi = i; break; } }
                 return O("serial", x.Serial, "number", x.Number, "name", x.Name, "length", x.Len, "colour", x.Colour, "atEpoch", x.AtEpoch, "pieces", x.Pieces, "time", When(x.At), "loc", x.Loc, "doomed", x.Doomed,
-                    "reason", x.Reason, "ws", rackWs(x.Number, x.At), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "excluded", x.Excluded, "excludeReason", x.ExcludeReason, "printed", x.Printed > DateTime.MinValue ? When(x.Printed) : "", "scanned", x.ScannedAt.HasValue ? When(x.ScannedAt.Value) : "", "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
+                    "reason", x.Reason, "ws", rackWs(x.Number, x.At), "cap", capOf(x.Number), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "excluded", x.Excluded, "excludeReason", x.ExcludeReason, "printed", x.Printed > DateTime.MinValue ? When(x.Printed) : "", "scanned", x.ScannedAt.HasValue ? When(x.ScannedAt.Value) : "", "changed", When(x.ChangedAt), "goal", gi, "line", x.LineTyped != "" ? x.LineTyped : x.Line, "lineTyped", x.LineTyped != "", "operator", x.Operator, "notes", x.NoteText, "notesAt", x.NotesAt);
             };
             var byTab = new Dictionary<string, List<Rack>>();
             foreach (string k in new[] { "production", "fg", "unassigned", "doomed" }) byTab[k] = racks.Where(x => x.Tab == k).ToList();

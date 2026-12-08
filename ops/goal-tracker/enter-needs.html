@@ -132,6 +132,7 @@ function buildDoc() {
     // the set-up the planner intends: cuts on this die, the racks on the line (run), and which rack each cut goes to; into = how many racks this die fills (kept for the trackers)
     if (cutsOf(r) > 1) o.cuts = cutsOf(r); const nR = runSlots(rows, r); if (nR > 1) { o.rackSlots = nR; o.toRack = toRackOf(r); } if (intoOf(r) > 1) o.into = intoOf(r);
     const ws = runStrip(rows, r) || runWant(rows, r); if (ws) o.weatherstrip = ws;   // weatherstripping type of the need (the run)
+    const cp = capOf(r.number); if (cp) o.cap = cp;   // white profile with a Black / Bronze Cap (profile settings): recorded on the need so history keeps it
     const mt = runMaterial(rows, r); if (mt) o.material = mt; if (runCpvc(rows, r)) o.cpvc = true;   // material of the need (the run): Virgin / Regrind / Pulverized, and the CPVC box
     return Object.assign(o, r._extra || {}); };
   [state.weeks.this.rows, state.weeks.next.rows].forEach(rs => rs.forEach(r => autoSwitchWs(rs, r)));   // safety net: never save a plain part with a W/S type that has an ERP W/S part
@@ -154,7 +155,14 @@ const runCpvc = (rows, r) => runOf(rows, r).concat([r]).some(y => y.cpvc);
 state.ws = {}; state.haveWs = false;
 function loadWs(cat) { state.ws = {}; state.haveWs = !!(cat && Array.isArray(cat.parts)); if (state.haveWs) cat.parts.forEach(p => { if (p.status !== 'rejected' && p.kind !== 'item') state.ws[norm(p.part)] = p; }); }
 // {want:''} = part says no W/S; {want:'Gray W/S'} = part is a W/S part of that type; {want:null} = looks like W/S but the owner has not confirmed a type; null = the name says nothing
-function wsOfPart(num) { const p = state.ws[norm(num)]; if (!p) return null;
+// the profile settings page (profile-settings.json) holds the owner's decision per ERP part: how W/S is read and whether the part is a white profile with a Black / Bronze Cap. A decision wins over the name-based assumption; no decision = as assumed.
+state.pset = {};
+function loadPset(obj) { state.pset = {}; if (obj && obj.profiles) Object.keys(obj.profiles).forEach(k => { state.pset[norm(k)] = obj.profiles[k]; }); }
+const psOf = num => state.pset[norm(num)] || null;
+const capOf = num => { const s = psOf(num); return s && s.colourRead === 'blackcap' ? 'Black Cap' : s && s.colourRead === 'bronzecap' ? 'Bronze Cap' : ''; };
+const capTxt = num => { const c = capOf(num); return c ? ' · ' + c : ''; };
+function wsOfPart(num) { const s = psOf(num); if (s && s.ws) return s.ws === 'none' ? { want: '', part: num, fromSettings: true } : { want: s.ws, part: num, fromSettings: true };
+  const p = state.ws[norm(num)]; if (!p) return null;
   if (p.kind === 'no-ws' || (p.status === 'confirmed' && p.type === 'None')) return { want: '', part: p.part };
   return { want: p.status === 'confirmed' && p.type ? p.type : null, part: p.part, suggested: p.suggested }; }
 function wsVariantFor(num, type) { const n = norm(num); return Object.values(state.ws).find(p => p.status === 'confirmed' && p.type === type && p.plain && norm(p.plain) === n); }
@@ -300,7 +308,7 @@ function draw() {
     const colCell = state.haveProfiles && p && !r.trial ?'<select data-f="colour">' + selOpts(cols, r.colour, 'Colour?') + '</select>' : '<input data-f="colour" value="' + esc(r.colour) + '" placeholder="White">';
     tr.innerHTML = '<td><input class="num" data-f="priority" inputmode="numeric" value="' + esc(r.priority) + '"></td>'
       + '<td><select class="line" data-f="line">' + lineOpts(r.line) + '</select></td>'
-      + '<td><input class="part" data-f="number" list="partList" value="' + esc(r.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
+      + '<td><input class="part" data-f="number" list="partList" value="' + esc(r.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + esc(capTxt(r.number)) + '</div></td>'
       + '<td><input class="dn" data-f="displayName" placeholder="e.g. V819" value="' + esc(r.displayName) + '"></td>'
       + '<td class="len">' + lenCell + '</td>'
       + '<td><input class="cut" data-f="cutTo" placeholder="e.g. 196&quot;" value="' + esc(r.cutTo) + '"></td>'
@@ -527,7 +535,7 @@ function drawDraft() {
     const p = state.profiles[norm(x.number)], free = !(state.haveProfiles && p && !d.trial);
     const lenCell = free ? '<input data-i="' + i + '" data-f="length" value="' + esc(x.length) + '" placeholder="194&quot;">' : '<select data-i="' + i + '" data-f="length">' + selOpts(p.lengths, x.length, 'Length?') + '</select>';
     const colCell = free ? '<input data-i="' + i + '" data-f="colour" value="' + esc(x.colour) + '" placeholder="White">' : '<select data-i="' + i + '" data-f="colour">' + selOpts(p.colours, x.colour, 'Colour?') + '</select>';
-    h += '<tr><td class="small" style="white-space:nowrap">D' + (i + 1) + '</td><td><input class="part" list="partList" data-i="' + i + '" data-f="number" value="' + esc(x.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + '</div></td>'
+    h += '<tr><td class="small" style="white-space:nowrap">D' + (i + 1) + '</td><td><input class="part" list="partList" data-i="' + i + '" data-f="number" value="' + esc(x.number) + '"><div class="pname">' + esc(p ? p.name + (p.pieces ? ' - ' + p.pieces + ' pcs/rack' : '') : '') + esc(capTxt(x.number)) + '</div></td>'
       + '<td><input class="dn" data-i="' + i + '" data-f="displayName" placeholder="e.g. V819" value="' + esc(x.displayName) + '"></td><td class="len">' + lenCell + '</td>'
       + '<td><input class="cut" data-i="' + i + '" data-f="cutTo" placeholder="e.g. 196&quot;" value="' + esc(x.cutTo) + '"></td><td class="col">' + colCell + '</td>'
       + '<td><input class="racks" data-i="' + i + '" data-f="racks" inputmode="numeric" placeholder="ongoing" value="' + esc(x.racks) + '"></td>'
@@ -635,7 +643,7 @@ async function showLastWeek(dir) {
 }
 async function useFolder(dir) {
   state.dir = dir; $('folderName').textContent = 'Folder: ' + dir.name; $('setup').style.display = 'none'; $('editor').style.display = 'block';
-  const prof = await readJson(dir, 'profile-list.json'); loadProfiles(prof); loadWs(await readJson(dir, 'ws-catalogue.json'));
+  const prof = await readJson(dir, 'profile-list.json'); loadProfiles(prof); loadWs(await readJson(dir, 'ws-catalogue.json')); loadPset(await readJson(dir, 'profile-settings.json'));
   const sch = await readJson(dir, 'schedule.json'); loadSchedule(sch);
   if (!prof) status('err', 'profile-list.json was not found in this folder, so part, length and colour are not checked against the ERP. Run Make-ProfileList.ps1 on the host, then reload.');
   else status('info', sch ? 'Loaded the current schedule (' + state.weeks.this.rows.length + ' rows this week, ' + state.weeks.next.rows.length + ' next week).' : 'No schedule.json yet in this folder: starting empty.');
