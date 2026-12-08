@@ -11,14 +11,14 @@
   .small{font-size:12px;color:#52606f}
   main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:12px 24px}
   h2{margin:0;font-size:24px;font-weight:600} .lead{color:#52606f;margin-top:-8px}
-  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;width:min(1100px,100%)}
+  .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;width:min(1100px,100%)}
   .card{background:#fff;border:2px solid #d5dce5;border-radius:12px;padding:16px 18px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left}
   .card:hover{border-color:#8fb0d4} .card.sel{border-color:#1f4e79;background:#e9f2fc;box-shadow:0 0 0 3px #1f4e7933}
   .card b{font-size:19px} .tick{color:#1f4e79} .first{font-size:11px;font-weight:600;background:#1f7a3d;color:#fff;border-radius:8px;padding:1px 7px;vertical-align:2px;margin-left:4px} .card .d{font-size:13px;color:#52606f;min-height:54px} .card .opt{margin-top:4px;display:none;font-size:13px} .card.sel .opt{display:block} .card .opt select{width:100%}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
   #msg{min-height:22px;font-size:14px;text-align:center} #msg.err{color:#8c1d18} #msg.ok{color:#1e5c2e} #msg.info{color:#1d3f66}
   #busy{font-size:22px;color:#1f4e79}
-  @media (max-width:900px){.cards{grid-template-columns:1fr}}
+  @media (max-width:1000px){.cards{grid-template-columns:1fr 1fr}}
 </style></head>
 <body>
 <header><h1>Needs Suite</h1><span class="small" id="term"></span><span class="sp"></span><span class="small" id="cur"></span><button id="btnReset" title="Forget what this terminal is used for and choose again">Reset this terminal</button></header>
@@ -31,7 +31,8 @@ const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : 
 const USES = {
   planner: { name: 'Enter and edit needs', page: 'enter-needs.html', desc: 'The planner\'s form: what each line must make this week and next.' },
   tracker: { name: 'Goal Tracker', page: 'tracker-goals.html', desc: 'Racks, goals and reports on the floor: operators, supervisors and admin.', view: true },
-  tv: { name: 'Weekly Schedule display', page: 'tracker-schedule.html', desc: 'The wall-TV schedule: lines, what is running, what is next.', theme: true }
+  tv: { name: 'Weekly Schedule display', page: 'tracker-schedule.html', desc: 'The wall-TV schedule: lines, what is running, what is next.', theme: true },
+  shift: { name: 'Shift sheet', page: 'shift-sheet.html', desc: 'Start and end shifts, hourly checks, and the production report for the line.' }
 };
 const FILE = 'needs-suite-terminals.json', LSREC = 'fpt-suite';   // the record on the share, and this terminal's own copy of it
 const lsGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };

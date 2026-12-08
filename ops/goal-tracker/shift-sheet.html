@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Shift sheet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box} html,body{height:100%} body{font:15px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1c2733;display:flex;flex-direction:column;overflow:hidden}
+  header{background:#1f4e79;color:#fff;padding:6px 16px;display:flex;gap:10px;align-items:center;flex:none;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;font-weight:600} header .sp{flex:1} header .small{color:#d6e3f2}
+  button{font:inherit;padding:7px 14px;border-radius:7px;border:1px solid #9fb0c3;background:#fff;cursor:pointer;min-height:36px} header button{border-color:#fff4;background:#ffffff14;color:#fff;min-height:30px;padding:3px 12px}
+  header button.on{background:#fff;color:#1f4e79;font-weight:600}
+  button.primary{background:#1f7a3d;border-color:#1f7a3d;color:#fff;font-weight:600} button.warn{background:#b3261e;border-color:#b3261e;color:#fff} button:disabled{opacity:.45;cursor:default}
+  input,select{font:inherit;padding:6px 8px;border:1px solid #b6c1ce;border-radius:6px;background:#fff;min-height:36px} input[type=number]{width:96px}
+  .small{font-size:12px;color:#52606f}
+  #msg{flex:none;min-height:0} .st{padding:6px 16px;font-size:14px} .st.err{background:#fde7e4;color:#8c1d18} .st.ok{background:#e3f4e8;color:#1e5c2e} .st.info{background:#e6eef7;color:#1d3f66}
+  main{flex:1;min-height:0;padding:10px 16px;display:flex;flex-direction:column;gap:10px}
+  .panel{background:#fff;border:1px solid #d5dce5;border-radius:10px;padding:10px 14px}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;min-height:0;flex:1}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .row>label{display:flex;gap:6px;align-items:center}
+  .dies{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
+  .die{border:2px solid #d5dce5;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px} .die h3{margin:0;font-size:15px} .die h3 .l{display:inline-block;background:#1f4e79;color:#fff;border-radius:6px;padding:0 8px;margin-right:6px}
+  .seg{display:flex;gap:4px;flex-wrap:wrap} .seg button{padding:4px 10px;min-height:34px} .seg button.on{background:#1f4e79;color:#fff;border-color:#1f4e79} .seg button.bad.on{background:#b3261e;border-color:#b3261e}
+  .chk{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center}
+  .out{background:#fde7e4;border-color:#b3261e !important}
+  .feed{display:flex;flex-direction:column;gap:3px;font-size:13px} .feed .r{display:flex;gap:8px;border-bottom:1px solid #eef1f5;padding:2px 0} .feed .r b{min-width:62px}
+  table.g{border-collapse:collapse;font-size:12px;width:100%} table.g th,table.g td{border:1px solid #c9d2dd;padding:2px 4px;text-align:center} table.g th{background:#eef2f7}
+  .card{padding:6px 10px;border-radius:8px;background:#fff8e1;border:1px solid #f0d58a;font-size:13px}
+  h2{margin:0 0 6px;font-size:17px}
+  .sheet{background:#fff;border:1px solid #333;padding:8px;font-size:11px;color:#000} .sheet h2{font-size:16px;text-align:center;margin:0 0 4px}
+  .sheet .hd{display:grid;grid-template-columns:repeat(5,1fr);gap:2px 10px;margin-bottom:4px} .sheet table.g{font-size:10px} .sheet table.g td.l{text-align:left;white-space:nowrap}
+  @media print{ header,#msg,.noprint{display:none !important} body{overflow:visible;background:#fff} main{padding:0} .sheet{border:0;page-break-after:always} @page{size:landscape;margin:8mm} }
+</style></head>
+<body>
+<header><h1>Shift sheet</h1><span class="small" id="term"></span>
+  <label class="small">Line <select id="line"></select></label>
+  <button id="tFloor" class="on">Floor</button><button id="tReport">Report</button><button id="tPeople">People</button><button id="tSet">Settings</button>
+  <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFolder">Choose folder</button></header>
+<div id="msg"></div>
+<main id="main"><div class="panel">Opening&hellip;</div></main>
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// ==PURE== (logic with no screen in it; tested on its own)
+const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const keyOf = n => norm(n.number) + '|' + norm(n.length) + '|' + norm(n.colour);
+const DEFAULT_SHIFTS = [{ name: 'Day', start: '06:00', end: '18:00' }, { name: 'Night', start: '18:00', end: '06:00' }];
+const STATUSES = ['Idle / down', 'Start up', 'Running', 'Scrapping'];
+const pad = n => String(n).padStart(2, '0');
+const isoLocal = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+const ms = s => new Date(s).getTime();
+const hm = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return m ? (+m[1]) * 60 + (+m[2]) : 0; };
+// the runs a line has in the needs: needs with the same priority run together, on dies A, B, C in the order they are listed
+function runsOf(needs, line) {
+  const by = {}; needs.filter(n => n.line === line).forEach(n => { (by[n.priority] = by[n.priority] || []).push(n); });
+  return Object.keys(by).map(Number).sort((a, b) => a - b).map(p => ({ pri: p, dies: by[p].slice(0, 3).map((n, i) => ({ letter: 'ABC'[i], key: keyOf(n), number: n.number, length: n.length, colour: n.colour, cuts: Math.max(1, +n.cuts || 1), material: n.material || '', cpvc: !!n.cpvc, cap: n.cap || '', strip: n.strip || '' })) }));
+}
+function crewFor(shifts, now) { const m = now.getHours() * 60 + now.getMinutes(); for (const s of shifts) { const a = hm(s.start), b = hm(s.end); if (a < b ? (m >= a && m < b) : (m >= a || m < b)) return s; } return shifts[0]; }
+function shiftLen(s) { const a = hm(s.start), b = hm(s.end); return Math.max(1, Math.round(((b > a ? b - a : b + 1440 - a)) / 60)); }
+// entries come from every terminal; the open shift on a line is the last start with no end
+function openShift(entries, line) {
+  const ends = new Set(entries.filter(e => e.t === 'shift-end').map(e => e.shiftId));
+  const st = entries.filter(e => e.t === 'shift-start' && e.line === line && !ends.has(e.shiftId)).sort((a, b) => ms(a.at) - ms(b.at));
+  return st.length ? st[st.length - 1] : null;
+}
+function currentRun(entries, shiftId) {
+  const runs = entries.filter(e => (e.t === 'shift-start' || e.t === 'run') && e.shiftId === shiftId).sort((a, b) => ms(a.at) - ms(b.at));
+  return runs.length ? runs[runs.length - 1] : null;
+}
+// what the last shift on this line left over, if no later shift has taken it yet
+function pendingCarry(entries, line) {
+  const taken = new Set(entries.filter(e => e.t === 'shift-start' || e.t === 'run').map(e => e.carryFrom).filter(Boolean));
+  const ends = entries.filter(e => e.t === 'shift-end' && e.line === line && (e.endCounts || []).some(c => c.pieces > 0) && !taken.has(e.shiftId)).sort((a, b) => ms(a.at) - ms(b.at));
+  return ends.length ? ends[ends.length - 1] : null;
+}
+// match each leftover count to a die of the new run (same part, length, colour); the rest cannot be adopted
+function carryPlan(prevEnd, dies) {
+  const out = [];
+  (prevEnd ? prevEnd.endCounts || [] : []).forEach(c => { if (!(c.pieces > 0)) return; const d = dies.find(x => x.key === c.key); out.push({ key: c.key, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, die: d ? d.letter : '', fits: !!d }); });
+  return out;
+}
+function weightIssue(part, w, limits) { const L = limits && limits[norm(part)]; if (w == null || w === '' || !L) return ''; const v = +w; if (isNaN(v)) return 'not a number'; if (L.min != null && L.min !== '' && v < +L.min) return 'under ' + L.min; if (L.max != null && L.max !== '' && v > +L.max) return 'over ' + L.max; return ''; }
+function hourIndex(startIso, atMs, hours) { const i = Math.floor((atMs - ms(startIso)) / 3600000); return Math.max(0, Math.min(hours - 1, i)); }
+// racks made by die and hour from the ERP racks of the feed (counted racks of the same part, length and colour, first scanned inside the shift)
+function racksByDie(racks, dies, startIso, endMs, hours) {
+  const out = {}; dies.forEach(d => { out[d.letter] = { hours: Array(hours).fill(0), total: 0, pieces: 0, before: 0, list: [] }; });
+  (racks || []).forEach(r => {
+    if (!r.counted) return; const d = dies.find(x => x.key === keyOf({ number: r.number, length: r.length, colour: r.colour })); if (!d) return;
+    const t = ms(r.at), o = out[d.letter]; if (t < ms(startIso)) { o.before++; return; } if (endMs && t > endMs) return;
+    o.hours[hourIndex(startIso, t, hours)]++; o.total++; o.pieces += +r.pieces || 0; o.list.push(r);
+  });
+  return out;
+}
+function lastHourly(entries, runId) {   // the latest entry for each hour and die wins
+  const m = {}; entries.filter(e => e.t === 'hourly' && e.runId === runId).sort((a, b) => ms(a.at) - ms(b.at)).forEach(e => { m[e.hour + '|' + e.die] = e; }); return m;
+}
+// ==END PURE==
+
+const state = { dir: null, tab: 'floor', line: '', needs: [], feed: null, ops: { operators: {} }, cfg: { shifts: DEFAULT_SHIFTS, weightLimits: {} }, entries: [], draft: {}, carry: {}, fresh: 0 };
+const TERM = (() => { let t = null; try { t = localStorage.getItem('fpt-term'); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); localStorage.setItem('fpt-term', t); } } catch (_) { } return t || 'TRK-????'; })();
+$('term').textContent = 'This terminal: ' + TERM;
+const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
+  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
+  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
+function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
+async function readText(dir, name) { try { const fh = await dir.getFileHandle(name); return await (await fh.getFile()).text(); } catch (e) { return null; } }
+async function readJson(dir, name) { const t = await readText(dir, name); try { return t == null ? null : JSON.parse(t); } catch (e) { return null; } }
+async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
+async function sdir(create) { return state.dir.getDirectoryHandle('shift-data', { create: !!create }); }
+async function appendEntry(obj) {   // one line per entry, in this terminal's own file for the month, so terminals never overwrite each other
+  obj.term = TERM; obj.at = obj.at || isoLocal(new Date()); const d = await sdir(true), name = TERM + '-' + obj.at.slice(0, 7) + '.jsonl';
+  const fh = await d.getFileHandle(name, { create: true }), size = (await fh.getFile()).size, w = await fh.createWritable({ keepExistingData: true }); await w.seek(size); await w.write(JSON.stringify(obj) + '\n'); await w.close();
+  state.entries.push(obj); return obj;
+}
+async function loadEntries() {
+  const out = []; try { const d = await sdir(false); for await (const [n, h] of d.entries()) { if (h.kind !== 'file' || !/\.jsonl$/.test(n)) continue; const t = await (await h.getFile()).text(); t.split('\n').forEach(l => { if (!l.trim()) return; try { out.push(JSON.parse(l)); } catch (_) { } }); } } catch (e) { }
+  state.entries = out;
+}
+async function loadAll() {
+  const dir = state.dir; const sc = await readJson(dir, 'schedule.json'); state.needs = (sc && sc.needs) || [];
+  state.feed = await readJson(dir, 'erp-feed.json');
+  const sd = await sdir(false).catch(() => null); const o2 = sd ? await readJson(sd, 'operators.json') : null, c2 = sd ? await readJson(sd, 'config.json') : null;
+  state.ops = o2 && o2.operators ? o2 : { operators: {} }; state.cfg = c2 && c2.shifts ? Object.assign({ weightLimits: {} }, c2) : { shifts: DEFAULT_SHIFTS, weightLimits: {} };
+  await loadEntries();
+  const lines = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const sel = $('line'); const keep = state.line || localStorage.getItem('fps-line') || lines[0] || '';
+  sel.innerHTML = lines.map(l => '<option' + (l === keep ? ' selected' : '') + '>' + esc(l) + '</option>').join(''); state.line = sel.value || keep;
+  $('stamp').textContent = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : '';
+}
+const opOf = id => { const o = state.ops.operators[String(id).trim()]; return o ? { id: String(id).trim(), name: o.name, role: o.role || 'operator' } : null; };
+
+// ---------------- floor ----------------
+function floor() {
+  const line = state.line, sh = openShift(state.entries, line);
+  if (!line) { $('main').innerHTML = '<div class="panel">No lines in the needs yet. Enter needs first.</div>'; return; }
+  if (!sh) return startView(); if (state.view === 'end') return endView(sh); if (state.view === 'change') return changeView(sh); return hourlyView(sh);
+}
+function startView() {
+  const runs = runsOf(state.needs, state.line), D = state.draft; D.pri = D.pri != null ? D.pri : (runs[0] ? runs[0].pri : null);
+  const run = runs.find(r => r.pri === D.pri) || runs[0], dies = run ? run.dies : [], shifts = state.cfg.shifts, crew = D.crew || crewFor(shifts, new Date()).name;
+  const prev = pendingCarry(state.entries, state.line), plan = carryPlan(prev, dies);
+  plan.forEach(c => { if (state.carry[c.key] == null) state.carry[c.key] = c.fits ? 'adopt' : 'orphan'; });
+  const who = opOf(D.badge || '');
+  $('main').innerHTML = '<div class="panel"><h2>Start shift on ' + esc(state.line) + '</h2><div class="row">' +
+    '<label>Crew <select id="crew">' + shifts.map(s => '<option' + (s.name === crew ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
+    '<label>Order <select id="pri">' + runs.map(r => '<option value="' + r.pri + '"' + (r.pri === D.pri ? ' selected' : '') + '>' + r.pri + ': ' + esc(r.dies.map(d => d.number).join(' + ')) + '</option>').join('') + '</select></label>' +
+    '<label>Your ID <input id="badge" value="' + esc(D.badge || '') + '" placeholder="scan or type" autocomplete="off" style="width:130px"></label><b id="who">' + (who ? esc(who.name) + (who.role === 'trainee' ? ' (trainee)' : '') : (D.badge ? 'ID not found: ask a supervisor to add it (People)' : '')) + '</b>' +
+    '<label>Machine hours at start <input id="mhs" type="number" step="0.1" value="' + esc(D.mhs || '') + '"></label>' +
+    '<label>Caliper is on the line <select id="cal"><option value="">choose</option><option' + (D.cal === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cal === 'No' ? ' selected' : '') + '>No</option></select></label></div></div>' +
+    '<div class="panel"><h2>Dies</h2><div class="dies">' + (dies.length ? dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><div class="small">' + esc(d.length) + ' ' + esc(d.colour) + (d.cuts > 1 ? ' · ' + d.cuts + ' cuts' : '') + '</div><label class="small">Average lbs per ft (from the scale) <input type="number" step="0.001" data-lb="' + d.letter + '" value="' + esc((D.lb || {})[d.letter] || '') + '"></label></div>').join('') : '<div class="small">No needs on this line.</div>') + '</div></div>' +
+    (plan.length ? '<div class="panel"><h2>Parts left by the last shift</h2>' + plan.map(c => '<div class="row"><span><b>' + c.pieces + '</b> pieces of ' + esc(c.number) + ' ' + esc(c.length) + ' ' + esc(c.colour) + (c.fits ? ' (die ' + c.die + ')' : ' (not in this order)') + '</span>' +
+      (c.fits ? '<span class="seg"><button data-carry="' + esc(c.key) + '" data-v="adopt" class="' + (state.carry[c.key] === 'adopt' ? 'on' : '') + '">Start with them</button><button data-carry="' + esc(c.key) + '" data-v="orphan" class="' + (state.carry[c.key] === 'orphan' ? 'on' : '') + '">Do not use them</button></span>' : '<span class="small">They will be kept as a partial rack.</span>') + '</div>').join('') + '</div>' : '') +
+    '<div class="row"><button class="primary" id="btnStart"' + (who && D.cal && dies.length ? '' : ' disabled') + '>Start shift</button><span class="small">Shifts and times can be changed under Settings.</span></div>';
+}
+function discrepancy(dieRow) { const bad = []; ['color', 'length', 'gauge'].forEach(k => { if (dieRow[k] === 'Fail') bad.push(k + ' check failed'); }); (dieRow.weights || []).forEach((w, i) => { const m = weightIssue(dieRow.number, w, state.cfg.weightLimits); if (m) bad.push('weight ' + (i + 1) + ' ' + m); }); return bad; }
+function hourlyView(sh) {
+  const run = currentRun(state.entries, sh.shiftId), dies = run.dies, shiftDef = state.cfg.shifts.find(s => s.name === sh.crew) || { name: sh.crew, start: '06:00', end: '18:00' }, hours = shiftLen(shiftDef) + 1;
+  const D = state.draft, nowH = hourIndex(sh.at, Date.now(), hours), hr = D.hour != null ? D.hour : nowH; D.hour = hr; D.rows = D.rows || {};
+  const racks = racksByDie(state.feed && state.feed.racks, dies, sh.at, null, hours), last = lastHourly(state.entries, run.runId);
+  const startHour = hm(shiftDef.start) / 60, label = h => { const x = (Math.floor(startHour) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
+  const rows = dies.map(d => { const r = D.rows[d.letter] = D.rows[d.letter] || { status: '', color: '', length: '', gauge: '', weights: Array(d.cuts).fill('') }; r.number = d.number; return r; });
+  const bad = [].concat.apply([], rows.map(r => discrepancy(r)));
+  const sup = opOf(D.sup || ''), needSup = bad.length > 0, canSave = rows.every(r => r.status) && (!needSup || (sup && sup.role === 'supervisor'));
+  const who = opOf(sh.operatorId);
+  $('main').innerHTML = '<div class="panel row"><b>' + esc(sh.crew) + ' shift on ' + esc(state.line) + '</b><span>' + esc(who ? who.name : sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</span><span class="sp" style="flex:1"></span><button id="btnChange">Changeover</button><button class="warn" id="btnEnd">End shift</button></div>' +
+    '<div class="cols"><div class="panel" style="display:flex;flex-direction:column;gap:8px"><div class="row"><b>Hour</b><select id="hour">' + Array.from({ length: hours }, (_, i) => '<option value="' + i + '"' + (i === hr ? ' selected' : '') + '>' + label(i) + (i === nowH ? ' (now)' : '') + '</option>').join('') + '</select><span class="small">Pick the status yourself each hour; the racks beside it are what the line has made.</span></div>' +
+      '<div class="dies">' + dies.map((d, i) => { const r = rows[i]; return '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><div class="seg">' + STATUSES.map(s => '<button data-st="' + d.letter + '" data-v="' + s + '" class="' + (r.status === s ? 'on' : '') + '">' + s + '</button>').join('') + '</div><div class="chk">' +
+        ['color', 'length', 'gauge'].map(k => '<span>' + k[0].toUpperCase() + k.slice(1) + '</span><span class="seg"><button data-ck="' + d.letter + '|' + k + '" data-v="OK" class="' + (r[k] === 'OK' ? 'on' : '') + '">OK</button><button data-ck="' + d.letter + '|' + k + '" data-v="Fail" class="bad ' + (r[k] === 'Fail' ? 'on' : '') + '">Fail</button></span>').join('') +
+        r.weights.map((w, wi) => { const m = weightIssue(d.number, w, state.cfg.weightLimits); return '<span>Weight' + (r.weights.length > 1 ? ' ' + (wi + 1) : '') + '</span><span><input type="number" step="0.001" data-w="' + d.letter + '|' + wi + '" value="' + esc(w) + '" class="' + (m ? 'out' : '') + '"> ' + (m ? '<b style="color:#b3261e">' + esc(m) + '</b>' : '') + '</span>'; }).join('') + '</div></div>'; }).join('') + '</div>' +
+      (needSup ? '<div class="card"><b>Out of range:</b> ' + esc(bad.join(', ')) + '. A supervisor must sign off: <input id="sup" value="' + esc(D.sup || '') + '" placeholder="supervisor ID" style="width:140px"> ' + (sup ? esc(sup.name) + (sup.role === 'supervisor' ? '' : ' (not a supervisor)') : '') + '</div>' : '') +
+      '<div class="row"><button class="primary" id="btnHour"' + (canSave ? '' : ' disabled') + '>Save hour ' + esc(label(hr)) + '</button></div>' +
+      '<table class="g"><tr><th></th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>' + dies.map(d => '<tr><td>' + d.letter + ' status</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter]; return '<td>' + (e ? esc((e.status || '').slice(0, 1)) + (e.sup ? '*' : '') : '') + '</td>'; }).join('') + '</tr><tr><td>' + d.letter + ' racks</td>' + racks[d.letter].hours.map(n => '<td>' + (n || '') + '</td>').join('') + '</tr>').join('') + '</table></div>' +
+    '<div class="panel"><h2>Racks made (live)</h2><div class="feed">' + dies.map(d => '<div><b>' + d.letter + '</b> ' + esc(d.number) + ': ' + racks[d.letter].total + ' this shift' + (racks[d.letter].before ? ' (+' + racks[d.letter].before + ' before)' : '') + '</div>').join('') + '<hr style="width:100%;border:0;border-top:1px solid #e3e8ee">' +
+      ([].concat.apply([], dies.map(d => racks[d.letter].list.map(r => ({ d: d.letter, r })))).sort((a, b) => ms(b.r.at) - ms(a.r.at)).slice(0, 8).map(x => '<div class="r"><b>#' + esc(x.r.serial) + '</b><span>' + x.d + ' · ' + esc(String(x.r.at).slice(11, 16)) + '</span></div>').join('') || '<div class="small">No racks yet this shift.</div>') + '</div></div></div>';
+}
+function endView(sh) {
+  const run = currentRun(state.entries, sh.shiftId), D = state.draft; D.endc = D.endc || {};
+  $('main').innerHTML = '<div class="panel"><h2>End shift</h2><div class="row"><label>Machine hours at end <input id="mhe" type="number" step="0.1" value="' + esc(D.mhe || '') + '"></label><label>Caliper still on the line <select id="cale"><option value="">choose</option><option' + (D.cale === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cale === 'No' ? ' selected' : '') + '>No</option></select></label><label>Handed over to (ID) <input id="hand" value="' + esc(D.hand || '') + '" style="width:130px"></label></div></div>' +
+    '<div class="panel"><h2>Count the parts left over for the next rack</h2><div class="dies">' + run.dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><label>Pieces left <input type="number" min="0" step="1" data-ec="' + d.letter + '" value="' + esc(D.endc[d.letter] != null ? D.endc[d.letter] : '') + '"></label></div>').join('') + '</div></div>' +
+    '<div class="row"><button class="warn" id="btnEndGo">End shift now</button><button id="btnBack">Back</button></div>';
+}
+function changeView(sh) {
+  const run = currentRun(state.entries, sh.shiftId), D = state.draft, runs = runsOf(state.needs, state.line); D.leftc = D.leftc || {}; D.npri = D.npri != null ? D.npri : (runs[0] ? runs[0].pri : null);
+  $('main').innerHTML = '<div class="panel"><h2>Changeover: finishing ' + esc(run.dies.map(d => d.number).join(' + ')) + '</h2><div class="small">Count the parts on the unfinished racks. They are kept as a partial rack so they are not lost.</div><div class="dies" style="margin-top:6px">' + run.dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><label>Pieces left <input type="number" min="0" step="1" data-lc="' + d.letter + '" value="' + esc(D.leftc[d.letter] != null ? D.leftc[d.letter] : '') + '"></label></div>').join('') + '</div></div>' +
+    '<div class="panel row"><label>New order <select id="npri">' + runs.map(r => '<option value="' + r.pri + '"' + (r.pri === D.npri ? ' selected' : '') + '>' + r.pri + ': ' + esc(r.dies.map(d => d.number).join(' + ')) + '</option>').join('') + '</select></label><button class="primary" id="btnChGo">Change over</button><button id="btnBack">Back</button></div>';
+}
+
+// ---------------- report ----------------
+function reportView() {
+  const starts = state.entries.filter(e => e.t === 'shift-start' && e.line === state.line).sort((a, b) => ms(b.at) - ms(a.at)); const D = state.draft;
+  if (!starts.length) { $('main').innerHTML = '<div class="panel">No shifts recorded on ' + esc(state.line) + ' yet.</div>'; return; }
+  const sid = D.rep || starts[0].shiftId, sh = starts.find(s => s.shiftId === sid) || starts[0];
+  $('main').innerHTML = '<div class="row noprint"><label>Shift <select id="rep">' + starts.slice(0, 40).map(s => '<option value="' + esc(s.shiftId) + '"' + (s.shiftId === sh.shiftId ? ' selected' : '') + '>' + esc(s.at.slice(0, 10) + ' ' + s.crew + ' · ' + s.operatorName) + '</option>').join('') + '</select></label><button id="btnPrint" class="primary">Print</button><span class="small">Letter, landscape. Racks come from the ERP feed (this week only).</span></div><div id="sheets"></div>';
+  $('sheets').innerHTML = sheetsHtml(sh);
+}
+function sheetsHtml(sh) {
+  const shiftDef = state.cfg.shifts.find(s => s.name === sh.crew) || { name: sh.crew, start: '06:00', end: '18:00' }, hours = shiftLen(shiftDef) + 1, startHour = hm(shiftDef.start) / 60;
+  const label = h => { const x = (Math.floor(startHour) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
+  const end = state.entries.find(e => e.t === 'shift-end' && e.shiftId === sh.shiftId), runs = state.entries.filter(e => (e.t === 'shift-start' || e.t === 'run') && e.shiftId === sh.shiftId).sort((a, b) => ms(a.at) - ms(b.at));
+  return runs.map((run, ri) => {
+    const endMs = runs[ri + 1] ? ms(runs[ri + 1].at) : (end ? ms(end.at) : null), racks = racksByDie(state.feed && state.feed.racks, run.dies, run.at, endMs, hours), last = lastHourly(state.entries, run.runId);
+    const ec = (ri === runs.length - 1 && end && end.endCounts) || [], carry = (run.carry || []).filter(c => c.use === 'adopt');
+    const totalRacks = run.dies.reduce((s, d) => s + racks[d.letter].total, 0), runHrs = Object.keys(last).filter(k => last[k].status === 'Running').map(k => k.split('|')[0]).filter((v, i, a) => a.indexOf(v) === i).length;
+    const dieRows = run.dies.map(d => { const w = d.cuts > 1 ? [1, 2] : [0]; return '<tr><td class="l">' + d.letter + ' racks made</td>' + racks[d.letter].hours.map(n => '<td>' + (n || '') + '</td>').join('') + '</tr>'; }).join('');
+    const hdr = '<tr><th class="l">Hour</th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>';
+    const stat = STATUSES.map(s => '<tr><td class="l">' + s + '</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => (last[i + '|' + d.letter] || {}).status === s ? d.letter : '').join('') + '</td>').join('') + '</tr>').join('');
+    const chk = ['color', 'length', 'gauge'].map(k => '<tr><td class="l">' + k[0].toUpperCase() + k.slice(1) + ' check</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => { const e = last[i + '|' + d.letter]; return e && e[k] ? (e[k] === 'Fail' ? d.letter + '✗' : d.letter + '✓') : ''; }).join(' ') + '</td>').join('') + '</tr>').join('');
+    const wt = [].concat.apply([], run.dies.map(d => Array.from({ length: d.cuts }, (_, wi) => '<tr><td class="l">Weight ' + d.letter + (d.cuts > 1 ? '-' + (wi + 1) : '') + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter], w = e && e.weights ? e.weights[wi] : ''; return '<td' + (e && weightIssue(d.number, w, state.cfg.weightLimits) ? ' style="color:#b3261e;font-weight:700"' : '') + '>' + esc(w == null ? '' : w) + '</td>'; }).join('') + '</tr>')));
+    const supr = '<tr><td class="l">Supervisor sign-off</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => { const e = last[i + '|' + d.letter]; return e && e.sup ? esc(e.sup.name.split(' ')[0]) : ''; }).filter(Boolean).join(',') + '</td>').join('') + '</tr>';
+    const dieHead = run.dies.map(d => '<div><b>' + d.letter + '</b> ' + esc(d.number) + ' ' + esc(d.length) + ' ' + esc(d.colour) + ' · ' + esc(d.material || '') + (d.cpvc ? ' CPVC' : '') + ' · lbs/ft ' + esc((run.lb || {})[d.letter] || '') + ' · pcs/rack ' + esc(pcsOf(d, racks[d.letter])) + '</div>').join('');
+    const counts = '<table class="g"><tr><th class="l">Die</th><th>Starting pieces</th><th>Ending pieces</th><th>Racks this run</th><th>Pieces made</th><th>Racks before</th></tr>' + run.dies.map(d => '<tr><td class="l">' + d.letter + ' ' + esc(d.number) + '</td><td>' + esc((carry.find(c => c.key === d.key) || {}).pieces || 0) + '</td><td>' + esc((ec.find(c => c.key === d.key) || {}).pieces == null ? '' : (ec.find(c => c.key === d.key) || {}).pieces) + '</td><td>' + racks[d.letter].total + '</td><td>' + racks[d.letter].pieces + '</td><td>' + racks[d.letter].before + '</td></tr>').join('') + '</table>';
+    return '<div class="sheet"><h2>PRODUCTION REPORT</h2><div class="hd"><div>Date: ' + esc(run.at.slice(0, 10)) + '</div><div>Line: ' + esc(sh.line) + '</div><div>Crew: ' + esc(sh.crew) + '</div><div>Operator: ' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + '</div><div>Caliper on: ' + esc(sh.caliperOn || '') + ' / off: ' + esc(end ? end.caliperOff || '' : '') + '</div></div><div class="hd" style="grid-template-columns:1fr">' + dieHead + '</div>' +
+      '<table class="g">' + hdr + dieRows + stat + chk + wt.join('') + supr + '</table>' + counts +
+      '<div class="hd" style="margin-top:4px"><div>Total racks: ' + totalRacks + '</div><div>Running hours: ' + runHrs + '</div><div>Run rate: ' + (runHrs ? (totalRacks / runHrs).toFixed(2) + ' racks/hr' : '') + '</div><div>Machine hours: ' + esc(sh.machineStart || '') + ' to ' + esc(end ? end.machineEnd || '' : '') + '</div><div>' + (end ? 'Ended ' + esc(end.at.slice(11, 16)) + (end.handoverTo ? ' · to ' + esc(end.handoverTo) : '') : 'Shift still open') + '</div></div></div>';
+  }).join('');
+}
+const pcsOf = (d, r) => (r && r.list && r.list[0] && r.list[0].pieces) || '';
+
+// ---------------- people and settings ----------------
+function peopleView() {
+  const ops = state.ops.operators;
+  $('main').innerHTML = '<div class="panel"><h2>People (badge ID numbers)</h2><div class="small">An ID is what an operator types or scans. Trainees are marked by their ID: their shifts show as trainee shifts. Only supervisors can sign off an out-of-range check.</div><table class="g" style="margin-top:6px;max-width:640px"><tr><th>ID</th><th>Name</th><th>Role</th><th></th></tr>' +
+    Object.keys(ops).sort().map(id => '<tr><td>' + esc(id) + '</td><td style="text-align:left">' + esc(ops[id].name) + '</td><td>' + esc(ops[id].role || 'operator') + '</td><td><button data-delop="' + esc(id) + '">Remove</button></td></tr>').join('') + '</table>' +
+    '<div class="row" style="margin-top:8px"><input id="nid" placeholder="ID number" style="width:120px"><input id="nname" placeholder="Name"><select id="nrole"><option>operator</option><option>trainee</option><option>supervisor</option></select><button class="primary" id="btnAddOp">Add</button></div></div>';
+}
+function settingsView() {
+  const c = state.cfg, parts = Array.from(new Set(state.needs.map(n => n.number))).sort();
+  $('main').innerHTML = '<div class="panel"><h2>Shifts</h2><div class="small">Shifts are data: change a name or time here and the sheets follow.</div>' + c.shifts.map((s, i) => '<div class="row" style="margin-top:4px"><input data-sn="' + i + '" value="' + esc(s.name) + '" style="width:120px"><input type="time" data-ss="' + i + '" value="' + esc(s.start) + '"> to <input type="time" data-se="' + i + '" value="' + esc(s.end) + '"><button data-delsh="' + i + '">Remove</button></div>').join('') + '<div class="row" style="margin-top:6px"><button id="btnAddShift">Add a shift</button></div></div>' +
+    '<div class="panel"><h2>Weight limits per piece</h2><div class="small">With limits set, an entry outside them is flagged and needs a supervisor. No limits, no flag.</div><div class="row" style="margin-top:4px"><select id="wpart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="wmin" type="number" step="0.001" placeholder="min" style="width:100px"><input id="wmax" type="number" step="0.001" placeholder="max" style="width:100px"><button id="btnWl">Set</button></div>' +
+    '<div class="small" style="margin-top:4px">' + (Object.keys(c.weightLimits).map(k => esc(k) + ': ' + esc(c.weightLimits[k].min) + ' to ' + esc(c.weightLimits[k].max)).join(' · ') || 'None set yet') + '</div></div><div class="row"><button class="primary" id="btnSaveSet">Save settings</button></div>';
+}
+async function saveJson(name, obj) { const d = await sdir(true); const old = await readText(d, name); if (old) await writeText(d, name + '.bak', old); await writeText(d, name, JSON.stringify(obj, null, 1) + '\n'); }
+
+// ---------------- wiring ----------------
+function draw() { document.querySelectorAll('header button[id^=t]').forEach(b => b.classList.toggle('on', b.id === 'tFloor' && state.tab === 'floor' || b.id === 'tReport' && state.tab === 'report' || b.id === 'tPeople' && state.tab === 'people' || b.id === 'tSet' && state.tab === 'set'));
+  if (!state.dir) return; ({ floor, report: reportView, people: peopleView, set: settingsView }[state.tab] || floor)(); }
+function keepFocus(fn) { const a = document.activeElement, id = a && a.id, dk = a && Object.keys(a.dataset || {})[0], dv = dk ? a.dataset[dk] : null, pos = a && a.selectionStart; fn(); let el = id ? $(id) : (dk ? document.querySelector('[data-' + dk.replace(/[A-Z]/g, m => '-' + m.toLowerCase()) + '="' + dv + '"]') : null); if (el && el.focus) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (_) { } } }
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return; const D = state.draft;
+  try {
+    if (b.id === 'tFloor' || b.id === 'tReport' || b.id === 'tPeople' || b.id === 'tSet') { state.tab = { tFloor: 'floor', tReport: 'report', tPeople: 'people', tSet: 'set' }[b.id]; state.view = null; draw(); return; }
+    if (b.id === 'btnFolder') { await pickDir(); return; }
+    if (b.id === 'btnPrint') { window.print(); return; }
+    if (b.dataset.carry) { state.carry[b.dataset.carry] = b.dataset.v; draw(); return; }
+    if (b.dataset.st) { D.rows[b.dataset.st].status = b.dataset.v; keepFocus(draw); return; }
+    if (b.dataset.ck) { const [d, k] = b.dataset.ck.split('|'); D.rows[d][k] = b.dataset.v; keepFocus(draw); return; }
+    if (b.id === 'btnStart') return doStart();
+    if (b.id === 'btnHour') return doHour();
+    if (b.id === 'btnEnd') { state.view = 'end'; endView(openShift(state.entries, state.line)); return; }
+    if (b.id === 'btnChange') { state.view = 'change'; changeView(openShift(state.entries, state.line)); return; }
+    if (b.id === 'btnBack') { state.view = null; draw(); return; }
+    if (b.id === 'btnEndGo') return doEnd();
+    if (b.id === 'btnChGo') return doChange();
+    if (b.id === 'btnAddOp') { const id = $('nid').value.trim(), nm = $('nname').value.trim(); if (!id || !nm) { say('err', 'Give an ID and a name.'); return; } state.ops.operators[id] = { name: nm, role: $('nrole').value }; await saveJson('operators.json', { version: 1, saved: isoLocal(new Date()), operators: state.ops.operators }); say('ok', 'Saved ' + nm + '.'); draw(); return; }
+    if (b.dataset.delop) { delete state.ops.operators[b.dataset.delop]; await saveJson('operators.json', { version: 1, saved: isoLocal(new Date()), operators: state.ops.operators }); draw(); return; }
+    if (b.id === 'btnAddShift') { state.cfg.shifts.push({ name: 'New shift', start: '06:00', end: '14:00' }); draw(); return; }
+    if (b.dataset.delsh) { state.cfg.shifts.splice(+b.dataset.delsh, 1); if (!state.cfg.shifts.length) state.cfg.shifts = DEFAULT_SHIFTS.slice(); draw(); return; }
+    if (b.id === 'btnWl') { const p = $('wpart').value; if ($('wmin').value === '' && $('wmax').value === '') delete state.cfg.weightLimits[norm(p)]; else state.cfg.weightLimits[norm(p)] = { min: $('wmin').value, max: $('wmax').value, part: p }; draw(); return; }
+    if (b.id === 'btnSaveSet') { await saveJson('config.json', { version: 1, saved: isoLocal(new Date()), shifts: state.cfg.shifts, weightLimits: state.cfg.weightLimits }); say('ok', 'Settings saved.'); return; }
+  } catch (e) { say('err', 'Not saved: ' + (e && e.message || e)); }
+});
+document.addEventListener('input', ev => {
+  const t = ev.target, D = state.draft;
+  if (t.id === 'badge') { D.badge = t.value; const o = opOf(t.value); $('who').textContent = o ? o.name + (o.role === 'trainee' ? ' (trainee)' : '') : (t.value ? 'ID not found: ask a supervisor to add it (People)' : ''); setStart(); }
+  else if (t.id === 'mhs') D.mhs = t.value; else if (t.dataset.lb) { D.lb = D.lb || {}; D.lb[t.dataset.lb] = t.value; }
+  else if (t.dataset.w) { const [d, i] = t.dataset.w.split('|'); D.rows[d].weights[+i] = t.value; }
+  else if (t.id === 'sup') { D.sup = t.value; keepFocus(draw); }
+  else if (t.id === 'mhe') D.mhe = t.value; else if (t.id === 'hand') D.hand = t.value; else if (t.dataset.ec) D.endc[t.dataset.ec] = t.value; else if (t.dataset.lc) D.leftc[t.dataset.lc] = t.value;
+  else if (t.dataset.sn) state.cfg.shifts[+t.dataset.sn].name = t.value; else if (t.dataset.ss) state.cfg.shifts[+t.dataset.ss].start = t.value; else if (t.dataset.se) state.cfg.shifts[+t.dataset.se].end = t.value;
+});
+document.addEventListener('change', ev => {
+  const t = ev.target, D = state.draft;
+  if (t.id === 'line') { state.line = t.value; localStorage.setItem('fps-line', t.value); state.draft = {}; state.carry = {}; state.view = null; draw(); }
+  else if (t.id === 'crew') D.crew = t.value; else if (t.id === 'pri') { D.pri = +t.value; state.carry = {}; draw(); } else if (t.id === 'cal') { D.cal = t.value; setStart(); } else if (t.id === 'cale') D.cale = t.value;
+  else if (t.dataset.w) { keepFocus(draw); } else if (t.id === 'hour') { D.hour = +t.value; D.rows = null; draw(); } else if (t.id === 'npri') D.npri = +t.value; else if (t.id === 'rep') { D.rep = t.value; draw(); }
+});
+function setStart() { const b = $('btnStart'); if (!b) return; const D = state.draft, runs = runsOf(state.needs, state.line), run = runs.find(r => r.pri === D.pri) || runs[0]; b.disabled = !(opOf(D.badge || '') && D.cal && run && run.dies.length); }
+async function ensureWrite() { if (!state.dir) throw new Error('Choose the GoalTracker folder first.'); if (state.dir.queryPermission && (await state.dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await state.dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Saving was not allowed. Press the button again and allow editing.'); } }
+async function doStart() {
+  await ensureWrite(); await loadEntries(); const D = state.draft, runs = runsOf(state.needs, state.line), run = runs.find(r => r.pri === D.pri) || runs[0], who = opOf(D.badge || '');
+  if (openShift(state.entries, state.line)) { say('err', 'A shift is already open on this line. End it first.'); draw(); return; }
+  const prev = pendingCarry(state.entries, state.line), plan = carryPlan(prev, run.dies), id = TERM + '-' + Date.now().toString(36), now = isoLocal(new Date());
+  const carry = []; for (const c of plan) { const use = c.fits && state.carry[c.key] === 'adopt' ? 'adopt' : 'orphan'; carry.push({ key: c.key, die: c.die, pieces: c.pieces, use }); if (use === 'orphan') await appendEntry({ t: 'partial', id: id + '-p-' + c.key, line: state.line, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, why: c.fits ? 'operator did not take the parts left by the last shift' : 'the order changed', fromShift: prev.shiftId, shiftId: id, at: now }); }
+  const dies = run.dies.map(d => Object.assign({}, d)), lb = D.lb || {};
+  await appendEntry({ t: 'shift-start', shiftId: id, runId: id + '-1', line: state.line, crew: D.crew || crewFor(state.cfg.shifts, new Date()).name, operatorId: who.id, operatorName: who.name, trainee: who.role === 'trainee', caliperOn: D.cal, machineStart: D.mhs || '', pri: run.pri, dies, lb, carryFrom: prev ? prev.shiftId : '', carry, at: now });
+  state.draft = { hour: null }; state.carry = {}; say('ok', 'Shift started.'); draw();
+}
+async function doHour() {
+  await ensureWrite(); const sh = openShift(state.entries, state.line), run = currentRun(state.entries, sh.shiftId), D = state.draft, sup = opOf(D.sup || '');
+  if (run.dies.some(d => discrepancy(D.rows[d.letter]).length) && !(sup && sup.role === 'supervisor')) { say('err', 'A supervisor must sign off the out-of-range entry.'); return; }
+  for (const d of run.dies) { const r = D.rows[d.letter], bad = discrepancy(r); await appendEntry({ t: 'hourly', shiftId: sh.shiftId, runId: run.runId, hour: D.hour, die: d.letter, status: r.status, color: r.color, length: r.length, gauge: r.gauge, weights: r.weights, discrepancy: bad, sup: bad.length && sup ? { id: sup.id, name: sup.name } : null }); }
+  say('ok', 'Hour saved.'); D.rows = null; D.sup = ''; D.hour = null; draw();
+}
+async function doEnd() {
+  await ensureWrite(); const sh = openShift(state.entries, state.line), run = currentRun(state.entries, sh.shiftId), D = state.draft;
+  if (!D.cale) { say('err', 'Say whether the caliper is still on the line.'); return; }
+  const endCounts = run.dies.map(d => ({ key: d.key, die: d.letter, number: d.number, length: d.length, colour: d.colour, pieces: +(D.endc && D.endc[d.letter]) || 0 }));
+  if (run.dies.some(d => D.endc == null || D.endc[d.letter] == null || D.endc[d.letter] === '')) { say('err', 'Count the parts left on every die (0 if none).'); return; }
+  await appendEntry({ t: 'shift-end', shiftId: sh.shiftId, line: state.line, machineEnd: D.mhe || '', caliperOff: D.cale, handoverTo: (opOf(D.hand || '') || {}).name || D.hand || '', endCounts });
+  state.draft = {}; state.view = null; say('ok', 'Shift ended. The parts you counted are offered to the next shift.'); draw();
+}
+async function doChange() {
+  await ensureWrite(); const sh = openShift(state.entries, state.line), run = currentRun(state.entries, sh.shiftId), D = state.draft, runs = runsOf(state.needs, state.line), nr = runs.find(r => r.pri === D.npri) || runs[0], now = isoLocal(new Date());
+  if (run.dies.some(d => D.leftc == null || D.leftc[d.letter] == null || D.leftc[d.letter] === '')) { say('err', 'Count the parts left on every die (0 if none).'); return; }
+  for (const d of run.dies) { const n = +D.leftc[d.letter] || 0; if (n > 0) await appendEntry({ t: 'partial', id: run.runId + '-p-' + d.letter, line: state.line, number: d.number, length: d.length, colour: d.colour, pieces: n, why: 'changeover', shiftId: sh.shiftId, at: now }); }
+  const n = state.entries.filter(e => e.t === 'run' && e.shiftId === sh.shiftId).length + 2;
+  await appendEntry({ t: 'run', shiftId: sh.shiftId, runId: sh.shiftId + '-' + n, pri: nr.pri, dies: nr.dies, lb: {}, carry: [], at: now });
+  state.draft = {}; state.view = null; say('ok', 'Changed over. Partial racks were recorded.'); draw();
+}
+async function pickDir() { try { state.dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', state.dir); await boot(); } catch (e) { if (e.name !== 'AbortError') say('err', 'Could not open the folder: ' + e.message); } }
+async function boot() { await loadAll(); draw(); }
+setInterval(async () => { if (!state.dir || state.tab !== 'floor' || state.view) return; const a = document.activeElement; if (a && /INPUT|SELECT/.test(a.tagName)) return; try { state.feed = await readJson(state.dir, 'erp-feed.json'); await loadEntries(); draw(); $('stamp').textContent = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : ''; } catch (_) { } }, 15000);
+(async () => {
+  if (!window.showDirectoryPicker) { say('err', 'This browser cannot save to a folder. Open this page in Microsoft Edge or Chrome.'); return; }
+  try { const h = await idb.get('dir'); if (h) { state.dir = h; if ((await h.queryPermission({ mode: 'readwrite' })) === 'granted') { await boot(); return; } $('main').innerHTML = '<div class="panel"><b>Reconnect the GoalTracker folder</b><div class="row" style="margin-top:8px"><button class="primary" id="btnRe">Reconnect</button></div></div>'; $('btnRe').onclick = async () => { try { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') await boot(); else pickDir(); } catch (e) { pickDir(); } }; return; } } catch (e) { }
+  $('main').innerHTML = '<div class="panel"><b>Choose the GoalTracker folder</b> (the same one the needs form uses).<div class="row" style="margin-top:8px"><button class="primary" id="btnSetup">Choose the GoalTracker folder</button></div></div>'; $('btnSetup').onclick = pickDir;
+})();
+</script>
+</body></html>

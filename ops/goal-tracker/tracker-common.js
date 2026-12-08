@@ -55,7 +55,7 @@ const FPT = (function () {
 (function () {
   try {
     const rec = JSON.parse(localStorage.getItem('fpt-suite') || 'null'); if (!rec) return;
-    const PG = { planner: ['enter-needs.html', 'Needs form'], tracker: ['tracker-goals.html', 'Goal Tracker'], tv: ['tracker-schedule.html', 'Schedule'] };
+    const PG = { planner: ['enter-needs.html', 'Needs form'], tracker: ['tracker-goals.html', 'Goal Tracker'], tv: ['tracker-schedule.html', 'Schedule'], shift: ['shift-sheet.html', 'Shift sheet'] };
     const uses = (rec.uses || (rec.use ? [{ use: rec.use }] : [])).filter(x => PG[x.use]), here = location.pathname.split('/').pop().toLowerCase();
     const st = document.createElement('style'); st.textContent = '#suiteChip{position:fixed;top:2px;right:6px;z-index:99999;display:flex;gap:2px;font:11px/14px Segoe UI,Arial,sans-serif;opacity:.5}#suiteChip:hover{opacity:1}#suiteChip a,#suiteChip span{padding:0 8px;border-radius:8px;background:rgba(11,34,58,.8);color:#fff;text-decoration:none;cursor:pointer}#suiteChip span.on{background:rgba(31,122,61,.9);cursor:default}@media print{#suiteChip{display:none}}';
     document.head.appendChild(st);

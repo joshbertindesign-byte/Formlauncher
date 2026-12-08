@@ -103,3 +103,8 @@ RACK LEDGER AND PART TIMES (8 Dec 2026)
   rack-ledger.json (in the GoalTracker folder, written by the feed): every counted rack is remembered. If the ERP stops showing a rack (shipped, invoiced, cleaned up) it still counts towards its goal for 21 days, shown nowhere in the tab lists. A rack doomed later is removed from the ledger. A rack first scanned before the week window (old stock re-scanned by shipping) is no longer counted as made.
   part-times.json: minutes one rack of a part normally takes. Make it with Import-PartTimes.ps1 -Csv file.csv (columns part, minutes, optional length). An ongoing goal shows as running while its last rack is newer than twice that time (at least 30 min); parts not listed use 6 hours.
   A reprint named in a doomed rack's note only counts if that rack's label was printed after the doomed rack's.
+
+SHIFT SHEET (8 Dec 2026)
+  shift-sheet.html (also a choice in the Needs Suite). Floor tab: Start shift (crew, order, badge ID, caliper, machine hours, average lbs/ft from the scale; offers the parts the last shift left over), hourly checks per die (status chosen by hand, colour/length/gauge OK or Fail, weights per cut; out-of-range or failed needs a supervisor ID), live racks from the ERP feed, Changeover (counts leftovers, kept as partial racks), End shift (counts parts left for the next rack).
+  Dies A, B, C = the needs of one line with the same priority, in the order listed. Report tab prints the paper-style production report per run. People tab: badge IDs (operator, trainee, supervisor). Settings tab: shifts (names and times) and weight limits per part.
+  Data: GoalTracker\shift-data\ (one .jsonl per terminal per month, only ever appended; operators.json; config.json). Not yet tried on a real terminal.
