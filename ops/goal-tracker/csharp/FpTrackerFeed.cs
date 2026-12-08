@@ -72,6 +72,7 @@ mine AS (
   SELECT c.Warehouse_ID, MIN(c.EntranceTime) AS FirstIn
   FROM dbo.WarehouseChronicles c
   WHERE c.StoredInWarehouse_ID IN (SELECT ID_Warehouse FROM abil) AND c.EntranceTime >= @start
+    AND NOT EXISTS (SELECT 1 FROM dbo.WarehouseChronicles c0 WHERE c0.Warehouse_ID = c.Warehouse_ID AND c0.EntranceTime < @start AND c0.StoredInWarehouse_ID IN (SELECT ID_Warehouse FROM abil))   -- a rack whose first scan into Production or Finished Goods was before the window is old stock being re-scanned (shipping), not made now
   GROUP BY c.Warehouse_ID),
 users AS (
   SELECT DISTINCT c.WarehouseUser_ID
