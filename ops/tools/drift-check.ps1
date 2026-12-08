@@ -68,10 +68,10 @@ try {
   # 4. The goal trackers: the runnable copy on the share (GoalTracker\app) must match ops\goal-tracker. The exe is built from csharp\ on the host, so only its source is compared.
   $gt = Join-Path $Share 'GoalTracker\app'
   if (Test-Path $gt) {
-    foreach ($f in 'Update-Trackers.ps1', 'Install-TrackerFeed.ps1', 'Check-TrackerFeed.ps1', 'Write-WeekReport.ps1', 'Watch-WsParts.ps1', 'tracker-goals.template.html', 'tracker-schedule.template.html', 'tracker.css', 'tracker-common.js', 'enter-needs.html', 'profile-settings.html', 'needs-suite.html', 'shift-sheet.html', 'Make-ProfileList.ps1', 'Import-PartTimes.ps1', 'README.txt') {
+    foreach ($f in 'Update-Trackers.ps1', 'Install-TrackerFeed.ps1', 'Check-TrackerFeed.ps1', 'Write-WeekReport.ps1', 'Watch-WsParts.ps1', 'tracker-goals.template.html', 'tracker-schedule.template.html', 'tracker.css', 'tracker-common.js', 'enter-needs.html', 'profile-settings.html', 'needs-suite.html', 'shift-sheet.html', 'operator-tags.html', 'Make-ProfileList.ps1', 'Import-PartTimes.ps1', 'README.txt') {
       Same "ops\goal-tracker\$f" (Join-Path $gt $f)
     }
-    foreach ($f in 'enter-needs.html', 'profile-settings.html', 'needs-suite.html', 'shift-sheet.html') { Same "ops\goal-tracker\$f" (Join-Path $Share "GoalTracker\$f") }
+    foreach ($f in 'enter-needs.html', 'profile-settings.html', 'needs-suite.html', 'shift-sheet.html', 'operator-tags.html') { Same "ops\goal-tracker\$f" (Join-Path $Share "GoalTracker\$f") }
     if (-not (Test-Path (Join-Path $gt 'FpTrackerFeed.exe'))) { Drift "$gt\FpTrackerFeed.exe is missing (build it: ops\goal-tracker\csharp\build.ps1 -Out $gt)" }
     else {
       $exeTime = (Get-Item (Join-Path $gt 'FpTrackerFeed.exe')).LastWriteTime; $srcTime = (Get-Item (Join-Path $Repo 'ops\goal-tracker\csharp\FpTrackerFeed.cs')).LastWriteTime

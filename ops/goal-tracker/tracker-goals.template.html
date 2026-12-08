@@ -471,6 +471,47 @@ FPT.soft('tracker-goals-data.js', () => D, nd => {
   await refreshConn(); await flushQueue();
 })();
 
+/* ---------- badge scan (card from operator-tags.html): fills Operator and Line of the newest current rack. The people list and the open shifts come from the shift sheet's data (GoalTracker\shift-data), through the same folder the shift sheet was given on this terminal. One open line: filled. Several: the person picks. ---------- */
+const scanBox = document.createElement('div');
+scanBox.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;background:#1b2b3d;color:#fff;border-radius:12px;padding:12px 18px;font:16px Segoe UI,Arial,sans-serif;box-shadow:0 6px 24px #0006;display:none;max-width:90vw;text-align:center';
+document.body.appendChild(scanBox);
+let scanTimer = 0;
+function scanSay(html, keep) { scanBox.innerHTML = html; scanBox.style.display = 'block'; clearTimeout(scanTimer); if (!keep) scanTimer = setTimeout(() => { scanBox.style.display = 'none'; }, 4500); }
+async function shiftDirHandle() {
+  const db = await new Promise(ok => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); if (!db) return null;
+  const h = await new Promise(ok => { const r = db.transaction('h').objectStore('h').get('dir'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); if (!h) return null;
+  try { if ((await h.queryPermission({ mode: 'read' })) !== 'granted' && (await h.requestPermission({ mode: 'read' })) !== 'granted') return null; } catch (_) { return null; }
+  return h;
+}
+async function lookupBadge(id) {   // -> { name, role, lines: [open shift lines], err }
+  const dir = await shiftDirHandle(); if (!dir) return { err: 'This terminal has not been given the GoalTracker folder yet. Open the shift sheet once and choose the folder.' };
+  let sd; try { sd = await dir.getDirectoryHandle('shift-data'); } catch (_) { return { err: 'No shift data yet.' }; }
+  let ops; try { ops = JSON.parse(await (await (await sd.getFileHandle('operators.json')).getFile()).text()).operators || {}; } catch (_) { return { err: 'No people list yet (People tab of the shift sheet).' }; }
+  const op = ops[id]; if (!op) return { err: 'Badge ' + id + ' is not in the People list.' };
+  const starts = [], ends = new Set();
+  for await (const [n, f] of sd.entries()) { if (f.kind !== 'file' || !/\.jsonl$/.test(n)) continue; (await (await f.getFile()).text()).split('\n').forEach(l => { if (!l.trim()) return; try { const e = JSON.parse(l); if (e.t === 'shift-start' && e.operatorId === id) starts.push(e); else if (e.t === 'shift-end') ends.add(e.shiftId); } catch (_) { } }); }
+  const lines = []; starts.filter(s => !ends.has(s.shiftId)).forEach(s => { if (!lines.includes(s.line)) lines.push(s.line); });
+  return { name: op.name, role: op.role || 'operator', lines };
+}
+async function fillCurrent(name, line) {
+  const row = document.querySelector('#cur .row[data-serial]'); if (!row || !row.querySelector('.f-op')) { scanSay('<b>' + esc(name) + '</b>: no rack is open for typing right now. Scan the badge after the rack is scanned in.'); return; }
+  const serial = row.dataset.serial, r = allRacks().find(x => x.serial === serial); if (!r) return;
+  const sel = row.querySelector('.f-line'), has = line && Array.from(sel.options).some(o => o.value === line);
+  const v = { operator: name, line: has ? line : effective(r).line, notes: row.querySelector('.f-notes').value.trim() };
+  await queueSave(serial, v); drawCur(); const nr = document.querySelector('#cur .row[data-serial="' + serial + '"]'); flashSave(nr);
+  scanSay('<b>' + esc(name) + '</b> on rack #' + esc(serial) + (has ? ' · ' + esc(line) : (line ? ' · line ' + esc(line) + ' is not in this tracker' : '')));
+}
+window.onBadgeScan = async function (id) {
+  try {
+    scanSay('Reading badge&hellip;', true); const p = await lookupBadge(id);
+    if (p.err) { scanSay(esc(p.err)); return; }
+    if (p.lines.length === 1) { await fillCurrent(p.name, p.lines[0]); return; }
+    if (p.lines.length === 0) { await fillCurrent(p.name, ''); scanSay('<b>' + esc(p.name) + '</b> has no open shift. Operator filled; pick the line by hand.'); return; }
+    scanSay('<div style="margin-bottom:8px"><b>' + esc(p.name) + '</b>: which line is this rack from?</div>' + p.lines.map(l => '<button type="button" data-scanline="' + esc(l) + '" style="font:inherit;padding:10px 18px;margin:4px;border-radius:8px;border:0;background:#2a9d62;color:#fff;cursor:pointer">' + esc(l) + '</button>').join('') + ' <button type="button" data-scanline="" style="font:inherit;padding:10px 18px;margin:4px;border-radius:8px;border:0;background:#556;color:#fff;cursor:pointer">Operator only</button>', true);
+    scanBox.onclick = async ev => { const b = ev.target.closest('[data-scanline]'); if (!b) return; scanBox.onclick = null; await fillCurrent(p.name, b.dataset.scanline); };
+  } catch (e) { scanSay('Badge scan failed: ' + esc(e && e.message || e)); }
+};
+
 /* ================= views: Operator / Supervisor / Admin ================= */
 const madeRacks = () => [].concat(D.racks.production, D.racks.fg).filter(r => !r.doomed && !exOf(r).on);   // racks marked 'don't count towards goals' are left out everywhere
 const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);

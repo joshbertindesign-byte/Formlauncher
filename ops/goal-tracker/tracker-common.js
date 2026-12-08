@@ -51,6 +51,18 @@ const FPT = (function () {
   function animateBars() { setTimeout(() => document.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w + '%'), 120); }
   return { fmt, esc, swatch, sw, cls, label, header, soft, animateBars };
 })();
+// bar code scanner (badge cards from operator-tags.html): a badge scans as FP + the ID, typed like a keyboard in a quick burst, ending in Enter.
+// The page defines window.onBadgeScan(id); text the scan typed into a box is taken back out.
+(function () {
+  let buf = '', last = 0, el = null, val = '';
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return; const now = Date.now();
+    if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4 && /^FP./.test(code) && now - last < 120 && window.onBadgeScan) { e.preventDefault(); e.stopPropagation(); if (el && 'value' in el) el.value = val; window.onBadgeScan(code.slice(2)); } return; }
+    if (e.key.length !== 1) return;
+    if (now - last > 120) { buf = ''; el = document.activeElement; val = el && 'value' in el ? el.value : ''; }
+    buf += e.key; last = now;
+  }, true);
+})();
 // full screen button on every tracker page (Goal Tracker, Weekly Schedule): small, bottom left, press again (or Esc) to leave
 (function () {
   try {

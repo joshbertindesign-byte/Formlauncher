@@ -115,3 +115,7 @@ ALWAYS-ON MODE (8 Dec 2026)
 
 CLOCK SYNC (8 Dec 2026)
   Sync-Clock.cmd: double-click as the normal user (not as administrator). It reads the host's clock with the signed-in user's access, then asks Windows for an administrator only to set this PC's clock to that time (an admin window alone gets system error 5 on the host). Needs admin rights and the host reachable. Read step tested on the host; set step not yet tested on a terminal.
+
+BADGES, PINS AND SCANNING (8 Dec 2026)
+  operator-tags.html: prints a Code 128 bar code card per person (code = FP + ID) from the shift sheet's People list. Print one test card first and scan it on a terminal. A scan: on the shift sheet fills the badge box (or opens the person's open line from the cover page, or fills the supervisor ID of a sign-off); on the Goal Tracker fills Operator and Line of the newest current rack from the person's open shift (one line: filled; several: a pick list; none: operator only). The Goal Tracker reads shift-data through the GoalTracker folder the shift sheet was given on that terminal.
+  Supervisor PIN: set under People (4 to 8 digits, stored scrambled in operators.json). Out-of-range sign-off needs supervisor ID + PIN; once any supervisor has a PIN the People page needs one too. Settings > Reset test data moves all shift/run files into shift-data\archive-<date> (supervisor ID + PIN).
