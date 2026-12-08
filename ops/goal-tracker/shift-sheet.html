@@ -32,11 +32,12 @@
   .seg button{min-height:48px;padding:6px 14px} .chk{grid-template-columns:auto 1fr;gap:8px 12px}
   #pad{position:fixed;left:0;right:0;bottom:0;background:#dfe6ee;border-top:2px solid #9fb0c3;padding:8px;display:none;z-index:50;grid-template-columns:repeat(5,1fr);gap:6px} #pad button{min-height:50px;font-size:22px;font-weight:600;padding:0} #pad .w2{grid-column:span 2}
   body.padon #pad{display:grid} body.padon main{overflow:auto;padding-bottom:236px}
+  .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;overflow:auto;min-height:0} .lc{background:#fff;border:2px solid #d5dce5;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px} .lc h3{margin:0;font-size:20px} .lc.run{border-color:#1f7a3d} .lc.idle{background:#f0f2f5} .miss{color:#b3261e;font-weight:600}
   @media (max-width:900px){.cols{grid-template-columns:1fr} .dies{grid-auto-flow:row}}
 </style></head>
 <body>
 <header><h1>Shift sheet</h1><span class="small" id="term"></span>
-  <label class="small">Line <select id="line"></select></label>
+  <button id="btnLines" style="display:none">&lsaquo; All lines</button><b id="lineName"></b>
   <button id="tFloor" class="on">Floor</button><button id="tReport">Report</button><button id="tPeople">People</button><button id="tSet">Settings</button>
   <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFolder">Choose folder</button></header>
 <div id="msg"></div>
@@ -56,7 +57,7 @@ const hm = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return 
 // the runs a line has in the needs: needs with the same priority run together, on dies A, B, C in the order they are listed
 function runsOf(needs, line) {
   const by = {}; needs.filter(n => n.line === line).forEach(n => { (by[n.priority] = by[n.priority] || []).push(n); });
-  return Object.keys(by).map(Number).sort((a, b) => a - b).map(p => ({ pri: p, dies: by[p].slice(0, 3).map((n, i) => ({ letter: 'ABC'[i], key: keyOf(n), number: n.number, length: n.length, colour: n.colour, cuts: Math.max(1, +n.cuts || 1), material: n.material || '', cpvc: !!n.cpvc, cap: n.cap || '', strip: n.strip || '' })) }));
+  return Object.keys(by).map(Number).sort((a, b) => a - b).map(p => ({ pri: p, dies: by[p].slice(0, 3).map((n, i) => ({ letter: 'ABC'[i], key: keyOf(n), number: n.number, length: n.length, colour: n.colour, alias: n.displayName || n.alias || '', cuts: Math.max(1, +n.cuts || 1), material: n.material || '', cpvc: !!n.cpvc, cap: n.cap || '', strip: n.strip || '' })) }));
 }
 function crewFor(shifts, now) { const m = now.getHours() * 60 + now.getMinutes(); for (const s of shifts) { const a = hm(s.start), b = hm(s.end); if (a < b ? (m >= a && m < b) : (m >= a || m < b)) return s; } return shifts[0]; }
 function shiftLen(s) { const a = hm(s.start), b = hm(s.end); return Math.max(1, Math.round(((b > a ? b - a : b + 1440 - a)) / 60)); }
@@ -82,7 +83,22 @@ function carryPlan(prevEnd, dies) {
   (prevEnd ? prevEnd.endCounts || [] : []).forEach(c => { if (!(c.pieces > 0)) return; const d = dies.find(x => x.key === c.key); out.push({ key: c.key, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, die: d ? d.letter : '', fits: !!d }); });
   return out;
 }
-function weightIssue(part, w, limits) { const L = limits && limits[norm(part)]; if (w == null || w === '' || !L) return ''; const v = +w; if (isNaN(v)) return 'not a number'; if (L.min != null && L.min !== '' && v < +L.min) return 'under ' + L.min; if (L.max != null && L.max !== '' && v > +L.max) return 'over ' + L.max; return ''; }
+// nominal weight per foot from the raw AAMA list (Abilene first, then Dickson); a value set by hand in Settings wins
+function nominalFor(d, raw, cfg) {
+  const ov = cfg && cfg.nominals && cfg.nominals[norm(d.number)]; if (ov !== undefined && ov !== '' && !isNaN(+ov)) return { lbft: +ov, src: 'set by hand' };
+  if (!raw || !raw.plants) return null;
+  const cands = [norm(d.number)], base = /^([A-Za-z]*\d+)/.exec(String(d.number || '')); if (base) cands.push(norm(base[1])); if (d.alias) cands.push(norm(d.alias));
+  for (const pl of ['TX', 'TN']) { const P = raw.plants[pl]; if (!P || !P.parts) continue; for (const c of cands) { const k = Object.keys(P.parts).find(x => norm(x) === c); if (k) return { lbft: P.parts[k].lbft, src: 'AAMA list ' + pl + ' ' + k }; } }
+  return null;
+}
+// the weight check allows nominal plus or minus 10 percent (policy), unless limits were set by hand for the part
+function weightLimitsFor(d, raw, cfg) {
+  const man = cfg && cfg.weightLimits && cfg.weightLimits[norm(d.number)], nom = nominalFor(d, raw, cfg);
+  if (man && (man.min !== '' || man.max !== '')) return { min: man.min === '' ? null : +man.min, max: man.max === '' ? null : +man.max, nom: nom ? nom.lbft : null, src: 'limits set by hand' };
+  if (nom) return { min: Math.round(nom.lbft * 0.9 * 10000) / 10000, max: Math.round(nom.lbft * 1.1 * 10000) / 10000, nom: nom.lbft, src: nom.src + ', plus or minus 10%' };
+  return null;
+}
+function weightIssue(d, w, raw, cfg) { const L = weightLimitsFor(d, raw, cfg); if (w == null || w === '' || !L) return ''; const v = +w; if (isNaN(v)) return 'not a number'; if (L.min != null && v < L.min) return 'under ' + L.min; if (L.max != null && v > L.max) return 'over ' + L.max; return ''; }
 function hourIndex(startIso, atMs, hours) { const i = Math.floor((atMs - ms(startIso)) / 3600000); return Math.max(0, Math.min(hours - 1, i)); }
 // racks made by die and hour from the ERP racks of the feed (counted racks of the same part, length and colour, first scanned inside the shift)
 function racksByDie(racks, dies, startIso, endMs, hours) {
@@ -99,7 +115,7 @@ function lastHourly(entries, runId) {   // the latest entry for each hour and di
 }
 // ==END PURE==
 
-const state = { dir: null, tab: 'floor', line: '', needs: [], feed: null, ops: { operators: {} }, cfg: { shifts: DEFAULT_SHIFTS, weightLimits: {} }, entries: [], draft: {}, carry: {}, fresh: 0 };
+const state = { dir: null, tab: 'floor', screen: 'cover', from: null, lines: [], raw: null, line: '', needs: [], feed: null, ops: { operators: {} }, cfg: { shifts: DEFAULT_SHIFTS, weightLimits: {} }, entries: [], draft: {}, carry: {}, fresh: 0 };
 const TERM = (() => { let t = null; try { t = localStorage.getItem('fpt-term'); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); localStorage.setItem('fpt-term', t); } } catch (_) { } return t || 'TRK-????'; })();
 $('term').textContent = 'This terminal: ' + TERM;
 const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
@@ -120,23 +136,40 @@ async function loadEntries() {
   state.entries = out;
 }
 async function loadPeople() {   // badge IDs and settings are read again from the share, so a person added on the host works on a terminal without reopening the page
-  try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {} }, c2); } catch (e) { }
+  try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {}, nominals: {} }, c2); const r2 = await readJson(state.dir, 'profile-weights.json'); if (r2 && r2.plants) state.raw = r2; } catch (e) { }
 }
 async function loadAll() {
   const dir = state.dir; const sc = await readJson(dir, 'schedule.json'); state.needs = (sc && sc.needs) || [];
   state.feed = await readJson(dir, 'erp-feed.json');
   const sd = await sdir(false).catch(() => null); const o2 = sd ? await readJson(sd, 'operators.json') : null, c2 = sd ? await readJson(sd, 'config.json') : null;
-  state.ops = o2 && o2.operators ? o2 : { operators: {} }; state.cfg = c2 && c2.shifts ? Object.assign({ weightLimits: {} }, c2) : { shifts: DEFAULT_SHIFTS, weightLimits: {} };
+  state.ops = o2 && o2.operators ? o2 : { operators: {} }; state.cfg = c2 && c2.shifts ? Object.assign({ weightLimits: {}, nominals: {} }, c2) : { shifts: DEFAULT_SHIFTS, weightLimits: {}, nominals: {} };
+  state.raw = await readJson(dir, 'profile-weights.json');
   await loadEntries();
-  const lines = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const sel = $('line'); const keep = state.line || localStorage.getItem('fps-line') || lines[0] || '';
-  sel.innerHTML = lines.map(l => '<option' + (l === keep ? ' selected' : '') + '>' + esc(l) + '</option>').join(''); state.line = sel.value || keep;
+  state.lines = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  if (!state.lines.includes(state.line)) state.line = state.lines.includes(localStorage.getItem('fps-line')) ? localStorage.getItem('fps-line') : (state.lines[0] || '');
   $('stamp').textContent = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : '';
 }
 const opOf = id => { const o = state.ops.operators[String(id).trim()]; return o ? { id: String(id).trim(), name: o.name, role: o.role || 'operator' } : null; };
 
 // ---------------- floor ----------------
+function goLine(line, view, from) { state.line = line; try { localStorage.setItem('fps-line', line); } catch (_) { } state.screen = 'line'; state.view = view || null; state.from = from || null; state.draft = {}; state.carry = {}; state.tab = 'floor'; draw(); }
+function coverView() {
+  if (!state.lines.length) { $('main').innerHTML = '<div class="panel">No lines in the needs yet. Enter needs first.</div>'; return; }
+  const cards = state.lines.map(line => {
+    const sh = openShift(state.entries, line), L = esc(line);
+    if (!sh) {
+      const ends = state.entries.filter(e => e.t === 'shift-end' && e.line === line).sort((a, b) => ms(b.at) - ms(a.at)), runs = runsOf(state.needs, line);
+      return '<div class="lc idle"><h3>' + L + '</h3><div class="small">Not running</div><div>' + (runs[0] ? esc(runs[0].dies.map(d => d.number).join(' + ')) : 'no needs') + '</div><div class="small">' + (ends[0] ? 'Last shift ended ' + esc(ends[0].at.slice(0, 10) + ' ' + ends[0].at.slice(11, 16)) : 'No shift recorded yet') + '</div><div class="row"><button class="primary" data-startline="' + L + '">Start shift</button></div></div>';
+    }
+    const run = currentRun(state.entries, sh.shiftId), hl = state.entries.filter(e => e.t === 'hourly' && e.shiftId === sh.shiftId).sort((a, b) => ms(b.at) - ms(a.at))[0];
+    const since = Math.floor(((Date.now()) - ms(hl ? hl.at : sh.at)) / 3600000), miss = since >= 1;
+    return '<div class="lc run"><h3>' + L + ' <span class="small">' + esc(sh.crew) + '</span></h3><div><b>' + esc(run.dies.map(d => d.letter + ' ' + d.number).join(' · ')) + '</b></div><div class="small">' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</div><div class="small' + (miss ? ' miss' : '') + '">' + (hl ? 'Last hourly check ' + esc(hl.at.slice(11, 16)) : 'No hourly check yet') + (miss ? ' (' + since + ' h ago)' : '') + '</div>' +
+      '<div class="row"><button class="primary" data-openline="' + L + '">Open sheet</button><button data-changeline="' + L + '">Changeover</button><button class="warn" data-endline="' + L + '">End shift</button></div></div>';
+  }).join('');
+  $('main').innerHTML = '<div class="small">Pick a line. Running lines show who is on and when the last hourly check was recorded.</div><div class="lines">' + cards + '</div>';
+}
 function floor() {
+  if (state.screen === 'cover') return coverView();
   const line = state.line, sh = openShift(state.entries, line);
   if (!line) { $('main').innerHTML = '<div class="panel">No lines in the needs yet. Enter needs first.</div>'; return; }
   if (!sh) return startView(); if (state.view === 'end') return endView(sh); if (state.view === 'change') return changeView(sh); return hourlyView(sh);
@@ -151,27 +184,27 @@ function startView() {
     '<label>Crew <select id="crew">' + shifts.map(s => '<option' + (s.name === crew ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
     '<label>Order <select id="pri">' + runs.map(r => '<option value="' + r.pri + '"' + (r.pri === D.pri ? ' selected' : '') + '>' + r.pri + ': ' + esc(r.dies.map(d => d.number).join(' + ')) + '</option>').join('') + '</select></label>' +
     '<label>Your ID <input id="badge" value="' + esc(D.badge || '') + '" placeholder="scan or type" autocomplete="off" style="width:130px"></label><b id="who">' + (who ? esc(who.name) + (who.role === 'trainee' ? ' (trainee)' : '') : (D.badge ? 'ID not found: ask a supervisor to add it (People)' : '')) + '</b>' +
-    '<label>Machine hours at start <input id="mhs" type="number" step="0.1" value="' + esc(D.mhs || '') + '"></label>' +
     '<label>Caliper is on the line <select id="cal"><option value="">choose</option><option' + (D.cal === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cal === 'No' ? ' selected' : '') + '>No</option></select></label></div></div>' +
-    '<div class="panel"><h2>Dies</h2><div class="dies">' + (dies.length ? dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><div class="small">' + esc(d.length) + ' ' + esc(d.colour) + (d.cuts > 1 ? ' · ' + d.cuts + ' cuts' : '') + '</div><label class="small">Average lbs per ft (from the scale) <input type="number" step="0.001" data-lb="' + d.letter + '" value="' + esc((D.lb || {})[d.letter] || '') + '"></label></div>').join('') : '<div class="small">No needs on this line.</div>') + '</div></div>' +
+    '<div class="panel"><h2>Dies</h2><div class="dies">' + (dies.length ? dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><div class="small">' + esc(d.length) + ' ' + esc(d.colour) + (d.cuts > 1 ? ' · ' + d.cuts + ' cuts' : '') + '</div><div class="small">' + nomText(d) + '</div></div>').join('') : '<div class="small">No needs on this line.</div>') + '</div></div>' +
     (plan.length ? '<div class="panel"><h2>Parts left by the last shift</h2>' + plan.map(c => '<div class="row"><span><b>' + c.pieces + '</b> pieces of ' + esc(c.number) + ' ' + esc(c.length) + ' ' + esc(c.colour) + (c.fits ? ' (die ' + c.die + ')' : ' (not in this order)') + '</span>' +
       (c.fits ? '<span class="seg"><button data-carry="' + esc(c.key) + '" data-v="adopt" class="' + (state.carry[c.key] === 'adopt' ? 'on' : '') + '">Start with them</button><button data-carry="' + esc(c.key) + '" data-v="orphan" class="' + (state.carry[c.key] === 'orphan' ? 'on' : '') + '">Do not use them</button></span>' : '<span class="small">They will be kept as a partial rack.</span>') + '</div>').join('') + '</div>' : '') +
     '<div class="row"><button class="primary" id="btnStart"' + (who && D.cal && dies.length ? '' : ' disabled') + '>Start shift</button><span class="small">Shifts and times can be changed under Settings.</span></div>';
 }
-function discrepancy(dieRow) { const bad = []; ['color', 'length', 'gauge'].forEach(k => { if (dieRow[k] === 'Fail') bad.push(k + ' check failed'); }); (dieRow.weights || []).forEach((w, i) => { const m = weightIssue(dieRow.number, w, state.cfg.weightLimits); if (m) bad.push('weight ' + (i + 1) + ' ' + m); }); return bad; }
+function nomText(d) { const L = weightLimitsFor(d, state.raw, state.cfg); return L ? (L.nom != null ? 'Nominal ' + L.nom + ' lb/ft · ' : '') + 'allowed ' + (L.min != null ? L.min : '?') + ' to ' + (L.max != null ? L.max : '?') + ' <span style="opacity:.7">(' + esc(L.src) + ')</span>' : '<b style="color:#8c1d18">No nominal weight on file</b>: weights are not checked. Add one under Settings.'; }
+function discrepancy(dieRow) { const bad = []; ['color', 'length', 'gauge'].forEach(k => { if (dieRow[k] === 'Fail') bad.push(k + ' check failed'); }); (dieRow.weights || []).forEach((w, i) => { const m = weightIssue(dieRow.d, w, state.raw, state.cfg); if (m) bad.push('weight ' + (i + 1) + ' ' + m); }); return bad; }
 function hourlyView(sh) {
   const run = currentRun(state.entries, sh.shiftId), dies = run.dies, shiftDef = state.cfg.shifts.find(s => s.name === sh.crew) || { name: sh.crew, start: '06:00', end: '18:00' }, hours = shiftLen(shiftDef) + 1;
   const D = state.draft, nowH = hourIndex(sh.at, Date.now(), hours), hr = Math.min(hours - 1, Math.max(0, D.hour != null ? D.hour : nowH)); D.hour = hr; D.rows = D.rows || {}; D.die = dies.some(d => d.letter === D.die) ? D.die : dies[0].letter;
   const racks = racksByDie(state.feed && state.feed.racks, dies, sh.at, null, hours), last = lastHourly(state.entries, run.runId);
   const startHour = hm(shiftDef.start) / 60, label = h => { const x = (Math.floor(startHour) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
-  const rows = dies.map(d => { const r = D.rows[d.letter] = D.rows[d.letter] || { status: '', color: '', length: '', gauge: '', weights: Array(d.cuts).fill('') }; r.number = d.number; return r; });
+  const rows = dies.map(d => { const r = D.rows[d.letter] = D.rows[d.letter] || { status: '', color: '', length: '', gauge: '', weights: Array(d.cuts).fill('') }; r.number = d.number; r.d = d; return r; });
   const bad = [].concat.apply([], rows.map(r => discrepancy(r)));
   const sup = opOf(D.sup || ''), needSup = bad.length > 0, canSave = rows.every(r => r.status) && (!needSup || (sup && sup.role === 'supervisor'));
   const who = opOf(sh.operatorId), d = dies.find(x => x.letter === D.die), r = rows[dies.indexOf(d)];
   const tabs = dies.map((x, i) => { const rr = rows[i], done = rr.status ? ' ✓' : '', flag = discrepancy(rr).length ? ' !' : ''; return '<button data-die="' + x.letter + '" class="dtab ' + (x.letter === D.die ? 'on' : '') + '"><b>' + x.letter + '</b> ' + esc(x.number) + done + flag + '<span class="small"> ' + racks[x.letter].total + ' racks</span></button>'; }).join('');
   const card = '<div class="die"><div class="seg">' + STATUSES.map(s => '<button data-st="' + d.letter + '" data-v="' + s + '" class="' + (r.status === s ? 'on' : '') + '">' + s + '</button>').join('') + '</div><div class="chk">' +
     ['color', 'length', 'gauge'].map(k => '<span>' + k[0].toUpperCase() + k.slice(1) + '</span><span class="seg"><button data-ck="' + d.letter + '|' + k + '" data-v="OK" class="' + (r[k] === 'OK' ? 'on' : '') + '">OK</button><button data-ck="' + d.letter + '|' + k + '" data-v="Fail" class="bad ' + (r[k] === 'Fail' ? 'on' : '') + '">Fail</button></span>').join('') +
-    r.weights.map((w, wi) => { const m = weightIssue(d.number, w, state.cfg.weightLimits); return '<span>Weight' + (r.weights.length > 1 ? ' ' + (wi + 1) : '') + '</span><span class="row"><input type="number" step="0.001" data-w="' + d.letter + '|' + wi + '" value="' + esc(w) + '" class="' + (m ? 'out' : '') + '"> ' + (m ? '<b style="color:#b3261e">' + esc(m) + '</b>' : '') + '</span>'; }).join('') + '</div></div>';
+    r.weights.map((w, wi) => { const m = weightIssue(d, w, state.raw, state.cfg); return '<span>Weight lb/ft' + (r.weights.length > 1 ? ' ' + (wi + 1) : '') + '</span><span class="row"><input type="number" step="0.001" data-w="' + d.letter + '|' + wi + '" value="' + esc(w) + '" class="' + (m ? 'out' : '') + '"> ' + (m ? '<b style="color:#b3261e">' + esc(m) + '</b>' : '') + '</span>'; }).join('') + '</div></div>';
   const recent = [].concat.apply([], dies.map(x => racks[x.letter].list.map(q => ({ d: x.letter, r: q })))).sort((a, b) => ms(b.r.at) - ms(a.r.at)).slice(0, 3).map(x => x.d + ' #' + x.r.serial + ' ' + String(x.r.at).slice(11, 16)).join(' · ') || 'none yet';
   $('main').innerHTML = '<div class="panel row"><b>' + esc(sh.crew) + ' · ' + esc(state.line) + '</b><span>' + esc(who ? who.name : sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</span><span style="flex:1"></span><button id="btnChange">Changeover</button><button class="warn" id="btnEnd">End shift</button></div>' +
     '<div class="panel" style="display:flex;flex-direction:column;gap:8px"><div class="row"><button id="hPrev">&lsaquo;</button><b style="font-size:19px;min-width:96px;text-align:center">Hour ' + esc(label(hr)) + (hr === nowH ? ' (now)' : '') + '</b><button id="hNext">&rsaquo;</button><div class="dtabs">' + tabs + '</div></div>' + card +
@@ -180,7 +213,7 @@ function hourlyView(sh) {
     '<table class="g"><tr><th></th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>' + dies.map(x => '<tr><td>' + x.letter + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + x.letter]; return '<td>' + (e ? esc((e.status || '').slice(0, 1)) + (e.sup ? '*' : '') : '') + (racks[x.letter].hours[i] ? ' <b>' + racks[x.letter].hours[i] + '</b>' : '') + '</td>'; }).join('') + '</tr>').join('') + '</table></div>';
 }function endView(sh) {
   const run = currentRun(state.entries, sh.shiftId), D = state.draft; D.endc = D.endc || {};
-  $('main').innerHTML = '<div class="panel"><h2>End shift</h2><div class="row"><label>Machine hours at end <input id="mhe" type="number" step="0.1" value="' + esc(D.mhe || '') + '"></label><label>Caliper still on the line <select id="cale"><option value="">choose</option><option' + (D.cale === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cale === 'No' ? ' selected' : '') + '>No</option></select></label><label>Handed over to (ID) <input id="hand" value="' + esc(D.hand || '') + '" style="width:130px"></label></div></div>' +
+  $('main').innerHTML = '<div class="panel"><h2>End shift</h2><div class="row"><label>Machine hours at end (optional) <input id="mhe" type="number" step="0.1" value="' + esc(D.mhe || '') + '"></label><label>Caliper still on the line <select id="cale"><option value="">choose</option><option' + (D.cale === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cale === 'No' ? ' selected' : '') + '>No</option></select></label><label>Handed over to (ID) <input id="hand" value="' + esc(D.hand || '') + '" style="width:130px"></label></div></div>' +
     '<div class="panel"><h2>Count the parts left over for the next rack</h2><div class="dies">' + run.dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><label>Pieces left <input type="number" min="0" step="1" data-ec="' + d.letter + '" value="' + esc(D.endc[d.letter] != null ? D.endc[d.letter] : '') + '"></label></div>').join('') + '</div></div>' +
     '<div class="row"><button class="warn" id="btnEndGo">End shift now</button><button id="btnBack">Back</button></div>';
 }
@@ -193,9 +226,10 @@ function changeView(sh) {
 // ---------------- report ----------------
 function reportView() {
   const starts = state.entries.filter(e => e.t === 'shift-start' && e.line === state.line).sort((a, b) => ms(b.at) - ms(a.at)); const D = state.draft;
-  if (!starts.length) { $('main').innerHTML = '<div class="panel">No shifts recorded on ' + esc(state.line) + ' yet.</div>'; return; }
+  const lsel = '<label class="noprint">Line <select id="rline">' + state.lines.map(l => '<option' + (l === state.line ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
+  if (!starts.length) { $('main').innerHTML = '<div class="row">' + lsel + '</div><div class="panel">No shifts recorded on ' + esc(state.line) + ' yet.</div>'; return; }
   const sid = D.rep || starts[0].shiftId, sh = starts.find(s => s.shiftId === sid) || starts[0];
-  $('main').innerHTML = '<div class="row noprint"><label>Shift <select id="rep">' + starts.slice(0, 40).map(s => '<option value="' + esc(s.shiftId) + '"' + (s.shiftId === sh.shiftId ? ' selected' : '') + '>' + esc(s.at.slice(0, 10) + ' ' + s.crew + ' · ' + s.operatorName) + '</option>').join('') + '</select></label><button id="btnPrint" class="primary">Print</button><span class="small">Letter, landscape. Racks come from the ERP feed (this week only).</span></div><div id="sheets"></div>';
+  $('main').innerHTML = '<div class="row noprint">' + lsel + '<label>Shift <select id="rep">' + starts.slice(0, 40).map(s => '<option value="' + esc(s.shiftId) + '"' + (s.shiftId === sh.shiftId ? ' selected' : '') + '>' + esc(s.at.slice(0, 10) + ' ' + s.crew + ' · ' + s.operatorName) + '</option>').join('') + '</select></label><button id="btnPrint" class="primary">Print</button><span class="small">Letter, landscape. Racks come from the ERP feed (this week only).</span></div><div id="sheets"></div>';
   $('sheets').innerHTML = sheetsHtml(sh);
 }
 function sheetsHtml(sh) {
@@ -210,15 +244,16 @@ function sheetsHtml(sh) {
     const hdr = '<tr><th class="l">Hour</th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>';
     const stat = STATUSES.map(s => '<tr><td class="l">' + s + '</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => (last[i + '|' + d.letter] || {}).status === s ? d.letter : '').join('') + '</td>').join('') + '</tr>').join('');
     const chk = ['color', 'length', 'gauge'].map(k => '<tr><td class="l">' + k[0].toUpperCase() + k.slice(1) + ' check</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => { const e = last[i + '|' + d.letter]; return e && e[k] ? (e[k] === 'Fail' ? d.letter + '✗' : d.letter + '✓') : ''; }).join(' ') + '</td>').join('') + '</tr>').join('');
-    const wt = [].concat.apply([], run.dies.map(d => Array.from({ length: d.cuts }, (_, wi) => '<tr><td class="l">Weight ' + d.letter + (d.cuts > 1 ? '-' + (wi + 1) : '') + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter], w = e && e.weights ? e.weights[wi] : ''; return '<td' + (e && weightIssue(d.number, w, state.cfg.weightLimits) ? ' style="color:#b3261e;font-weight:700"' : '') + '>' + esc(w == null ? '' : w) + '</td>'; }).join('') + '</tr>')));
+    const wt = [].concat.apply([], run.dies.map(d => Array.from({ length: d.cuts }, (_, wi) => '<tr><td class="l">Weight ' + d.letter + (d.cuts > 1 ? '-' + (wi + 1) : '') + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter], w = e && e.weights ? e.weights[wi] : ''; return '<td' + (e && weightIssue(d, w, state.raw, state.cfg) ? ' style="color:#b3261e;font-weight:700"' : '') + '>' + esc(w == null ? '' : w) + '</td>'; }).join('') + '</tr>')));
     const supr = '<tr><td class="l">Supervisor sign-off</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => { const e = last[i + '|' + d.letter]; return e && e.sup ? esc(e.sup.name.split(' ')[0]) : ''; }).filter(Boolean).join(',') + '</td>').join('') + '</tr>';
-    const dieHead = run.dies.map(d => '<div><b>' + d.letter + '</b> ' + esc(d.number) + ' ' + esc(d.length) + ' ' + esc(d.colour) + ' · ' + esc(d.material || '') + (d.cpvc ? ' CPVC' : '') + ' · lbs/ft ' + esc((run.lb || {})[d.letter] || '') + ' · pcs/rack ' + esc(pcsOf(d, racks[d.letter])) + '</div>').join('');
+    const dieHead = run.dies.map(d => '<div><b>' + d.letter + '</b> ' + esc(d.number) + ' ' + esc(d.length) + ' ' + esc(d.colour) + ' · ' + esc(d.material || '') + (d.cpvc ? ' CPVC' : '') + ' · nominal lb/ft ' + esc(d.nom != null ? d.nom : '') + ' · measured avg ' + esc(avgW(last, d)) + ' · pcs/rack ' + esc(pcsOf(d, racks[d.letter])) + '</div>').join('');
     const counts = '<table class="g"><tr><th class="l">Die</th><th>Starting pieces</th><th>Ending pieces</th><th>Racks this run</th><th>Pieces made</th><th>Racks before</th></tr>' + run.dies.map(d => '<tr><td class="l">' + d.letter + ' ' + esc(d.number) + '</td><td>' + esc((carry.find(c => c.key === d.key) || {}).pieces || 0) + '</td><td>' + esc((ec.find(c => c.key === d.key) || {}).pieces == null ? '' : (ec.find(c => c.key === d.key) || {}).pieces) + '</td><td>' + racks[d.letter].total + '</td><td>' + racks[d.letter].pieces + '</td><td>' + racks[d.letter].before + '</td></tr>').join('') + '</table>';
     return '<div class="sheet"><h2>PRODUCTION REPORT</h2><div class="hd"><div>Date: ' + esc(run.at.slice(0, 10)) + '</div><div>Line: ' + esc(sh.line) + '</div><div>Crew: ' + esc(sh.crew) + '</div><div>Operator: ' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + '</div><div>Caliper on: ' + esc(sh.caliperOn || '') + ' / off: ' + esc(end ? end.caliperOff || '' : '') + '</div></div><div class="hd" style="grid-template-columns:1fr">' + dieHead + '</div>' +
       '<table class="g">' + hdr + dieRows + stat + chk + wt.join('') + supr + '</table>' + counts +
-      '<div class="hd" style="margin-top:4px"><div>Total racks: ' + totalRacks + '</div><div>Running hours: ' + runHrs + '</div><div>Run rate: ' + (runHrs ? (totalRacks / runHrs).toFixed(2) + ' racks/hr' : '') + '</div><div>Machine hours: ' + esc(sh.machineStart || '') + ' to ' + esc(end ? end.machineEnd || '' : '') + '</div><div>' + (end ? 'Ended ' + esc(end.at.slice(11, 16)) + (end.handoverTo ? ' · to ' + esc(end.handoverTo) : '') : 'Shift still open') + '</div></div></div>';
+      '<div class="hd" style="margin-top:4px"><div>Total racks: ' + totalRacks + '</div><div>Running hours: ' + runHrs + '</div><div>Run rate: ' + (runHrs ? (totalRacks / runHrs).toFixed(2) + ' racks/hr' : '') + '</div><div>Machine hours at end: ' + esc(end ? end.machineEnd || '' : '') + '</div><div>' + (end ? 'Ended ' + esc(end.at.slice(11, 16)) + (end.handoverTo ? ' · to ' + esc(end.handoverTo) : '') : 'Shift still open') + '</div></div></div>';
   }).join('');
 }
+function avgW(last, d) { const v = []; Object.keys(last).forEach(k => { if (k.split('|')[1] === d.letter) (last[k].weights || []).forEach(w => { if (w !== '' && w != null && !isNaN(+w)) v.push(+w); }); }); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(4) : ''; }
 const pcsOf = (d, r) => (r && r.list && r.list[0] && r.list[0].pieces) || '';
 
 // ---------------- people and settings ----------------
@@ -231,13 +266,15 @@ function peopleView() {
 function settingsView() {
   const c = state.cfg, parts = Array.from(new Set(state.needs.map(n => n.number))).sort();
   $('main').innerHTML = '<div class="panel"><h2>Shifts</h2><div class="small">Shifts are data: change a name or time here and the sheets follow.</div>' + c.shifts.map((s, i) => '<div class="row" style="margin-top:4px"><input data-sn="' + i + '" value="' + esc(s.name) + '" style="width:120px"><input type="time" data-ss="' + i + '" value="' + esc(s.start) + '"> to <input type="time" data-se="' + i + '" value="' + esc(s.end) + '"><button data-delsh="' + i + '">Remove</button></div>').join('') + '<div class="row" style="margin-top:6px"><button id="btnAddShift">Add a shift</button></div></div>' +
-    '<div class="panel"><h2>Weight limits per piece</h2><div class="small">With limits set, an entry outside them is flagged and needs a supervisor. No limits, no flag.</div><div class="row" style="margin-top:4px"><select id="wpart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="wmin" type="number" step="0.001" placeholder="min" style="width:100px"><input id="wmax" type="number" step="0.001" placeholder="max" style="width:100px"><button id="btnWl">Set</button></div>' +
+    '<div class="panel"><h2>Nominal weight per foot</h2><div class="small">Nominals come from the AAMA list (profile-weights.json). A value set here wins. Allowed range is the nominal plus or minus 10%.</div><div class="row" style="margin-top:4px"><select id="npart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="nval" type="number" step="0.0001" placeholder="lb/ft" style="width:110px"><button id="btnNom">Set</button></div>' +
+    '<div class="small" style="margin-top:4px">' + (parts.map(p => { const d = { number: p }, n = nominalFor(d, state.raw, state.cfg); return esc(p) + ': ' + (n ? n.lbft + ' (' + esc(n.src) + ')' : '<b>none</b>'); }).join(' · ') || 'No parts') + '</div></div>' +
+    '<div class="panel"><h2>Weight limits per piece (by hand)</h2><div class="small">Limits set here replace the plus or minus 10% for that part.</div><div class="row" style="margin-top:4px"><select id="wpart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="wmin" type="number" step="0.001" placeholder="min" style="width:100px"><input id="wmax" type="number" step="0.001" placeholder="max" style="width:100px"><button id="btnWl">Set</button></div>' +
     '<div class="small" style="margin-top:4px">' + (Object.keys(c.weightLimits).map(k => esc(k) + ': ' + esc(c.weightLimits[k].min) + ' to ' + esc(c.weightLimits[k].max)).join(' · ') || 'None set yet') + '</div></div><div class="row"><button class="primary" id="btnSaveSet">Save settings</button></div>';
 }
 async function saveJson(name, obj) { const d = await sdir(true); const old = await readText(d, name); if (old) await writeText(d, name + '.bak', old); await writeText(d, name, JSON.stringify(obj, null, 1) + '\n'); }
 
 // ---------------- wiring ----------------
-function draw() { if (state.tab !== 'floor') padShow(false); document.querySelectorAll('header button[id^=t]').forEach(b => b.classList.toggle('on', b.id === 'tFloor' && state.tab === 'floor' || b.id === 'tReport' && state.tab === 'report' || b.id === 'tPeople' && state.tab === 'people' || b.id === 'tSet' && state.tab === 'set'));
+function draw() { if (state.tab !== 'floor') padShow(false); const inLine = state.tab === 'floor' && state.screen === 'line'; $('btnLines').style.display = inLine ? '' : 'none'; $('lineName').textContent = inLine ? state.line : ''; document.querySelectorAll('header button[id^=t]').forEach(b => b.classList.toggle('on', b.id === 'tFloor' && state.tab === 'floor' || b.id === 'tReport' && state.tab === 'report' || b.id === 'tPeople' && state.tab === 'people' || b.id === 'tSet' && state.tab === 'set'));
   if (!state.dir) return; ({ floor, report: reportView, people: peopleView, set: settingsView }[state.tab] || floor)(); }
 function keepFocus(fn) { const a = document.activeElement, id = a && a.id, dk = a && Object.keys(a.dataset || {})[0], dv = dk ? a.dataset[dk] : null, pos = a && a.selectionStart; fn(); let el = id ? $(id) : (dk ? document.querySelector('[data-' + dk.replace(/[A-Z]/g, m => '-' + m.toLowerCase()) + '="' + dv + '"]') : null); if (el && el.focus) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (_) { } } }
 document.addEventListener('click', async ev => {
@@ -256,7 +293,7 @@ document.addEventListener('click', async ev => {
     if (b.id === 'btnHour') return doHour();
     if (b.id === 'btnEnd') { state.view = 'end'; endView(openShift(state.entries, state.line)); return; }
     if (b.id === 'btnChange') { state.view = 'change'; changeView(openShift(state.entries, state.line)); return; }
-    if (b.id === 'btnBack') { state.view = null; draw(); return; }
+    if (b.id === 'btnBack') { state.view = null; if (state.from === 'cover') state.screen = 'cover'; draw(); return; }
     if (b.id === 'btnEndGo') return doEnd();
     if (b.id === 'btnChGo') return doChange();
     if (b.id === 'btnAddOp') { const id = $('nid').value.trim(), nm = $('nname').value.trim(); if (!id || !nm) { say('err', 'Give an ID and a name.'); return; } state.ops.operators[id] = { name: nm, role: $('nrole').value }; await saveJson('operators.json', { version: 1, saved: isoLocal(new Date()), operators: state.ops.operators }); say('ok', 'Saved ' + nm + '.'); draw(); return; }
@@ -264,13 +301,18 @@ document.addEventListener('click', async ev => {
     if (b.id === 'btnAddShift') { state.cfg.shifts.push({ name: 'New shift', start: '06:00', end: '14:00' }); draw(); return; }
     if (b.dataset.delsh) { state.cfg.shifts.splice(+b.dataset.delsh, 1); if (!state.cfg.shifts.length) state.cfg.shifts = DEFAULT_SHIFTS.slice(); draw(); return; }
     if (b.id === 'btnWl') { const p = $('wpart').value; if ($('wmin').value === '' && $('wmax').value === '') delete state.cfg.weightLimits[norm(p)]; else state.cfg.weightLimits[norm(p)] = { min: $('wmin').value, max: $('wmax').value, part: p }; draw(); return; }
-    if (b.id === 'btnSaveSet') { await saveJson('config.json', { version: 1, saved: isoLocal(new Date()), shifts: state.cfg.shifts, weightLimits: state.cfg.weightLimits }); say('ok', 'Settings saved.'); return; }
+    if (b.id === 'btnSaveSet') { await saveJson('config.json', { version: 1, saved: isoLocal(new Date()), shifts: state.cfg.shifts, weightLimits: state.cfg.weightLimits, nominals: state.cfg.nominals || {} }); say('ok', 'Settings saved.'); return; }
+    if (b.id === 'btnNom') { const p = $('npart').value; state.cfg.nominals = state.cfg.nominals || {}; if ($('nval').value === '') delete state.cfg.nominals[norm(p)]; else state.cfg.nominals[norm(p)] = +$('nval').value; draw(); return; }
+    if (b.id === 'btnLines') { state.screen = 'cover'; state.view = null; state.from = null; state.draft = {}; draw(); return; }
+    if (b.dataset.startline) { goLine(b.dataset.startline, null, 'cover'); return; }
+    if (b.dataset.openline) { goLine(b.dataset.openline, null, 'cover'); return; }
+    if (b.dataset.changeline) { goLine(b.dataset.changeline, 'change', 'cover'); return; }
+    if (b.dataset.endline) { goLine(b.dataset.endline, 'end', 'cover'); return; }
   } catch (e) { say('err', 'Not saved: ' + (e && e.message || e)); }
 });
 document.addEventListener('input', ev => {
   const t = ev.target, D = state.draft;
   if (t.id === 'badge') { D.badge = t.value; if (t.value && !opOf(t.value) && state.dir) loadPeople().then(() => { if (D.badge === t.value) { const o2 = opOf(t.value); if (o2 && $('who')) { $('who').textContent = o2.name + (o2.role === 'trainee' ? ' (trainee)' : ''); setStart(); } } }); const o = opOf(t.value); $('who').textContent = o ? o.name + (o.role === 'trainee' ? ' (trainee)' : '') : (t.value ? 'ID not found: ask a supervisor to add it (People)' : ''); setStart(); }
-  else if (t.id === 'mhs') D.mhs = t.value; else if (t.dataset.lb) { D.lb = D.lb || {}; D.lb[t.dataset.lb] = t.value; }
   else if (t.dataset.w) { const [d, i] = t.dataset.w.split('|'); D.rows[d].weights[+i] = t.value; }
   else if (t.id === 'sup') { D.sup = t.value; keepFocus(draw); }
   else if (t.id === 'mhe') D.mhe = t.value; else if (t.id === 'hand') D.hand = t.value; else if (t.dataset.ec) D.endc[t.dataset.ec] = t.value; else if (t.dataset.lc) D.leftc[t.dataset.lc] = t.value;
@@ -278,7 +320,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   const t = ev.target, D = state.draft;
-  if (t.id === 'line') { state.line = t.value; localStorage.setItem('fps-line', t.value); state.draft = {}; state.carry = {}; state.view = null; draw(); }
+  if (t.id === 'rline') { state.line = t.value; localStorage.setItem('fps-line', t.value); state.draft = {}; draw(); }
   else if (t.id === 'crew') D.crew = t.value; else if (t.id === 'pri') { D.pri = +t.value; state.carry = {}; draw(); } else if (t.id === 'cal') { D.cal = t.value; setStart(); } else if (t.id === 'cale') D.cale = t.value;
   else if (t.dataset.w) { keepFocus(draw); } else if (t.id === 'hour') { D.hour = +t.value; D.rows = null; draw(); } else if (t.id === 'npri') D.npri = +t.value; else if (t.id === 'rep') { D.rep = t.value; draw(); }
 });
@@ -303,8 +345,8 @@ async function doStart() {
   if (openShift(state.entries, state.line)) { say('err', 'A shift is already open on this line. End it first.'); draw(); return; }
   const prev = pendingCarry(state.entries, state.line), plan = carryPlan(prev, run.dies), id = TERM + '-' + Date.now().toString(36), now = isoLocal(new Date());
   const carry = []; for (const c of plan) { const use = c.fits && state.carry[c.key] === 'adopt' ? 'adopt' : 'orphan'; carry.push({ key: c.key, die: c.die, pieces: c.pieces, use }); if (use === 'orphan') await appendEntry({ t: 'partial', id: id + '-p-' + c.key, line: state.line, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, why: c.fits ? 'operator did not take the parts left by the last shift' : 'the order changed', fromShift: prev.shiftId, shiftId: id, at: now }); }
-  const dies = run.dies.map(d => Object.assign({}, d)), lb = D.lb || {};
-  await appendEntry({ t: 'shift-start', shiftId: id, runId: id + '-1', line: state.line, crew: D.crew || crewFor(state.cfg.shifts, new Date()).name, operatorId: who.id, operatorName: who.name, trainee: who.role === 'trainee', caliperOn: D.cal, machineStart: D.mhs || '', pri: run.pri, dies, lb, carryFrom: prev ? prev.shiftId : '', carry, at: now });
+  const dies = run.dies.map(d => Object.assign({}, d, { nom: (nominalFor(d, state.raw, state.cfg) || {}).lbft || null }));
+  await appendEntry({ t: 'shift-start', shiftId: id, runId: id + '-1', line: state.line, crew: D.crew || crewFor(state.cfg.shifts, new Date()).name, operatorId: who.id, operatorName: who.name, trainee: who.role === 'trainee', caliperOn: D.cal, pri: run.pri, dies, carryFrom: prev ? prev.shiftId : '', carry, at: now });
   state.draft = { hour: null }; state.carry = {}; say('ok', 'Shift started.'); draw();
 }
 async function doHour() {
@@ -319,15 +361,15 @@ async function doEnd() {
   const endCounts = run.dies.map(d => ({ key: d.key, die: d.letter, number: d.number, length: d.length, colour: d.colour, pieces: +(D.endc && D.endc[d.letter]) || 0 }));
   if (run.dies.some(d => D.endc == null || D.endc[d.letter] == null || D.endc[d.letter] === '')) { say('err', 'Count the parts left on every die (0 if none).'); return; }
   await appendEntry({ t: 'shift-end', shiftId: sh.shiftId, line: state.line, machineEnd: D.mhe || '', caliperOff: D.cale, handoverTo: (opOf(D.hand || '') || {}).name || D.hand || '', endCounts });
-  state.draft = {}; state.view = null; say('ok', 'Shift ended. The parts you counted are offered to the next shift.'); draw();
+  state.draft = {}; state.view = null; state.screen = 'cover'; state.from = null; say('ok', 'Shift ended. The parts you counted are offered to the next shift.'); draw();
 }
 async function doChange() {
   await ensureWrite(); const sh = openShift(state.entries, state.line), run = currentRun(state.entries, sh.shiftId), D = state.draft, runs = runsOf(state.needs, state.line), nr = runs.find(r => r.pri === D.npri) || runs[0], now = isoLocal(new Date());
   if (run.dies.some(d => D.leftc == null || D.leftc[d.letter] == null || D.leftc[d.letter] === '')) { say('err', 'Count the parts left on every die (0 if none).'); return; }
   for (const d of run.dies) { const n = +D.leftc[d.letter] || 0; if (n > 0) await appendEntry({ t: 'partial', id: run.runId + '-p-' + d.letter, line: state.line, number: d.number, length: d.length, colour: d.colour, pieces: n, why: 'changeover', shiftId: sh.shiftId, at: now }); }
   const n = state.entries.filter(e => e.t === 'run' && e.shiftId === sh.shiftId).length + 2;
-  await appendEntry({ t: 'run', shiftId: sh.shiftId, runId: sh.shiftId + '-' + n, pri: nr.pri, dies: nr.dies, lb: {}, carry: [], at: now });
-  state.draft = {}; state.view = null; say('ok', 'Changed over. Partial racks were recorded.'); draw();
+  await appendEntry({ t: 'run', shiftId: sh.shiftId, runId: sh.shiftId + '-' + n, pri: nr.pri, dies: nr.dies.map(d => Object.assign({}, d, { nom: (nominalFor(d, state.raw, state.cfg) || {}).lbft || null })), carry: [], at: now });
+  state.draft = {}; state.view = null; if (state.from === 'cover') state.screen = 'cover'; say('ok', 'Changed over. Partial racks were recorded.'); draw();
 }
 async function pickDir() { try { state.dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', state.dir); await boot(); } catch (e) { if (e.name !== 'AbortError') say('err', 'Could not open the folder: ' + e.message); } }
 async function boot() { await loadAll(); draw(); }
