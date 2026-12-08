@@ -92,6 +92,6 @@ Admin reports now also: Orphaned racks, previous week (from the host's saved wee
 TV schedule themes: light 'day' theme between 6 AM and 6 PM, dark otherwise. Force one by adding ?theme=day or ?theme=night to the address (the page reloads itself, the setting stays).
 
 NEEDS SUITE (8 Dec 2026)
-  needs-suite.html is the one page to open on a needs terminal. First time on a terminal it shows a cover: choose Enter and edit needs, Goal Tracker (and its starting view) or Weekly Schedule display (and its colours), optionally name the terminal, Save and open.
+  needs-suite.html is the one page to open on a needs terminal. First time on a terminal it shows a cover: tick any of Enter and edit needs, Goal Tracker (and its starting view) and Weekly Schedule display (and its colours), optionally name the terminal, Save and open. The first one ticked opens first; with two or more, small tabs in the top corner of each page switch between them.
   The choice is recorded on the share (GoalTracker\needs-suite-terminals.json, one line per terminal id) and in this terminal's browser. Every later launch of needs-suite.html on that terminal opens straight into the chosen page.
-  Reset: a small "Needs Suite: reset this terminal" chip sits in the top corner of each of the three pages (and a button on the cover). It forgets the choice and shows the cover again. needs-suite.html?setup shows the cover without forgetting.
+  Reset: the small tabs in the top corner of each page end with a reset arrow (and a button on the cover). It forgets the choice and shows the cover again. needs-suite.html?setup shows the cover without forgetting.

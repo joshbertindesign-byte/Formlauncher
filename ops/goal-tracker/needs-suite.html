@@ -14,7 +14,7 @@
   .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;width:min(1100px,100%)}
   .card{background:#fff;border:2px solid #d5dce5;border-radius:12px;padding:16px 18px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left}
   .card:hover{border-color:#8fb0d4} .card.sel{border-color:#1f4e79;background:#e9f2fc;box-shadow:0 0 0 3px #1f4e7933}
-  .card b{font-size:19px} .card .d{font-size:13px;color:#52606f;min-height:54px} .card .opt{margin-top:4px;display:none;font-size:13px} .card.sel .opt{display:block} .card .opt select{width:100%}
+  .card b{font-size:19px} .tick{color:#1f4e79} .first{font-size:11px;font-weight:600;background:#1f7a3d;color:#fff;border-radius:8px;padding:1px 7px;vertical-align:2px;margin-left:4px} .card .d{font-size:13px;color:#52606f;min-height:54px} .card .opt{margin-top:4px;display:none;font-size:13px} .card.sel .opt{display:block} .card .opt select{width:100%}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
   #msg{min-height:22px;font-size:14px;text-align:center} #msg.err{color:#8c1d18} #msg.ok{color:#1e5c2e} #msg.info{color:#1d3f66}
   #busy{font-size:22px;color:#1f4e79}
@@ -57,33 +57,37 @@ async function writeShare(mut) {   // re-read right before writing so two termin
 }
 function setMsg(kind, t) { const m = $('msg'); if (m) { m.className = kind; m.textContent = t; } }
 
-// open the page this terminal is set up for; Goal Tracker starts in the chosen view, the TV in the chosen theme
-function launch(rec) {
-  const u = USES[rec.use]; if (!u) return false;
-  try { localStorage.setItem(LSREC, JSON.stringify(rec)); if (rec.use === 'tracker' && ['op', 'sup', 'adm'].includes(rec.view)) localStorage.setItem('fpt-mode', rec.view); } catch (_) { }
+// a saved record holds the list of uses (older single-use records are converted)
+function norm(r) { if (!r) return null; if (Array.isArray(r.uses)) { r.uses = r.uses.filter(x => x && USES[x.use]); return r.uses.length ? r : null; } if (r.use && USES[r.use]) return { uses: [{ use: r.use, view: r.view, theme: r.theme }], name: r.name, at: r.at }; return null; }
+// open one of this terminal's pages (the first one, or the one asked for); Goal Tracker starts in the chosen view, the TV in the chosen theme
+function launch(rec, which) {
+  const it = (which && rec.uses.find(x => x.use === which)) || rec.uses[0]; if (!it) return false;
+  const u = USES[it.use];
+  try { localStorage.setItem(LSREC, JSON.stringify(rec)); if (it.use === 'tracker' && ['op', 'sup', 'adm'].includes(it.view)) localStorage.setItem('fpt-mode', it.view); } catch (_) { }
   $('main').innerHTML = '<div id="busy">Opening ' + esc(u.name) + '&hellip;</div>';
-  $('cur').textContent = u.name + (rec.name ? ' · ' + rec.name : '');
-  location.replace(u.page + (rec.use === 'tv' && ['day', 'night'].includes(rec.theme) ? '?theme=' + rec.theme : ''));
+  $('cur').textContent = rec.uses.map(x => USES[x.use].name).join(' · ') + (rec.name ? ' · ' + rec.name : '');
+  location.replace(u.page + (it.use === 'tv' && ['day', 'night'].includes(it.theme) ? '?theme=' + it.theme : ''));
   return true;
 }
 
-let pick = null;
+let picks = [];   // chosen uses, in the order they were ticked; the first is the one this terminal opens into
+function syncOpts() { picks.forEach(p => { const v = $('optView_' + p.use), t = $('optTheme_' + p.use); if (v) p.view = v.value; if (t) p.theme = t.value; }); }
 function drawCover(note) {
-  const loc = lsGet(LSREC);
-  $('main').innerHTML = '<h2>What will this terminal be used for?</h2><div class="lead">Choose once. It is recorded on the shared folder, and this terminal opens straight into it from now on.</div>' +
-    '<div class="cards">' + Object.keys(USES).map(k => { const u = USES[k]; return '<div class="card' + (pick && pick.use === k ? ' sel' : '') + '" data-use="' + k + '"><b>' + esc(u.name) + '</b><div class="d">' + esc(u.desc) + '</div>' +
-      (u.view ? '<div class="opt">Start in <select id="optView"><option value="op">Operator</option><option value="sup">Supervisor</option><option value="adm">Admin</option></select></div>' : '') +
-      (u.theme ? '<div class="opt">Colours <select id="optTheme"><option value="auto">Automatic (day and night)</option><option value="day">Always light</option><option value="night">Always dark</option></select></div>' : '') + '</div>'; }).join('') + '</div>' +
-    '<div class="row"><label>Name of this terminal (optional) <input id="tname" maxlength="40" placeholder="for example: Line 4 office" value="' + esc(pick && pick.name || (loc && loc.name) || '') + '"></label></div>' +
-    '<div class="row"><button class="primary" id="btnGo" ' + (pick ? '' : 'disabled') + '>Save and open</button></div><div id="msg" class="' + (note ? note[0] : '') + '">' + esc(note ? note[1] : '') + '</div>';
-  if (pick) { const v = $('optView'), t = $('optTheme'); if (v && pick.view) v.value = pick.view; if (t && pick.theme) t.value = pick.theme; }
+  const loc = norm(lsGet(LSREC)), keep = $('tname') ? $('tname').value : (loc && loc.name) || '';
+  $('main').innerHTML = '<h2>What will this terminal be used for?</h2><div class="lead">Tick everything it needs. Choose once: it is recorded on the shared folder and shows as small tabs at the top of each page.</div>' +
+    '<div class="cards">' + Object.keys(USES).map(k => { const u = USES[k], p = picks.find(x => x.use === k), n = picks.indexOf(p); return '<div class="card' + (p ? ' sel' : '') + '" data-use="' + k + '"><b><span class="tick">' + (p ? '&#9745;' : '&#9744;') + '</span> ' + esc(u.name) + (p && picks.length > 1 && n === 0 ? ' <span class="first">opens first</span>' : '') + '</b><div class="d">' + esc(u.desc) + '</div>' +
+      (u.view ? '<div class="opt">Start in <select id="optView_' + k + '"><option value="op">Operator</option><option value="sup">Supervisor</option><option value="adm">Admin</option></select></div>' : '') +
+      (u.theme ? '<div class="opt">Colours <select id="optTheme_' + k + '"><option value="auto">Automatic (day and night)</option><option value="day">Always light</option><option value="night">Always dark</option></select></div>' : '') + '</div>'; }).join('') + '</div>' +
+    '<div class="row"><label>Name of this terminal (optional) <input id="tname" maxlength="40" placeholder="for example: Line 4 office" value="' + esc(keep) + '"></label></div>' +
+    '<div class="row"><button class="primary" id="btnGo" ' + (picks.length ? '' : 'disabled') + '>Save and open</button></div><div id="msg" class="' + (note ? note[0] : '') + '">' + esc(note ? note[1] : '') + '</div>';
+  picks.forEach(p => { const v = $('optView_' + p.use), t = $('optTheme_' + p.use); if (v && p.view) v.value = p.view; if (t && p.theme) t.value = p.theme; });
 }
 document.addEventListener('click', async ev => {
   const c = ev.target.closest('.card');
-  if (c && !ev.target.closest('select')) { const name = $('tname') ? $('tname').value : ''; pick = Object.assign({}, pick && pick.use === c.dataset.use ? pick : {}, { use: c.dataset.use, name }); drawCover(); return; }
-  if (ev.target.id === 'btnGo' && pick) {
-    const rec = { use: pick.use, name: $('tname').value.trim(), at: new Date().toISOString().slice(0, 19) };
-    if ($('optView') && pick.use === 'tracker') rec.view = $('optView').value; if ($('optTheme') && pick.use === 'tv') rec.theme = $('optTheme').value;
+  if (c && !ev.target.closest('select')) { syncOpts(); const k = c.dataset.use, i = picks.findIndex(x => x.use === k); if (i >= 0) picks.splice(i, 1); else picks.push({ use: k }); drawCover(); return; }
+  if (ev.target.id === 'btnGo' && picks.length) {
+    syncOpts();
+    const rec = { uses: picks.map(p => ({ use: p.use, view: p.view, theme: p.theme })), name: $('tname').value.trim(), at: new Date().toISOString().slice(0, 19) };
     $('btnGo').disabled = true; setMsg('info', 'Saving…');
     let shared = false;
     try {
@@ -95,29 +99,27 @@ document.addEventListener('click', async ev => {
   }
   if (ev.target.id === 'btnReset') { if (confirm('Forget what this terminal is used for? You will choose again.')) await doReset(); }
 });
-document.addEventListener('change', ev => { if (ev.target.id === 'optView' && pick) pick.view = ev.target.value; if (ev.target.id === 'optTheme' && pick) pick.theme = ev.target.value; });
 async function doReset() {
   try { localStorage.removeItem(LSREC); } catch (_) { }
   let note = ['ok', 'This terminal was reset. Choose what it is for.'];
   try { if (await haveAccess(true)) await writeShare(t => { delete t[ID]; }); else note = ['info', 'Reset on this terminal. The shared record could not be reached, so it is cleared when you save a new choice.']; } catch (e) { note = ['err', 'Reset on this terminal, but the shared record could not be updated: ' + (e && e.message || e)]; }
-  pick = null; history.replaceState(null, '', location.pathname); $('cur').textContent = ''; drawCover(note);
+  picks = []; history.replaceState(null, '', location.pathname); $('cur').textContent = ''; drawCover(note);
 }
 
 (async function main() {
-  const q = new URLSearchParams(location.search);
+  const q = new URLSearchParams(location.search), go = q.get('go') || '';
   try { dir = (await idb.get('dir')) || null; } catch (_) { dir = null; }
   if (q.has('reset')) { await doReset(); return; }
-  const local = lsGet(LSREC);
+  const local = norm(lsGet(LSREC));
   let shared = null, mine = null;
-  try { shared = await readShare(); mine = shared && shared.terminals && shared.terminals[ID] || null; } catch (_) { }
+  try { shared = await readShare(); mine = norm(shared && shared.terminals && shared.terminals[ID] || null); } catch (_) { }
   if (!q.has('setup')) {
-    if (mine && launch(mine)) return;                       // the share is the record
-    if (local && USES[local.use]) {                          // not on the share (or the share is out of reach): use this terminal's copy, and put it on the share when we can
+    if (mine && launch(mine, go)) return;                    // the share is the record
+    if (local) {                                             // not on the share (or the share is out of reach): use this terminal's copy, and put it on the share when we can
       try { if (shared !== null || (await haveAccess(false))) await writeShare(t => { t[ID] = local; }); } catch (_) { }
-      if (launch(local)) return;
+      if (launch(local, go)) return;
     }
   }
-  pick = mine || local || null; drawCover();
-})();
-</script>
+  const have = mine || local; picks = have ? have.uses.map(x => Object.assign({}, x)) : []; drawCover();
+})();</script>
 </body></html>

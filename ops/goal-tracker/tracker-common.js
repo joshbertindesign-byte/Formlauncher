@@ -51,14 +51,18 @@ const FPT = (function () {
   function animateBars() { setTimeout(() => document.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w + '%'), 120); }
   return { fmt, esc, swatch, sw, cls, label, header, soft, animateBars };
 })();
-// a terminal set up through the Needs Suite (needs-suite.html) gets a small reset chip in the top corner; Reset sends it back to the cover page to choose again
+// a terminal set up through the Needs Suite (needs-suite.html) gets small tabs in the top corner: one per use it was set up for, and a reset
 (function () {
   try {
-    if (!localStorage.getItem('fpt-suite')) return;
-    const st = document.createElement('style'); st.textContent = '#suiteChip{position:fixed;top:2px;right:6px;z-index:99999;font:11px/14px Segoe UI,Arial,sans-serif;padding:0 8px;border-radius:8px;background:rgba(11,34,58,.75);color:#fff;opacity:.45;text-decoration:none;cursor:pointer}#suiteChip:hover{opacity:1}@media print{#suiteChip{display:none}}';
+    const rec = JSON.parse(localStorage.getItem('fpt-suite') || 'null'); if (!rec) return;
+    const PG = { planner: ['enter-needs.html', 'Needs form'], tracker: ['tracker-goals.html', 'Goal Tracker'], tv: ['tracker-schedule.html', 'Schedule'] };
+    const uses = (rec.uses || (rec.use ? [{ use: rec.use }] : [])).filter(x => PG[x.use]), here = location.pathname.split('/').pop().toLowerCase();
+    const st = document.createElement('style'); st.textContent = '#suiteChip{position:fixed;top:2px;right:6px;z-index:99999;display:flex;gap:2px;font:11px/14px Segoe UI,Arial,sans-serif;opacity:.5}#suiteChip:hover{opacity:1}#suiteChip a,#suiteChip span{padding:0 8px;border-radius:8px;background:rgba(11,34,58,.8);color:#fff;text-decoration:none;cursor:pointer}#suiteChip span.on{background:rgba(31,122,61,.9);cursor:default}@media print{#suiteChip{display:none}}';
     document.head.appendChild(st);
-    const a = document.createElement('a'); a.id = 'suiteChip'; a.href = 'needs-suite.html?reset=1'; a.textContent = '\u21BA Needs Suite: reset this terminal'; a.title = 'Forget what this terminal is used for and choose again';
-    a.addEventListener('click', e => { if (!confirm('Reset what this terminal is used for? You will choose again.')) e.preventDefault(); });
-    document.body.appendChild(a);
+    const box = document.createElement('div'); box.id = 'suiteChip';
+    if (uses.length > 1) uses.forEach(x => { const p = PG[x.use]; if (p[0] === here) { const s = document.createElement('span'); s.className = 'on'; s.textContent = p[1]; box.appendChild(s); } else { const a = document.createElement('a'); a.href = 'needs-suite.html?go=' + x.use; a.textContent = p[1]; box.appendChild(a); } });
+    const r = document.createElement('a'); r.href = 'needs-suite.html?reset=1'; r.textContent = '\u21BA'; r.title = 'Needs Suite: forget what this terminal is used for and choose again';
+    r.addEventListener('click', e => { if (!confirm('Reset what this terminal is used for? You will choose again.')) e.preventDefault(); });
+    box.appendChild(r); document.body.appendChild(box);
   } catch (_) { }
 })();
