@@ -22,7 +22,7 @@ Printable bar code tags for operators, for (1) fast log in and (2) fast informat
 
 | Question | Why it matters |
 |---|---|
-| Do the line terminals have bar code scanners, and are they "keyboard" type? | Decides whether the first test is on real hardware or typed codes. |
+| Do the line terminals have bar code scanners, and are they "keyboard" type? | **Answered 8 Dec 2026: terminals can have scanners, the plant owns some already.** Still to confirm on the first one: that it types the code and sends Enter. |
 | What id goes on the tag? An ERP user name, a number the plant already uses, or a new short id kept in a file on the share | Must be stable and never reused. A new short id is the safest. |
 | Is a tag only a name shortcut, or a proof of identity? | A printed tag can be copied or lent. Plan: **it selects who is working; it does not authenticate.** Admin and supervisor views keep their own gate. |
 | What happens on a shared terminal when two operators scan in a row? | Plan: the latest scan is the current operator, shown in the header, with a one-click sign out. |
