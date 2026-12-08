@@ -73,7 +73,6 @@ In the workbook, sheet `L3 A-B-C 812`: the weight check header row reads A-1, A-
 
 ## Still open
 
-1. Why does 812 have two weights per die, and is it per part (so a profile setting "weights to check: 1 or 2") or per line?
 1. Weight limits: does the form need to warn when a weight is out of range, and where do the limits come from?
 2. Crew times: day 6:00 to 18:00 and night 18:00 to 6:00? Any other shift?
 3. Starting and ending rack count: racks already made on the order before the shift and after it, or a counter on the line?
