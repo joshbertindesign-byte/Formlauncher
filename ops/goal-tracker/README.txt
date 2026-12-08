@@ -114,4 +114,4 @@ ALWAYS-ON MODE (8 Dec 2026)
   Set-AlwaysOn.cmd: copy to any terminal and double-click. Screen and PC stay on until 150 minutes (2.5 h) without use, then sleep. No admin, nothing left running. 'Set-AlwaysOn.cmd undo' restores Windows defaults. A company power policy can override it; the script prints the values now in force.
 
 CLOCK SYNC (8 Dec 2026)
-  Sync-Clock.cmd: run as administrator on a terminal; reads the host's clock (net time) and sets this PC to it. Needs admin rights and the host reachable on the network. Not tested on a terminal.
+  Sync-Clock.cmd: double-click as the normal user (not as administrator). It reads the host's clock with the signed-in user's access, then asks Windows for an administrator only to set this PC's clock to that time (an admin window alone gets system error 5 on the host). Needs admin rights and the host reachable. Read step tested on the host; set step not yet tested on a terminal.
