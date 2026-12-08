@@ -65,19 +65,19 @@ The Start and End shift forms each save into two data sets in one save (shift lo
 - **Average lbs per foot is entered by the operator from the scale.** It is a typed number on the shift or hourly form, not derived.
 - **Hourly status is never pre-filled.** The operator picks the status each hour. The form instead shows a **live feed of the racks being made** for the run (from the ERP racks matched to the run's needs), beside the hourly entry, so the operator sees what the line has produced while choosing.
 - **"L3" is not special.** Line 3 can run 3 dies and someone made a form just for it. The generator ignores the sheet name and builds from the feeds in use.
-- Where the paper has two weights per die (the 812 sheet): see the question below.
+- **Two weights per die (the 812 sheet) is just the number of cuts.** 812 can run up to three dies, each cut in two, so each die has two pieces to weigh (A-1, A-2 and so on). It follows from the need's existing "cuts" setting: weight columns per die = cuts of that need (1 or 2). No special case, no per-part setting, and any other part run with two cuts gets two weights too.
 
-## Where the 812 sheet shows two weights per die
+## Where the 812 sheet shows two weights per die (answered)
 
 In the workbook, sheet `L3 A-B-C 812`: the weight check header row reads A-1, A-2, B-1, B-2, C-1, C-2 (six columns). The same sheet also has the run rate row twice (A, B, C on two rows). The other sheets (`L3 A-B-C`, `A-B`, `A-C L3`) have one weight column per die (A, B, C). The sheet gives no reason for it. Likely guesses, none confirmed: the 812 part is a two-piece or two-strand profile weighed in two parts; or two weights are taken per die per hour for this part.
 
 ## Still open
 
 1. Why does 812 have two weights per die, and is it per part (so a profile setting "weights to check: 1 or 2") or per line?
-2. Weight limits: does the form need to warn when a weight is out of range, and where do the limits come from?
-3. Crew times: day 6:00 to 18:00 and night 18:00 to 6:00? Any other shift?
-4. Starting and ending rack count: racks already made on the order before the shift and after it, or a counter on the line?
-5. Training sheet: does a trainee's shift need its own marking in the shift log?
-6. Supervisor sign-off: a name and PIN per hour, or once per shift?
-7. Which first: the shift log with its on-screen report, or the hourly checks?
-8. The die feed on the needs: added to the needs form as a choice (A, B, C) per need, or set only when the run is started on the floor?
+1. Weight limits: does the form need to warn when a weight is out of range, and where do the limits come from?
+2. Crew times: day 6:00 to 18:00 and night 18:00 to 6:00? Any other shift?
+3. Starting and ending rack count: racks already made on the order before the shift and after it, or a counter on the line?
+4. Training sheet: does a trainee's shift need its own marking in the shift log?
+5. Supervisor sign-off: a name and PIN per hour, or once per shift?
+6. Which first: the shift log with its on-screen report, or the hourly checks?
+7. The die feed on the needs: added to the needs form as a choice (A, B, C) per need, or set only when the run is started on the floor?
