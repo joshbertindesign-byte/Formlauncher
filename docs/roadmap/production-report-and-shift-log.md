@@ -22,14 +22,14 @@ Content of every sheet:
 | Value | Source | Typed by a person? |
 |---|---|---|
 | Date, line, part, length, colour, pieces per rack, source (virgin or regrind), CPVC, cap | the needs (run = a line's order) and the ERP profile list | no |
-| Which dies ran (A, B, C) and the page layout | the needs in that run: one die per need; layout is built from the count | no, but see question 1 |
+| Which dies ran (A, B, C) and the page layout | the needs in that run, each with a die feed (A, B or C); layout is built from the feeds in use | no, once the die feed is on the need (see Owner answers) |
 | W/S yes or no, strands, colour | profile settings and W/S catalogue; the need's own strip/cap choice | no |
-| Average lbs per foot | not in our data today (may be in the ERP) | see question 2 |
+| Average lbs per foot | typed by the operator from the scale | yes |
 | Racks made per die per hour, total racks, starting and ending rack count, starting and ending pieces | ERP racks matched to the need by part, length and colour, grouped by first-scan time; pieces = racks x pieces per rack | no |
 | Run rate | racks (or pieces) per running hour, worked out | no |
 | Crew, operator, shift start and end, who came on | **shift log** (below) | yes, one tap with a name or PIN |
 | Caliper present at coming on and leaving | shift log | yes, yes/no |
-| Hourly status (idle/down, start up, running, scrapping) | typed hourly; the page may pre-fill "Running" for an hour in which racks were made | yes |
+| Hourly status (idle/down, start up, running, scrapping) | typed hourly, never pre-filled; the form shows a live feed of racks made for the run beside it | yes |
 | Colour, length, weight, gauge checks and supervisor sign-off | hourly check form | yes (weight is a number per die) |
 | Starting and ending machine hours | the machine's own meter | yes |
 | Total running hours | from the hourly statuses (or from machine hours) | no |
@@ -59,15 +59,25 @@ The Start and End shift forms each save into two data sets in one save (shift lo
 - Prints on one letter page, landscape, like the paper sheet. No "affix label" box: the rack labels are already data.
 - One layout generator replaces the six sheets: 1, 2 or 3 dies; a per-part option for 2 weight columns (812).
 
-## Open questions for the owner
+## Owner's answers (8 Dec 2026)
 
-1. **Die letters.** Are A, B and C simply the needs of one line's order in priority order, or does the needs form need a "die" field? (The needs today carry line, priority and cuts, but no die letter.)
-2. **Average lbs per foot.** Where does it come from today: a number printed on the part's run sheet, the ERP, or the operator weighing? Can it become a field on the profile settings page?
-3. **Weights.** Is the weight check a number (and what limits), or a pass or fail tick? Why does 812 have two weights per die?
-4. **Hourly status.** Is typing it every hour acceptable on the terminal, or should "Running" be pre-filled whenever racks were made and the operator only changes the exceptions?
-5. **Crew and hours.** Day crew 6:00 to 18:00 and night 18:00 to 6:00? Are there other shift times?
-6. **Starting and ending rack count.** Is this the count of racks already made for the order before the shift and after it, or a counter on the line?
-7. **What is "L3"?** Line 3 appears in sheet names; does it differ beyond having three dies?
-8. **Training sheet.** Is it the same form for trainees, or does a trainee's shift need its own marking in the shift log?
-9. **Who signs off.** Is the supervisor sign-off a name plus PIN per hour, or once per shift?
-10. **Order of work.** Start with the shift log and its on-screen report, or with the hourly checks?
+- **A, B and C are the die feeds on a line, in order** (the physical positions), not the needs' priority. So the needs need a way to say which feed a die runs on (a "die feed" choice, A, B or C, on each need of a run). The report layout is then built from which feeds are in use: one, A and B, A and C, or A, B and C.
+- **Average lbs per foot is entered by the operator from the scale.** It is a typed number on the shift or hourly form, not derived.
+- **Hourly status is never pre-filled.** The operator picks the status each hour. The form instead shows a **live feed of the racks being made** for the run (from the ERP racks matched to the run's needs), beside the hourly entry, so the operator sees what the line has produced while choosing.
+- **"L3" is not special.** Line 3 can run 3 dies and someone made a form just for it. The generator ignores the sheet name and builds from the feeds in use.
+- Where the paper has two weights per die (the 812 sheet): see the question below.
+
+## Where the 812 sheet shows two weights per die
+
+In the workbook, sheet `L3 A-B-C 812`: the weight check header row reads A-1, A-2, B-1, B-2, C-1, C-2 (six columns). The same sheet also has the run rate row twice (A, B, C on two rows). The other sheets (`L3 A-B-C`, `A-B`, `A-C L3`) have one weight column per die (A, B, C). The sheet gives no reason for it. Likely guesses, none confirmed: the 812 part is a two-piece or two-strand profile weighed in two parts; or two weights are taken per die per hour for this part.
+
+## Still open
+
+1. Why does 812 have two weights per die, and is it per part (so a profile setting "weights to check: 1 or 2") or per line?
+2. Weight limits: does the form need to warn when a weight is out of range, and where do the limits come from?
+3. Crew times: day 6:00 to 18:00 and night 18:00 to 6:00? Any other shift?
+4. Starting and ending rack count: racks already made on the order before the shift and after it, or a counter on the line?
+5. Training sheet: does a trainee's shift need its own marking in the shift log?
+6. Supervisor sign-off: a name and PIN per hour, or once per shift?
+7. Which first: the shift log with its on-screen report, or the hourly checks?
+8. The die feed on the needs: added to the needs form as a choice (A, B, C) per need, or set only when the run is started on the floor?
