@@ -25,7 +25,7 @@
   .tab.on .n { background:#e6eef7; }
   .tab.bad .n { background:#fde7e4; color:#8a2a20; }
   .panel { border-top-left-radius:0; }
-  .row { display:grid; align-items:center; border-bottom:1px solid #e3eaf3; min-height:60px; grid-template-columns:70px minmax(110px,1.1fr) 104px minmax(170px,1.3fr) 130px 108px minmax(120px,1.3fr) 64px; }
+  .row { display:grid; align-items:center; border-bottom:1px solid #e3eaf3; min-height:60px; grid-template-columns:70px minmax(110px,1.1fr) 104px minmax(170px,1.3fr) 130px 108px minmax(120px,1.3fr) 84px; }
   .row > div { padding:6px 8px; min-width:0; }
   .rhead { min-height:34px; font-size:11px; letter-spacing:.7px; text-transform:uppercase; color:var(--mute); font-weight:600; }
   .rno { font-weight:700; font-variant-numeric:tabular-nums; font-size:16px; }
@@ -42,6 +42,7 @@
   .row select.sched { color:#8693a3; font-style:italic; }
   .ro { font-size:14px; color:#25384d; min-height:20px; word-break:break-word; } .ro.empty { color:#a3afbd; }
   .edit { font:inherit; font-size:12px; font-weight:600; padding:5px 10px; border-radius:6px; border:1px solid #cdd6e2; background:#fff; color:#3a4b60; cursor:pointer; }
+  .savebtn { font:inherit; font-size:12px; font-weight:600; padding:5px 10px; border-radius:6px; border:1px solid #cdd6e2; background:#fff; color:#3a4b60; cursor:pointer; white-space:nowrap; } .savebtn.dirty { background:var(--green); border-color:var(--green); color:#fff; } .savebtn.ok { background:#e3f4ea; border-color:#9bd1b0; color:#1b7a47; } .savebtn.warn { background:#fff4d6; border-color:#d68a00; color:#7a4a00; }
   .saved { color:var(--green); font-weight:700; font-size:13px; opacity:0; transition:opacity .3s; } .saved.on { opacity:1; }
   .new { display:inline-block; font-size:10px; font-weight:700; padding:1px 8px; border-radius:10px; background:var(--teal); color:#fff; margin-left:6px; vertical-align:2px; }
   .more { padding:12px 18px; font-size:13px; color:var(--mute); }
@@ -226,7 +227,7 @@ function rackRow(r, tag) {
   const cells = open
     ? '<div><input class="f-op" list="ops" maxlength="40" placeholder="operator" value="' + esc(e.operator) + '"></div>' +
       '<div><select class="f-line' + (!e.line && r.line ? ' sched' : '') + '"><option value="">' + (r.line ? esc(r.line) + ' (sched.)' : '–') + '</option>' + lineNames.map(n => '<option' + (n === e.line ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>' +
-      '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><span class="saved">✓</span></div>'
+      '<div><input class="f-notes" maxlength="200" placeholder="notes" value="' + esc(e.notes) + '"></div><div><button class="savebtn" type="button" data-save="1" title="Save the Operator, Line and Notes of this rack (they also save by themselves when you leave a field)">Save</button></div>'
     : '<div>' + ro(e.operator, '–') + '</div><div>' + ro(e.line || r.line, '–') + '</div><div>' + ro(e.notes, '') + '</div><div><button class="edit" type="button" data-edit="' + esc(r.serial) + '">Edit</button></div>';
   return '<div class="row ' + (r.doomed ? 'dm' : '') + '" data-serial="' + esc(r.serial) + '"><div class="rno">#' + esc(r.serial) + '</div>' +
     '<div class="rpart">' + sw(r.colour) + ' <b>' + esc(r.number) + '</b> <span>' + esc(r.length) + ' ' + esc(r.colour) + '</span>' + (r.ws ? ' <span class="gp" title="weatherstripping (from the part, W/S catalogue)">' + esc(r.ws) + '</span>' : '') + capChip(r) + (!r.doomed && !r.reprintOf ? ' <button class="edit" type="button" data-mkrep="' + esc(r.serial) + '" title="Mark this rack as the reprint of a doomed one">reprint?</button>' : '') + (r.reprintOf ? ' <span class="chip" title="A reprint: counted when rack #' + esc(r.reprintOf) + ' was made">reprint of #' + esc(r.reprintOf) + '</span>' : '') + (() => { const x = exOf(r); return (x.on ? ' <span class="chip" style="background:#fde8e8;color:#8a1c1c" title="Not counted towards goals, totals or reports">not counted: ' + esc(x.reason || 'no reason') + '</span>' + (open ? ' <button class="edit" type="button" data-incl="' + esc(r.serial) + '">Count it again</button>' : '') : (open && !r.doomed ? ' <button class="edit" type="button" data-excl="' + esc(r.serial) + '" title="This rack will not count towards goals, totals or reports">Don\'t count towards goals</button>' : '')); })() + (tag || '') + '</div>' +
@@ -413,6 +414,16 @@ function queueSave(serial, values, kind) {
   return flushQueue().then(refreshConn);
 }
 
+function markDirty(row) {
+  if (!row || !row.querySelector('.f-op')) return; const b = row.querySelector('.savebtn'); if (!b) return; const r = allRacks().find(x => x.serial === row.dataset.serial); if (!r) return; const cur = effective(r);
+  const dirty = row.querySelector('.f-op').value.trim() !== cur.operator || row.querySelector('.f-line').value !== cur.line || row.querySelector('.f-notes').value.trim() !== cur.notes;
+  b.className = 'savebtn' + (dirty ? ' dirty' : ''); b.textContent = 'Save';
+}
+function flashSave(row) {
+  const b = row && row.querySelector('.savebtn'); if (!b) return; const ok = unsaved() === 0;
+  b.className = 'savebtn ' + (ok ? 'ok' : 'warn'); b.textContent = ok ? '✓ Saved' : 'Not saved'; b.title = ok ? 'Saved' : 'Not saved yet: click the green/amber bar at the top to allow saving';
+  setTimeout(() => { if (b.isConnected) { b.className = 'savebtn'; b.textContent = 'Save'; } }, 2500);
+}
 [document.getElementById('cur'), document.getElementById('panel')].forEach(box => {
   box.addEventListener('focusin', () => editing++);
   box.addEventListener('focusout', async ev => {
@@ -422,7 +433,18 @@ function queueSave(serial, values, kind) {
     const v = { operator: row.querySelector('.f-op').value.trim(), line: row.querySelector('.f-line').value, notes: row.querySelector('.f-notes').value.trim() };
     if (v.operator === cur.operator && v.line === cur.line && v.notes === cur.notes) return;
     await queueSave(serial, v);
-    const m = row.querySelector('.saved'); if (m) { m.classList.add('on'); setTimeout(() => m.classList.remove('on'), 2500); }
+    flashSave(row);
+  });
+  // Save button: the fields already save when you leave them; the button is for confidence, and it asks for permission / the folder when saving was never allowed
+  box.addEventListener('input', ev => markDirty(ev.target.closest && ev.target.closest('.row[data-serial]')));
+  box.addEventListener('change', ev => markDirty(ev.target.closest && ev.target.closest('.row[data-serial]')));
+  box.addEventListener('click', async ev => {
+    const b = ev.target.closest && ev.target.closest('.savebtn'); if (!b) return; const row = b.closest('.row[data-serial]'); if (!row) return;
+    const serial = row.dataset.serial, r = allRacks().find(x => x.serial === serial); if (!r) return;
+    const cur = effective(r), v = { operator: row.querySelector('.f-op').value.trim(), line: row.querySelector('.f-line').value, notes: row.querySelector('.f-notes').value.trim() };
+    if (v.operator !== cur.operator || v.line !== cur.line || v.notes !== cur.notes) await queueSave(serial, v);
+    if (unsaved()) { picking++; try { if (rootDir && await haveAccess(true)) await flushQueue(); else if (!rootDir) await pickFolder(); } finally { picking--; } await refreshConn(); }
+    flashSave(row);
   });
   box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') ev.target.blur(); });
 });
