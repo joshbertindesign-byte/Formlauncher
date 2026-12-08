@@ -27,6 +27,12 @@
   .sheet{background:#fff;border:1px solid #333;padding:8px;font-size:11px;color:#000} .sheet h2{font-size:16px;text-align:center;margin:0 0 4px}
   .sheet .hd{display:grid;grid-template-columns:repeat(5,1fr);gap:2px 10px;margin-bottom:4px} .sheet table.g{font-size:10px} .sheet table.g td.l{text-align:left;white-space:nowrap}
   @media print{ header,#msg,.noprint{display:none !important} body{overflow:visible;background:#fff} main{padding:0} .sheet{border:0;page-break-after:always} @page{size:landscape;margin:8mm} }
+  button{min-height:48px;font-size:16px;padding:8px 16px} header button{min-height:40px;padding:4px 12px} input,select{min-height:48px;font-size:17px} input[type=number],input[data-pad]{width:120px}
+  .dtabs{display:flex;gap:6px;flex:1;flex-wrap:wrap} .dtab{text-align:left} .dtab.on{background:#1f4e79;color:#fff;border-color:#1f4e79} .dtab .small{color:inherit;opacity:.8} button.big{min-height:56px;font-size:18px;padding:8px 26px}
+  .seg button{min-height:48px;padding:6px 14px} .chk{grid-template-columns:auto 1fr;gap:8px 12px}
+  #pad{position:fixed;left:0;right:0;bottom:0;background:#dfe6ee;border-top:2px solid #9fb0c3;padding:8px;display:none;z-index:50;grid-template-columns:repeat(5,1fr);gap:6px} #pad button{min-height:50px;font-size:22px;font-weight:600;padding:0} #pad .w2{grid-column:span 2}
+  body.padon #pad{display:grid} body.padon main{overflow:auto;padding-bottom:236px}
+  @media (max-width:900px){.cols{grid-template-columns:1fr} .dies{grid-auto-flow:row}}
 </style></head>
 <body>
 <header><h1>Shift sheet</h1><span class="small" id="term"></span>
@@ -35,6 +41,7 @@
   <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFolder">Choose folder</button></header>
 <div id="msg"></div>
 <main id="main"><div class="panel">Opening&hellip;</div></main>
+<div id="pad"><button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="back">&#9003;</button><button data-k="clear">Clear</button><button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k=".">.</button><button data-k="next" class="primary">Next</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="0">0</button><button data-k="done" class="primary">Done</button></div>
 <script>
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // ==PURE== (logic with no screen in it; tested on its own)
@@ -151,25 +158,24 @@ function startView() {
 function discrepancy(dieRow) { const bad = []; ['color', 'length', 'gauge'].forEach(k => { if (dieRow[k] === 'Fail') bad.push(k + ' check failed'); }); (dieRow.weights || []).forEach((w, i) => { const m = weightIssue(dieRow.number, w, state.cfg.weightLimits); if (m) bad.push('weight ' + (i + 1) + ' ' + m); }); return bad; }
 function hourlyView(sh) {
   const run = currentRun(state.entries, sh.shiftId), dies = run.dies, shiftDef = state.cfg.shifts.find(s => s.name === sh.crew) || { name: sh.crew, start: '06:00', end: '18:00' }, hours = shiftLen(shiftDef) + 1;
-  const D = state.draft, nowH = hourIndex(sh.at, Date.now(), hours), hr = D.hour != null ? D.hour : nowH; D.hour = hr; D.rows = D.rows || {};
+  const D = state.draft, nowH = hourIndex(sh.at, Date.now(), hours), hr = Math.min(hours - 1, Math.max(0, D.hour != null ? D.hour : nowH)); D.hour = hr; D.rows = D.rows || {}; D.die = dies.some(d => d.letter === D.die) ? D.die : dies[0].letter;
   const racks = racksByDie(state.feed && state.feed.racks, dies, sh.at, null, hours), last = lastHourly(state.entries, run.runId);
   const startHour = hm(shiftDef.start) / 60, label = h => { const x = (Math.floor(startHour) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
   const rows = dies.map(d => { const r = D.rows[d.letter] = D.rows[d.letter] || { status: '', color: '', length: '', gauge: '', weights: Array(d.cuts).fill('') }; r.number = d.number; return r; });
   const bad = [].concat.apply([], rows.map(r => discrepancy(r)));
   const sup = opOf(D.sup || ''), needSup = bad.length > 0, canSave = rows.every(r => r.status) && (!needSup || (sup && sup.role === 'supervisor'));
-  const who = opOf(sh.operatorId);
-  $('main').innerHTML = '<div class="panel row"><b>' + esc(sh.crew) + ' shift on ' + esc(state.line) + '</b><span>' + esc(who ? who.name : sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</span><span class="sp" style="flex:1"></span><button id="btnChange">Changeover</button><button class="warn" id="btnEnd">End shift</button></div>' +
-    '<div class="cols"><div class="panel" style="display:flex;flex-direction:column;gap:8px"><div class="row"><b>Hour</b><select id="hour">' + Array.from({ length: hours }, (_, i) => '<option value="' + i + '"' + (i === hr ? ' selected' : '') + '>' + label(i) + (i === nowH ? ' (now)' : '') + '</option>').join('') + '</select><span class="small">Pick the status yourself each hour; the racks beside it are what the line has made.</span></div>' +
-      '<div class="dies">' + dies.map((d, i) => { const r = rows[i]; return '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><div class="seg">' + STATUSES.map(s => '<button data-st="' + d.letter + '" data-v="' + s + '" class="' + (r.status === s ? 'on' : '') + '">' + s + '</button>').join('') + '</div><div class="chk">' +
-        ['color', 'length', 'gauge'].map(k => '<span>' + k[0].toUpperCase() + k.slice(1) + '</span><span class="seg"><button data-ck="' + d.letter + '|' + k + '" data-v="OK" class="' + (r[k] === 'OK' ? 'on' : '') + '">OK</button><button data-ck="' + d.letter + '|' + k + '" data-v="Fail" class="bad ' + (r[k] === 'Fail' ? 'on' : '') + '">Fail</button></span>').join('') +
-        r.weights.map((w, wi) => { const m = weightIssue(d.number, w, state.cfg.weightLimits); return '<span>Weight' + (r.weights.length > 1 ? ' ' + (wi + 1) : '') + '</span><span><input type="number" step="0.001" data-w="' + d.letter + '|' + wi + '" value="' + esc(w) + '" class="' + (m ? 'out' : '') + '"> ' + (m ? '<b style="color:#b3261e">' + esc(m) + '</b>' : '') + '</span>'; }).join('') + '</div></div>'; }).join('') + '</div>' +
-      (needSup ? '<div class="card"><b>Out of range:</b> ' + esc(bad.join(', ')) + '. A supervisor must sign off: <input id="sup" value="' + esc(D.sup || '') + '" placeholder="supervisor ID" style="width:140px"> ' + (sup ? esc(sup.name) + (sup.role === 'supervisor' ? '' : ' (not a supervisor)') : '') + '</div>' : '') +
-      '<div class="row"><button class="primary" id="btnHour"' + (canSave ? '' : ' disabled') + '>Save hour ' + esc(label(hr)) + '</button></div>' +
-      '<table class="g"><tr><th></th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>' + dies.map(d => '<tr><td>' + d.letter + ' status</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter]; return '<td>' + (e ? esc((e.status || '').slice(0, 1)) + (e.sup ? '*' : '') : '') + '</td>'; }).join('') + '</tr><tr><td>' + d.letter + ' racks</td>' + racks[d.letter].hours.map(n => '<td>' + (n || '') + '</td>').join('') + '</tr>').join('') + '</table></div>' +
-    '<div class="panel"><h2>Racks made (live)</h2><div class="feed">' + dies.map(d => '<div><b>' + d.letter + '</b> ' + esc(d.number) + ': ' + racks[d.letter].total + ' this shift' + (racks[d.letter].before ? ' (+' + racks[d.letter].before + ' before)' : '') + '</div>').join('') + '<hr style="width:100%;border:0;border-top:1px solid #e3e8ee">' +
-      ([].concat.apply([], dies.map(d => racks[d.letter].list.map(r => ({ d: d.letter, r })))).sort((a, b) => ms(b.r.at) - ms(a.r.at)).slice(0, 8).map(x => '<div class="r"><b>#' + esc(x.r.serial) + '</b><span>' + x.d + ' · ' + esc(String(x.r.at).slice(11, 16)) + '</span></div>').join('') || '<div class="small">No racks yet this shift.</div>') + '</div></div></div>';
-}
-function endView(sh) {
+  const who = opOf(sh.operatorId), d = dies.find(x => x.letter === D.die), r = rows[dies.indexOf(d)];
+  const tabs = dies.map((x, i) => { const rr = rows[i], done = rr.status ? ' ✓' : '', flag = discrepancy(rr).length ? ' !' : ''; return '<button data-die="' + x.letter + '" class="dtab ' + (x.letter === D.die ? 'on' : '') + '"><b>' + x.letter + '</b> ' + esc(x.number) + done + flag + '<span class="small"> ' + racks[x.letter].total + ' racks</span></button>'; }).join('');
+  const card = '<div class="die"><div class="seg">' + STATUSES.map(s => '<button data-st="' + d.letter + '" data-v="' + s + '" class="' + (r.status === s ? 'on' : '') + '">' + s + '</button>').join('') + '</div><div class="chk">' +
+    ['color', 'length', 'gauge'].map(k => '<span>' + k[0].toUpperCase() + k.slice(1) + '</span><span class="seg"><button data-ck="' + d.letter + '|' + k + '" data-v="OK" class="' + (r[k] === 'OK' ? 'on' : '') + '">OK</button><button data-ck="' + d.letter + '|' + k + '" data-v="Fail" class="bad ' + (r[k] === 'Fail' ? 'on' : '') + '">Fail</button></span>').join('') +
+    r.weights.map((w, wi) => { const m = weightIssue(d.number, w, state.cfg.weightLimits); return '<span>Weight' + (r.weights.length > 1 ? ' ' + (wi + 1) : '') + '</span><span class="row"><input type="number" step="0.001" data-w="' + d.letter + '|' + wi + '" value="' + esc(w) + '" class="' + (m ? 'out' : '') + '"> ' + (m ? '<b style="color:#b3261e">' + esc(m) + '</b>' : '') + '</span>'; }).join('') + '</div></div>';
+  const recent = [].concat.apply([], dies.map(x => racks[x.letter].list.map(q => ({ d: x.letter, r: q })))).sort((a, b) => ms(b.r.at) - ms(a.r.at)).slice(0, 3).map(x => x.d + ' #' + x.r.serial + ' ' + String(x.r.at).slice(11, 16)).join(' · ') || 'none yet';
+  $('main').innerHTML = '<div class="panel row"><b>' + esc(sh.crew) + ' · ' + esc(state.line) + '</b><span>' + esc(who ? who.name : sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</span><span style="flex:1"></span><button id="btnChange">Changeover</button><button class="warn" id="btnEnd">End shift</button></div>' +
+    '<div class="panel" style="display:flex;flex-direction:column;gap:8px"><div class="row"><button id="hPrev">&lsaquo;</button><b style="font-size:19px;min-width:96px;text-align:center">Hour ' + esc(label(hr)) + (hr === nowH ? ' (now)' : '') + '</b><button id="hNext">&rsaquo;</button><div class="dtabs">' + tabs + '</div></div>' + card +
+    (needSup ? '<div class="card"><b>Out of range:</b> ' + esc(bad.join(', ')) + '. Supervisor ID: <input id="sup" value="' + esc(D.sup || '') + '" style="width:140px"> ' + (sup ? esc(sup.name) + (sup.role === 'supervisor' ? '' : ' (not a supervisor)') : '') + '</div>' : '') +
+    '<div class="row"><button class="primary big" id="btnHour"' + (canSave ? '' : ' disabled') + '>Save hour ' + esc(label(hr)) + (dies.length > 1 ? ' (all dies)' : '') + '</button><span class="small">Racks made: ' + esc(recent) + '</span></div>' +
+    '<table class="g"><tr><th></th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>' + dies.map(x => '<tr><td>' + x.letter + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + x.letter]; return '<td>' + (e ? esc((e.status || '').slice(0, 1)) + (e.sup ? '*' : '') : '') + (racks[x.letter].hours[i] ? ' <b>' + racks[x.letter].hours[i] + '</b>' : '') + '</td>'; }).join('') + '</tr>').join('') + '</table></div>';
+}function endView(sh) {
   const run = currentRun(state.entries, sh.shiftId), D = state.draft; D.endc = D.endc || {};
   $('main').innerHTML = '<div class="panel"><h2>End shift</h2><div class="row"><label>Machine hours at end <input id="mhe" type="number" step="0.1" value="' + esc(D.mhe || '') + '"></label><label>Caliper still on the line <select id="cale"><option value="">choose</option><option' + (D.cale === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cale === 'No' ? ' selected' : '') + '>No</option></select></label><label>Handed over to (ID) <input id="hand" value="' + esc(D.hand || '') + '" style="width:130px"></label></div></div>' +
     '<div class="panel"><h2>Count the parts left over for the next rack</h2><div class="dies">' + run.dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + '</h3><label>Pieces left <input type="number" min="0" step="1" data-ec="' + d.letter + '" value="' + esc(D.endc[d.letter] != null ? D.endc[d.letter] : '') + '"></label></div>').join('') + '</div></div>' +
@@ -228,7 +234,7 @@ function settingsView() {
 async function saveJson(name, obj) { const d = await sdir(true); const old = await readText(d, name); if (old) await writeText(d, name + '.bak', old); await writeText(d, name, JSON.stringify(obj, null, 1) + '\n'); }
 
 // ---------------- wiring ----------------
-function draw() { document.querySelectorAll('header button[id^=t]').forEach(b => b.classList.toggle('on', b.id === 'tFloor' && state.tab === 'floor' || b.id === 'tReport' && state.tab === 'report' || b.id === 'tPeople' && state.tab === 'people' || b.id === 'tSet' && state.tab === 'set'));
+function draw() { if (state.tab !== 'floor') padShow(false); document.querySelectorAll('header button[id^=t]').forEach(b => b.classList.toggle('on', b.id === 'tFloor' && state.tab === 'floor' || b.id === 'tReport' && state.tab === 'report' || b.id === 'tPeople' && state.tab === 'people' || b.id === 'tSet' && state.tab === 'set'));
   if (!state.dir) return; ({ floor, report: reportView, people: peopleView, set: settingsView }[state.tab] || floor)(); }
 function keepFocus(fn) { const a = document.activeElement, id = a && a.id, dk = a && Object.keys(a.dataset || {})[0], dv = dk ? a.dataset[dk] : null, pos = a && a.selectionStart; fn(); let el = id ? $(id) : (dk ? document.querySelector('[data-' + dk.replace(/[A-Z]/g, m => '-' + m.toLowerCase()) + '="' + dv + '"]') : null); if (el && el.focus) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (_) { } } }
 document.addEventListener('click', async ev => {
@@ -237,6 +243,9 @@ document.addEventListener('click', async ev => {
     if (b.id === 'tFloor' || b.id === 'tReport' || b.id === 'tPeople' || b.id === 'tSet') { state.tab = { tFloor: 'floor', tReport: 'report', tPeople: 'people', tSet: 'set' }[b.id]; state.view = null; draw(); return; }
     if (b.id === 'btnFolder') { await pickDir(); return; }
     if (b.id === 'btnPrint') { window.print(); return; }
+    if (b.id === 'hPrev') { D.hour = Math.max(0, (D.hour || 0) - 1); D.rows = null; draw(); return; }
+    if (b.id === 'hNext') { D.hour = (D.hour || 0) + 1; D.rows = null; draw(); return; }
+    if (b.dataset.die) { D.die = b.dataset.die; keepFocus(draw); return; }
     if (b.dataset.carry) { state.carry[b.dataset.carry] = b.dataset.v; draw(); return; }
     if (b.dataset.st) { D.rows[b.dataset.st].status = b.dataset.v; keepFocus(draw); return; }
     if (b.dataset.ck) { const [d, k] = b.dataset.ck.split('|'); D.rows[d][k] = b.dataset.v; keepFocus(draw); return; }
@@ -271,6 +280,20 @@ document.addEventListener('change', ev => {
   else if (t.dataset.w) { keepFocus(draw); } else if (t.id === 'hour') { D.hour = +t.value; D.rows = null; draw(); } else if (t.id === 'npri') D.npri = +t.value; else if (t.id === 'rep') { D.rep = t.value; draw(); }
 });
 function setStart() { const b = $('btnStart'); if (!b) return; const D = state.draft, runs = runsOf(state.needs, state.line), run = runs.find(r => r.pri === D.pri) || runs[0]; b.disabled = !(opOf(D.badge || '') && D.cal && run && run.dies.length); }
+// ---- on-screen number pad (a small touchscreen terminal has no keyboard): number and ID boxes ask for it instead of the Windows keyboard ----
+const PAD = { t: null };
+function padify() { if (state.tab !== 'floor') return; document.querySelectorAll('#main input[type=number], #badge, #sup, #hand').forEach(i => { if (i.type === 'number') i.type = 'text'; i.setAttribute('inputmode', 'none'); i.dataset.pad = '1'; }); }
+function padShow(on) { document.body.classList.toggle('padon', !!on); }
+document.addEventListener('focusin', e => { const t = e.target; if (t.dataset && t.dataset.pad) { PAD.t = t; padShow(true); try { t.scrollIntoView({ block: 'center' }); } catch (_) { } } else if (!(t.closest && t.closest('#pad'))) padShow(false); });
+$('pad').addEventListener('pointerdown', e => e.preventDefault());
+$('pad').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !PAD.t) return; const k = b.dataset.k, t = PAD.t; let v = String(t.value || '');
+  if (k === 'done') { t.dispatchEvent(new Event('change', { bubbles: true })); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); padShow(false); return; }
+  if (k === 'next') { const idx = Array.from(document.querySelectorAll('[data-pad]')).indexOf(t); t.dispatchEvent(new Event('change', { bubbles: true })); const all = Array.from(document.querySelectorAll('[data-pad]')), n = all[idx + 1]; if (n) n.focus(); else { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); padShow(false); } return; }
+  if (k === 'back') v = v.slice(0, -1); else if (k === 'clear') v = ''; else if (k === '.') { if (!v.includes('.')) v += v ? '.' : '0.'; } else v += k;
+  t.value = v; t.dispatchEvent(new Event('input', { bubbles: true }));
+});
+if (typeof MutationObserver !== 'undefined') new MutationObserver(padify).observe($('main'), { childList: true });
 async function ensureWrite() { if (!state.dir) throw new Error('Choose the GoalTracker folder first.'); if (state.dir.queryPermission && (await state.dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await state.dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Saving was not allowed. Press the button again and allow editing.'); } }
 async function doStart() {
   await ensureWrite(); await loadEntries(); const D = state.draft, runs = runsOf(state.needs, state.line), run = runs.find(r => r.pri === D.pri) || runs[0], who = opOf(D.badge || '');
