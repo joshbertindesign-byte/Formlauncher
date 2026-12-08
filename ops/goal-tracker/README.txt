@@ -98,3 +98,8 @@ NEEDS SUITE (8 Dec 2026)
 
 PROFILE SETTINGS AT HOME (8 Dec 2026)
   On profile-settings.html press Make a home copy: it saves one HTML file with all ERP profiles, the W/S catalogue and the decisions so far inside it. Open that file in Edge or Chrome on any computer (no share needed). Decisions are kept in that browser as you save. Press Download my decisions when done, bring the file to work, open profile-settings.html and press Load a home file. Newer decisions win (by time saved); nothing newer here is overwritten; the previous file goes to profile-settings-history.
+
+RACK LEDGER AND PART TIMES (8 Dec 2026)
+  rack-ledger.json (in the GoalTracker folder, written by the feed): every counted rack is remembered. If the ERP stops showing a rack (shipped, invoiced, cleaned up) it still counts towards its goal for 21 days, shown nowhere in the tab lists. A rack doomed later is removed from the ledger. A rack first scanned before the week window (old stock re-scanned by shipping) is no longer counted as made.
+  part-times.json: minutes one rack of a part normally takes. Make it with Import-PartTimes.ps1 -Csv file.csv (columns part, minutes, optional length). An ongoing goal shows as running while its last rack is newer than twice that time (at least 30 min); parts not listed use 6 hours.
+  A reprint named in a doomed rack's note only counts if that rack's label was printed after the doomed rack's.

@@ -504,7 +504,7 @@ const matChips = x => capChip(x) + ' <span class="chip ' + (x.cpvc ? 'cpvc' : 'p
 const RUNMIN = 360, gk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function lastMade(g) { let t = 0; madeRacks().forEach(r => { if (r.atEpoch > t && gk(r.number) === gk(g.number) && (!g.length || gk(r.length) === gk(g.length)) && gk(r.colour) === gk(g.colour)) t = r.atEpoch; }); return t; }
 function ogBar(g) {
-  const t = lastMade(g), run = !!t && NOW - t < RUNMIN * 60000, m = t ? Math.max(0, Math.round((NOW - t) / 60000)) : 0, ago = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  const t = lastMade(g), lim = g.runMin ? Math.max(30, g.runMin * 2) : RUNMIN, run = !!t && NOW - t < lim * 60000, m = t ? Math.max(0, Math.round((NOW - t) / 60000)) : 0, ago = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
   return '<div class="nbar og ' + (run ? 'run' : 'idle') + '" title="' + (run ? 'Ongoing, running: last rack ' + ago + ' ago' : (t ? 'Ongoing, nothing made for ' + ago : 'Ongoing: no racks yet this week')) + '"></div>';
 }
 function goalTile(g, big) {   // every goal is one tile of the same size: part, size/colour chips, count on one line, progress bar under it

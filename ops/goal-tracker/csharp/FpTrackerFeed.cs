@@ -223,6 +223,77 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
             }
             ExtraCache = t; ExtraKey = key; ExtraAt = DateTime.Now; return t;
         }
+        // ---------- expected time per rack, by part (part-times.json, made by Import-PartTimes.ps1): lets the tracker tell "running" from "idle" per part ----------
+        static Dictionary<string, double> PartTimes = new Dictionary<string, double>(); static DateTime PartTimesStamp = DateTime.MinValue;
+        static double? PartMin(string number, string length)
+        {
+            try
+            {
+                string p = Path.Combine(DataDir, "part-times.json");
+                if (File.Exists(p) && File.GetLastWriteTimeUtc(p) != PartTimesStamp)
+                {
+                    var t = new Dictionary<string, double>(); PartTimesStamp = File.GetLastWriteTimeUtc(p);
+                    var doc = Ser.DeserializeObject(File.ReadAllText(p, Utf8)) as Dictionary<string, object>;
+                    var parts = doc != null && doc.ContainsKey("parts") ? doc["parts"] as Dictionary<string, object> : null;
+                    if (parts != null) foreach (var kv in parts) { double m; if (double.TryParse(S(kv.Value), NumberStyles.Float, CultureInfo.InvariantCulture, out m) && m > 0) { var pp = kv.Key.Split('|'); t[pp.Length > 1 ? Norm(pp[0]) + "|" + Norm(pp[1]) : Norm(pp[0])] = m; } }
+                    PartTimes = t;
+                }
+            }
+            catch (Exception ex) { Log("part-times.json not read: " + ex.Message); }
+            double v; if (PartTimes.TryGetValue(Norm(number) + "|" + Norm(length), out v) || PartTimes.TryGetValue(Norm(number), out v)) return v;   // "part|length" first, then the part alone
+            return null;
+        }
+        // ---------- rack ledger: counted racks are remembered, so a rack the ERP stops showing (shipped, invoiced, cleaned up) still counts towards its goal ----------
+        const string LedgerLoc = "Shipped (no longer in the ERP list)";
+        static string LedgerPath { get { return Path.Combine(DataDir, "rack-ledger.json"); } }
+        static void ApplyLedger(List<Rack> racks, Dictionary<string, Note> notes)
+        {
+            try
+            {
+                var led = new Dictionary<string, Dictionary<string, object>>();
+                if (File.Exists(LedgerPath))
+                {
+                    var doc = Ser.DeserializeObject(File.ReadAllText(LedgerPath, Utf8)) as Dictionary<string, object>;
+                    var rr = doc != null && doc.ContainsKey("racks") ? doc["racks"] as Dictionary<string, object> : null;
+                    if (rr != null) foreach (var kv in rr) { var e = kv.Value as Dictionary<string, object>; if (e != null) led[kv.Key] = e; }
+                }
+                bool dirty = false; DateTime now = DateTime.Now; var present = new HashSet<string>();
+                foreach (var r in racks.ToList())
+                {
+                    present.Add(r.Serial);
+                    Dictionary<string, object> e;
+                    if (r.Counted && !r.Doomed && !r.Excluded)
+                    {
+                        string at = r.At.ToString("s"); DateTime seen;
+                        if (!led.TryGetValue(r.Serial, out e) || S(e.ContainsKey("at") ? e["at"] : "") != at || S(e.ContainsKey("reprintOf") ? e["reprintOf"] : "") != r.ReprintOf || !DateTime.TryParse(S(e.ContainsKey("seen") ? e["seen"] : ""), out seen) || (now - seen).TotalMinutes > 60)
+                        {
+                            led[r.Serial] = new Dictionary<string, object> { { "number", r.Number }, { "len", r.Len }, { "colour", r.Colour }, { "colCode", r.ColCode }, { "pieces", r.Pieces }, { "feet", r.Feet }, { "name", r.Name }, { "at", at }, { "printed", r.Printed.ToString("s") }, { "reprintOf", r.ReprintOf }, { "seen", now.ToString("s") } };
+                            dirty = true;
+                        }
+                    }
+                    else if (r.Doomed && led.Remove(r.Serial)) dirty = true;   // a rack doomed later stops counting, as it always did
+                }
+                foreach (var k in led.Keys.ToList())
+                {
+                    if (present.Contains(k)) continue;
+                    var e = led[k]; DateTime at, seen;
+                    if (!DateTime.TryParse(S(e.ContainsKey("at") ? e["at"] : ""), out at) || (now - at).TotalDays > 21) { led.Remove(k); dirty = true; continue; }
+                    DateTime.TryParse(S(e.ContainsKey("printed") ? e["printed"] : ""), out seen);
+                    Func<string, string> g = key => e.ContainsKey(key) ? S(e[key]) : "";
+                    double pcs, ft; double.TryParse(g("pieces"), NumberStyles.Float, CultureInfo.InvariantCulture, out pcs); double.TryParse(g("feet"), NumberStyles.Float, CultureInfo.InvariantCulture, out ft);
+                    var rk = new Rack { Serial = k, Number = g("number"), Len = g("len"), Colour = g("colour"), ColCode = g("colCode"), Pieces = pcs, Feet = ft, Name = g("name"), At = at, AtEpoch = EpochOf(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(at, DateTimeKind.Unspecified), Tz)), ChangedAt = at, Printed = seen, Loc = LedgerLoc, Tab = "shipped", Counted = true, ReprintOf = g("reprintOf"), ReprintState = g("reprintOf") != "" ? "auto" : "", Key = Norm(g("number")) + "|" + Norm(g("len")) + "|" + Norm(g("colour")) };
+                    Note nt; if (notes != null && notes.TryGetValue(k, out nt)) { rk.Operator = nt.Operator; rk.NoteText = nt.Notes; rk.NotesAt = nt.At; rk.LineTyped = nt.Line; }
+                    Note ex; if (ExChoice.TryGetValue(k, out ex) && ex.ExOn) { rk.Excluded = true; rk.ExcludeReason = ex.ExReason; rk.Counted = false; }
+                    racks.Add(rk);
+                }
+                if (dirty)
+                {
+                    var outRacks = new Dictionary<string, object>(); foreach (var kv in led) outRacks[kv.Key] = kv.Value;
+                    WriteAtomic(LedgerPath, Ser.Serialize(new Dictionary<string, object> { { "version", 1 }, { "saved", now.ToString("s") }, { "racks", outRacks } }));
+                }
+            }
+            catch (Exception ex) { Log("rack ledger failed: " + ex.Message); }
+        }
         static List<object> ApplyReprints(List<Rack> racks, DataTable dm)
         {
             var infos = new List<object>(); if (dm == null) return infos;
@@ -241,7 +312,7 @@ WHERE w.WarehouseName LIKE '%Virtu%' AND w.doomed = 1 AND w.ChangeDate >= @since
                 Rack named = null;
                 if (manual == null) foreach (Match nm in ReprintNamed.Matches(reason))   // the first number in the note that is a valid replacement rack (counted, not doomed, not already paired, not this rack)
                 {
-                    named = racks.FirstOrDefault(n => n.Serial == nm.Groups[1].Value && n.Counted && !n.Doomed && !used.Contains(n.Serial) && n.Serial != dsn && !RepChoice.ContainsKey(n.Serial));
+                    named = racks.FirstOrDefault(n => n.Serial == nm.Groups[1].Value && n.Counted && !n.Doomed && !used.Contains(n.Serial) && n.Serial != dsn && !RepChoice.ContainsKey(n.Serial) && n.Printed > FromUtc((DateTime)d["PrintedAt"]));   // a replacement is printed after the rack it replaces: a number in the note that was printed earlier is not one
                     if (named != null) break;
                 }
                 if (named != null) { best = named; cands = new List<Rack> { named }; state = "auto"; }
@@ -517,6 +588,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
             // reprints: a rack that was really made earlier, doomed, and printed again. The new rack counts when the ORIGINAL was first scanned.
             DataTable dm = null; try { dm = DoomTable(); } catch (Exception ex) { DoomCacheAt = DateTime.Now; Log("reprint check failed: " + ex.Message); }
             var reprintInfo = ApplyReprints(racks, dm);
+            ApplyLedger(racks, notes);
             racks = racks.OrderByDescending(x => x.At).ToList();
             var allRacks = racks; racks = racks.Where(x => x.At >= weekBegin).ToList();
             var good = racks.Where(x => x.Counted).ToList();
@@ -659,7 +731,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                 foreach (var m in mine) matched.Add(m.Serial);
                 double target = N(G(g, "racksTarget")) ?? 0; bool fin = mine.Count >= target && target > 0;
                 goalOut.Add(O("number", S(G(g, "number")), "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", S(G(g, "length")), "colour", S(G(g, "colour")),
-                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "strip", S(G(g, "strip")), "lines", S(G(g, "lines")), "setup", S(G(g, "setup")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "reprints", mine.Count(x => x.ReprintOf != ""), "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
+                    "target", target, "ongoing", target <= 0, "trial", G(g, "trial") is bool && (bool)G(g, "trial"), "alias", S(G(g, "displayName")).Trim(), "cut", S(G(g, "cutTo")).Trim(), "strip", S(G(g, "strip")), "lines", S(G(g, "lines")), "setup", S(G(g, "setup")), "derived", G(g, "derived") is bool && (bool)G(g, "derived"), "made", mine.Count, "runMin", PartMin(S(G(g, "number")), S(G(g, "length"))), "reprints", mine.Count(x => x.ReprintOf != ""), "remaining", Math.Max(0, target - mine.Count), "finished", fin, "finishedAt", fin ? When(mine[(int)target - 1].At) : "",
                     "countFrom", monday.ToString("ddd MMM d", US), "note", S(G(g, "note")), "pieces", mine.Sum(x => x.Pieces), "feet", mine.Sum(x => x.Feet)));
                 var nd0 = needs.Where(x => Norm(x.Number) == gn && (gl == "" || Norm(x.Length) == gl) && Norm(x.Colour) == gc).OrderBy(x => x.Priority).ThenBy(x => x.Id).FirstOrDefault();
                 var go = goalOut[goalOut.Count - 1];
