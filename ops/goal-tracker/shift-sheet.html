@@ -119,6 +119,9 @@ async function loadEntries() {
   const out = []; try { const d = await sdir(false); for await (const [n, h] of d.entries()) { if (h.kind !== 'file' || !/\.jsonl$/.test(n)) continue; const t = await (await h.getFile()).text(); t.split('\n').forEach(l => { if (!l.trim()) return; try { out.push(JSON.parse(l)); } catch (_) { } }); } } catch (e) { }
   state.entries = out;
 }
+async function loadPeople() {   // badge IDs and settings are read again from the share, so a person added on the host works on a terminal without reopening the page
+  try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {} }, c2); } catch (e) { }
+}
 async function loadAll() {
   const dir = state.dir; const sc = await readJson(dir, 'schedule.json'); state.needs = (sc && sc.needs) || [];
   state.feed = await readJson(dir, 'erp-feed.json');
@@ -266,7 +269,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target, D = state.draft;
-  if (t.id === 'badge') { D.badge = t.value; const o = opOf(t.value); $('who').textContent = o ? o.name + (o.role === 'trainee' ? ' (trainee)' : '') : (t.value ? 'ID not found: ask a supervisor to add it (People)' : ''); setStart(); }
+  if (t.id === 'badge') { D.badge = t.value; if (t.value && !opOf(t.value) && state.dir) loadPeople().then(() => { if (D.badge === t.value) { const o2 = opOf(t.value); if (o2 && $('who')) { $('who').textContent = o2.name + (o2.role === 'trainee' ? ' (trainee)' : ''); setStart(); } } }); const o = opOf(t.value); $('who').textContent = o ? o.name + (o.role === 'trainee' ? ' (trainee)' : '') : (t.value ? 'ID not found: ask a supervisor to add it (People)' : ''); setStart(); }
   else if (t.id === 'mhs') D.mhs = t.value; else if (t.dataset.lb) { D.lb = D.lb || {}; D.lb[t.dataset.lb] = t.value; }
   else if (t.dataset.w) { const [d, i] = t.dataset.w.split('|'); D.rows[d].weights[+i] = t.value; }
   else if (t.id === 'sup') { D.sup = t.value; keepFocus(draw); }
@@ -329,6 +332,7 @@ async function doChange() {
 async function pickDir() { try { state.dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', state.dir); await boot(); } catch (e) { if (e.name !== 'AbortError') say('err', 'Could not open the folder: ' + e.message); } }
 async function boot() { await loadAll(); draw(); }
 setInterval(async () => { if (!state.dir || state.tab !== 'floor' || state.view) return; const a = document.activeElement; if (a && /INPUT|SELECT/.test(a.tagName)) return; try { state.feed = await readJson(state.dir, 'erp-feed.json'); await loadEntries(); draw(); $('stamp').textContent = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : ''; } catch (_) { } }, 15000);
+setInterval(() => { if (state.dir && state.tab !== 'people' && state.tab !== 'set') loadPeople(); }, 20000);
 (async () => {
   if (!window.showDirectoryPicker) { say('err', 'This browser cannot save to a folder. Open this page in Microsoft Edge or Chrome.'); return; }
   try { const h = await idb.get('dir'); if (h) { state.dir = h; if ((await h.queryPermission({ mode: 'readwrite' })) === 'granted') { await boot(); return; } $('main').innerHTML = '<div class="panel"><b>Reconnect the GoalTracker folder</b><div class="row" style="margin-top:8px"><button class="primary" id="btnRe">Reconnect</button></div></div>'; $('btnRe').onclick = async () => { try { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') await boot(); else pickDir(); } catch (e) { pickDir(); } }; return; } } catch (e) { }
