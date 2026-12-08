@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="10">
+<!-- refreshes silently: FPT.soft below (falls back to a reload if the data file cannot be read) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weekly Schedule</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f8fa0'/%3E%3Crect x='11' y='16' width='42' height='38' rx='5' fill='%23fff'/%3E%3Crect x='11' y='16' width='42' height='11' rx='5' fill='%23123a4a'/%3E%3Crect x='19' y='9' width='5' height='13' rx='2.5' fill='%23fff'/%3E%3Crect x='40' y='9' width='5' height='13' rx='2.5' fill='%23fff'/%3E%3Cg fill='%231f8fa0'%3E%3Crect x='17' y='32' width='8' height='7' rx='1.5'/%3E%3Crect x='28' y='32' width='8' height='7' rx='1.5'/%3E%3Crect x='39' y='32' width='8' height='7' rx='1.5'/%3E%3Crect x='17' y='43' width='8' height='7' rx='1.5'/%3E%3C/g%3E%3Crect x='28' y='43' width='8' height='7' rx='1.5' fill='%23e29a1f'/%3E%3C/svg%3E">
@@ -72,13 +72,14 @@ body.tv.day { background: #eef1f5; color: #1d2b3a; }
 <div class="ft" id="ft"></div>
 <script>
 /*COMMON*/
-const D = /*DATA*/null;
+let D = /*DATA*/null;
 FPT.header(D);
 const { fmt, esc, swatch } = FPT;
-const T = D.totals, pct = T.planned > 0 ? T.made / T.planned * 100 : 0;
 
 // clock (the page reloads every 10 s as well)
 (function () { const f = () => { const n = new Date(); document.getElementById('clk').textContent = n.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); document.getElementById('clkd').textContent = n.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); }; f(); setInterval(f, 15000); })();
+function draw() {
+const T = D.totals, pct = T.planned > 0 ? T.made / T.planned * 100 : 0;
 document.getElementById('kpis').innerHTML =
   '<div><b>' + fmt(T.made) + ' <small style="font-size:1.1rem;opacity:.7">/ ' + fmt(T.planned) + '</small></b><span>racks vs plan &middot; ' + Math.round(pct) + '%</span></div>' +
   '<div><b>' + T.running + ' <small style="font-size:1.1rem;opacity:.7">of ' + T.lines + '</small></b><span>lines running</span></div>' +
@@ -124,6 +125,9 @@ document.getElementById('lines').innerHTML = h;
 const dayMade = D.days.map((d, i) => D.lines.reduce((s, L) => s + L.needs.reduce((q, n) => q + ((n.cells[i] && n.cells[i].made) || 0), 0), 0));
 document.getElementById('ft').innerHTML = D.days.map((d, i) => '<div class="dy ' + (d.today ? 'today' : (d.past ? 'past' : '')) + '">' + esc(d.dow) + ' ' + esc(d.date) + '<b>' + (d.today || d.past ? dayMade[i] : '&ndash;') + '</b></div>').join('') +
   (T.offSchedule > 0 ? '<div class="off">' + fmt(T.offSchedule) + ' rack' + (T.offSchedule === 1 ? '' : 's') + ' made, not on any need</div>' : '');
+}
+draw();
+FPT.soft('tracker-schedule-data.js', () => D, nd => { D = nd; draw(); });
 </script>
 </body>
 </html>

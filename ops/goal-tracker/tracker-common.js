@@ -7,7 +7,9 @@ const FPT = (function () {
   const cls = p => p >= 100 ? 'met' : (p >= 70 ? 'on' : 'behind');
   const label = p => p >= 100 ? 'Goal met' : (p >= 70 ? 'On track' : 'Behind');
   // header + "data is old" watchdog: the page is rebuilt by the host script, so an old build means the feed has stopped
+  let cur = null;
   function header(D) {
+    const first = !cur; cur = D;
     document.getElementById('title').textContent = D.title;
     document.getElementById('sub').textContent = D.sub;
     document.getElementById('last').textContent = D.lastBooked ? 'Last rack booked ' + D.lastBooked : 'No racks booked in this period';
@@ -24,8 +26,28 @@ const FPT = (function () {
       else if (mins > 1) { el.style.display = 'block'; el.className = mins > 3 ? 'bad' : ''; el.textContent = 'These numbers are ' + (mins < 2 ? 'over a minute' : Math.round(mins) + ' minutes') + ' old. The ERP feed on the host PC may have stopped.'; }
       else el.style.display = 'none';
     };
-    check(); setInterval(check, 15000);
+    check(); if (first) setInterval(check, 15000);
+  }
+  // silent refresh: the host also writes <page>-data.js (window.__FPT_NEXT = the same data the page was built with). Every 10 s the page loads it,
+  // and if the numbers changed it redraws IN PLACE (nothing is reloaded, so open lists, typing, scroll and focus stay as they are).
+  // A newly deployed page (tplVer differs), a new day, or a data file that cannot be read, falls back to one ordinary reload.
+  const loadedDay = new Date().toDateString();
+  function soft(file, getD, apply, canRun) {
+    let fails = 0, sig = null; const strip = (k, v) => (k === 'generated' || k === 'generatedEpoch') ? undefined : v;
+    setInterval(() => {
+      if (canRun && !canRun()) return;
+      const s = document.createElement('script'); s.src = file + '?t=' + Date.now();
+      s.onload = () => {
+        s.remove(); const nd = window.__FPT_NEXT; window.__FPT_NEXT = null; fails = 0; if (!nd) return;
+        const D = getD(); if (nd.tplVer !== D.tplVer || new Date().toDateString() !== loadedDay) { location.reload(); return; }
+        const ns = JSON.stringify(nd, strip); if (sig === null) sig = JSON.stringify(D, strip);
+        header(nd);   // the "Updated ..." time and the old-data warning follow every cycle
+        if (ns !== sig) { sig = ns; apply(nd); }
+      };
+      s.onerror = () => { s.remove(); if (++fails >= 6) location.reload(); };
+      document.head.appendChild(s);
+    }, 10000);
   }
   function animateBars() { setTimeout(() => document.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w + '%'), 120); }
-  return { fmt, esc, swatch, sw, cls, label, header, animateBars };
+  return { fmt, esc, swatch, sw, cls, label, header, soft, animateBars };
 })();

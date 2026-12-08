@@ -182,13 +182,14 @@
 </div>
 <script>
 /*COMMON*/
-const D = /*DATA*/null;
+let D = /*DATA*/null;
 FPT.header(D);
 const { fmt, esc, sw } = FPT;
 const store = (() => { try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return localStorage; } catch (_) { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; } })();
 // one tile per line a goal runs on: the same part on two lines is one goal in the feed (racks match by part, length and colour), split here by each line's own share
-const GOALS = [].concat.apply([], D.goals.map(g => (g.per && g.per.length > 1) ? g.per.map(pn => Object.assign({}, g, { line: pn.line, pri: pn.pri, setState: pn.setState, setNo: pn.setNo, material: pn.material || '', cpvc: !!pn.cpvc, target: pn.planned || 0, ongoing: !pn.planned, made: pn.made, reprints: pn.reprints || 0, remaining: pn.planned ? Math.max(0, pn.planned - pn.made) : 0, finished: !!pn.planned && pn.made >= pn.planned, shared: true })) : [g]));
-const T = D.totals, NOW = Date.now(), FRESH = (D.currentMinutes || 20) * 60000;
+const mkGoals = () => [].concat.apply([], D.goals.map(g => (g.per && g.per.length > 1) ? g.per.map(pn => Object.assign({}, g, { line: pn.line, pri: pn.pri, setState: pn.setState, setNo: pn.setNo, material: pn.material || '', cpvc: !!pn.cpvc, target: pn.planned || 0, ongoing: !pn.planned, made: pn.made, reprints: pn.reprints || 0, remaining: pn.planned ? Math.max(0, pn.planned - pn.made) : 0, finished: !!pn.planned && pn.made >= pn.planned, shared: true })) : [g]));
+let GOALS = mkGoals();
+let T = D.totals, NOW = Date.now(), FRESH = (D.currentMinutes || 20) * 60000;
 const LS_KEY = 'fpt-notes', LS_Q = 'fpt-queue', LS_TERM = 'fpt-term', LS_SEQ = 'fpt-seq', LS_TAB = 'fpt-tab', LS_UNLOCK = 'fpt-unlock', LS_SCROLL = 'fpt-scroll';
 const lsGet = (k, d) => { try { return JSON.parse(store.getItem(k)) || d; } catch (_) { return d; } };
 const local = lsGet(LS_KEY, {});            // what this terminal typed: shown at once, until the feed has it
@@ -233,10 +234,14 @@ function rackRow(r, tag) {
 const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked</div><div>Goal</div><div>Operator</div><div>Line</div><div>Notes</div><div></div></div>';
 
 /* ---------- current rack(s): the newest scans, open for typing; they move down into the list when they get old ---------- */
-const fresh = D.racks.production.filter(isFresh).slice(0, 4);
+let fresh = [];
+function drawCur() {
+fresh = D.racks.production.filter(isFresh).slice(0, 4);
 document.getElementById('cur').innerHTML = '<h2>Current rack <small>scanned in the last ' + (D.currentMinutes || 20) + ' minutes; type Operator, Line and Notes, they save by themselves</small></h2>' +
   (fresh.length ? HEAD + fresh.map((r, i) => rackRow(r, i === 0 ? '<span class="new">NEWEST</span>' : '')).join('')
     : '<div class="none">No rack scanned into ' + esc(D.plant) + ' in the last ' + (D.currentMinutes || 20) + ' minutes. The next rack you scan shows up here.</div>');
+}
+drawCur();
 
 /* ---------- reprints: a rack that was really made earlier, doomed, and printed again. Linked ones count when the ORIGINAL was made; unsure ones ask for a tap ---------- */
 function drawReprints(box, pendOnly) {
@@ -423,12 +428,15 @@ function queueSave(serial, values, kind) {
 
 /* ---------- reload for fresh numbers (the host rebuilds this file every ~10 s), but never while someone is typing ---------- */
 window.scrollTo(0, +store.getItem(LS_SCROLL) || 0);
-setInterval(() => {
+FPT.soft('tracker-goals-data.js', () => D, nd => {
+  D = nd; GOALS = mkGoals(); T = D.totals; NOW = Date.now(); FRESH = (D.currentMinutes || 20) * 60000; weekFrac = Math.min(1, Math.max(0, (NOW - weekBegin) / (7 * 86400000)));
+  TABS.forEach(t => { t.n = D.counts[t.id]; });
+  drawCur(); drawAllRep(); drawTabs(); drawPanel(); setMode(mode);
+}, () => {
   // 'editing' counts focus-ins; if a focused row was replaced (Edit, Don't count) the matching focus-out never comes and the page would stop refreshing for good: no rack field has focus, so nobody is typing
   if (editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#cur,#panel'))) editing = 0;
-  if (editing || busy || picking || document.activeElement.matches('input,select')) return;   // the Admin view refreshes too now (its report choice, day and filter are remembered)
-  store.setItem(LS_SCROLL, window.scrollY); location.reload();
-}, 10000);
+  return !(editing || busy || picking || document.activeElement.matches('input,select'));
+});
 
 (async function init() {
   try { rootDir = await idbGet('root') || null; } catch (_) { rootDir = null; }
@@ -440,7 +448,7 @@ const madeRacks = () => [].concat(D.racks.production, D.racks.fg).filter(r => !r
 const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
 const todayRacks = () => madeRacks().filter(r => r.atEpoch >= dayStart.getTime());
 const weekBegin = (() => { const d = new Date(); d.setHours(18, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); if (d.getTime() > NOW) d.setDate(d.getDate() - 7); return d.getTime(); })();   // Sunday 18:00, same rule as the feed
-const weekFrac = Math.min(1, Math.max(0, (NOW - weekBegin) / (7 * 86400000)));
+let weekFrac = Math.min(1, Math.max(0, (NOW - weekBegin) / (7 * 86400000)));
 const lineOf = g => { const m = String(g.line || g.setup || g.lines || '').match(/Line \d+/); return m ? m[0] : ''; };
 function pace(g) {   // met / on pace / behind pace (the dark tick on the bar is where the week is)
   if (g.ongoing) return { k: 'og', t: 'ongoing' };
