@@ -51,3 +51,14 @@ const FPT = (function () {
   function animateBars() { setTimeout(() => document.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w + '%'), 120); }
   return { fmt, esc, swatch, sw, cls, label, header, soft, animateBars };
 })();
+// a terminal set up through the Needs Suite (needs-suite.html) gets a small reset chip in the top corner; Reset sends it back to the cover page to choose again
+(function () {
+  try {
+    if (!localStorage.getItem('fpt-suite')) return;
+    const st = document.createElement('style'); st.textContent = '#suiteChip{position:fixed;top:2px;right:6px;z-index:99999;font:11px/14px Segoe UI,Arial,sans-serif;padding:0 8px;border-radius:8px;background:rgba(11,34,58,.75);color:#fff;opacity:.45;text-decoration:none;cursor:pointer}#suiteChip:hover{opacity:1}@media print{#suiteChip{display:none}}';
+    document.head.appendChild(st);
+    const a = document.createElement('a'); a.id = 'suiteChip'; a.href = 'needs-suite.html?reset=1'; a.textContent = '\u21BA Needs Suite: reset this terminal'; a.title = 'Forget what this terminal is used for and choose again';
+    a.addEventListener('click', e => { if (!confirm('Reset what this terminal is used for? You will choose again.')) e.preventDefault(); });
+    document.body.appendChild(a);
+  } catch (_) { }
+})();

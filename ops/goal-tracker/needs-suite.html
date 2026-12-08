@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Needs Suite</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box} html,body{height:100%} body{font:15px/1.4 Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1c2733;display:flex;flex-direction:column;overflow:hidden}
+  header{background:#1f4e79;color:#fff;padding:10px 20px;display:flex;gap:14px;align-items:center;flex:none}
+  header h1{font-size:19px;margin:0;font-weight:600} header .sp{flex:1} header .small{color:#d6e3f2}
+  button{font:inherit;padding:8px 16px;border-radius:7px;border:1px solid #9fb0c3;background:#fff;cursor:pointer} header button{border-color:#fff4;background:#ffffff14;color:#fff}
+  button.primary{background:#1f7a3d;border-color:#1f7a3d;color:#fff;font-weight:600;font-size:16px;padding:10px 26px} button:disabled{opacity:.45;cursor:default}
+  input,select{font:inherit;padding:7px 8px;border:1px solid #b6c1ce;border-radius:6px;background:#fff}
+  .small{font-size:12px;color:#52606f}
+  main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:12px 24px}
+  h2{margin:0;font-size:24px;font-weight:600} .lead{color:#52606f;margin-top:-8px}
+  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;width:min(1100px,100%)}
+  .card{background:#fff;border:2px solid #d5dce5;border-radius:12px;padding:16px 18px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left}
+  .card:hover{border-color:#8fb0d4} .card.sel{border-color:#1f4e79;background:#e9f2fc;box-shadow:0 0 0 3px #1f4e7933}
+  .card b{font-size:19px} .card .d{font-size:13px;color:#52606f;min-height:54px} .card .opt{margin-top:4px;display:none;font-size:13px} .card.sel .opt{display:block} .card .opt select{width:100%}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+  #msg{min-height:22px;font-size:14px;text-align:center} #msg.err{color:#8c1d18} #msg.ok{color:#1e5c2e} #msg.info{color:#1d3f66}
+  #busy{font-size:22px;color:#1f4e79}
+  @media (max-width:900px){.cards{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><h1>Needs Suite</h1><span class="small" id="term"></span><span class="sp"></span><span class="small" id="cur"></span><button id="btnReset" title="Forget what this terminal is used for and choose again">Reset this terminal</button></header>
+<main id="main">
+  <div id="busy">Opening&hellip;</div>
+</main>
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// what a terminal can be used for. Each opens one of the needs pages in this folder.
+const USES = {
+  planner: { name: 'Enter and edit needs', page: 'enter-needs.html', desc: 'The planner\'s form: what each line must make this week and next.' },
+  tracker: { name: 'Goal Tracker', page: 'tracker-goals.html', desc: 'Racks, goals and reports on the floor: operators, supervisors and admin.', view: true },
+  tv: { name: 'Weekly Schedule display', page: 'tracker-schedule.html', desc: 'The wall-TV schedule: lines, what is running, what is next.', theme: true }
+};
+const FILE = 'needs-suite-terminals.json', LSREC = 'fpt-suite';   // the record on the share, and this terminal's own copy of it
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
+const termId = () => { let t = null; try { t = localStorage.getItem('fpt-term'); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); localStorage.setItem('fpt-term', t); } } catch (_) { } return t || 'TRK-????'; };   // same id the Goal Tracker uses for its entries
+const ID = termId();
+$('term').textContent = 'This terminal: ' + ID;
+
+// the same folder handle the needs form and the profile settings page remember (the GoalTracker folder on the share)
+const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
+  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
+  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
+async function readJson(dir, name) { try { const fh = await dir.getFileHandle(name); return JSON.parse(await (await fh.getFile()).text()); } catch (e) { return null; } }
+async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
+let dir = null;
+async function haveAccess(ask) { if (!dir) return false; let p = 'prompt'; try { p = await dir.queryPermission({ mode: 'readwrite' }); } catch (_) { } if (p !== 'granted' && ask) { try { p = await dir.requestPermission({ mode: 'readwrite' }); } catch (_) { } } return p === 'granted'; }
+async function pickDir() { if (!window.showDirectoryPicker) return false; try { dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', dir); return true; } catch (e) { return false; } }
+
+async function readShare() { return (await haveAccess(false)) ? await readJson(dir, FILE) : null; }
+async function writeShare(mut) {   // re-read right before writing so two terminals saving at once do not overwrite each other's lines
+  const doc = (await readJson(dir, FILE)) || { version: 1, terminals: {} }; doc.terminals = doc.terminals || {}; mut(doc.terminals); doc.saved = new Date().toISOString().slice(0, 19);
+  await writeText(dir, FILE, JSON.stringify(doc, null, 1) + '\n');
+  const back = await readJson(dir, FILE); if (!back || !back.terminals) throw new Error('The saved file did not read back correctly.');
+}
+function setMsg(kind, t) { const m = $('msg'); if (m) { m.className = kind; m.textContent = t; } }
+
+// open the page this terminal is set up for; Goal Tracker starts in the chosen view, the TV in the chosen theme
+function launch(rec) {
+  const u = USES[rec.use]; if (!u) return false;
+  try { localStorage.setItem(LSREC, JSON.stringify(rec)); if (rec.use === 'tracker' && ['op', 'sup', 'adm'].includes(rec.view)) localStorage.setItem('fpt-mode', rec.view); } catch (_) { }
+  $('main').innerHTML = '<div id="busy">Opening ' + esc(u.name) + '&hellip;</div>';
+  $('cur').textContent = u.name + (rec.name ? ' · ' + rec.name : '');
+  location.replace(u.page + (rec.use === 'tv' && ['day', 'night'].includes(rec.theme) ? '?theme=' + rec.theme : ''));
+  return true;
+}
+
+let pick = null;
+function drawCover(note) {
+  const loc = lsGet(LSREC);
+  $('main').innerHTML = '<h2>What will this terminal be used for?</h2><div class="lead">Choose once. It is recorded on the shared folder, and this terminal opens straight into it from now on.</div>' +
+    '<div class="cards">' + Object.keys(USES).map(k => { const u = USES[k]; return '<div class="card' + (pick && pick.use === k ? ' sel' : '') + '" data-use="' + k + '"><b>' + esc(u.name) + '</b><div class="d">' + esc(u.desc) + '</div>' +
+      (u.view ? '<div class="opt">Start in <select id="optView"><option value="op">Operator</option><option value="sup">Supervisor</option><option value="adm">Admin</option></select></div>' : '') +
+      (u.theme ? '<div class="opt">Colours <select id="optTheme"><option value="auto">Automatic (day and night)</option><option value="day">Always light</option><option value="night">Always dark</option></select></div>' : '') + '</div>'; }).join('') + '</div>' +
+    '<div class="row"><label>Name of this terminal (optional) <input id="tname" maxlength="40" placeholder="for example: Line 4 office" value="' + esc(pick && pick.name || (loc && loc.name) || '') + '"></label></div>' +
+    '<div class="row"><button class="primary" id="btnGo" ' + (pick ? '' : 'disabled') + '>Save and open</button></div><div id="msg" class="' + (note ? note[0] : '') + '">' + esc(note ? note[1] : '') + '</div>';
+  if (pick) { const v = $('optView'), t = $('optTheme'); if (v && pick.view) v.value = pick.view; if (t && pick.theme) t.value = pick.theme; }
+}
+document.addEventListener('click', async ev => {
+  const c = ev.target.closest('.card');
+  if (c && !ev.target.closest('select')) { const name = $('tname') ? $('tname').value : ''; pick = Object.assign({}, pick && pick.use === c.dataset.use ? pick : {}, { use: c.dataset.use, name }); drawCover(); return; }
+  if (ev.target.id === 'btnGo' && pick) {
+    const rec = { use: pick.use, name: $('tname').value.trim(), at: new Date().toISOString().slice(0, 19) };
+    if ($('optView') && pick.use === 'tracker') rec.view = $('optView').value; if ($('optTheme') && pick.use === 'tv') rec.theme = $('optTheme').value;
+    $('btnGo').disabled = true; setMsg('info', 'Saving…');
+    let shared = false;
+    try {
+      if (!(await haveAccess(true))) { if (!dir || !(await haveAccess(true))) { setMsg('info', 'Choose the GoalTracker folder so this can be recorded on the share…'); await pickDir(); await haveAccess(true); } }
+      if (await haveAccess(false)) { await writeShare(t => { t[ID] = rec; }); shared = true; }
+    } catch (e) { setMsg('err', 'Could not record it on the share: ' + (e && e.message || e)); }
+    if (!shared) { setMsg('err', 'Not recorded on the share (no access to the GoalTracker folder). It will be remembered on this terminal only. Opening…'); await new Promise(r => setTimeout(r, 2500)); }
+    launch(rec); return;
+  }
+  if (ev.target.id === 'btnReset') { if (confirm('Forget what this terminal is used for? You will choose again.')) await doReset(); }
+});
+document.addEventListener('change', ev => { if (ev.target.id === 'optView' && pick) pick.view = ev.target.value; if (ev.target.id === 'optTheme' && pick) pick.theme = ev.target.value; });
+async function doReset() {
+  try { localStorage.removeItem(LSREC); } catch (_) { }
+  let note = ['ok', 'This terminal was reset. Choose what it is for.'];
+  try { if (await haveAccess(true)) await writeShare(t => { delete t[ID]; }); else note = ['info', 'Reset on this terminal. The shared record could not be reached, so it is cleared when you save a new choice.']; } catch (e) { note = ['err', 'Reset on this terminal, but the shared record could not be updated: ' + (e && e.message || e)]; }
+  pick = null; history.replaceState(null, '', location.pathname); $('cur').textContent = ''; drawCover(note);
+}
+
+(async function main() {
+  const q = new URLSearchParams(location.search);
+  try { dir = (await idb.get('dir')) || null; } catch (_) { dir = null; }
+  if (q.has('reset')) { await doReset(); return; }
+  const local = lsGet(LSREC);
+  let shared = null, mine = null;
+  try { shared = await readShare(); mine = shared && shared.terminals && shared.terminals[ID] || null; } catch (_) { }
+  if (!q.has('setup')) {
+    if (mine && launch(mine)) return;                       // the share is the record
+    if (local && USES[local.use]) {                          // not on the share (or the share is out of reach): use this terminal's copy, and put it on the share when we can
+      try { if (shared !== null || (await haveAccess(false))) await writeShare(t => { t[ID] = local; }); } catch (_) { }
+      if (launch(local)) return;
+    }
+  }
+  pick = mine || local || null; drawCover();
+})();
+</script>
+</body></html>
