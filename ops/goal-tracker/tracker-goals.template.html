@@ -244,7 +244,7 @@ const HEAD = '<div class="row rhead"><div>Serial</div><div>Part</div><div>Booked
 let fresh = [];
 function drawCur() {
 fresh = D.racks.production.filter(isFresh).slice(0, 4);
-document.getElementById('cur').innerHTML = '<h2>Current rack <small>scanned in the last ' + (D.currentMinutes || 20) + ' minutes; type Operator, Line and Notes, they save by themselves</small></h2>' +
+document.getElementById('cur').innerHTML = '<h2>Current rack <small>scanned in the last ' + (D.currentMinutes || 20) + ' minutes; <b>scan your badge</b> or type Operator, Line and Notes, they save by themselves</small></h2>' +
   (fresh.length ? HEAD + fresh.map((r, i) => rackRow(r, i === 0 ? '<span class="new">NEWEST</span>' : '')).join('')
     : '<div class="none">No rack scanned into ' + esc(D.plant) + ' in the last ' + (D.currentMinutes || 20) + ' minutes. The next rack you scan shows up here.</div>');
 }

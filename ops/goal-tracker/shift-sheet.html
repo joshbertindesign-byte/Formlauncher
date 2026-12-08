@@ -32,6 +32,7 @@
   .seg button{min-height:48px;padding:6px 14px} .chk{grid-template-columns:auto 1fr;gap:8px 12px}
   #pad{position:fixed;left:0;right:0;bottom:0;background:#dfe6ee;border-top:2px solid #9fb0c3;padding:8px;display:none;z-index:50;grid-template-columns:repeat(5,1fr);gap:6px} #pad button{min-height:50px;font-size:22px;font-weight:600;padding:0} #pad .w2{grid-column:span 2}
   body.padon #pad{display:grid} body.padon main{overflow:auto;padding-bottom:236px}
+  .scanbar{background:#e6eef7;border:2px dashed #1f4e79;color:#1d3f66;border-radius:10px;padding:8px 14px;font-size:17px;font-weight:600;display:flex;gap:10px;align-items:center} .scanbar .ico{letter-spacing:-1px;font-size:20px}
   .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;overflow:auto;min-height:0} .lc{background:#fff;border:2px solid #d5dce5;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px} .lc h3{margin:0;font-size:20px} .lc.run{border-color:#1f7a3d} .lc.idle{background:#f0f2f5} .miss{color:#b3261e;font-weight:600}
   @media (max-width:900px){.cols{grid-template-columns:1fr} .dies{grid-auto-flow:row}}
 </style></head>
@@ -159,7 +160,7 @@ async function pinOk(op, pin) { return !!(op && op.pin && (await pinHash(op.pin.
 function hourCan() { const D = state.draft, rows = Object.keys(D.rows || {}).map(k => D.rows[k]); if (!rows.length || !rows.every(r => r.status)) return false; return !rows.some(r => discrepancy(r).length) || !!D.supOk; }
 async function refreshSup() {   // who is signing off: updates the text and the Save button in place, no redraw
   const D = state.draft, sup = opOf(D.sup || ''); let txt = '', ok = false;
-  if (!sup) txt = D.sup ? 'ID not found' : 'scan or type the supervisor ID'; else if (sup.role !== 'supervisor') txt = sup.name + ' is not a supervisor'; else if (!sup.pin) { txt = sup.name + ' (no PIN set yet: set one under People)'; ok = true; } else { ok = await pinOk(sup, D.supin); txt = sup.name + (D.supin ? (ok ? ' ✓' : ': wrong PIN') : ': enter the PIN'); }
+  if (!sup) txt = D.sup ? 'ID not found' : 'Scan the supervisor badge (or type the ID), then enter the PIN'; else if (sup.role !== 'supervisor') txt = sup.name + ' is not a supervisor'; else if (!sup.pin) { txt = sup.name + ' (no PIN set yet: set one under People)'; ok = true; } else { ok = await pinOk(sup, D.supin); txt = sup.name + (D.supin ? (ok ? ' ✓' : ': wrong PIN') : ': enter the PIN'); }
   D.supOk = ok; if ($('supstat')) $('supstat').textContent = txt; if ($('btnHour')) $('btnHour').disabled = !hourCan();
 }
 
@@ -178,7 +179,7 @@ function coverView() {
     return '<div class="lc run"><h3>' + L + ' <span class="small">' + esc(sh.crew) + '</span></h3><div><b>' + esc(run.dies.map(d => d.letter + ' ' + d.number).join(' · ')) + '</b></div><div class="small">' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</div><div class="small' + (miss ? ' miss' : '') + '">' + (hl ? 'Last hourly check ' + esc(hl.at.slice(11, 16)) : 'No hourly check yet') + (miss ? ' (' + since + ' h ago)' : '') + '</div>' +
       '<div class="row"><button class="primary" data-openline="' + L + '">Open sheet</button><button data-changeline="' + L + '">Changeover</button><button class="warn" data-endline="' + L + '">End shift</button></div></div>';
   }).join('');
-  $('main').innerHTML = '<div class="small">Pick a line. Running lines show who is on and when the last hourly check was recorded.</div><div class="lines">' + cards + '</div>';
+  $('main').innerHTML = '<div class="scanbar"><span class="ico">&#9646;&#9647;&#9646;&#9646;</span> Scan your badge to open the line you are running, or tap a line below.</div><div class="lines">' + cards + '</div>';
 }
 function floor() {
   if (state.screen === 'cover') return coverView();
@@ -192,7 +193,7 @@ function startView() {
   const prev = pendingCarry(state.entries, state.line), plan = carryPlan(prev, dies);
   plan.forEach(c => { if (state.carry[c.key] == null) state.carry[c.key] = c.fits ? 'adopt' : 'orphan'; });
   const who = opOf(D.badge || '');
-  $('main').innerHTML = '<div class="panel"><h2>Start shift on ' + esc(state.line) + '</h2><div class="row">' +
+  $('main').innerHTML = '<div class="panel"><h2>Start shift on ' + esc(state.line) + '</h2><div class="scanbar" style="margin-bottom:8px"><span class="ico">&#9646;&#9647;&#9646;&#9646;</span> Scan your badge now (or type your ID below).</div><div class="row">' +
     '<label>Crew <select id="crew">' + shifts.map(s => '<option' + (s.name === crew ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
     '<label>Order <select id="pri">' + runs.map(r => '<option value="' + r.pri + '"' + (r.pri === D.pri ? ' selected' : '') + '>' + r.pri + ': ' + esc(r.dies.map(d => d.number).join(' + ')) + '</option>').join('') + '</select></label>' +
     '<label>Your ID <input id="badge" value="' + esc(D.badge || '') + '" placeholder="scan or type" autocomplete="off" style="width:130px"></label><b id="who">' + (who ? esc(who.name) + (who.role === 'trainee' ? ' (trainee)' : '') : (D.badge ? 'ID not found: ask a supervisor to add it (People)' : '')) + '</b>' +
