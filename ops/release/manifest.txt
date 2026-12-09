@@ -9,3 +9,4 @@ ops/hub-test/Hub-Test.ps1|hub/Hub-Test.ps1
 ops/hub-test/Check-Child.ps1|hub/Check-Child.ps1
 ops/hub-test/Launch-HubTest.cmd|hub/Launch-HubTest.cmd
 ops/release/README-RELEASE.txt|README.txt
+ops/supabase-draft/Test-SupabaseDevice.ps1|tools/Test-SupabaseDevice.ps1
