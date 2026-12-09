@@ -213,7 +213,7 @@ $Steps['publisher'] = @{
   run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); 'Publisher installed.' }
 }
 function OutboxDir { Join-Path $script:Root 'ScannerOutbox' }
-function IniGuess { $mem = Join-Path $script:Root 'config\scanner-ini.txt'; $known = $(if (Test-Path $mem) { (Get-Content $mem -Raw).Trim() } else { '' }); foreach ($d in $known, (Join-Path $script:Root 'scanner'), 'C:\FpScanCopy', (Join-Path $env:USERPROFILE 'FpScanCopy'), (Join-Path $env:USERPROFILE 'Desktop\FpScanCopy'), (Join-Path $env:LOCALAPPDATA 'FpScanCopy'), 'C:\FpScanCopy-0.3') { if (Test-Path (Join-Path $d 'fp-scan-copy.ini')) { return $d } }; return '' }
+function IniGuess { $mem = Join-Path $script:Root 'config\scanner-ini.txt'; $known = $(if (Test-Path $mem) { (Get-Content $mem -Raw).Trim() } else { '' }); foreach ($d in $known, (Join-Path $script:Root 'scanner'), 'C:\FpScanCopy', (Join-Path $env:USERPROFILE 'FpScanCopy'), (Join-Path $env:USERPROFILE 'Desktop\FpScanCopy'), (Join-Path $env:LOCALAPPDATA 'FpScanCopy'), 'C:\FpScanCopy-0.3') { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'fp-scan-copy.ini'))) { return $d } }; return '' }
 function IniGet($ini, $key) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match ('^\s*' + $key + '\s*=\s*(.*)$')) { return $Matches[1].Trim() } }; return $null }
 $Steps['scannercopier'] = @{
   title = 'Point the scan copier at a folder on this PC'
@@ -307,7 +307,7 @@ function Rebuild {
   Refresh; if ($tree.Nodes.Count) { $tree.SelectedNode = $tree.Nodes[0] }
 }
 $cb.Add_SelectedIndexChanged({ Rebuild })
-$tree.Add_AfterSelect({ if ($tree.SelectedNode) { Show-Step $tree.SelectedNode.Tag } })
+$tree.Add_AfterSelect({ if ($tree.SelectedNode) { try { Show-Step $tree.SelectedNode.Tag } catch { $msg.ForeColor = [Drawing.Color]::Firebrick; $msg.Text = 'This step could not be shown: ' + $_.Exception.Message } } })
 $btnAll.Add_Click({ Refresh; if ($script:cur) { Show-Step $script:cur } })
 $btn.Add_Click({
   $id = $script:cur; if (-not $id) { return }; $st = $Steps[$id]
