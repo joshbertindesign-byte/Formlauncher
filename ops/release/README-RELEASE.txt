@@ -15,6 +15,11 @@ Supabase device test (tools\Test-SupabaseDevice.ps1), from PowerShell:
 It asks for this device's email and password (typed hidden), checks what the device may and may not do,
 and saves its result in your temp folder.
 
+Data layer test (needs the device's Supabase account):
+  1. powershell -ExecutionPolicy Bypass -File tools\Set-DeviceConfig.ps1   (once; asks for the device email and password, hidden;
+     saves config\device-config.js, readable only by this Windows user)
+  2. Open pages\data-layer-test.html in Edge and press 'Run all checks'.
+
 Check the download: the file FILES.sha256 inside the zip lists a fingerprint for each file, and the release page
 shows the fingerprint of the whole zip.
 

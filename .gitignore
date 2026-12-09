@@ -1,2 +1,5 @@
 
 release-out/
+
+config/device-config.js
+device-config.js

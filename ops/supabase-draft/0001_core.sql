@@ -96,3 +96,9 @@ grant select, insert, update          on public.documents  to authenticated;
 grant select, insert, delete          on public.entries    to authenticated;
 grant select, insert, update          on public.heartbeats to authenticated;
 grant select, insert, update, delete  on public.operators  to authenticated;
+-- documents.updated_at is stamped by the database on every write, so a device can ask "anything newer than the time I hold?"
+-- and get an empty answer when nothing changed. (Device clocks are never trusted for this.)
+create or replace function public.fp_touch_updated_at() returns trigger language plpgsql as
+  $$ begin new.updated_at := clock_timestamp(); return new; end $$;
+drop trigger if exists documents_touch on public.documents;
+create trigger documents_touch before insert or update on public.documents for each row execute function public.fp_touch_updated_at();

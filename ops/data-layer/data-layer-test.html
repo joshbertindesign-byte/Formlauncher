@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Data layer test</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{font:14px/1.35 Segoe UI,Arial,sans-serif;background:#f4f5f7;color:#1b2430;display:flex;flex-direction:column}
+header{padding:6px 12px;background:#1f3a5f;color:#fff;display:flex;gap:12px;align-items:baseline}header b{font-size:16px}header span{opacity:.8;font-size:12px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:260px 1fr 260px;gap:8px;padding:8px}
+.card{background:#fff;border:1px solid #d6dbe2;border-radius:6px;padding:8px;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+button{font:inherit;padding:7px 8px;border:1px solid #9aa6b5;border-radius:5px;background:#fff;cursor:pointer;text-align:left;width:100%}button.primary{background:#1f3a5f;color:#fff;border-color:#1f3a5f;text-align:center}
+#log{flex:1;min-height:0;overflow:auto;font:12px/1.4 Consolas,monospace;white-space:pre-wrap}.ok{color:#17803d}.bad{color:#b42318;font-weight:600}.dim{color:#5b6675}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:2px 4px;border-bottom:1px solid #e6e9ee;text-align:right}th:first-child,td:first-child{text-align:left}
+#st{font:12px/1.4 Consolas,monospace;white-space:pre-wrap}
+</style>
+<script src="../config/device-config.js" onerror="void 0"></script>
+<script src="fp-data.js"></script>
+</head><body>
+<header><b>Data layer test</b><span id="who">no device sign-in file found</span></header>
+<main>
+ <div class="card">
+  <button class="primary" id="all">Run all checks</button>
+  <button id="b1">1  Sign in and add a test entry</button>
+  <button id="b2">2  Send waiting entries now</button>
+  <button id="b3">3  Pull entries from the server</button>
+  <button id="b4">4  Read documents</button>
+  <button id="b5">5  Send a heartbeat</button>
+  <div class="dim" style="font-size:12px">Writes only entries marked stream "test". Nothing here touches the shift sheet or plant data.</div>
+ </div>
+ <div class="card"><div id="log"></div></div>
+ <div class="card"><b>This device</b><div id="st"></div><b>Bytes today</b><table id="meter"></table></div>
+</main>
+<script>
+const $ = id => document.getElementById(id), log = (t, c) => { const d = document.createElement('div'); d.className = c || ''; d.textContent = new Date().toTimeString().slice(0, 8) + '  ' + t; $('log').appendChild(d); $('log').scrollTop = 1e9; };
+const cfg = window.FP_DEVICE; let L = null;
+if (!cfg) { log('No sign-in file. Run tools\\Set-DeviceConfig.ps1 on this PC first.', 'bad'); } else { $('who').textContent = cfg.email + '  ·  ' + cfg.term; L = FpData.create({ config: cfg, version: 'test-page' }); L.loadMeter(); }
+async function refresh() { if (!L) return; const s = await L.status(), m = L.meterReport(); $('st').textContent = 'online: ' + s.online + '\nwaiting to send: ' + s.pending + '\nrejected: ' + s.failed + '\nlast problem: ' + (s.lastError || 'none');
+  $('meter').innerHTML = '<tr><th></th><th>calls</th><th>sent B</th><th>recv B</th></tr>' + Object.keys(m.kinds).map(k => '<tr><td>' + k + '</td><td>' + m.kinds[k].calls + '</td><td>' + m.kinds[k].sent + '</td><td>' + m.kinds[k].recv + '</td></tr>').join('') + '<tr><th>total</th><th>' + m.total.calls + '</th><th>' + m.total.sent + '</th><th>' + m.total.recv + '</th></tr>'; }
+const run = async (name, fn) => { if (!L) return; try { const r = await fn(); log('OK    ' + name + (r ? ' - ' + r : ''), 'ok'); return true; } catch (e) { log('FAIL  ' + name + ' - ' + e.message, 'bad'); return false; } finally { refresh(); } };
+const steps = {
+  b1: () => run('sign in and add a test entry', async () => { const e = await L.addEntry({ t: 'test', note: 'from the data layer test page' }, 'test'); return 'saved on this PC first, id ' + e.id; }),
+  b2: () => run('send waiting entries', async () => { const f = await L.flush(); if (f.error) throw new Error(f.error); return f.sent + ' sent, ' + f.pending + ' still waiting'; }),
+  b3: () => run('pull entries', async () => { const n = await L.pull('test'); const all = await L.entries('test'); return n + ' new from the server, ' + all.length + ' test entries held on this PC'; }),
+  b4: () => run('read documents', async () => { const d = await L.getDoc('_device_test'); return d ? 'document found' : 'no document with that key (fine if not created)'; }),
+  b5: () => run('heartbeat', async () => { const h = await L.heartbeat({ page: 'data-layer-test' }, true); return h.skipped ? 'skipped' : 'sent'; })
+};
+['b1', 'b2', 'b3', 'b4', 'b5'].forEach(k => $(k).onclick = steps[k]);
+$('all').onclick = async () => { for (const k of ['b1', 'b2', 'b3', 'b4', 'b5']) { if (!(await steps[k]())) break; } log('Done. Send the lines above (or a photo) back.', 'dim'); };
+refresh(); setInterval(refresh, 3000);
+</script></body></html>
