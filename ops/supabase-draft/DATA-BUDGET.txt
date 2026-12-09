@@ -1,0 +1,49 @@
+﻿DATA BUDGET (9 Dec 2026) - what the terminals would send and read, measured on today's files, and the rules to keep it small
+=========================================================================================================================
+
+MEASURED TODAY (share files, KB unless noted)
+  rack feed (rewritten by the host every ~10 s)      52      Goal Tracker data 53.5   schedule data 11.1   rack ledger 34.6   weights 5.9
+  one shift entry (shift-start)                      0.46    an hourly entry is similar; a run summary a bit more
+  scanner PC output, 27 days: 802 PNG (77.6 MB), 929 TLS (19.7 MB), 558 CSV (51.4 MB) = 148.6 MB, about 5.5 MB a day
+  display pages reload every 10 s; the shift sheet re-reads the rack feed every 15 s
+
+IF WE JUST MOVED THE FILES (replace the whole file, every device re-reads on a timer)
+  host rewrites the rack feed every cycle:   52 KB x 8,640 a day      = ~450 MB a day written (13 GB a month)
+  a display screen (goals + schedule data):  64.6 KB x 6 a minute     = ~560 MB a day, ~17 GB a month, per screen
+  a shift-sheet terminal re-reading the feed 52 KB x 4 a minute       = ~300 MB a day, ~9 GB a month, per terminal
+  five screens + three terminals: about 110 GB a month of raw JSON, growing straight with the number of devices
+  (the transfer is gzip-compressed by the service, so billed bytes are roughly a fifth, but the growth is the same)
+
+WITH THE RULES BELOW
+  host writes only racks that are new or changed (one row each, ~0.3 KB):      ~30 KB a day
+  screens and terminals get changes pushed (Realtime) with a slow check as a fallback; they fetch only rows newer than
+  what they hold, and a check that finds nothing new costs ~1 KB:               about 0.3 GB a month per device checking every 30 s
+  shift entries: ~28 per line per shift x ~0.35 KB, 9 lines x 2 shifts:         ~180 KB a day, 65 MB a year
+  heartbeats: one row per device, every 5 minutes, only when something changed:  ~45 MB a month for ten devices
+  scanner files: upload once, never read back (CSV compressed ~6x):               ~4 MB a day, ~1.5 GB a year of storage
+  total: a few GB a month of transfer, under 2 GB a year of stored data
+
+  Included in the Pro plan (check the pricing page, figures change): 250 GB transfer, 8 GB database, 100 GB file storage.
+  Both ways fit today. The difference is how it grows: the file-move way multiplies with every device and every shorter timer.
+
+  Transfer a month, roughly = devices x (checks a minute x 1 KB x 43,200) + changed rows fetched + files downloaded.
+
+RULES (in priority order)
+  1. Never send what has not changed. The host compares each rack to what it last sent (a hash per row) and sends only the difference.
+  2. Never re-read a whole file. Read rows newer than a cursor (timestamp or id) and ask only for the columns needed. A page
+     holds its own copy and applies changes to it. Use the ETag / If-None-Match header so an unchanged answer is a 304 with no body.
+  3. Push beats poll. One open Realtime connection per device carries changes; a 60 s check is only the safety net.
+  4. Batch writes: the outbox sends everything waiting in one request, not one request per entry.
+  5. Big files stay out of the database. Scanner images, TLS and CSV go to file storage (compressed where text) or stay on the host disk.
+  6. Keep history short where nobody looks: rack feed 21 days, heartbeats keep the latest row only, entries older than 90 days
+     are exported to a compressed file in storage and removed from the table.
+  7. Count it. Every page and agent counts bytes sent and received by kind (documents, entries, heartbeat, files) and reports the
+     totals once an hour in its heartbeat; the hub shows MB a day per device, and we compare with the project's usage page.
+
+LOCAL DATA INTEGRITY (kept while using less)
+  - Every entry gets its ID on the terminal before it is sent, and is written to the terminal's own disk first (the outbox).
+  - Sending is repeatable: the same ID twice does nothing, so a retry after a dropped connection can never double-count.
+  - An entry leaves the outbox only after the server confirms it, and a copy stays on the terminal for 30 days after that.
+  - Once a day each terminal asks the server for a count and a short fingerprint per day (about 100 bytes) and compares it
+    with its own. A mismatch resends that day only.
+  - Plain files on the terminal are the working copy. The server is the shared copy. Losing the network loses nothing.
