@@ -1,3 +1,4 @@
+-- RE-RUNNABLE: running this file again replaces the access rules and leaves the tables and their data alone.
 -- DRAFT 0001: core tables for the plant terminals. NOT APPLIED. Kept in ops/supabase-draft on purpose:
 -- the project is linked to GitHub, so a file under supabase/migrations on a linked branch could run on the live database.
 -- Move it there only after review. No plant data in this file.
@@ -60,20 +61,31 @@ alter table public.operators  enable row level security;
 
 -- documents: every signed-in device reads; the host and admins write any document; a planner writes only the planning documents
 -- (needs / schedule, goals, profile settings). Add a key to the list below to widen it.
-create policy documents_read   on public.documents for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
-create policy documents_write  on public.documents for insert to authenticated with check (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings')));
+drop policy if exists documents_read on public.documents;
+create policy documents_read on public.documents for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+drop policy if exists documents_write on public.documents;
+create policy documents_write on public.documents for insert to authenticated with check (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings')));
+drop policy if exists documents_update on public.documents;
 create policy documents_update on public.documents for update to authenticated using (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings'))) with check (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings')));
 
 -- entries: append only. Terminals add, everyone signed in reads, nobody edits or deletes except admins
-create policy entries_read   on public.entries for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+drop policy if exists entries_read on public.entries;
+create policy entries_read on public.entries for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+drop policy if exists entries_insert on public.entries;
 create policy entries_insert on public.entries for insert to authenticated with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+drop policy if exists entries_delete on public.entries;
 create policy entries_delete on public.entries for delete to authenticated using (public.fp_role() = 'admin');
 
 -- heartbeats: a device reports itself; the hub reads
-create policy heartbeats_read   on public.heartbeats for select to authenticated using (public.fp_role() in ('host', 'admin'));
-create policy heartbeats_write  on public.heartbeats for insert to authenticated with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+drop policy if exists heartbeats_read on public.heartbeats;
+create policy heartbeats_read on public.heartbeats for select to authenticated using (public.fp_role() in ('host', 'admin'));
+drop policy if exists heartbeats_write on public.heartbeats;
+create policy heartbeats_write on public.heartbeats for insert to authenticated with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+drop policy if exists heartbeats_update on public.heartbeats;
 create policy heartbeats_update on public.heartbeats for update to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin')) with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
 
 -- operators: terminals read (badge scan and PIN check happen on the terminal); only admins change
-create policy operators_read  on public.operators for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
+drop policy if exists operators_read on public.operators;
+create policy operators_read on public.operators for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
+drop policy if exists operators_admin on public.operators;
 create policy operators_admin on public.operators for all to authenticated using (public.fp_role() = 'admin') with check (public.fp_role() = 'admin');
