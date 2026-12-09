@@ -73,7 +73,7 @@ $Steps = @{}
 $Steps['folder'] = @{
   title = 'Put the programs on this PC'
   help = "The programs live in one folder on this PC's own disk, never a network folder. This copies what you downloaded into it, so every other step finds its files in the same place."
-  fields = { @(@{ name = 'root'; label = 'Install folder'; value = $script:Root }) }
+  fields = { @(@{ name = 'root'; label = 'Install folder'; value = $script:Root; browse = 'folder' }) }
   check = { (Test-Path (Join-Path $script:Root 'pages\fp-data.js')) -and (Test-Path (Join-Path $script:Root 'config')) -and (Test-Path (Join-Path $script:Root 'VERSION')) -and ((Get-Content (Join-Path $script:Root 'VERSION') -Raw).Trim() -eq (MyVersion)) }
   run = { param($v)
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
@@ -238,13 +238,13 @@ $Steps['scannercopier'] = @{
   title = 'Install the scan copier on this PC'
   help = "Installs the scan copier (fp-scan-copy.exe) in the scanner folder inside the install folder and sets it up from scratch: it watches the scanner software's picture folder, copies each finished picture (.png, .tls) and the measurement CSVs to a local outbox folder, ignores everything that was already there (no backlog), and starts by itself at sign-in and restarts itself if it stops. It only ever copies; it never changes or deletes the scanner software's files. Replaces any older copier set up on this PC. No administrator rights."
   confirm = $true
-  fields = { @(@{ name = 'source'; label = "Scanner software's picture folder"; value = 'C:\Users\Public\DOC\Samples' }, @{ name = 'mdb'; label = "Scanner software's database file"; value = 'C:\Users\Public\DOC\DOC.mdb' }, @{ name = 'start'; label = 'Export measurements from (date)'; value = (Get-Date).AddDays(-3).ToString('yyyy-MM-dd') }) }
+  fields = { @(@{ name = 'source'; label = "Scanner software's picture folder"; value = 'C:\Users\Public\DOC\Samples'; browse = 'folder' }, @{ name = 'mdb'; label = "Scanner software's database file"; value = 'C:\Users\Public\DOC\DOC.mdb'; browse = 'file'; filter = 'Access database (*.mdb;*.accdb)|*.mdb;*.accdb|All files|*.*' }, @{ name = 'start'; label = 'Export measurements from (date)'; value = (Get-Date).AddDays(-3).ToString('yyyy-MM-dd') }) }
   check = { $ini = Join-Path (ScanDir) 'fp-scan-copy.ini'; (Test-Path (Join-Path (ScanDir) 'fp-scan-copy.exe')) -and (Test-Path $ini) -and ((Get-Content -LiteralPath $ini -Raw) -match [regex]::Escape('dest=' + (OutboxDir))) -and (Test-Path (Join-Path (ScanDir) 'state\baseline.txt')) -and (TaskExists 'FP Scan Copier - at sign-in') }
   run = { param($v)
     $d = ScanDir; $exe = Join-Path $d 'fp-scan-copy.exe'; if (-not (Test-Path $exe)) { throw 'The scanner folder is not in the install folder yet. Do the first step again (from the newest download).' }
     $src = $v.source.Trim().TrimEnd('\'); $mdb = $v.mdb.Trim(); $from = $v.start.Trim()
-    if (-not (Test-Path -LiteralPath $src)) { throw "The scanner software's picture folder was not found: $src. This PC is not the one the scanner software runs on, or the folder is somewhere else: type its real location." }
-    if (-not (Test-Path -LiteralPath $mdb)) { throw "The scanner software's database file was not found: $mdb. Type its real location." }
+    if (-not (Test-Path -LiteralPath $src)) { throw "The scanner software's picture folder was not found: $src. Press Browse and pick the folder the scanner software saves its pictures in." }
+    if (-not (Test-Path -LiteralPath $mdb)) { throw "The scanner software's database file was not found: $mdb. Press Browse and pick the scanner software's database file." }
     if ($from -notmatch '^\d{4}-\d{2}-\d{2}$') { throw 'Type the export date as year-month-day, for example 2026-12-09.' }
     Get-Process -Name 'fp-scan-copy', 'fp-scan-copy-BACKGROUND-TEST' -ErrorAction SilentlyContinue | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch { } }   # never two copiers at once
     $out = OutboxDir; $state = Join-Path $d 'state'; New-Item -ItemType Directory -Force $out, $state | Out-Null
@@ -321,7 +321,15 @@ function Show-Step($id) {
   $script:cur = $id; $st = $Steps[$id]; $title.Text = $st.title; $help.Text = $st.help; $msg.Text = ''; $fp.Controls.Clear(); $script:inputs = @{}; $y = 0
   foreach ($f in @(& $st.fields)) {
     $l = New-Object Windows.Forms.Label; $l.Text = $f.label; $l.Location = New-Object Drawing.Point(0, ($y + 4)); $l.Size = New-Object Drawing.Size(200, 24); $fp.Controls.Add($l)
-    $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.Text = [string]$f.value; if ($f.secret) { $t.UseSystemPasswordChar = $true }; $fp.Controls.Add($t); $script:inputs[$f.name] = $t; $y += 34
+    $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.Text = [string]$f.value; if ($f.secret) { $t.UseSystemPasswordChar = $true }; if ($f.browse) {   # a Browse... button next to the box: pick a folder or a file instead of typing the path
+      $t.Width = 270; $b = New-Object Windows.Forms.Button; $b.Text = 'Browse...'; $b.Location = New-Object Drawing.Point(480, $y); $b.Size = New-Object Drawing.Size(75, 24)
+      $kind = $f.browse; $filter = $(if ($f.filter) { $f.filter } else { 'All files|*.*' }); $tb = $t
+      $b.Add_Click({
+        if ($kind -eq 'folder') { $dlg = New-Object Windows.Forms.FolderBrowserDialog; if ($tb.Text -and (Test-Path -LiteralPath $tb.Text)) { $dlg.SelectedPath = $tb.Text }; if ($dlg.ShowDialog() -eq 'OK') { $tb.Text = $dlg.SelectedPath } }
+        else { $dlg = New-Object Windows.Forms.OpenFileDialog; $dlg.Filter = $filter; if ($tb.Text -and (Test-Path -LiteralPath $tb.Text)) { $dlg.FileName = $tb.Text }; if ($dlg.ShowDialog() -eq 'OK') { $tb.Text = $dlg.FileName } }
+      }.GetNewClosure()); $fp.Controls.Add($b)
+    }
+    $fp.Controls.Add($t); $script:inputs[$f.name] = $t; $y += 34
   }
   $btn.Text = if ((StateOf $id) -eq 'done') { 'Do this step again' } else { 'Do this step' }
 }
