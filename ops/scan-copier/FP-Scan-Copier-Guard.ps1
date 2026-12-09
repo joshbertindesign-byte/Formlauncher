@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Exe = Join-Path $Here 'fp-scan-copy.exe'
 $WindowScript = Join-Path $Here 'FP-Scan-Copier-Window.ps1'
-$State = Join-Path $env:LOCALAPPDATA 'FpScanCopy'
+$State = Join-Path $env:LOCALAPPDATA 'FpScanCopy'; $iniF = Join-Path $Here 'fp-scan-copy.ini'; if (Test-Path -LiteralPath $iniF) { foreach ($ln in Get-Content -LiteralPath $iniF) { if ($ln -match '^\s*state\s*=\s*(.+?)\s*$') { $State = $Matches[1].Trim('"') } } }   # the notes folder named in the settings file, else the per-user default
 $Log = Join-Path $State 'guard-log.txt'
 
 function Write-GuardLog($text) {

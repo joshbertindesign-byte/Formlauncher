@@ -37,3 +37,8 @@ ops/goal-tracker/enter-needs.html|pages/enter-needs.html
 ops/goal-tracker/profile-settings.html|pages/profile-settings.html
 ops/data-layer/Upload-Scanner.ps1|tools/Upload-Scanner.ps1
 ops/erp-explorer/Export-Profiles.ps1|tools/Export-Profiles.ps1
+ops/scan-copier/fp-scan-copy.exe|scanner/fp-scan-copy.exe
+ops/scan-copier/FP-Scan-Copier-Guard.ps1|scanner/FP-Scan-Copier-Guard.ps1
+ops/scan-copier/FP-Scan-Copier-Window.ps1|scanner/FP-Scan-Copier-Window.ps1
+ops/scan-copier/Install-Autostart.ps1|scanner/Install-Autostart.ps1
+ops/scan-copier/CONTRACT.md|scanner/CONTRACT.md

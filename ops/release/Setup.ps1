@@ -78,7 +78,7 @@ $Steps['folder'] = @{
   run = { param($v)
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
-    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } } }
+    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } } }
     $script:Root = $r; 'Programs are in ' + $r }
 }
 $Steps['signin'] = @{
@@ -233,24 +233,28 @@ $Steps['publisher'] = @{
   run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); 'Publisher installed.' }
 }
 function OutboxDir { Join-Path $script:Root 'ScannerOutbox' }
-function IniGuess { $mem = Join-Path $script:Root 'config\scanner-ini.txt'; $known = $(if (Test-Path $mem) { (Get-Content $mem -Raw).Trim() } else { '' }); foreach ($d in $known, (Join-Path $script:Root 'scanner'), 'C:\FpScanCopy', (Join-Path $env:USERPROFILE 'FpScanCopy'), (Join-Path $env:USERPROFILE 'Desktop\FpScanCopy'), (Join-Path $env:LOCALAPPDATA 'FpScanCopy'), 'C:\FpScanCopy-0.3') { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'fp-scan-copy.ini'))) { return $d } }; return '' }
-function IniGet($ini, $key) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match ('^\s*' + $key + '\s*=\s*(.*)$')) { return $Matches[1].Trim() } }; return $null }
+function ScanDir { Join-Path $script:Root 'scanner' }
 $Steps['scannercopier'] = @{
-  title = 'Point the scan copier at a folder on this PC'
-  help = "The scan copier (fp-scan-copy.exe, already on this PC) now writes its pictures and CSVs to a folder on this PC instead of the shared folder. Only its 'dest' setting changes (the old settings file is kept as a backup). Afterwards press RESTART in the scan copier window so it picks the new folder up."
+  title = 'Install the scan copier on this PC'
+  help = "Installs the scan copier (fp-scan-copy.exe) in the scanner folder inside the install folder and sets it up from scratch: it watches the scanner software's picture folder, copies each finished picture (.png, .tls) and the measurement CSVs to a local outbox folder, ignores everything that was already there (no backlog), and starts by itself at sign-in and restarts itself if it stops. It only ever copies; it never changes or deletes the scanner software's files. Replaces any older copier set up on this PC. No administrator rights."
   confirm = $true
-  fields = { @(@{ name = 'folder'; label = 'Folder that holds fp-scan-copy.ini'; value = (IniGuess) }) }
-  check = { $g = IniGuess; if (-not $g) { return $false }; (IniGet (Join-Path $g 'fp-scan-copy.ini') 'dest') -eq (OutboxDir) }
+  fields = { @(@{ name = 'source'; label = "Scanner software's picture folder"; value = 'C:\Users\Public\DOC\Samples' }, @{ name = 'mdb'; label = "Scanner software's database file"; value = 'C:\Users\Public\DOC\DOC.mdb' }, @{ name = 'start'; label = 'Export measurements from (date)'; value = (Get-Date).AddDays(-3).ToString('yyyy-MM-dd') }) }
+  check = { $ini = Join-Path (ScanDir) 'fp-scan-copy.ini'; (Test-Path (Join-Path (ScanDir) 'fp-scan-copy.exe')) -and (Test-Path $ini) -and ((Get-Content -LiteralPath $ini -Raw) -match [regex]::Escape('dest=' + (OutboxDir))) -and (Test-Path (Join-Path (ScanDir) 'state\baseline.txt')) -and (TaskExists 'FP Scan Copier - at sign-in') }
   run = { param($v)
-    $d = $v.folder.Trim(); $ini = Join-Path $d 'fp-scan-copy.ini'; if (-not (Test-Path -LiteralPath $ini)) { throw "fp-scan-copy.ini was not found in $d. Type the folder where the scan copier's settings file is." }
-    $out = OutboxDir; New-Item -ItemType Directory -Force $out | Out-Null
-    Copy-Item -LiteralPath $ini ($ini + '.bak-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force
-    $lines = @(Get-Content -LiteralPath $ini); $done = $false; $res = @()
-    foreach ($l in $lines) { if ($l -match '^\s*dest\s*=') { $res += ('dest=' + $out); $done = $true } elseif ($l -match '^\s*csv_dest\s*=') { $res += ('csv_dest=' + $out) } else { $res += $l } }
-    if (-not $done) { $res += ('dest=' + $out) }
-    Set-Content -LiteralPath $ini -Value $res -Encoding ASCII
-    New-Item -ItemType Directory -Force (Join-Path $script:Root 'config') | Out-Null; Set-Content -LiteralPath (Join-Path $script:Root 'config\scanner-ini.txt') -Value $d -Encoding ASCII
-    'Saved. The copier will write to ' + $out + '. Now press RESTART in the scan copier window (or close it and start it again).' }
+    $d = ScanDir; $exe = Join-Path $d 'fp-scan-copy.exe'; if (-not (Test-Path $exe)) { throw 'The scanner folder is not in the install folder yet. Do the first step again (from the newest download).' }
+    $src = $v.source.Trim().TrimEnd('\'); $mdb = $v.mdb.Trim(); $from = $v.start.Trim()
+    if (-not (Test-Path -LiteralPath $src)) { throw "The scanner software's picture folder was not found: $src. This PC is not the one the scanner software runs on, or the folder is somewhere else: type its real location." }
+    if (-not (Test-Path -LiteralPath $mdb)) { throw "The scanner software's database file was not found: $mdb. Type its real location." }
+    if ($from -notmatch '^\d{4}-\d{2}-\d{2}$') { throw 'Type the export date as year-month-day, for example 2026-12-09.' }
+    Get-Process -Name 'fp-scan-copy', 'fp-scan-copy-BACKGROUND-TEST' -ErrorAction SilentlyContinue | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch { } }   # never two copiers at once
+    $out = OutboxDir; $state = Join-Path $d 'state'; New-Item -ItemType Directory -Force $out, $state | Out-Null
+    $ini = @('; written by Setup: scan copier settings', ('source=' + $src), ('dest=' + $out), 'extensions=png,tls', 'stable_seconds=60', 'interval_seconds=60', ('mdb=' + $mdb), ('export_start=' + $from), 'export_interval_minutes=15', ('csv_dest=' + $out), ('state=' + $state))
+    Set-Content -LiteralPath (Join-Path $d 'fp-scan-copy.ini') -Value $ini -Encoding ASCII
+    $p = Start-Process -FilePath $exe -ArgumentList '--init' -WorkingDirectory $d -WindowStyle Hidden -Wait -PassThru
+    if (-not (Test-Path (Join-Path $state 'baseline.txt'))) { throw ('The copier could not set its starting point (exit code ' + $p.ExitCode + '). Look in ' + (Join-Path $state 'log.txt') + '.') }
+    RunScript (Join-Path $d 'Install-Autostart.ps1') @()
+    Start-ScheduledTask -TaskName 'FP Scan Copier - at sign-in'
+    'Scan copier installed and started. Files already in ' + $src + ' are ignored; new ones are copied to ' + $out + '. Its notes are in ' + $state + '.' }
 }
 $Steps['scannerupload'] = @{
   title = 'Start sending the scanner files to the cloud'

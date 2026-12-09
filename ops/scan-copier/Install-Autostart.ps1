@@ -16,7 +16,7 @@ $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Guard = Join-Path $Here 'FP-Scan-Copier-Guard.ps1'
 $T1 = 'FP Scan Copier - at sign-in'
 $T2 = 'FP Scan Copier - watchdog'
-$State = Join-Path $env:LOCALAPPDATA 'FpScanCopy'
+$State = Join-Path $env:LOCALAPPDATA 'FpScanCopy'; $iniF = Join-Path $Here 'fp-scan-copy.ini'; if (Test-Path -LiteralPath $iniF) { foreach ($ln in Get-Content -LiteralPath $iniF) { if ($ln -match '^\s*state\s*=\s*(.+?)\s*$') { $State = $Matches[1].Trim('"') } } }   # the notes folder named in the settings file, else the per-user default
 
 function Show-Status {
   foreach ($n in $T1, $T2) {
@@ -45,11 +45,16 @@ $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -Ru
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 $argBase = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Guard`""
 
+function Register-Mine($name, $trigger, $action) {
+  try { Register-ScheduledTask -TaskName $name -Trigger $trigger -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null }
+  catch { if ($_.Exception.Message -match 'denied') { throw "The scheduled task '$name' was made earlier with higher rights (by an older install run as administrator), so this window cannot replace it. Delete that task once in Task Scheduler (or in an administrator PowerShell: Unregister-ScheduledTask -TaskName '$name' -Confirm:`$false), then run this step again." }; throw }
+}
+
 # 1. At sign-in
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
 $logon.Delay = 'PT45S'
 $a1 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ($argBase + ' -AtLogon')
-Register-ScheduledTask -TaskName $T1 -Trigger $logon -Action $a1 -Principal $principal -Settings $settings -Force | Out-Null
+Register-Mine $T1 $logon $a1
 
 # 2. Watchdog: at sign-in too, then every 5 minutes for as long as the user stays signed in
 $wd = New-ScheduledTaskTrigger -AtLogOn -User $user
@@ -57,7 +62,7 @@ $rep = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-Time
 $wd.Repetition = $rep
 $wd.Delay = 'PT2M'
 $a2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argBase
-Register-ScheduledTask -TaskName $T2 -Trigger $wd -Action $a2 -Principal $principal -Settings $settings -Force | Out-Null
+Register-Mine $T2 $wd $a2
 
 Write-Output "Installed for $user, using $Guard."
 Show-Status
