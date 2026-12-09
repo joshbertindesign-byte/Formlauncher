@@ -19,6 +19,7 @@ $Kinds = [ordered]@{
   line    = @{ name = 'Line terminal  (shift sheet)';                          role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
   screen  = @{ name = 'Display screen  (Goal Tracker / Weekly Schedule)';      role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
   planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'shortcut') }
+  scanner = @{ name = 'Scanner PC  (sends scanner pictures to the cloud)';       role = 'scanner';  fn = @('scanner');         steps = @('folder', 'signin', 'verify', 'scannercopier', 'scannerupload') }
   hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
   host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher') }
   hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher', 'scannersync', 'shortcut') }
@@ -86,6 +87,7 @@ $Steps['verify'] = @{
   run = { param($v)
     if (-not (Test-Path (CfgPath))) { throw 'Do the sign-in step first.' }
     $c = ReadCfg; $tok = SignIn $c.email $c.password; $role = JwtRole $tok
+    if ($role -eq 'scanner') { $r = Get-Api '/rest/v1/scan_files?limit=1&select=name' $tok; return "Connected. Account type: $role. Scanner file list reachable: True" }
     $r = Get-Api '/rest/v1/documents?key=eq.config&select=key' $tok
     "Connected. Account type: $role. Plant settings readable: " + [bool]$r }
 }
@@ -164,6 +166,44 @@ $Steps['publisher'] = @{
   fields = { @() }
   check = { TaskExists 'FP Publisher' }
   run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); 'Publisher installed.' }
+}
+function OutboxDir { Join-Path $script:Root 'ScannerOutbox' }
+function IniGuess { $mem = Join-Path $script:Root 'config\scanner-ini.txt'; $known = $(if (Test-Path $mem) { (Get-Content $mem -Raw).Trim() } else { '' }); foreach ($d in $known, (Join-Path $script:Root 'scanner'), 'C:\FpScanCopy', (Join-Path $env:USERPROFILE 'FpScanCopy'), (Join-Path $env:USERPROFILE 'Desktop\FpScanCopy'), (Join-Path $env:LOCALAPPDATA 'FpScanCopy'), 'C:\FpScanCopy-0.3') { if (Test-Path (Join-Path $d 'fp-scan-copy.ini')) { return $d } }; return '' }
+function IniGet($ini, $key) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match ('^\s*' + $key + '\s*=\s*(.*)$')) { return $Matches[1].Trim() } }; return $null }
+$Steps['scannercopier'] = @{
+  title = 'Point the scan copier at a folder on this PC'
+  help = "The scan copier (fp-scan-copy.exe, already on this PC) now writes its pictures and CSVs to a folder on this PC instead of the shared folder. Only its 'dest' setting changes (the old settings file is kept as a backup). Afterwards press RESTART in the scan copier window so it picks the new folder up."
+  confirm = $true
+  fields = { @(@{ name = 'folder'; label = 'Folder that holds fp-scan-copy.ini'; value = (IniGuess) }) }
+  check = { $g = IniGuess; if (-not $g) { return $false }; (IniGet (Join-Path $g 'fp-scan-copy.ini') 'dest') -eq (OutboxDir) }
+  run = { param($v)
+    $d = $v.folder.Trim(); $ini = Join-Path $d 'fp-scan-copy.ini'; if (-not (Test-Path -LiteralPath $ini)) { throw "fp-scan-copy.ini was not found in $d. Type the folder where the scan copier's settings file is." }
+    $out = OutboxDir; New-Item -ItemType Directory -Force $out | Out-Null
+    Copy-Item -LiteralPath $ini ($ini + '.bak-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force
+    $lines = @(Get-Content -LiteralPath $ini); $done = $false; $res = @()
+    foreach ($l in $lines) { if ($l -match '^\s*dest\s*=') { $res += ('dest=' + $out); $done = $true } elseif ($l -match '^\s*csv_dest\s*=') { $res += ('csv_dest=' + $out) } else { $res += $l } }
+    if (-not $done) { $res += ('dest=' + $out) }
+    Set-Content -LiteralPath $ini -Value $res -Encoding ASCII
+    New-Item -ItemType Directory -Force (Join-Path $script:Root 'config') | Out-Null; Set-Content -LiteralPath (Join-Path $script:Root 'config\scanner-ini.txt') -Value $d -Encoding ASCII
+    'Saved. The copier will write to ' + $out + '. Now press RESTART in the scan copier window (or close it and start it again).' }
+}
+$Steps['scannerupload'] = @{
+  title = 'Start sending the scanner files to the cloud'
+  help = 'Installs the quiet background task that sends each finished picture and CSV from the local folder to the cloud (the raw .tls files stay here), and reports whether the copier is healthy. Starts at sign-in; no administrator rights.'
+  confirm = $true
+  fields = { @() }
+  check = { TaskExists 'FP Scanner Upload' }
+  run = { param($v)
+    $tools = Join-Path $script:Root 'tools'; $f = Join-Path $tools 'Upload-Scanner.ps1'; if (-not (Test-Path $f)) { throw 'tools\Upload-Scanner.ps1 was not found. Do the first step again.' }
+    New-Item -ItemType Directory -Force (OutboxDir) | Out-Null
+    $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Source "' + (OutboxDir) + '" -Loop -Seconds 30'
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
+    $t1 = New-ScheduledTaskTrigger -AtLogOn -User "$($env:USERDOMAIN)\$($env:USERNAME)"
+    $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $prin = New-ScheduledTaskPrincipal -UserId "$($env:USERDOMAIN)\$($env:USERNAME)" -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName 'FP Scanner Upload' -Action $action -Trigger @($t1, $t2) -Settings $set -Principal $prin -Force | Out-Null
+    Start-ScheduledTask -TaskName 'FP Scanner Upload'; 'Uploader installed and started. Log: ' + (Join-Path $script:Root 'config\upload-scanner-log.txt') }
 }
 $Steps['scannersync'] = @{
   title = 'Copy the scanner pictures here (for ScanQC)'

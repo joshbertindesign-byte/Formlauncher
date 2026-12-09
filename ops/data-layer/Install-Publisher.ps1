@@ -14,7 +14,7 @@ if (-not (Test-Path $cfg)) {   # this PC's sign-in for the HOST account: ask for
   & (Join-Path $tools 'Set-DeviceConfig.ps1')
   if (-not (Test-Path $cfg)) { throw 'No sign-in file was saved, so the publisher was not installed.' }
 }& icacls $cfg /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
-if (-not $Scanner) { $cand = Join-Path (Split-Path -Parent $From) 'terminal-data\Scanner'; if (Test-Path $cand) { $Scanner = $cand } }
+# the scanner PC sends its own files to the cloud now (Upload-Scanner.ps1); pass -Scanner only if this host should still upload a scanner folder
 $plantFile = Join-Path $To 'feed\plant.json'
 $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 10' + $(if (Test-Path $plantFile) { ' -Plant "' + $plantFile + '"' } else { '' }) + $(if ($Scanner) { ' -Scanner "' + $Scanner + '"' } else { '' })
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg

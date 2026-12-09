@@ -21,11 +21,11 @@ create trigger scan_files_bump before update on public.scan_files for each row e
 
 alter table public.scan_files enable row level security;
 drop policy if exists scan_files_read on public.scan_files;
-create policy scan_files_read on public.scan_files for select to authenticated using (public.fp_role() in ('host', 'admin'));
+create policy scan_files_read on public.scan_files for select to authenticated using (public.fp_role() in ('host', 'admin', 'scanner'));
 drop policy if exists scan_files_insert on public.scan_files;
-create policy scan_files_insert on public.scan_files for insert to authenticated with check (public.fp_role() in ('host', 'admin'));
+create policy scan_files_insert on public.scan_files for insert to authenticated with check (public.fp_role() in ('host', 'admin', 'scanner'));
 drop policy if exists scan_files_update on public.scan_files;
-create policy scan_files_update on public.scan_files for update to authenticated using (public.fp_role() in ('host', 'admin')) with check (public.fp_role() in ('host', 'admin'));
+create policy scan_files_update on public.scan_files for update to authenticated using (public.fp_role() in ('host', 'admin', 'scanner')) with check (public.fp_role() in ('host', 'admin', 'scanner'));
 
 revoke all on public.scan_files from anon;
 grant select, insert, update on public.scan_files to authenticated;
@@ -33,8 +33,8 @@ grant usage, select on sequence public.scan_files_seq to authenticated;
 
 -- the bucket: host/admin may add, replace and read files in it; nobody else
 drop policy if exists scanner_read on storage.objects;
-create policy scanner_read on storage.objects for select to authenticated using (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin'));
+create policy scanner_read on storage.objects for select to authenticated using (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin', 'scanner'));
 drop policy if exists scanner_insert on storage.objects;
-create policy scanner_insert on storage.objects for insert to authenticated with check (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin'));
+create policy scanner_insert on storage.objects for insert to authenticated with check (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin', 'scanner'));
 drop policy if exists scanner_update on storage.objects;
-create policy scanner_update on storage.objects for update to authenticated using (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin')) with check (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin'));
+create policy scanner_update on storage.objects for update to authenticated using (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin', 'scanner')) with check (bucket_id = 'scanner' and public.fp_role() in ('host', 'admin', 'scanner'));
