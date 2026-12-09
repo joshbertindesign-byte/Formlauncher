@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ScanQC</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/*__CSS__*/
+</style>
+<script src="../config/device-config.js"></script><script src="fp-data.js"></script></head><body>
+<div id="top">
+ <b class="brand">ScanQC</b>
+ <nav id="tabs"><button id="t-trends">Trends</button><button id="t-report">Scan report</button><button id="t-avg">Average overlay</button><button id="t-drift">Drift watch</button></nav>
+ <span id="partwrap"><label>Part <select id="part"></select></label></span>
+ <span class="sp"></span>
+ <span id="status" class="dim">Starting&hellip;</span>
+ <span id="srcname" class="dim"></span>
+ <button id="btn-reconnect" style="display:none" type="button"></button>
+ <button id="btn-connect" type="button">Choose folder</button>
+ <button id="btn-refresh" type="button">Refresh</button>
+ <label title="Look for new scans every 2 minutes"><input type="checkbox" id="auto" checked> live</label>
+ <div id="prog"></div>
+</div>
+<div id="phead"></div>
+<div id="splash"><div class="spbox"><h1>ScanQC</h1><p>Reads the scanner&rsquo;s data folder and shows trends, scan reports, the average overlay of every scan, and a plain-language drift watch.</p>
+ <p>Click below and choose the <b>Scanner</b> folder (inside <code>terminal-data</code>). The page only reads it; nothing is written there.</p>
+ <button id="splash-connect" type="button">Choose the Scanner folder</button><p id="splash-msg" class="dim"></p><p class="dim">Works in Microsoft Edge or Google Chrome.</p></div></div>
+<div id="main" style="display:none">
+
+<section class="view" id="v-trends">
+ <div class="tb">
+  <span id="tr-dimwrap" style="position:relative"><button id="tr-dimbtn" type="button">Dimensions &#9662;</button><div id="tr-pop"></div></span>
+  <span class="grp" id="tr-xm"><button data-v="time" class="on">Time</button><button data-v="order">Scan order</button></span>
+  <span class="grp" id="tr-rg"><button data-v="all" class="on">All</button><button data-v="3d">3 days</button><button data-v="1d">24 h</button><button data-v="last">Last day</button></span>
+  <label>Smooth <select id="tr-ma"><option value="0">off</option><option value="5">5 scans</option><option value="10" selected>10 scans</option><option value="25">25 scans</option></select></label>
+  <label>Line <select id="tr-line"></select></label>
+  <label>Comment has <input type="text" id="tr-flt" placeholder="e.g. 9AM"></label>
+  <label id="tr-olab"><input type="checkbox" id="tr-so" checked> Ours</label>
+  <label><input type="checkbox" id="tr-ss" checked> Scanner</label>
+  <span class="sp"></span><button id="tr-print" type="button">Print</button>
+ </div>
+ <div id="tr-panels"></div>
+ <div class="foot"><span><span class="sw" style="background:#333;border-radius:5px"></span>scanner (red = out of limit)</span><span id="tr-oleg"><span class="sw" style="border:2px solid #1f6fbf;transform:rotate(45deg)"></span>ours (independent, from the scan picture)</span><span><span class="sw" style="background:#d6efdc;border:1px solid #6aa57d"></span>limits</span><span id="tr-foot" class="dim"></span></div>
+</section>
+
+<section class="view" id="v-report">
+ <div class="tb">
+  <label>Scan <select id="rp-scan" style="max-width:340px"></select></label>
+  <button id="rp-prev" type="button">&lsaquo; Older</button><button id="rp-next" type="button">Newer &rsaquo;</button>
+  <span id="rp-ctl" class="tbgrp"><b>View:</b>
+   <label><input type="radio" name="rp-v" value="ov" checked> Drawing over scan</label>
+   <label><input type="radio" name="rp-v" value="df"> Difference only</label>
+   <label>Drawing opacity <input type="range" id="rp-op" min="0" max="100" value="45" style="width:90px;vertical-align:middle"></label>
+   <button id="rp-zin" type="button">+</button><button id="rp-zout" type="button">&minus;</button><button id="rp-zr" type="button">Reset</button></span>
+  <span class="sp"></span><button id="rp-print" type="button">Print report</button>
+ </div>
+ <div id="rp-body" class="rpgrid">
+  <div class="rpl">
+   <h1><span>PROFILE CONFORMANCE REPORT &nbsp;<b id="rp-title"></b></span><small id="rp-sub"></small></h1>
+   <div class="hdr"><div class="l" id="rp-hdr"></div><div id="rp-verdict"></div></div>
+   <div id="rp-map-wrap" class="mapbox"><canvas id="rp-map"></canvas><div id="rp-wait" class="wait">Loading the scan picture&hellip;</div></div>
+   <div class="leg" id="rp-leg"></div>
+   <div class="stats" id="rp-stats"></div>
+  </div>
+  <div class="rpr">
+   <table id="rp-t"><thead><tr><th>Item</th><th class="n">Sheet limits</th><th>Position <span class="dim thin">(grey = last 60 scans; &#9670; ours; &#9675; scanner)</span></th><th class="n">Ours</th><th class="n">Scanner</th><th class="n">Diff</th><th>Ours</th><th>Scanner</th></tr></thead><tbody id="rp-tb"></tbody></table>
+   <div class="note" id="rp-foot"></div>
+  </div>
+ </div>
+</section>
+
+<section class="view" id="v-avg">
+ <div class="tb">
+  <label>Scans <select id="av-n"><option value="all">all</option><option value="25">last 25</option><option value="50">last 50</option><option value="100">last 100</option></select></label>
+  <label>Period <select id="av-days"><option value="all">all</option><option value="3d">last 3 days</option><option value="1d">last 24 h</option></select></label>
+  <label>Line <select id="av-line"></select></label>
+  <span class="tbgrp"><b>View:</b>
+   <label><input type="radio" name="av-v" value="avg" checked> Average</label>
+   <label><input type="radio" name="av-v" value="diff"> Average vs drawing</label>
+   <label><input type="radio" name="av-v" value="spread"> Where scans disagree</label>
+   <label>Drawing opacity <input type="range" id="av-op" min="0" max="100" value="40" style="width:90px;vertical-align:middle"></label>
+   <button id="av-zin" type="button">+</button><button id="av-zout" type="button">&minus;</button><button id="av-zr" type="button">Reset</button></span>
+  <span class="sp"></span><button id="av-print" type="button">Print</button>
+ </div>
+ <div id="av-none" class="msg" style="display:none"></div>
+ <div id="av-body" class="avgrid">
+  <div class="avl"><div class="mapbox"><canvas id="av-map"></canvas></div><div class="leg" id="av-leg"></div></div>
+  <div class="avr" id="av-stats"></div>
+ </div>
+</section>
+
+<section class="view" id="v-drift">
+ <div class="tb">
+  <label><input type="checkbox" id="dr-only"> Only the selected part</label>
+  <button id="dr-notes" type="button"></button>
+  <span class="sp"></span><button id="dr-print" type="button">Print</button>
+ </div>
+ <div id="dr-sum"></div>
+ <div id="dr-body"></div>
+</section>
+</div>
+<div id="tip"></div>
+<script>
+/*__JS__*/
+</script></body></html>

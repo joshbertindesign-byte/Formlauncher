@@ -1,0 +1,194 @@
+/* ---------- data layer: folder source, CSV, cache, model, background analysis ---------- */
+var ENGINE_VER = 1;
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var msOf = function (ts) { return Date.parse(ts + 'Z'); };         // timestamps are plant-local; treat as a plain clock
+var nowClock = function () { return Date.now() - new Date().getTimezoneOffset() * 60000; };
+function fmt(x, d) { return (x == null || isNaN(x)) ? '-' : x.toFixed(d == null ? 3 : d); }
+function sgn(x, d) { return (x >= 0 ? '+' : '') + x.toFixed(d == null ? 3 : d); }
+function mean(a) { var s = 0, i; for (i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : NaN; }
+function sdev(a) { if (a.length < 2) return 0; var m = mean(a), s = 0, i; for (i = 0; i < a.length; i++) s += (a[i] - m) * (a[i] - m); return Math.sqrt(s / (a.length - 1)); }
+function natTools(a, b) { var na = parseFloat((a.match(/\d+/) || [0])[0]), nb = parseFloat((b.match(/\d+/) || [0])[0]); return a.replace(/\d.*/, '') === b.replace(/\d.*/, '') ? na - nb : (a < b ? -1 : 1); }
+function lineOf(c) { var m = /(?:^|[^A-Za-z0-9])L\s?([1-9])\s?([A-Da-d])?(?![A-Za-z0-9])/.exec(c || ''); return m ? ('L' + m[1] + (m[2] || '')).toUpperCase() : ''; }
+function ago(ms) { var m = Math.round(ms / 60000); if (m < 1) return 'just now'; if (m < 90) return m + ' min ago'; var h = m / 60; if (h < 36) return Math.round(h) + ' h ago'; return Math.round(h / 24) + ' days ago'; }
+function dur(h) { if (h < 1) return Math.round(h * 60) + ' min'; if (h < 48) return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' h'; return Math.round(h / 24) + ' days'; }
+function niceTs(ts) { return ts.slice(5, 10).replace('-', '/') + ' ' + ts.slice(11, 16); }
+
+// ---- tiny CSV reader (quote aware)
+function parseCSV(t) {
+  var rows = [], row = [], f = '', q = false, i = 0, n = t.length, c;
+  for (; i < n; i++) {
+    c = t.charCodeAt(i);
+    if (q) { if (c === 34) { if (t.charCodeAt(i + 1) === 34) { f += '"'; i++; } else q = false; } else f += t.charAt(i); }
+    else if (c === 34) q = true;
+    else if (c === 44) { row.push(f); f = ''; }
+    else if (c === 10) { row.push(f); rows.push(row); row = []; f = ''; }
+    else if (c !== 13) f += t.charAt(i);
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+
+// ---- local cache (IndexedDB); everything still works without it
+var idbP = new Promise(function (res) {
+  try {
+    var r = indexedDB.open('scanqc', 1);
+    r.onupgradeneeded = function () { ['kv', 'csv', 'an'].forEach(function (s) { r.result.createObjectStore(s); }); };
+    r.onsuccess = function () { res(r.result); }; r.onerror = function () { res(null); };
+  } catch (e) { res(null); }
+});
+function idb(store, mode, fn) {
+  return idbP.then(function (db) {
+    if (!db) return null;
+    return new Promise(function (res) { var tx = db.transaction(store, mode), out = fn(tx.objectStore(store)); tx.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); }; tx.onerror = function () { res(null); }; });
+  });
+}
+var kvGet = function (k) { return idb('kv', 'readonly', function (s) { return s.get(k); }); };
+var kvPut = function (k, v) { return idb('kv', 'readwrite', function (s) { s.put(v, k); }); };
+
+// ---- sources: a folder on this PC (File System Access) or, for testing, a web path
+function DirSource(handle) {
+  var map = {};
+  return {
+    name: handle.name,
+    list: function () { return (async function () { var names = []; map = {}; for await (var e of handle.entries()) { if (e[1].kind === 'file') { names.push(e[0]); map[e[0]] = e[1]; } } return names; })(); },
+    read: function (n) { return map[n].getFile().then(function (f) { return f.arrayBuffer(); }); },
+    text: function (n) { return map[n].getFile().then(function (f) { return f.text(); }); }
+  };
+}
+function HttpSource(base) {
+  return {
+    name: base,
+    list: function () { return fetch(base).then(function (r) { return r.text(); }).then(function (t) { var o = [], re = /href="([^"]+)"/g, m; while ((m = re.exec(t))) { var n = decodeURIComponent(m[1]); if (n.slice(-1) !== '/') o.push(n); } return o; }); },
+    read: function (n) { return fetch(base + encodeURIComponent(n)).then(function (r) { return r.arrayBuffer(); }); },
+    text: function (n) { return fetch(base + encodeURIComponent(n)).then(function (r) { return r.text(); }); }
+  };
+}
+async function resolveDir(h) { // accept the Scanner folder itself, or its parent
+  var hasCsv = false, sub = null;
+  for await (var e of h.entries()) { if (e[1].kind === 'file' && /^(samples|scans)-.*\.csv$/i.test(e[0])) { hasCsv = true; break; } if (e[1].kind === 'directory' && /^scanner$/i.test(e[0])) sub = e[1]; }
+  return hasCsv ? h : (sub || h);
+}
+
+// ---- model
+var SRC = null, DB = { scans: {}, vals: {}, parts: {}, nScans: 0, nSamples: 0, version: 0 };
+var AN = {};            // image file -> analysis record (V819 so far)
+var CSVSEEN = {};       // csv name -> cached rows
+var QUEUE = { running: false, total: 0, done: 0, failed: 0, cur: '' };
+var warm = {};   // last good orientation per part
+
+async function syncFolder(opts) {
+  opts = opts || {};
+  setStatus('Reading folder…');
+  var names = await SRC.list(), csvs = names.filter(function (n) { return /^(samples|scans)-.*\.csv$/i.test(n); }).sort();
+  var imgs = {}; names.forEach(function (n) { if (/\.png$/i.test(n)) imgs[n] = 1; });
+  DB.images = imgs;
+  var cached = await idb('csv', 'readonly', function (s) { return s.getAll(); }) || [];
+  var cachedKeys = await idb('csv', 'readonly', function (s) { return s.getAllKeys(); }) || [];
+  if (!Object.keys(CSVSEEN).length) cached.forEach(function (r, i) { CSVSEEN[cachedKeys[i]] = r; });
+  var fresh = 0, newest = csvs.slice(-4), todo = csvs.filter(function (n) { return !CSVSEEN[n] || newest.indexOf(n) >= 0 && opts.again; });
+  for (var i = 0; i < todo.length; i++) {
+    var n = todo[i], t;
+    try { t = await SRC.text(n); } catch (e) { continue; }
+    var rows = parseCSV(t).slice(1), kind = /^samples/i.test(n) ? 's' : 'c', out = [];
+    rows.forEach(function (r) { if (kind === 's') { if (r.length >= 12) out.push([r[1], r[2], r[4], r[5], r[6], r[7], r[9], r[10], r[11]]); } else if (r.length >= 8) out.push([r[0], r[1], r[3], r[6], r[7]]); });
+    CSVSEEN[n] = { kind: kind, rows: out }; fresh++;
+    (function (nn, rec) { idb('csv', 'readwrite', function (st) { st.put(rec, nn); }); })(n, CSVSEEN[n]);
+    if (i % 25 === 0) { setStatus('Reading data files ' + (i + 1) + ' of ' + todo.length + '…'); await tick(); }
+  }
+  // drop cache entries for files that no longer exist
+  Object.keys(CSVSEEN).forEach(function (n) { if (csvs.indexOf(n) < 0) delete CSVSEEN[n]; });
+  var changed = rebuild(csvs);
+  if (!changed && !fresh && !opts.force) return false;
+  return true;
+}
+function rebuild(csvs) {
+  var scans = {}, vals = {}, lims = {}, nS = 0;
+  csvs.forEach(function (n) {
+    var c = CSVSEEN[n]; if (!c) return;
+    if (c.kind === 'c') c.rows.forEach(function (r) { scans[r[0]] = { id: r[0], part: r[1], ts: r[2], c: r[3] || '', image: r[4] || '', line: lineOf(r[3]) }; });
+    else c.rows.forEach(function (r) {
+      var o = vals[r[0]] || (vals[r[0]] = {});
+      var a = r[4] === '' ? null : +r[4];
+      o[r[2]] = { v: a, lo: r[6] === '' ? null : +r[6], hi: r[7] === '' ? null : +r[7], nom: r[5] === '' ? null : +r[5], pf: r[8] };
+      nS++;
+    });
+  });
+  var parts = {};
+  Object.keys(scans).forEach(function (id) {
+    var s = scans[id], v = vals[id]; if (!v) return;
+    var P = parts[s.part] || (parts[s.part] = { name: s.part, ids: [], cnt: {}, lim: {} });
+    P.ids.push(id);
+    Object.keys(v).forEach(function (t) { if (/^Overlay/i.test(t)) return; P.cnt[t] = (P.cnt[t] || 0) + 1; var d = v[t]; if (d.lo != null && d.hi != null && (!P.lim[t] || s.ts >= P.lim[t].ts)) P.lim[t] = { lo: d.lo, hi: d.hi, nom: d.nom, ts: s.ts }; });
+  });
+  Object.keys(parts).forEach(function (p) {
+    var P = parts[p]; P.ids.sort(function (a, b) { return scans[a].ts < scans[b].ts ? -1 : scans[a].ts > scans[b].ts ? 1 : 0; });
+    P.n = P.ids.length;
+    P.tools = Object.keys(P.cnt).filter(function (t) { return P.cnt[t] >= P.n * .5 && P.lim[t]; }).sort(natTools);
+    P.last = scans[P.ids[P.n - 1]].ts;
+  });
+  var key = Object.keys(scans).length + '|' + nS + '|' + Object.keys(parts).map(function (p) { return p + parts[p].last; }).join(',');
+  var changed = key !== DB.key;
+  DB.scans = scans; DB.vals = vals; DB.parts = parts; DB.nScans = Object.keys(scans).length; DB.nSamples = nS; DB.key = key; if (changed) { DB.version++; rowCache = {}; }
+  return changed;
+}
+var rowCache = {};
+// rows of a part, oldest first, with scanner values by tool and (when analysed) our own
+function partRows(p) {
+  if (rowCache[p]) return rowCache[p];
+  var P = DB.parts[p], out = [];
+  if (!P) return [];
+  P.ids.forEach(function (id) {
+    var s = DB.scans[id], v = DB.vals[id], r = { id: id, ts: s.ts, t: msOf(s.ts), c: s.c, line: s.line, v: P.tools.map(function (t) { return v[t] ? v[t].v : null; }), o: null, an: null };
+    var an = s.image && AN[s.image];
+    if (an && an.ok && PARTS[p]) { r.an = an; if (PARTS[p].dims === 'v819' && an.F) r.o = QC.dimsV819(an.F, an.W); else if (PARTS[p].dimDefs && an.D) r.o = an.D; }
+    out.push(r);
+  });
+  return rowCache[p] = out;
+}
+
+// ---- background analysis of scan pictures (parts that have a drawing outline)
+function decodeGray(buf) {
+  return createImageBitmap(new Blob([buf], { type: 'image/png' })).then(function (bmp) {
+    var w = bmp.width, h = bmp.height, cv = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    var g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    var d = g.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h), i;
+    for (i = 0; i < gray.length; i++) gray[i] = d[i * 4];
+    return { w: w, h: h, g: gray };
+  });
+}
+var tick = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+async function analyzeOne(part, image, store) {
+  var buf = await SRC.read(image), im = await decodeGray(buf);
+  var o = QC.analyze(PARTS[part], im.g, im.w, im.h, warm[part]);
+  if (!o.rec) { var bad = { ok: false, why: o.why || 'no part found', ver: ENGINE_VER }; if (store) { AN[image] = bad; idb('an', 'readwrite', function (st) { st.put(bad, image); }); } return { rec: bad }; }
+  if (o.rec.ok) warm[part] = o.rec.th;
+  o.rec.ver = ENGINE_VER;
+  if (store) { AN[image] = o.rec; idb('an', 'readwrite', function (s) { s.put(o.rec, image); }); }
+  return o;
+}
+async function loadAnalysisCache() {
+  var recs = await idb('an', 'readonly', function (s) { return s.getAll(); }) || [], keys = await idb('an', 'readonly', function (s) { return s.getAllKeys(); }) || [];
+  recs.forEach(function (r, i) { if (r && r.ver === ENGINE_VER) AN[keys[i]] = r; });
+}
+function pending() {
+  var list = [];
+  Object.keys(PARTS).forEach(function (p) {
+    var P = DB.parts[p]; if (!P) return;
+    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && DB.images && DB.images[s.image] && (!AN[s.image] || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
+  });
+  return list;
+}
+async function runQueue() {
+  if (QUEUE.running) return;
+  var list = pending(); if (!list.length) { QUEUE.total = QUEUE.done = 0; updateStatus(); return; }
+  QUEUE.running = true; QUEUE.total = list.length; QUEUE.done = 0; QUEUE.failed = 0;
+  for (var i = 0; i < list.length; i++) {
+    QUEUE.cur = list[i][1];
+    try { var o = await analyzeOne(list[i][0], list[i][1], true); if (!o.rec.ok) QUEUE.failed++; } catch (e) { QUEUE.failed++; AN[list[i][1]] = { ok: false, why: String(e), ver: ENGINE_VER }; }
+    QUEUE.done = i + 1;
+    if (i % 3 === 0) { updateStatus(); await tick(); }
+    if (i % 12 === 11 || i === list.length - 1) { rowCache = {}; DB.version++; refreshActive(); }
+  }
+  QUEUE.running = false; updateStatus(); refreshActive();
+}

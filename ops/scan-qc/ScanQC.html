@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ScanQC</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:12px/1.3 Arial,Helvetica,sans-serif;color:#111;background:#fff;display:flex;flex-direction:column;overflow:hidden}
+button,select,input[type=text]{font:12px Arial;padding:2px 6px}
+button{cursor:pointer;border:1px solid #888;background:#f4f4f4;border-radius:2px}
+button:hover{background:#e8e8e8}
+.dim{color:#666}.thin{font-weight:normal;text-transform:none}.bad{color:#a40000}.ok{color:#0b5a28}.mid{color:#8a5a00}
+.sp{flex:1}
+#top{position:relative;display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;background:#1f2933;color:#fff;flex:0 0 34px}
+#top .brand{font-size:15px;margin-right:4px}
+#top label{display:flex;gap:4px;align-items:center;white-space:nowrap}
+#top .dim{color:#b9c4d0}
+#tabs{display:flex;gap:2px}
+#tabs button{background:transparent;color:#d6dde5;border:0;border-bottom:3px solid transparent;border-radius:0;padding:7px 11px;font-size:13px}
+#tabs button.on{color:#fff;border-bottom-color:#4da3ff;font-weight:bold}
+#tabs button:hover{background:#2c3a47}
+#top button#btn-connect,#top button#btn-refresh,#top button#btn-reconnect{background:#33414f;color:#fff;border-color:#55667a}
+#prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:#4da3ff;transition:width .3s}
+#phead{display:none}
+#splash{flex:1;display:flex;align-items:center;justify-content:center;background:#f3f5f7}
+.spbox{max-width:520px;background:#fff;border:1px solid #ccd;padding:20px 28px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+.spbox h1{margin:0 0 8px;font-size:22px}.spbox button{font-size:14px;padding:8px 16px;background:#1f6fbf;color:#fff;border-color:#175a9c}
+#main{flex:1;min-height:0;display:flex;flex-direction:column}
+.view{display:none;flex:1;min-height:0;flex-direction:column}
+.view.on{display:flex}
+.tb{display:flex;gap:8px;align-items:center;padding:3px 8px;border-bottom:1px solid #aaa;flex-wrap:wrap;min-height:30px;flex:0 0 auto;background:#f6f7f8}
+.tb label,.tbgrp{display:flex;gap:3px;align-items:center;white-space:nowrap}
+.tbgrp{gap:8px;padding-left:8px;border-left:1px solid #ccc}
+.grp{display:flex;gap:2px}.grp button.on{background:#222;color:#fff;border-color:#222}
+.msg{padding:30px;font-size:14px;color:#555}
+.foot{padding:2px 8px;font-size:10.5px;color:#444;border-top:1px solid #aaa;display:flex;gap:14px;flex-wrap:wrap;align-items:center;flex:0 0 auto}
+.sw{display:inline-block;width:10px;height:10px;vertical-align:middle;margin-right:2px}
+#tip{position:fixed;display:none;pointer-events:none;background:#fffff0;border:1px solid #333;padding:4px 7px;font-size:11px;z-index:30;max-width:300px;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+
+/* trends */
+#tr-pop{display:none;position:absolute;top:24px;left:0;z-index:20;background:#fff;border:1px solid #333;box-shadow:0 3px 10px rgba(0,0,0,.3);padding:6px;width:420px;max-height:60vh;overflow:auto}
+#tr-pop .cols{columns:3;column-gap:8px}#tr-pop label{display:block;white-space:nowrap}
+#tr-panels{flex:1;min-height:0;display:flex;flex-direction:column}
+.panel{flex:1;min-height:60px;display:flex;border-bottom:1px solid #ccc;position:relative}
+.lab{width:250px;padding:3px 8px;border-right:1px solid #ccc;font-size:11px;overflow:hidden;flex:0 0 250px}
+.lab .nm{font-size:13px;font-weight:bold}.lab .cpk{font-weight:bold}
+.cv{flex:1;position:relative;min-width:0;cursor:pointer}.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+
+/* report */
+.rpgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:12px;padding:6px 10px;overflow:auto;align-content:start}
+.rpl h1{font-size:15px;margin:0;display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #111;padding-bottom:2px}
+.rpl h1 small{font-size:10px;font-weight:normal;color:#444}
+.hdr{display:flex;gap:10px;margin:4px 0;align-items:flex-start}.hdr .l{flex:1;line-height:1.45;font-size:11px}
+.verdict{border:2px solid;padding:3px 10px;font-weight:bold;font-size:13px;display:inline-block}
+.verdict.fail{color:#a40000;border-color:#a40000;background:#fdeaea}.verdict.pass{color:#0b5a28;border-color:#0b5a28;background:#e7f5ec}
+.note{font-size:10px;color:#555;margin-top:4px}
+.mapbox{position:relative;border:1px solid #111;display:block}
+.mapbox canvas{display:block;width:100%;aspect-ratio:2.45/1;max-height:calc(100vh - 215px);cursor:grab;background:#fff}
+.printimg{display:none}
+.wait{position:absolute;left:0;right:0;top:45%;text-align:center;color:#555;pointer-events:none}
+.leg{font-size:10.5px;margin:3px 0;color:#222}
+.stats{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;margin:2px 0}
+#rp-t{border-collapse:collapse;width:100%}
+#rp-t th{font-size:9px;text-align:left;border-bottom:2px solid #111;padding:2px 4px;text-transform:uppercase;color:#222}
+#rp-t td{padding:3px 4px;border-bottom:1px solid #ddd;white-space:nowrap;vertical-align:middle;font-size:11px}
+#rp-t td.n,#rp-t th.n{text-align:right}
+.pass{color:#0b5a28;font-weight:bold}.fail{color:#a40000;font-weight:bold}
+#rp-t tr.f td{background:#fdf2f2}
+
+/* average overlay */
+.avgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,3fr) minmax(220px,1fr);gap:12px;padding:8px 10px;overflow:auto;align-content:start}
+.avr{display:flex;flex-direction:column;gap:8px}
+.card{border:1px solid #bbb;padding:6px 8px;font-size:11.5px}.card h2{font-size:11px;margin:0 0 3px;text-transform:uppercase;letter-spacing:.03em;color:#333}
+.big{font-size:24px;font-weight:bold}
+
+/* drift watch */
+#dr-sum{padding:5px 10px;font-size:13px;border-bottom:1px solid #ddd;flex:0 0 auto}
+#dr-body{flex:1;min-height:0;overflow:auto;padding:4px 10px 10px}
+.dsec{font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:.04em;margin:8px 0 4px;padding-bottom:2px;border-bottom:2px solid}
+.dsec.s2{color:#a40000;border-color:#a40000}.dsec.s1{color:#8a5a00;border-color:#d9a23b}.dsec.s0{color:#456;border-color:#9ab}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:6px}
+.dcard{border:1px solid #ccc;border-left:5px solid #999;padding:4px 8px;background:#fff;break-inside:avoid}
+.dcard.c2{border-left-color:#c00000;background:#fff7f7}.dcard.c1{border-left-color:#e0a020;background:#fffaf0}.dcard.c0{border-left-color:#7a9ab5}
+.dh{font-size:12px;margin-bottom:2px}
+.drow{display:flex;gap:8px;align-items:flex-start}
+.spark{flex:0 0 150px;width:150px;height:54px;border:1px solid #ddd;background:#fff}
+.dcard ul{margin:0;padding-left:15px;font-size:11.5px;line-height:1.35}.dcard li{margin-bottom:2px}.dcard li.s2{font-weight:bold}
+.dok{margin:14px 0;padding:12px;border:1px solid #6aa57d;background:#e7f5ec;font-size:13px}
+.dsteady{margin-top:10px;font-size:11.5px;color:#444}
+
+@media (max-width:1200px){.rpgrid,.avgrid{grid-template-columns:1fr}}
+@media print{
+ @page{margin:8mm}
+ html,body{height:auto;overflow:visible;display:block}
+ #top,.tb,#splash,#tip,#prog{display:none!important}
+ #phead{display:block;font-size:11px;font-weight:bold;border-bottom:1px solid #000;margin-bottom:4px}
+ #main{display:block!important;height:auto}
+ .view{display:none!important}.view.on{display:block!important}
+ #tr-panels{display:flex;height:6.4in}
+ .rpgrid,.avgrid{display:block;overflow:visible}
+ .rpr{margin-top:6px}
+ .mapbox canvas{display:none}
+ .printimg{display:block;width:100%}
+ #dr-body{overflow:visible}
+ .dgrid{grid-template-columns:repeat(2,1fr)}
+ .foot{border-top:1px solid #999}
+}
+
+</style>
+<script src="../config/device-config.js"></script><script src="fp-data.js"></script></head><body>
+<div id="top">
+ <b class="brand">ScanQC</b>
+ <nav id="tabs"><button id="t-trends">Trends</button><button id="t-report">Scan report</button><button id="t-avg">Average overlay</button><button id="t-drift">Drift watch</button></nav>
+ <span id="partwrap"><label>Part <select id="part"></select></label></span>
+ <span class="sp"></span>
+ <span id="status" class="dim">Starting&hellip;</span>
+ <span id="srcname" class="dim"></span>
+ <button id="btn-reconnect" style="display:none" type="button"></button>
+ <button id="btn-connect" type="button">Choose folder</button>
+ <button id="btn-refresh" type="button">Refresh</button>
+ <label title="Look for new scans every 2 minutes"><input type="checkbox" id="auto" checked> live</label>
+ <div id="prog"></div>
+</div>
+<div id="phead"></div>
+<div id="splash"><div class="spbox"><h1>ScanQC</h1><p>Reads the scanner&rsquo;s data folder and shows trends, scan reports, the average overlay of every scan, and a plain-language drift watch.</p>
+ <p>Click below and choose the <b>Scanner</b> folder (inside <code>terminal-data</code>). The page only reads it; nothing is written there.</p>
+ <button id="splash-connect" type="button">Choose the Scanner folder</button><p id="splash-msg" class="dim"></p><p class="dim">Works in Microsoft Edge or Google Chrome.</p></div></div>
+<div id="main" style="display:none">
+
+<section class="view" id="v-trends">
+ <div class="tb">
+  <span id="tr-dimwrap" style="position:relative"><button id="tr-dimbtn" type="button">Dimensions &#9662;</button><div id="tr-pop"></div></span>
+  <span class="grp" id="tr-xm"><button data-v="time" class="on">Time</button><button data-v="order">Scan order</button></span>
+  <span class="grp" id="tr-rg"><button data-v="all" class="on">All</button><button data-v="3d">3 days</button><button data-v="1d">24 h</button><button data-v="last">Last day</button></span>
+  <label>Smooth <select id="tr-ma"><option value="0">off</option><option value="5">5 scans</option><option value="10" selected>10 scans</option><option value="25">25 scans</option></select></label>
+  <label>Line <select id="tr-line"></select></label>
+  <label>Comment has <input type="text" id="tr-flt" placeholder="e.g. 9AM"></label>
+  <label id="tr-olab"><input type="checkbox" id="tr-so" checked> Ours</label>
+  <label><input type="checkbox" id="tr-ss" checked> Scanner</label>
+  <span class="sp"></span><button id="tr-print" type="button">Print</button>
+ </div>
+ <div id="tr-panels"></div>
+ <div class="foot"><span><span class="sw" style="background:#333;border-radius:5px"></span>scanner (red = out of limit)</span><span id="tr-oleg"><span class="sw" style="border:2px solid #1f6fbf;transform:rotate(45deg)"></span>ours (independent, from the scan picture)</span><span><span class="sw" style="background:#d6efdc;border:1px solid #6aa57d"></span>limits</span><span id="tr-foot" class="dim"></span></div>
+</section>
+
+<section class="view" id="v-report">
+ <div class="tb">
+  <label>Scan <select id="rp-scan" style="max-width:340px"></select></label>
+  <button id="rp-prev" type="button">&lsaquo; Older</button><button id="rp-next" type="button">Newer &rsaquo;</button>
+  <span id="rp-ctl" class="tbgrp"><b>View:</b>
+   <label><input type="radio" name="rp-v" value="ov" checked> Drawing over scan</label>
+   <label><input type="radio" name="rp-v" value="df"> Difference only</label>
+   <label>Drawing opacity <input type="range" id="rp-op" min="0" max="100" value="45" style="width:90px;vertical-align:middle"></label>
+   <button id="rp-zin" type="button">+</button><button id="rp-zout" type="button">&minus;</button><button id="rp-zr" type="button">Reset</button></span>
+  <span class="sp"></span><button id="rp-print" type="button">Print report</button>
+ </div>
+ <div id="rp-body" class="rpgrid">
+  <div class="rpl">
+   <h1><span>PROFILE CONFORMANCE REPORT &nbsp;<b id="rp-title"></b></span><small id="rp-sub"></small></h1>
+   <div class="hdr"><div class="l" id="rp-hdr"></div><div id="rp-verdict"></div></div>
+   <div id="rp-map-wrap" class="mapbox"><canvas id="rp-map"></canvas><div id="rp-wait" class="wait">Loading the scan picture&hellip;</div></div>
+   <div class="leg" id="rp-leg"></div>
+   <div class="stats" id="rp-stats"></div>
+  </div>
+  <div class="rpr">
+   <table id="rp-t"><thead><tr><th>Item</th><th class="n">Sheet limits</th><th>Position <span class="dim thin">(grey = last 60 scans; &#9670; ours; &#9675; scanner)</span></th><th class="n">Ours</th><th class="n">Scanner</th><th class="n">Diff</th><th>Ours</th><th>Scanner</th></tr></thead><tbody id="rp-tb"></tbody></table>
+   <div class="note" id="rp-foot"></div>
+  </div>
+ </div>
+</section>
+
+<section class="view" id="v-avg">
+ <div class="tb">
+  <label>Scans <select id="av-n"><option value="all">all</option><option value="25">last 25</option><option value="50">last 50</option><option value="100">last 100</option></select></label>
+  <label>Period <select id="av-days"><option value="all">all</option><option value="3d">last 3 days</option><option value="1d">last 24 h</option></select></label>
+  <label>Line <select id="av-line"></select></label>
+  <span class="tbgrp"><b>View:</b>
+   <label><input type="radio" name="av-v" value="avg" checked> Average</label>
+   <label><input type="radio" name="av-v" value="diff"> Average vs drawing</label>
+   <label><input type="radio" name="av-v" value="spread"> Where scans disagree</label>
+   <label>Drawing opacity <input type="range" id="av-op" min="0" max="100" value="40" style="width:90px;vertical-align:middle"></label>
+   <button id="av-zin" type="button">+</button><button id="av-zout" type="button">&minus;</button><button id="av-zr" type="button">Reset</button></span>
+  <span class="sp"></span><button id="av-print" type="button">Print</button>
+ </div>
+ <div id="av-none" class="msg" style="display:none"></div>
+ <div id="av-body" class="avgrid">
+  <div class="avl"><div class="mapbox"><canvas id="av-map"></canvas></div><div class="leg" id="av-leg"></div></div>
+  <div class="avr" id="av-stats"></div>
+ </div>
+</section>
+
+<section class="view" id="v-drift">
+ <div class="tb">
+  <label><input type="checkbox" id="dr-only"> Only the selected part</label>
+  <button id="dr-notes" type="button"></button>
+  <span class="sp"></span><button id="dr-print" type="button">Print</button>
+ </div>
+ <div id="dr-sum"></div>
+ <div id="dr-body"></div>
+</section>
+</div>
+<div id="tip"></div>
+<script>
+/* ScanQC analysis engine. Pure functions, no DOM: runs in the browser and in Node (for tests).
+   Input: 8-bit grey picture (the scanner's cropped PNG) + the part outline from the drawing.
+   Output: fitted pose, our own measurements, a coverage grid in the part's frame, edge deviations. */
+var QC = (function () {
+  'use strict';
+  var PX_PER_UNIT = 6.15;      // fixed scale: 600 dpi scan, drawing units (~98 per inch)
+  var PPI = 600;
+  var K = PX_PER_UNIT / PPI;   // drawing unit -> inch
+  // coverage grid in the part's frame (drawing units)
+  var GRID = { x0: -67, x1: 41, y0: -30, y1: 16, cell: 0.25 };
+  GRID.nx = Math.round((GRID.x1 - GRID.x0) / GRID.cell);
+  GRID.ny = Math.round((GRID.y1 - GRID.y0) / GRID.cell);
+
+  // ---- largest bright blob -> {m,bw,bh,x0,y0,area,rowP}
+  function blobFromGray(g, w, h) {
+    var N = w * h, m = new Uint8Array(N), i;
+    for (i = 0; i < N; i++) m[i] = g[i] > 128 ? 1 : 0;
+    var st = [], best = null, s, q, x, y, r, n, x0, y0, x1, y1;
+    for (s = 0; s < N; s++) {
+      if (m[s] !== 1) continue;
+      n = 0; x0 = w; y0 = h; x1 = 0; y1 = 0; st.length = 0; st.push(s); m[s] = 2;
+      while (st.length) {
+        q = st.pop(); n++; x = q % w; y = (q / w) | 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && m[q - 1] === 1) { m[q - 1] = 2; st.push(q - 1); }
+        if (x < w - 1 && m[q + 1] === 1) { m[q + 1] = 2; st.push(q + 1); }
+        if (y > 0 && m[q - w] === 1) { m[q - w] = 2; st.push(q - w); }
+        if (y < h - 1 && m[q + w] === 1) { m[q + w] = 2; st.push(q + w); }
+      }
+      if (!best || n > best.n) best = { seed: s, n: n, x0: x0, y0: y0, x1: x1, y1: y1 };
+    }
+    if (!best || best.n < 2000) return null;
+    var bw = best.x1 - best.x0 + 1, bh = best.y1 - best.y0 + 1, mm = new Uint8Array(bw * bh);
+    st.length = 0; st.push(best.seed); m[best.seed] = 3;
+    while (st.length) {
+      q = st.pop(); x = q % w; y = (q / w) | 0; mm[(y - best.y0) * bw + (x - best.x0)] = 1;
+      if (x > 0 && m[q - 1] === 2) { m[q - 1] = 3; st.push(q - 1); }
+      if (x < w - 1 && m[q + 1] === 2) { m[q + 1] = 3; st.push(q + 1); }
+      if (y > 0 && m[q - w] === 2) { m[q - w] = 3; st.push(q - w); }
+      if (y < h - 1 && m[q + w] === 2) { m[q + w] = 3; st.push(q + w); }
+    }
+    // fill the chambers of hollow profiles: we compare silhouettes
+    var bg = new Uint8Array(bw * bh), a = 0, qq; st.length = 0;
+    function pushbg(k) { if (!mm[k] && !bg[k]) { bg[k] = 1; st.push(k); } }
+    for (x = 0; x < bw; x++) { pushbg(x); pushbg((bh - 1) * bw + x); } for (y = 0; y < bh; y++) { pushbg(y * bw); pushbg(y * bw + bw - 1); }
+    while (st.length) { qq = st.pop(); x = qq % bw; y = (qq / bw) | 0; if (x > 0) pushbg(qq - 1); if (x < bw - 1) pushbg(qq + 1); if (y > 0) pushbg(qq - bw); if (y < bh - 1) pushbg(qq + bw); }
+    var raw = new Uint8Array(mm); for (qq = 0; qq < bw * bh; qq++) { mm[qq] = bg[qq] ? 0 : 1; a += mm[qq]; }
+    return withPrefix({ raw: raw, m: mm, bw: bw, bh: bh, x0: best.x0, y0: best.y0, area: a, W: w, H: h });
+  }
+  function withPrefix(b) { // row prefix sums make the overlap with a polygon cheap to count
+    var P = new Int32Array(b.bh * (b.bw + 1)), x, y, a;
+    for (y = 0; y < b.bh; y++) { a = 0; for (x = 0; x < b.bw; x++) { P[y * (b.bw + 1) + x] = a; a += b.m[y * b.bw + x]; } P[y * (b.bw + 1) + b.bw] = a; }
+    b.P = P; return b;
+  }
+
+  // ---- outline helpers
+  function centroid(V) {
+    var A = 0, cx = 0, cy = 0, i, n = V.length;
+    for (i = 0; i < n; i++) { var a = V[i][0], b = V[i][1], c = V[(i + 1) % n][0], d = V[(i + 1) % n][1], k = a * d - c * b; A += k; cx += (a + c) * k; cy += (b + d) * k; }
+    A /= 2; return [cx / (6 * A), cy / (6 * A)];
+  }
+  function mkPose(V, c0, th, s, px, py) {
+    var c = Math.cos(th), sn = Math.sin(th);
+    return { th: th, s: s, tx: px - (c * c0[0] * s - sn * c0[1] * s), ty: py - (sn * c0[0] * s + c * c0[1] * s) };
+  }
+  function xf(V, T) {
+    var c = Math.cos(T.th), s = Math.sin(T.th), o = new Array(V.length), i;
+    for (i = 0; i < V.length; i++) { var x = V[i][0] * T.s, y = V[i][1] * T.s; o[i] = [c * x - s * y + T.tx, s * x + c * y + T.ty]; }
+    return o;
+  }
+  // overlap of polygon (even-odd, pixel centres) with blob, counted from spans
+  function iouPoly(blob, poly) {
+    var bw = blob.bw, bh = blob.bh, n = poly.length, i, y, minY = 1e9, maxY = -1e9;
+    for (i = 0; i < n; i++) { if (poly[i][1] < minY) minY = poly[i][1]; if (poly[i][1] > maxY) maxY = poly[i][1]; }
+    var y0 = Math.max(0, Math.floor(minY - 1)), y1 = Math.min(bh - 1, Math.ceil(maxY + 1)), inter = 0, area = 0, xs = [];
+    for (y = y0; y <= y1; y++) {
+      var yc = y + .5; xs.length = 0;
+      for (i = 0; i < n; i++) {
+        var A = poly[i], B = poly[(i + 1) % n];
+        if ((A[1] <= yc) !== (B[1] <= yc)) xs.push(A[0] + (yc - A[1]) / (B[1] - A[1]) * (B[0] - A[0]));
+      }
+      xs.sort(function (a, b) { return a - b; });
+      for (var k = 0; k + 1 < xs.length; k += 2) {
+        var a = Math.ceil(xs[k] - .5), b = Math.floor(xs[k + 1] - .5);
+        if (a < 0) a = 0; if (b > bw - 1) b = bw - 1;
+        if (b >= a) { area += b - a + 1; inter += blob.P[y * (bw + 1) + b + 1] - blob.P[y * (bw + 1) + a]; }
+      }
+    }
+    var u = area + blob.area - inter;
+    return u ? inter / u : 0;
+  }
+
+  // ---- Nelder-Mead
+  function nm(f, x0, step, it) {
+    var n = x0.length, S = [x0.slice()], i, j, k, p;
+    for (i = 0; i < n; i++) { p = x0.slice(); p[i] += step[i]; S.push(p); }
+    var Fv = S.map(f);
+    for (k = 0; k < it; k++) {
+      var o = Fv.map(function (_, ix) { return ix; }).sort(function (a, b) { return Fv[a] - Fv[b]; });
+      S = o.map(function (ix) { return S[ix]; }); Fv = o.map(function (ix) { return Fv[ix]; });
+      var c = new Array(n).fill(0);
+      for (i = 0; i < n; i++) for (j = 0; j < n; j++) c[j] += S[i][j] / n;
+      var xr = c.map(function (v, jj) { return v + (v - S[n][jj]); }), fr = f(xr);
+      if (fr < Fv[0]) {
+        var xe = c.map(function (v, jj) { return v + 2 * (v - S[n][jj]); }), fe = f(xe);
+        if (fe < fr) { S[n] = xe; Fv[n] = fe; } else { S[n] = xr; Fv[n] = fr; }
+      } else if (fr < Fv[n - 1]) { S[n] = xr; Fv[n] = fr; }
+      else {
+        var xc = c.map(function (v, jj) { return v + .5 * (S[n][jj] - v); }), fc = f(xc);
+        if (fc < Fv[n]) { S[n] = xc; Fv[n] = fc; }
+        else { for (i = 1; i <= n; i++) { S[i] = S[i].map(function (v, jj) { return S[0][jj] + .5 * (v - S[0][jj]); }); Fv[i] = f(S[i]); } }
+      }
+    }
+    var b = Fv.indexOf(Math.min.apply(null, Fv));
+    return { x: S[b], f: Fv[b] };
+  }
+
+  // ---- fit the outline to the blob (fixed scale; orientation swept when unknown)
+  function fit(V, blob, th0, scale) {
+    scale = scale || PX_PER_UNIT;
+    var c0 = centroid(V), mx = 0, my = 0, n = 0, x, y;
+    for (y = 0; y < blob.bh; y++) for (x = 0; x < blob.bw; x++) if (blob.m[y * blob.bw + x]) { mx += x; my += y; n++; }
+    mx /= n; my /= n;
+    var f = function (p) { return 1 - iouPoly(blob, xf(V, mkPose(V, c0, p[0], scale, p[1], p[2]))); };
+    function run(t0) { var r = nm(f, [t0, mx, my], [.05, 4, 4], 150), r2 = nm(f, r.x, [.01, 1, 1], 130); return { iou: 1 - r2.f, th: r2.x[0], px: r2.x[1], py: r2.x[2] }; }
+    var a;
+    if (th0 == null) { // unknown orientation: coarse sweep, then refine the best three
+      var cand = [], t; for (t = 0; t < 360; t += 10) cand.push({ t: t * Math.PI / 180, v: f([t * Math.PI / 180, mx, my]) });
+      cand.sort(function (p, q) { return p.v - q.v; }); a = null;
+      for (var i = 0; i < 3; i++) { var r = run(cand[i].t); if (!a || r.iou > a.iou) a = r; }
+    } else { a = run(th0); if (a.iou < .85) { var b2 = run(th0 + Math.PI); if (b2.iou > a.iou) a = b2; } }
+    var T = mkPose(V, c0, a.th, scale, a.px, a.py);
+    return { iou: a.iou, th: T.th, s: T.s, tx: T.tx, ty: T.ty };
+  }
+
+  // ---- blob pixels -> part frame
+  function localPoints(blob, T) {
+    var c = Math.cos(T.th), sn = Math.sin(T.th), s = T.s, X = new Float32Array(blob.area), Y = new Float32Array(blob.area), k = 0, x, y;
+    for (y = 0; y < blob.bh; y++) for (x = 0; x < blob.bw; x++) if (blob.m[y * blob.bw + x]) {
+      var px = x + .5 - T.tx, py = y + .5 - T.ty; X[k] = (c * px + sn * py) / s; Y[k] = (-sn * px + c * py) / s; k++;
+    }
+    return { X: X.subarray(0, k), Y: Y.subarray(0, k), n: k };
+  }
+  function mean(a) { var s = 0, i; for (i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
+  function med(a) { if (!a.length) return NaN; a = a.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; }
+  function mx(a) { var m = -1e9, i; for (i = 0; i < a.length; i++) if (a[i] > m) m = a[i]; return a.length ? m : NaN; }
+  function mn(a) { var m = 1e9, i; for (i = 0; i < a.length; i++) if (a[i] < m) m = a[i]; return a.length ? m : NaN; }
+
+  // ---- our own measurements (V819 definitions; in drawing units, multiply by K for inches)
+  function features(P) {
+    var G = .5, rows = {}, cols = {}, i, X = P.X, Y = P.Y, n = P.n, kx, ky;
+    for (i = 0; i < n; i++) {
+      var x = X[i], y = Y[i]; ky = Math.round(y / G); kx = Math.round(x / G);
+      var r = rows[ky]; if (!r) { r = rows[ky] = [1e9, -1e9]; } if (x < r[0]) r[0] = x; if (x > r[1]) r[1] = x;
+      var c = cols[kx]; if (!c) { c = cols[kx] = [1e9, -1e9]; } if (y < c[0]) c[0] = y; if (y > c[1]) c[1] = y;
+    }
+    function rowsIn(a, b, f) { var o = [], k; for (k in rows) { var yy = (+k) * G; if (yy >= a && yy <= b) o.push(f(rows[k])); } return o; }
+    function colsIn(a, b, f) { var o = [], k; for (k in cols) { var xx = (+k) * G; if (xx >= a && xx <= b) o.push(f(cols[k])); } return o; }
+    var lo = function (v) { return v[0]; }, hi = function (v) { return v[1]; };
+    var F = {};
+    F.XL_med = med(rowsIn(-20, 5, lo)); F.XL_min = mn(rowsIn(-24, 8, lo));
+    F.XS = med(rowsIn(5.4, 7.6, hi));
+    F.XH_max = mx(rowsIn(-23.4, -18.6, hi));
+    F.XT_max = mx(rowsIn(-14, 0, hi));
+    F.YTop = med(colsIn(-50, -5, hi));
+    F.YBot_min = mn(colsIn(-60, -44, lo));
+    F.YArmLow = mn(colsIn(20, 40, lo));
+    // Dim06: distance from the fitted top-face line to the lowest arm point
+    var xs = [], ys = [], k;
+    for (k in cols) { var xx = (+k) * G; if (xx >= -50 && xx <= -5) { xs.push(xx); ys.push(cols[k][1]); } }
+    var nn = xs.length, mxm = mean(xs), mym = mean(ys), sxy = 0, sxx = 0;
+    for (i = 0; i < nn; i++) { sxy += (xs[i] - mxm) * (ys[i] - mym); sxx += (xs[i] - mxm) * (xs[i] - mxm); }
+    var m = sxy / sxx, c0 = mym - m * mxm, yl = 1e9;
+    for (i = 0; i < n; i++) if (X[i] > 20 && X[i] < 40 && Y[i] < yl) yl = Y[i];
+    var sx = 0, sy = 0, cn = 0;
+    for (i = 0; i < n; i++) if (X[i] > 20 && X[i] < 40 && Y[i] < yl + .6) { sx += X[i]; sy += Y[i]; cn++; }
+    F.D06 = (m * (sx / cn) + c0 - sy / cn) / Math.sqrt(1 + m * m);
+    // wall thickness at four stations (our own positions)
+    function span(cond, axis) {
+      var lo2 = 1e9, hi2 = -1e9, any = false;
+      for (var j = 0; j < n; j++) if (cond(X[j], Y[j])) { var v = axis ? Y[j] : X[j]; if (v < lo2) lo2 = v; if (v > hi2) hi2 = v; any = true; }
+      return any ? hi2 - lo2 : NaN;
+    }
+    var W = [
+      span(function (x, y) { return Math.abs(x + 25) < 1.5 && y > -1; }, 1),
+      span(function (x, y) { return Math.abs(y + 5) < 1.5 && x < -40; }, 0),
+      span(function (x, y) { return Math.abs(x + 52) < 1.5 && y < -12; }, 1)
+    ];
+    var dn = Math.hypot(26.4, 8.8), ux = 26.4 / dn, uy = -8.8 / dn, nx = -uy, ny = ux, mx0 = (2.4 + 28.8) / 2 + 3.0, my0 = (-3.36 - 12.16) / 2 + 1.5;
+    var lo3 = 1e9, hi3 = -1e9;
+    for (i = 0; i < n; i++) if (Math.abs((X[i] - mx0) * ux + (Y[i] - my0) * uy) < 2) { var d = (X[i] - mx0) * nx + (Y[i] - my0) * ny; if (d < lo3) lo3 = d; if (d > hi3) hi3 = d; }
+    W.push(hi3 - lo3);
+    return { F: F, W: W };
+  }
+
+  // ---- generic face-pair dimensions (found by tools/infer-dims.js): median edge position at each of two straight faces
+  function edgeLocal(blob, T) {
+    var c = Math.cos(T.th), sn = Math.sin(T.th), s = T.s, bw = blob.bw, bh = blob.bh, m = blob.m, X = [], Y = [], x, y;
+    for (y = 0; y < bh; y++) for (x = 0; x < bw; x++) if (m[y * bw + x]) {
+      var e = x === 0 || y === 0 || x === bw - 1 || y === bh - 1 || !m[y * bw + x - 1] || !m[y * bw + x + 1] || !m[(y - 1) * bw + x] || !m[(y + 1) * bw + x]; if (!e) continue;
+      var px = x + .5 - T.tx, py = y + .5 - T.ty; X.push((c * px + sn * py) / s); Y.push((-sn * px + c * py) / s);
+    }
+    return { X: X, Y: Y };
+  }
+  function facePos(E, ax, pos, lo, hi, K) {
+    var win = 0.03 / K, m = (hi - lo) * .1, vals = [], U = ax ? E.Y : E.X, W = ax ? E.X : E.Y, i;
+    for (i = 0; i < U.length; i++) if (W[i] >= lo + m && W[i] <= hi - m && Math.abs(U[i] - pos) < win) vals.push(U[i]);
+    return vals.length >= 15 ? med(vals) : NaN;
+  }
+  function measureDims(blob, T, defs, scale) {
+    var K = scale / PPI, E = edgeLocal(blob, T), out = {};
+    defs.forEach(function (d) { var a = facePos(E, d.axis, d.a, d.lo, d.hi, K), b = facePos(E, d.axis, d.b, d.lo, d.hi, K); if (isFinite(a) && isFinite(b)) out[d.tool] = Math.abs(b - a) * K; });
+    return out;
+  }
+
+  // ---- coverage grid in the part's frame (0..255), sampled from the scan mask
+  function coverage(blob, T, G) {
+    G = G || GRID; var nx = G.nx, ny = G.ny, out = new Uint8Array(nx * ny), c = Math.cos(T.th), s = Math.sin(T.th), bw = blob.bw, bh = blob.bh, m = blob.m, gx, gy;
+    function at(x, y) { return (x < 0 || y < 0 || x >= bw || y >= bh) ? 0 : m[y * bw + x]; }
+    for (gy = 0; gy < ny; gy++) {
+      var y = G.y0 + (gy + .5) * G.cell;
+      for (gx = 0; gx < nx; gx++) {
+        var x = G.x0 + (gx + .5) * G.cell;
+        var u = c * x * T.s - s * y * T.s + T.tx - .5, v = s * x * T.s + c * y * T.s + T.ty - .5;
+        var u0 = Math.floor(u), v0 = Math.floor(v);
+        if (u0 < -1 || v0 < -1 || u0 >= bw || v0 >= bh) continue;
+        var fu = u - u0, fv = v - v0;
+        var S = (at(u0, v0) * (1 - fu) + at(u0 + 1, v0) * fu) * (1 - fv) + (at(u0, v0 + 1) * (1 - fu) + at(u0 + 1, v0 + 1) * fu) * fv;
+        out[gy * nx + gx] = Math.round(S * 255);
+      }
+    }
+    return out;
+  }
+
+  // ---- distance from a point to the outline (negative inside)
+  function distOutline(V, p) {
+    var best = 1e9, n = V.length, i, j;
+    for (i = 0; i < n; i++) {
+      var a = V[i], b = V[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+      var t = L ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L : 0; t = Math.max(0, Math.min(1, t));
+      var d = Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]); if (d < best) best = d;
+    }
+    var ins = false;
+    for (i = 0, j = n - 1; i < n; j = i++) { var a2 = V[i], b2 = V[j]; if ((a2[1] > p[1]) !== (b2[1] > p[1]) && p[0] < (b2[0] - a2[0]) * (p[1] - a2[1]) / (b2[1] - a2[1]) + a2[0]) ins = !ins; }
+    return ins ? -best : best;
+  }
+  // edge pixels of the scan with signed deviation from the drawing in inches (+ = extra material)
+  function deviations(V, blob, T) {
+    var c = Math.cos(T.th), sn = Math.sin(T.th), bw = blob.bw, bh = blob.bh, m = blob.m, out = [], x, y, devs = [];
+    for (y = 0; y < bh; y++) for (x = 0; x < bw; x++) if (m[y * bw + x]) {
+      var e = x === 0 || y === 0 || x === bw - 1 || y === bh - 1 || !m[y * bw + x - 1] || !m[y * bw + x + 1] || !m[(y - 1) * bw + x] || !m[(y + 1) * bw + x];
+      if (!e) continue;
+      var px = x + .5 - T.tx, py = y + .5 - T.ty, d = -distOutline(V, [(c * px + sn * py) / T.s, (-sn * px + c * py) / T.s]) * (T.s / PPI);
+      out.push([x + .5, y + .5, d]); devs.push(d);
+    }
+    devs.sort(function (a, b) { return a - b; });
+    var q = function (f) { return devs[Math.min(devs.length - 1, Math.floor(devs.length * f))]; };
+    var w3 = 0, w5 = 0, i;
+    for (i = 0; i < devs.length; i++) { if (Math.abs(devs[i]) <= .003) w3++; if (Math.abs(devs[i]) <= .005) w5++; }
+    return { pts: out, stats: { n: devs.length, max: devs[devs.length - 1], min: devs[0], p99: q(.99), p01: q(.01), within3: w3 / devs.length, within5: w5 / devs.length } };
+  }
+
+  // grid in the part's frame, 0.25 drawing units per cell, 5 units of margin
+  function gridFor(V) {
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; V.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    var g = { x0: Math.floor(x0 - 5), y0: Math.floor(y0 - 5), cell: 0.25 }; g.nx = Math.ceil((Math.ceil(x1 + 5) - g.x0) / g.cell); g.ny = Math.ceil((Math.ceil(y1 + 5) - g.y0) / g.cell); return g;
+  }
+  // ---- one-call analysis of a scan picture. part = {outline, scale, grid, features(bool)}
+  function analyze(part, gray, w, h, warmTh) {
+    var blob = blobFromGray(gray, w, h); if (!blob) return { ok: false, why: 'no part found in picture' };
+    var V = part.outline, T = fit(V, blob, warmTh == null ? part.th0 : warmTh, part.scale);
+    var rec = { ok: T.iou >= .85, iou: T.iou, th: T.th, tx: T.tx, ty: T.ty, area: blob.area };
+    if (rec.iou >= .6) {
+      var P = localPoints(blob, T); rec.cov = coverage(blob, T, part.grid || GRID);
+      if (part.features) { var fw = features(P); rec.F = fw.F; rec.W = fw.W; }
+      if (part.dimDefs) { rec.D = measureDims(blob, T, part.dimDefs, part.scale); rec.dv = part.dimVer; }
+    }
+    return { rec: rec, blob: blob, pose: T };
+  }
+
+  // ---- inches from the stored features (V819)
+  function dimsV819(F, W) {
+    var d = { Dim01: (F.XH_max - F.XL_med) * K, Dim02: (F.YTop - F.YBot_min) * K, Dim03: (F.XT_max - F.XL_med) * K, Dim05: (F.XS - F.XL_med) * K, Dim06: F.D06 * K, Item8: (F.XT_max - F.XS) * K };
+    if (W) d.walls = W.map(function (v) { return v * K; });
+    return d;
+  }
+
+  return { gridFor: gridFor, nm: nm, withPrefix: withPrefix, K: K, PPI: PPI, PX_PER_UNIT: PX_PER_UNIT, GRID: GRID, blobFromGray: blobFromGray, centroid: centroid, mkPose: mkPose, xf: xf, iouPoly: iouPoly, fit: fit, localPoints: localPoints, features: features,
+    coverage: coverage, deviations: deviations, analyze: analyze, dimsV819: dimsV819, distOutline: distOutline };
+})();
+
+/* ---------- data layer: folder source, CSV, cache, model, background analysis ---------- */
+var ENGINE_VER = 1;
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var msOf = function (ts) { return Date.parse(ts + 'Z'); };         // timestamps are plant-local; treat as a plain clock
+var nowClock = function () { return Date.now() - new Date().getTimezoneOffset() * 60000; };
+function fmt(x, d) { return (x == null || isNaN(x)) ? '-' : x.toFixed(d == null ? 3 : d); }
+function sgn(x, d) { return (x >= 0 ? '+' : '') + x.toFixed(d == null ? 3 : d); }
+function mean(a) { var s = 0, i; for (i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : NaN; }
+function sdev(a) { if (a.length < 2) return 0; var m = mean(a), s = 0, i; for (i = 0; i < a.length; i++) s += (a[i] - m) * (a[i] - m); return Math.sqrt(s / (a.length - 1)); }
+function natTools(a, b) { var na = parseFloat((a.match(/\d+/) || [0])[0]), nb = parseFloat((b.match(/\d+/) || [0])[0]); return a.replace(/\d.*/, '') === b.replace(/\d.*/, '') ? na - nb : (a < b ? -1 : 1); }
+function lineOf(c) { var m = /(?:^|[^A-Za-z0-9])L\s?([1-9])\s?([A-Da-d])?(?![A-Za-z0-9])/.exec(c || ''); return m ? ('L' + m[1] + (m[2] || '')).toUpperCase() : ''; }
+function ago(ms) { var m = Math.round(ms / 60000); if (m < 1) return 'just now'; if (m < 90) return m + ' min ago'; var h = m / 60; if (h < 36) return Math.round(h) + ' h ago'; return Math.round(h / 24) + ' days ago'; }
+function dur(h) { if (h < 1) return Math.round(h * 60) + ' min'; if (h < 48) return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' h'; return Math.round(h / 24) + ' days'; }
+function niceTs(ts) { return ts.slice(5, 10).replace('-', '/') + ' ' + ts.slice(11, 16); }
+
+// ---- tiny CSV reader (quote aware)
+function parseCSV(t) {
+  var rows = [], row = [], f = '', q = false, i = 0, n = t.length, c;
+  for (; i < n; i++) {
+    c = t.charCodeAt(i);
+    if (q) { if (c === 34) { if (t.charCodeAt(i + 1) === 34) { f += '"'; i++; } else q = false; } else f += t.charAt(i); }
+    else if (c === 34) q = true;
+    else if (c === 44) { row.push(f); f = ''; }
+    else if (c === 10) { row.push(f); rows.push(row); row = []; f = ''; }
+    else if (c !== 13) f += t.charAt(i);
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+
+// ---- local cache (IndexedDB); everything still works without it
+var idbP = new Promise(function (res) {
+  try {
+    var r = indexedDB.open('scanqc', 1);
+    r.onupgradeneeded = function () { ['kv', 'csv', 'an'].forEach(function (s) { r.result.createObjectStore(s); }); };
+    r.onsuccess = function () { res(r.result); }; r.onerror = function () { res(null); };
+  } catch (e) { res(null); }
+});
+function idb(store, mode, fn) {
+  return idbP.then(function (db) {
+    if (!db) return null;
+    return new Promise(function (res) { var tx = db.transaction(store, mode), out = fn(tx.objectStore(store)); tx.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); }; tx.onerror = function () { res(null); }; });
+  });
+}
+var kvGet = function (k) { return idb('kv', 'readonly', function (s) { return s.get(k); }); };
+var kvPut = function (k, v) { return idb('kv', 'readwrite', function (s) { s.put(v, k); }); };
+
+// ---- sources: a folder on this PC (File System Access) or, for testing, a web path
+function DirSource(handle) {
+  var map = {};
+  return {
+    name: handle.name,
+    list: function () { return (async function () { var names = []; map = {}; for await (var e of handle.entries()) { if (e[1].kind === 'file') { names.push(e[0]); map[e[0]] = e[1]; } } return names; })(); },
+    read: function (n) { return map[n].getFile().then(function (f) { return f.arrayBuffer(); }); },
+    text: function (n) { return map[n].getFile().then(function (f) { return f.text(); }); }
+  };
+}
+function HttpSource(base) {
+  return {
+    name: base,
+    list: function () { return fetch(base).then(function (r) { return r.text(); }).then(function (t) { var o = [], re = /href="([^"]+)"/g, m; while ((m = re.exec(t))) { var n = decodeURIComponent(m[1]); if (n.slice(-1) !== '/') o.push(n); } return o; }); },
+    read: function (n) { return fetch(base + encodeURIComponent(n)).then(function (r) { return r.arrayBuffer(); }); },
+    text: function (n) { return fetch(base + encodeURIComponent(n)).then(function (r) { return r.text(); }); }
+  };
+}
+async function resolveDir(h) { // accept the Scanner folder itself, or its parent
+  var hasCsv = false, sub = null;
+  for await (var e of h.entries()) { if (e[1].kind === 'file' && /^(samples|scans)-.*\.csv$/i.test(e[0])) { hasCsv = true; break; } if (e[1].kind === 'directory' && /^scanner$/i.test(e[0])) sub = e[1]; }
+  return hasCsv ? h : (sub || h);
+}
+
+// ---- model
+var SRC = null, DB = { scans: {}, vals: {}, parts: {}, nScans: 0, nSamples: 0, version: 0 };
+var AN = {};            // image file -> analysis record (V819 so far)
+var CSVSEEN = {};       // csv name -> cached rows
+var QUEUE = { running: false, total: 0, done: 0, failed: 0, cur: '' };
+var warm = {};   // last good orientation per part
+
+async function syncFolder(opts) {
+  opts = opts || {};
+  setStatus('Reading folder…');
+  var names = await SRC.list(), csvs = names.filter(function (n) { return /^(samples|scans)-.*\.csv$/i.test(n); }).sort();
+  var imgs = {}; names.forEach(function (n) { if (/\.png$/i.test(n)) imgs[n] = 1; });
+  DB.images = imgs;
+  var cached = await idb('csv', 'readonly', function (s) { return s.getAll(); }) || [];
+  var cachedKeys = await idb('csv', 'readonly', function (s) { return s.getAllKeys(); }) || [];
+  if (!Object.keys(CSVSEEN).length) cached.forEach(function (r, i) { CSVSEEN[cachedKeys[i]] = r; });
+  var fresh = 0, newest = csvs.slice(-4), todo = csvs.filter(function (n) { return !CSVSEEN[n] || newest.indexOf(n) >= 0 && opts.again; });
+  for (var i = 0; i < todo.length; i++) {
+    var n = todo[i], t;
+    try { t = await SRC.text(n); } catch (e) { continue; }
+    var rows = parseCSV(t).slice(1), kind = /^samples/i.test(n) ? 's' : 'c', out = [];
+    rows.forEach(function (r) { if (kind === 's') { if (r.length >= 12) out.push([r[1], r[2], r[4], r[5], r[6], r[7], r[9], r[10], r[11]]); } else if (r.length >= 8) out.push([r[0], r[1], r[3], r[6], r[7]]); });
+    CSVSEEN[n] = { kind: kind, rows: out }; fresh++;
+    (function (nn, rec) { idb('csv', 'readwrite', function (st) { st.put(rec, nn); }); })(n, CSVSEEN[n]);
+    if (i % 25 === 0) { setStatus('Reading data files ' + (i + 1) + ' of ' + todo.length + '…'); await tick(); }
+  }
+  // drop cache entries for files that no longer exist
+  Object.keys(CSVSEEN).forEach(function (n) { if (csvs.indexOf(n) < 0) delete CSVSEEN[n]; });
+  var changed = rebuild(csvs);
+  if (!changed && !fresh && !opts.force) return false;
+  return true;
+}
+function rebuild(csvs) {
+  var scans = {}, vals = {}, lims = {}, nS = 0;
+  csvs.forEach(function (n) {
+    var c = CSVSEEN[n]; if (!c) return;
+    if (c.kind === 'c') c.rows.forEach(function (r) { scans[r[0]] = { id: r[0], part: r[1], ts: r[2], c: r[3] || '', image: r[4] || '', line: lineOf(r[3]) }; });
+    else c.rows.forEach(function (r) {
+      var o = vals[r[0]] || (vals[r[0]] = {});
+      var a = r[4] === '' ? null : +r[4];
+      o[r[2]] = { v: a, lo: r[6] === '' ? null : +r[6], hi: r[7] === '' ? null : +r[7], nom: r[5] === '' ? null : +r[5], pf: r[8] };
+      nS++;
+    });
+  });
+  var parts = {};
+  Object.keys(scans).forEach(function (id) {
+    var s = scans[id], v = vals[id]; if (!v) return;
+    var P = parts[s.part] || (parts[s.part] = { name: s.part, ids: [], cnt: {}, lim: {} });
+    P.ids.push(id);
+    Object.keys(v).forEach(function (t) { if (/^Overlay/i.test(t)) return; P.cnt[t] = (P.cnt[t] || 0) + 1; var d = v[t]; if (d.lo != null && d.hi != null && (!P.lim[t] || s.ts >= P.lim[t].ts)) P.lim[t] = { lo: d.lo, hi: d.hi, nom: d.nom, ts: s.ts }; });
+  });
+  Object.keys(parts).forEach(function (p) {
+    var P = parts[p]; P.ids.sort(function (a, b) { return scans[a].ts < scans[b].ts ? -1 : scans[a].ts > scans[b].ts ? 1 : 0; });
+    P.n = P.ids.length;
+    P.tools = Object.keys(P.cnt).filter(function (t) { return P.cnt[t] >= P.n * .5 && P.lim[t]; }).sort(natTools);
+    P.last = scans[P.ids[P.n - 1]].ts;
+  });
+  var key = Object.keys(scans).length + '|' + nS + '|' + Object.keys(parts).map(function (p) { return p + parts[p].last; }).join(',');
+  var changed = key !== DB.key;
+  DB.scans = scans; DB.vals = vals; DB.parts = parts; DB.nScans = Object.keys(scans).length; DB.nSamples = nS; DB.key = key; if (changed) { DB.version++; rowCache = {}; }
+  return changed;
+}
+var rowCache = {};
+// rows of a part, oldest first, with scanner values by tool and (when analysed) our own
+function partRows(p) {
+  if (rowCache[p]) return rowCache[p];
+  var P = DB.parts[p], out = [];
+  if (!P) return [];
+  P.ids.forEach(function (id) {
+    var s = DB.scans[id], v = DB.vals[id], r = { id: id, ts: s.ts, t: msOf(s.ts), c: s.c, line: s.line, v: P.tools.map(function (t) { return v[t] ? v[t].v : null; }), o: null, an: null };
+    var an = s.image && AN[s.image];
+    if (an && an.ok && PARTS[p]) { r.an = an; if (PARTS[p].dims === 'v819' && an.F) r.o = QC.dimsV819(an.F, an.W); else if (PARTS[p].dimDefs && an.D) r.o = an.D; }
+    out.push(r);
+  });
+  return rowCache[p] = out;
+}
+
+// ---- background analysis of scan pictures (parts that have a drawing outline)
+function decodeGray(buf) {
+  return createImageBitmap(new Blob([buf], { type: 'image/png' })).then(function (bmp) {
+    var w = bmp.width, h = bmp.height, cv = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    var g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    var d = g.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h), i;
+    for (i = 0; i < gray.length; i++) gray[i] = d[i * 4];
+    return { w: w, h: h, g: gray };
+  });
+}
+var tick = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+async function analyzeOne(part, image, store) {
+  var buf = await SRC.read(image), im = await decodeGray(buf);
+  var o = QC.analyze(PARTS[part], im.g, im.w, im.h, warm[part]);
+  if (!o.rec) { var bad = { ok: false, why: o.why || 'no part found', ver: ENGINE_VER }; if (store) { AN[image] = bad; idb('an', 'readwrite', function (st) { st.put(bad, image); }); } return { rec: bad }; }
+  if (o.rec.ok) warm[part] = o.rec.th;
+  o.rec.ver = ENGINE_VER;
+  if (store) { AN[image] = o.rec; idb('an', 'readwrite', function (s) { s.put(o.rec, image); }); }
+  return o;
+}
+async function loadAnalysisCache() {
+  var recs = await idb('an', 'readonly', function (s) { return s.getAll(); }) || [], keys = await idb('an', 'readonly', function (s) { return s.getAllKeys(); }) || [];
+  recs.forEach(function (r, i) { if (r && r.ver === ENGINE_VER) AN[keys[i]] = r; });
+}
+function pending() {
+  var list = [];
+  Object.keys(PARTS).forEach(function (p) {
+    var P = DB.parts[p]; if (!P) return;
+    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && DB.images && DB.images[s.image] && (!AN[s.image] || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
+  });
+  return list;
+}
+async function runQueue() {
+  if (QUEUE.running) return;
+  var list = pending(); if (!list.length) { QUEUE.total = QUEUE.done = 0; updateStatus(); return; }
+  QUEUE.running = true; QUEUE.total = list.length; QUEUE.done = 0; QUEUE.failed = 0;
+  for (var i = 0; i < list.length; i++) {
+    QUEUE.cur = list[i][1];
+    try { var o = await analyzeOne(list[i][0], list[i][1], true); if (!o.rec.ok) QUEUE.failed++; } catch (e) { QUEUE.failed++; AN[list[i][1]] = { ok: false, why: String(e), ver: ENGINE_VER }; }
+    QUEUE.done = i + 1;
+    if (i % 3 === 0) { updateStatus(); await tick(); }
+    if (i % 12 === 11 || i === list.length - 1) { rowCache = {}; DB.version++; refreshActive(); }
+  }
+  QUEUE.running = false; updateStatus(); refreshActive();
+}
+
+/* ---------- part library: parts with a drawing outline get our own measurements and overlay ----------
+   The library (part outlines, limits, dimension definitions) is plant data and is NOT in this page: it is loaded at start from the
+   cloud document 'scanqc-library' (published by the host from scanqc-library.json), with this PC's last copy as the offline fallback.
+   To add a part: extract its outline + limits from the inspection-sheet PDF, add it to the library source and republish. */
+var PARTS = {};
+var LIB = null;
+function applyLibrary(lib) {
+  LIB = lib; Object.keys(PARTS).forEach(function (k) { delete PARTS[k]; });
+  Object.keys(lib.parts || {}).forEach(function (k) { PARTS[k] = lib.parts[k]; });   // parts with full measurements and limits
+  var AUTO_OUTLINES = lib.auto || {};
+  Object.keys(AUTO_OUTLINES).forEach(function (k) {
+    var o = AUTO_OUTLINES[k]; PARTS[k] = { outline: o.pts, holes: o.holes || [], scale: o.scale, th0: null, features: false, drawing: o.sheet.replace(/\.json$/, '') + ' (outline fitted to scans, IoU ' + o.meanIou + ')', grid: QC.gridFor(o.pts) };
+  });
+  // face-pair dimensions (tools/infer-dims.js): tier 'tracks' = followed the scanner on test scans (counts toward the verdict), 'approx' = same average but scatter not proven (shown with ~)
+  var AUTO_DIMS = lib.dims || {};
+  Object.keys(AUTO_DIMS).forEach(function (k) {
+    if (!PARTS[k]) return; var defs = AUTO_DIMS[k]; PARTS[k].dimDefs = defs.map(function (d) { return { tool: d.tool, axis: d.axis, a: d.a, b: d.b, lo: d.lo, hi: d.hi }; });
+    PARTS[k].dimTier = {}; defs.forEach(function (d) { PARTS[k].dimTier[d.tool] = d.tier; }); PARTS[k].dimVer = 1;
+  });
+}
+// where the library comes from: the cloud (this PC's sign-in, same as the other pages), else the copy this PC kept last time
+async function loadLibrary() {
+  var lib = null, why = '';
+  try {
+    if (window.FpData && window.FP_DEVICE) { var L = FpData.create({ config: window.FP_DEVICE, streams: [], racks: false, version: 'scanqc' }); lib = await L.getDoc('scanqc-library', { maxAgeMs: 600000 }); if (lib && lib.parts) { try { await kvPut('library', lib); } catch (e) { } } else lib = null; }
+    else why = 'this PC is not set up (no device settings)';
+  } catch (e) { why = String(e); lib = null; }
+  if (!lib) { try { lib = await kvGet('library'); } catch (e) { lib = null; } }
+  if (lib && lib.parts) { applyLibrary(lib); return true; }
+  return why || 'the part library has not been published yet';
+}
+function itemName(p, t) {
+  var L = PARTS[p]; if (!L || !L.items) return '';
+  for (var i = 0; i < L.items.length; i++) if (L.items[i].tool === t) return L.items[i].name;
+  if (L.walls && L.walls.tools.indexOf(t) >= 0) return 'wall thickness';
+  return '';
+}
+
+function partK(p) { return PARTS[p].scale / QC.PPI; }
+function partBounds(p) {
+  if (!PARTS[p]) return { x0: -66, x1: 40, y0: -28, y1: 15 };
+  var V = PARTS[p].outline, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; V.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+  var m = Math.max(x1 - x0, y1 - y0) * .05; return { x0: x0 - m, x1: x1 + m, y0: y0 - m, y1: y1 + m };
+}
+
+/* ---------- Trends view ---------- */
+var TR = { part: null, tools: [], xm: 'time', rg: 'all', ma: 10, flt: '', line: '', so: true, ss: true, hover: null, R: null, x: null };
+function trDefTools(p) {
+  var P = DB.parts[p], t = P.tools, rw = partRows(p).filter(function (r) { return r.o; })[0];
+  if (rw) { var d0 = t.filter(function (x) { return rw.o[x] != null && x !== 'Dim06'; }).slice(0, 4); if (d0.length) return d0; }
+  var d = t.filter(function (x) { return /^Dim\d+$/.test(x); }).slice(0, 4); if (d.length < 2) d = t.slice(0, 4); return d;
+}
+function trRows() {
+  var all = partRows(TR.part), last = all.length ? all[all.length - 1].t : 0, from = -1e18;
+  if (TR.rg === '3d') from = last - 3 * 864e5; else if (TR.rg === '1d') from = last - 864e5;
+  else if (TR.rg === 'last') { var d = new Date(last); d.setUTCHours(0, 0, 0, 0); from = d.getTime(); }
+  return all.filter(function (r) { return r.t >= from && (!TR.flt || r.c.toLowerCase().indexOf(TR.flt) >= 0) && (!TR.line || r.line === TR.line); });
+}
+function statsOf(a, l) {
+  var v = a.filter(function (x) { return x != null; }); if (!v.length) return null;
+  var m = mean(v), sd = sdev(v), out = v.filter(function (x) { return x < l.lo - 1e-9 || x > l.hi + 1e-9; }).length;
+  return { n: v.length, m: m, sd: sd, out: out, cpk: sd > 0 ? Math.min(l.hi - m, m - l.lo) / (3 * sd) : null };
+}
+function cpkc(c) { return c == null ? 'dim' : (c < 1 ? 'bad' : (c < 1.33 ? 'mid' : 'ok')); }
+function trSetup() {
+  var P = DB.parts[TR.part]; if (!P) return;
+  var lines = {}; P.ids.forEach(function (id) { var l = DB.scans[id].line; if (l) lines[l] = 1; });
+  $('tr-line').innerHTML = '<option value="">all lines</option>' + Object.keys(lines).sort().map(function (l) { return '<option>' + l + '</option>'; }).join('');
+  $('tr-line').value = TR.line;
+  var has = !!(PARTS[TR.part] && PARTS[TR.part].dims); $('tr-olab').style.display = has ? '' : 'none'; $('tr-oleg').style.display = has ? '' : 'none';
+  var pop = '<div style="margin-bottom:4px"><button type="button" id="tr-pd">Dim only</button> <button type="button" id="tr-pa">All</button> <button type="button" id="tr-pn">None</button> <span class="dim">(up to 6 shown)</span></div><div class="cols">';
+  P.tools.forEach(function (t) { pop += '<label><input type="checkbox" data-t="' + t + '"' + (TR.tools.indexOf(t) >= 0 ? ' checked' : '') + '> ' + t + '</label>'; });
+  $('tr-pop').innerHTML = pop + '</div>';
+  Array.prototype.forEach.call($('tr-pop').querySelectorAll('input'), function (c) { c.onchange = function () { TR.tools = Array.prototype.filter.call($('tr-pop').querySelectorAll('input'), function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-t'); }); renderTrends(); }; });
+  $('tr-pd').onclick = function () { TR.tools = P.tools.filter(function (x) { return /^Dim\d+$/.test(x); }).slice(0, 6); trSetup(); renderTrends(); };
+  $('tr-pa').onclick = function () { TR.tools = P.tools.slice(); trSetup(); renderTrends(); };
+  $('tr-pn').onclick = function () { TR.tools = []; trSetup(); renderTrends(); };
+}
+function renderTrends() {
+  var p = APP.part; if (!DB.parts[p]) { $('tr-panels').innerHTML = '<div class="msg">No data for this part yet.</div>'; return; }
+  if (TR.part !== p) { TR.part = p; TR.tools = trDefTools(p); TR.line = ''; trSetup(); }
+  var P = DB.parts[p], R = trRows(), box = $('tr-panels'), tools = TR.tools.filter(function (t) { return P.tools.indexOf(t) >= 0; }).slice(0, 6);
+  box.innerHTML = '';
+  if (!tools.length) { box.innerHTML = '<div class="msg">Pick at least one dimension (Dimensions menu).</div>'; $('tr-foot').textContent = ''; return; }
+  if (!R.length) { box.innerHTML = '<div class="msg">No scans match the current range / filter.</div>'; return; }
+  var X = R.map(function (r, i) { return TR.xm === 'time' ? r.t : i; }), x0 = Math.min.apply(0, X), x1 = Math.max.apply(0, X); if (x1 === x0) x1 = x0 + 1;
+  R.forEach(function (r, i) { r.x = X[i]; });
+  var hasO = R.some(function (r) { return r.o; });
+  tools.forEach(function (t, k) {
+    var ti = P.tools.indexOf(t), L = P.lim[t], sv = R.map(function (r) { return r.v[ti]; }), ov = R.map(function (r) { return r.o && r.o[t] != null ? r.o[t] : null; });
+    var hasOurs = TR.so && ov.some(function (v) { return v != null; }), ss = statsOf(sv, L), os = hasOurs ? statsOf(ov, L) : null;
+    var d = document.createElement('div'); d.className = 'panel';
+    var lab = '<div class="lab"><div class="nm">' + t + (itemName(p, t) ? ' <span class="dim" style="font-weight:normal">' + esc(itemName(p, t)) + '</span>' : '') + '</div><div class="dim">limits ' + fmt(L.lo) + ' &ndash; ' + fmt(L.hi) + (L.nom != null ? ' &middot; nom ' + fmt(L.nom) : '') + '</div>';
+    if (TR.ss && ss) lab += '<div class="st">Scanner n=' + ss.n + ' &middot; mean ' + fmt(ss.m) + ' &middot; sd ' + fmt(ss.sd, 4) + '<br>out of limit ' + ss.out + ' (' + Math.round(ss.out / ss.n * 100) + '%) &middot; <span class="cpk ' + cpkc(ss.cpk) + '">Cpk ' + fmt(ss.cpk, 2) + '</span></div>';
+    if (os) lab += '<div class="st" style="color:#1f6fbf">Ours n=' + os.n + ' &middot; mean ' + fmt(os.m) + ' &middot; sd ' + fmt(os.sd, 4) + '<br>out ' + os.out + ' (' + Math.round(os.out / os.n * 100) + '%) &middot; <span class="cpk ' + cpkc(os.cpk) + '">Cpk ' + fmt(os.cpk, 2) + '</span>' + (t === 'Dim06' ? ' <span class="dim">(unverified)</span>' : '') + '</div>';
+    d.innerHTML = lab + '</div><div class="cv"><canvas></canvas></div>'; box.appendChild(d);
+    d._d = { t: t, L: L, sv: sv, ov: ov, hasOurs: hasOurs, last: k === tools.length - 1 }; d._cv = d.querySelector('canvas');
+  });
+  $('tr-foot').innerHTML = R.length + ' scans shown &middot; ' + R[0].ts.replace('T', ' ') + ' to ' + R[R.length - 1].ts.replace('T', ' ') + (hasO ? ' &middot; ours = independent measure from the scan picture (Dim06 unverified)' : '') + ' &middot; click a point to open that scan’s report';
+  TR.R = R; TR.x = [x0, x1]; trDrawAll();
+}
+function trDrawAll() { if (!TR.R) return; Array.prototype.forEach.call($('tr-panels').querySelectorAll('.panel'), function (p) { if (p._d) trDrawPanel(p); }); }
+function trDrawPanel(p) {
+  var D = p._d, cv = p._cv, r = cv.parentNode.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = Math.max(50, r.width), H = Math.max(40, r.height);
+  cv.width = W * dpr; cv.height = H * dpr; var g = cv.getContext('2d'); g.scale(dpr, dpr);
+  var R = TR.R, x0 = TR.x[0], x1 = TR.x[1], L = D.L, padL = 8, padR = 8, padT = 6, padB = D.last ? 18 : 4, vals = [];
+  if (TR.ss) D.sv.forEach(function (v) { if (v != null) vals.push(v); }); if (D.hasOurs) D.ov.forEach(function (v) { if (v != null) vals.push(v); }); vals.push(L.lo, L.hi);
+  var lo = Math.min.apply(0, vals), hi = Math.max.apply(0, vals), pd = (hi - lo) * .08 || .001; lo -= pd; hi += pd;
+  var X = function (x) { return padL + (x - x0) / (x1 - x0) * (W - padL - padR); }, Y = function (v) { return padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB); };
+  g.fillStyle = '#d6efdc'; g.fillRect(padL, Y(L.hi), W - padL - padR, Y(L.lo) - Y(L.hi)); g.strokeStyle = '#6aa57d'; g.lineWidth = 1; g.beginPath(); g.moveTo(padL, Y(L.hi)); g.lineTo(W - padR, Y(L.hi)); g.moveTo(padL, Y(L.lo)); g.lineTo(W - padR, Y(L.lo)); g.stroke();
+  if (L.nom != null) { g.setLineDash([4, 3]); g.strokeStyle = '#4d8a63'; g.beginPath(); g.moveTo(padL, Y(L.nom)); g.lineTo(W - padR, Y(L.nom)); g.stroke(); g.setLineDash([]); }
+  g.font = '10px Arial'; g.textBaseline = 'top'; var lastDay = null;
+  R.forEach(function (rw) { var day = rw.ts.slice(0, 10); if (day !== lastDay) { lastDay = day; var x = X(rw.x); g.strokeStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, H - padB); g.stroke(); if (D.last) { g.fillStyle = '#444'; g.fillText(day.slice(5), x + 2, H - padB + 3); } } });
+  function series(vs, colr, dia) {
+    var pts = []; R.forEach(function (rw, i) { var v = vs[i]; if (v != null) pts.push([X(rw.x), Y(v), v, i]); });
+    if (TR.ma > 0 && pts.length > 2) {
+      g.strokeStyle = colr; g.globalAlpha = .9; g.lineWidth = 1.8; g.beginPath();
+      pts.forEach(function (q, j) { var a = Math.max(0, j - TR.ma + 1), s = 0, c = 0, m; for (m = a; m <= j; m++) { s += pts[m][2]; c++; } var y = Y(s / c), gap = j > 0 && TR.xm === 'time' && (R[q[3]].t - R[pts[j - 1][3]].t) > 4 * 36e5; if (j && !gap) g.lineTo(q[0], y); else g.moveTo(q[0], y); });
+      g.stroke(); g.globalAlpha = 1;
+    }
+    pts.forEach(function (q) {
+      var bad = q[2] < L.lo - 1e-9 || q[2] > L.hi + 1e-9;
+      if (dia) { g.strokeStyle = colr; g.lineWidth = 1.2; g.beginPath(); g.moveTo(q[0], q[1] - 3.2); g.lineTo(q[0] + 3.2, q[1]); g.lineTo(q[0], q[1] + 3.2); g.lineTo(q[0] - 3.2, q[1]); g.closePath(); g.stroke(); }
+      else { g.fillStyle = bad ? '#c00000' : '#333'; g.globalAlpha = bad ? .9 : .55; g.beginPath(); g.arc(q[0], q[1], bad ? 2.4 : 1.9, 0, 7); g.fill(); g.globalAlpha = 1; }
+    });
+  }
+  if (TR.ss) series(D.sv, '#222', false); if (D.hasOurs) series(D.ov, '#1f6fbf', true);
+  if (TR.hover != null && TR.hover < R.length) { var hx = X(R[TR.hover].x); g.strokeStyle = '#d33'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, padT); g.lineTo(hx, H - padB); g.stroke(); }
+  g.strokeStyle = '#999'; g.lineWidth = 1; g.strokeRect(padL - .5, padT - .5, W - padL - padR + 1, H - padT - padB + 1);
+  g.fillStyle = '#555'; g.font = '9px Arial'; g.textBaseline = 'middle'; g.fillText(hi.toFixed(3), padL + 2, padT + 5); g.fillText(lo.toFixed(3), padL + 2, H - padB - 5);
+}
+function trNearest(e) {
+  var cvEl = e.target.closest ? e.target.closest('.cv') : null; if (!cvEl || !TR.R) return -1;
+  var r = cvEl.getBoundingClientRect(), padL = 8, padR = 8, x0 = TR.x[0], x1 = TR.x[1], xv = x0 + (e.clientX - r.left - padL) / (r.width - padL - padR) * (x1 - x0), best = 0, bd = 1e30;
+  TR.R.forEach(function (rw, i) { var d = Math.abs(rw.x - xv); if (d < bd) { bd = d; best = i; } }); return best;
+}
+function trWire() {
+  var box = $('tr-panels');
+  box.addEventListener('mousemove', function (e) {
+    var best = trNearest(e); if (best < 0) { $('tip').style.display = 'none'; return; }
+    TR.hover = best; trDrawAll(); var rw = TR.R[best], P = DB.parts[TR.part];
+    var h = '<b>' + rw.ts.replace('T', ' ') + '</b><br><span class="dim">' + esc(rw.c) + '</span>';
+    Array.prototype.forEach.call(box.querySelectorAll('.panel'), function (pp) { if (!pp._d) return; var t = pp._d.t, ti = P.tools.indexOf(t), v = rw.v[ti], o = rw.o && rw.o[t] != null ? rw.o[t] : null, L = pp._d.L; h += '<br>' + t + ': ' + (v == null ? '-' : '<b' + ((v < L.lo - 1e-9 || v > L.hi + 1e-9) ? ' class="bad"' : '') + '>' + v.toFixed(3) + '</b>') + (o != null && TR.so ? ' &nbsp;<span style="color:#1f6fbf">ours ' + o.toFixed(3) + '</span>' : ''); });
+    var tip = $('tip'); tip.innerHTML = h; tip.style.display = 'block'; var tx = e.clientX + 14, ty = e.clientY + 10; if (tx + 300 > innerWidth) tx = e.clientX - 310; if (ty + tip.offsetHeight > innerHeight) ty = innerHeight - tip.offsetHeight - 4; tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+  });
+  box.addEventListener('mouseleave', function () { TR.hover = null; $('tip').style.display = 'none'; trDrawAll(); });
+  box.addEventListener('click', function (e) { var b = trNearest(e); if (b >= 0) openReport(TR.R[b].id); });
+  function grp(id, key) { Array.prototype.forEach.call($(id).querySelectorAll('button'), function (b) { b.onclick = function () { Array.prototype.forEach.call($(id).querySelectorAll('button'), function (x) { x.className = ''; }); b.className = 'on'; TR[key] = b.getAttribute('data-v'); renderTrends(); }; }); }
+  grp('tr-xm', 'xm'); grp('tr-rg', 'rg');
+  $('tr-dimbtn').onclick = function (e) { e.stopPropagation(); var p = $('tr-pop'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
+  $('tr-pop').onclick = function (e) { e.stopPropagation(); };
+  document.addEventListener('click', function () { $('tr-pop').style.display = 'none'; });
+  $('tr-ma').onchange = function () { TR.ma = +this.value; renderTrends(); };
+  $('tr-flt').oninput = function () { TR.flt = this.value.toLowerCase(); renderTrends(); };
+  $('tr-line').onchange = function () { TR.line = this.value; renderTrends(); };
+  $('tr-so').onchange = function () { TR.so = this.checked; renderTrends(); };
+  $('tr-ss').onchange = function () { TR.ss = this.checked; renderTrends(); };
+  $('tr-print').onclick = function () { printView('Trends ' + TR.part); };
+  window.addEventListener('resize', trDrawAll);
+}
+
+/* ---------- zoom / pan canvas helper ---------- */
+var MAPB = { x0: -66, x1: 40, y0: -28, y1: 15 };
+function MapView(cv, draw, boundsOf) {
+  var m = { view: { sc: 5, cx: -13, cy: -6.5 }, cv: cv, pend: false, dpr: Math.min(2, window.devicePixelRatio || 1), fitted: false };
+  m.size = function () {
+    var r = cv.getBoundingClientRect(); if (r.width < 20) return false;
+    m.CW = r.width; m.CH = r.height; cv.width = Math.round(r.width * m.dpr); cv.height = Math.round(r.height * m.dpr);
+    if (!m.fitted) m.reset(); return true;
+  };
+  m.bounds = boundsOf; m.reset = function () { var B = m.bounds(); m.fitted = true; m.view = { sc: Math.min(m.CW / (B.x1 - B.x0), m.CH / (B.y1 - B.y0)), cx: (B.x0 + B.x1) / 2, cy: (B.y0 + B.y1) / 2 }; m.req(); };
+  m.setPart = function (p) { if (m.part !== p) { m.part = p; var B = m.bounds(); cv.style.aspectRatio = Math.max(1, Math.min(2.6, (B.x1 - B.x0) / (B.y1 - B.y0))).toFixed(2) + ' / 1'; m.fitted = false; if (m.size()) m.req(); } };
+  m.req = function () { if (!m.pend) { m.pend = true; requestAnimationFrame(function () { m.pend = false; if (m.CW) draw(m, cv.getContext('2d'), cv.width, cv.height, m.view.sc * m.dpr, m.view); }); } };
+  m.zoom = function (f, x, y) { var v = m.view, s = v.sc, lx = (x - m.CW / 2) / s + v.cx, ly = (y - m.CH / 2) / s + v.cy; v.sc = Math.max(m.CW / 400, Math.min(m.CW / 3, s * f)); v.cx = lx - (x - m.CW / 2) / v.sc; v.cy = ly - (y - m.CH / 2) / v.sc; m.req(); };
+  cv.addEventListener('wheel', function (e) { e.preventDefault(); var r = cv.getBoundingClientRect(); m.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  var drag = null;
+  cv.addEventListener('mousedown', function (e) { drag = [e.clientX, e.clientY, m.view.cx, m.view.cy]; });
+  window.addEventListener('mouseup', function () { drag = null; });
+  window.addEventListener('mousemove', function (e) { if (!drag) return; m.view.cx = drag[2] - (e.clientX - drag[0]) / m.view.sc; m.view.cy = drag[3] - (e.clientY - drag[1]) / m.view.sc; m.req(); });
+  // print: canvases are drawn asynchronously, so hand the printer a finished picture instead
+  var pimg = document.createElement('img'); pimg.className = 'printimg'; cv.parentNode.insertBefore(pimg, cv.nextSibling);
+  m.snapshot = function () {
+    var B = m.bounds(), W = 1500, H = Math.round(W * (B.y1 - B.y0) / (B.x1 - B.x0)); H = Math.max(Math.round(W / 2.6), Math.min(H, W)); var c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
+    var v = { sc: Math.min(W / (B.x1 - B.x0), H / (B.y1 - B.y0)), cx: (B.x0 + B.x1) / 2, cy: (B.y0 + B.y1) / 2 };
+    draw({ dpr: 1, off: null, CW: W, CH: H }, c2.getContext('2d'), W, H, v.sc, v);
+    pimg.src = c2.toDataURL('image/png');
+  };
+  if (window.ResizeObserver) new ResizeObserver(function () { if (m.size()) m.req(); }).observe(cv);
+  return m;
+}
+function scaleBar(g, RW, RH, s, dpr, K) { // 0.050 in
+  var ul = 1 / K, len = 0.05 * ul * s;
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(8 * dpr, RH - 26 * dpr, len + 76 * dpr, 20 * dpr);
+  g.strokeStyle = '#111'; g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(14 * dpr, RH - 14 * dpr); g.lineTo(14 * dpr + len, RH - 14 * dpr); g.moveTo(14 * dpr, RH - 18 * dpr); g.lineTo(14 * dpr, RH - 10 * dpr); g.moveTo(14 * dpr + len, RH - 18 * dpr); g.lineTo(14 * dpr + len, RH - 10 * dpr); g.stroke();
+  g.fillStyle = '#111'; g.font = (10 * dpr) + 'px Arial'; g.textBaseline = 'middle'; g.fillText('0.050 in', 22 * dpr + len, RH - 14 * dpr);
+}
+function polyPath(g, poly, view, RW, RH, s, holes) { g.beginPath(); [poly].concat(holes || []).forEach(function (pl) { pl.forEach(function (p, i) { var X = (p[0] - view.cx) * s + RW / 2, Y = (p[1] - view.cy) * s + RH / 2; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.closePath(); }); }
+
+/* ---------- Scan report view ---------- */
+var RP = { id: null, mode: 'ov', op: .45, cur: null, token: 0, map: null };
+function openReport(id) { var s = DB.scans[id]; if (!s) return; APP.part = s.part; RP.id = id; showTab('report'); }
+function rpFillSelect() {
+  var P = DB.parts[APP.part]; if (!P) { $('rp-scan').innerHTML = ''; return; }
+  var ids = P.ids.slice().reverse(), h = '';
+  ids.forEach(function (id) { var s = DB.scans[id]; h += '<option value="' + esc(id) + '">' + niceTs(s.ts) + ' &nbsp;' + esc(s.c.slice(0, 40)) + '</option>'; });
+  $('rp-scan').innerHTML = h;
+  if (!RP.id || !DB.scans[RP.id] || DB.scans[RP.id].part !== APP.part) RP.id = ids[0];
+  $('rp-scan').value = RP.id;
+}
+function inl(v, l) { return v >= l[0] - 1e-9 && v <= l[1] + 1e-9; }
+function rpBar(l, o, s, op, peers, w) {
+  var lo = l[0] - (l[1] - l[0]) * .8, hi = l[1] + (l[1] - l[0]) * .8, X = function (v) { return 4 + (v - lo) / (hi - lo) * (w - 8); };
+  var svg = '<svg width="' + w + '" height="18" style="vertical-align:middle"><rect x="' + X(l[0]) + '" y="4" width="' + (X(l[1]) - X(l[0])) + '" height="10" fill="#d9eedf" stroke="#6aa57d"/>';
+  peers.forEach(function (v) { if (v == null || isNaN(v)) return; svg += '<line x1="' + X(v) + '" x2="' + X(v) + '" y1="6" y2="12" stroke="#777" stroke-opacity=".45"/>'; });
+  if (s != null) svg += '<circle cx="' + X(s) + '" cy="9" r="3.2" fill="#fff" stroke="#222" stroke-width="1.4"/>';
+  if (o != null) svg += '<path d="M' + X(o) + ' 2 l4 7 l-4 7 l-4 -7z" fill="' + (op ? '#0b5a28' : '#a40000') + '" stroke="#fff" stroke-width=".8"/>';
+  return svg + '</svg>';
+}
+function rpRes(v, l) { return inl(v, l) ? '<span class="pass">PASS</span>' : '<span class="fail">FAIL (' + (v > l[1] ? '+' + (v - l[1]).toFixed(3) : '-' + (l[0] - v).toFixed(3)) + ')</span>'; }
+function rpPeers(P, tool, id) { var i = P.ids.indexOf(id), out = []; P.ids.slice(Math.max(0, i - 60), i).forEach(function (pid) { var d = DB.vals[pid][tool]; out.push(d ? d.v : null); }); return out; }
+function rpLimits(p, tool, fallback) { var L = DB.parts[p].lim[tool]; return L ? [L.lo, L.hi] : fallback; }
+function renderReport() {
+  rpFillSelect();
+  var id = RP.id, s = DB.scans[id]; if (!s) { $('rp-body').innerHTML = '<div class="msg">No scans yet.</div>'; return; }
+  var p = s.part, P = DB.parts[p], lib = PARTS[p], v = DB.vals[id], an = s.image && AN[s.image];
+  var o = (an && an.ok && an.F) ? QC.dimsV819(an.F, an.W) : null, D = (an && an.ok && an.D) || null;
+  var rows = [], oFail = [], sFail = [], nVer = 0;
+  function addRow(r) { rows.push(r); }
+  if (lib && lib.items) {
+    lib.items.forEach(function (it) {
+      var sv = v[it.tool] ? v[it.tool].v : null, l = rpLimits(p, it.tool, it.lim), ov = (o && it.ours) ? o[it.ours] : null;
+      addRow({ item: it.item, name: it.name, tool: it.tool, l: l, o: ov, s: sv, ver: it.verified && o, peers: rpPeers(P, it.tool, id) });
+    });
+    // walls: one combined row (our stations are not the scanner's)
+    var wl = lib.walls, wv = wl.tools.map(function (t) { return v[t] ? v[t].v : null; }).filter(function (x) { return x != null; }), wlim = rpLimits(p, wl.tools[0], wl.lim);
+    addRow({ item: wl.item, name: wl.name, tool: 'walls', l: wlim, wall: true, wo: o ? o.walls : null, ws: wv, ver: !!o, peers: rpPeers(P, wl.tools[0], id) });
+    lib.extra.forEach(function (it) { addRow({ item: it.item, name: it.name, tool: it.ours, l: it.lim, o: o ? o[it.ours] : null, s: null, ver: !!o, note: it.note, peers: [] }); });
+  } else {
+    P.tools.forEach(function (t) { if (v[t] && v[t].v != null && P.lim[t]) addRow({ item: t, name: '', tool: t, l: [P.lim[t].lo, P.lim[t].hi], o: D && D[t] != null && lib && lib.dimTier && lib.dimTier[t] ? D[t] : null, s: v[t].v, ver: !!(D && lib && lib.dimTier && lib.dimTier[t] === 'tracks'), peers: rpPeers(P, t, id) }); });
+  }
+  var body = '', diffs = 0;
+  rows.forEach(function (r) {
+    var l = r.l, tr = '';
+    if (r.wall) {
+      var mo = r.wo ? mean(r.wo) : null, ms = r.ws.length ? mean(r.ws) : null, nof = r.wo ? r.wo.filter(function (x) { return !inl(x, l); }).length : 0, nsf = r.ws.filter(function (x) { return !inl(x, l); }).length;
+      var rng = function (a) { return a && a.length ? Math.min.apply(0, a).toFixed(3) + '&ndash;' + Math.max.apply(0, a).toFixed(3) : '&ndash;'; };
+      if (r.wo && nof) oFail.push('Walls (' + nof + ' of 4)'); if (nsf) sFail.push('Walls (' + nsf + ' of ' + r.ws.length + ')');
+      tr = '<tr class="' + (nof ? 'f' : '') + '"><td><b>' + r.item + '</b> ' + esc(r.name) + '</td><td class="n">' + fmt(l[0]) + '&ndash;' + fmt(l[1]) + '</td><td>' + rpBar(l, mo, ms, !nof, r.peers, 110) + '</td><td class="n">' + (r.wo ? rng(r.wo) : '<span class="dim">&hellip;</span>') + '</td><td class="n">' + rng(r.ws) + '</td><td class="n">' + ((mo != null && ms != null) ? sgn(mo - ms, 4) + '<br><span class="dim">of means</span>' : '') + '</td><td>' + (r.wo ? (nof ? '<span class="fail">' + nof + ' of 4 FAIL</span>' : '<span class="pass">PASS</span>') : '') + '</td><td>' + (r.ws.length ? (nsf ? '<span class="fail">' + nsf + ' FAIL</span>' : '<span class="pass">PASS</span>') : '') + '</td></tr>';
+    } else {
+      var op = r.o == null ? null : inl(r.o, l), sp = r.s == null ? null : inl(r.s, l);
+      if (r.ver && op === false) { oFail.push(r.item); } if (sp === false) sFail.push(r.item);
+      if (r.ver) nVer++; if (r.ver && sp !== null && op !== sp) diffs++;
+      tr = '<tr class="' + (r.ver && op === false ? 'f' : '') + '"><td><b>' + r.item + '</b> ' + esc(r.name) + (r.tool && /^Dim/.test(r.tool) && r.tool !== r.item ? ' <span class="dim">' + r.tool + '</span>' : '') + '</td><td class="n">' + fmt(l[0]) + '&ndash;' + fmt(l[1]) + '</td><td>' + rpBar(l, r.o, r.s, op, r.peers, 110) + '</td><td class="n">' + (r.o == null ? (lib && !o && !D && an !== undefined && !(an && an.ok === false) ? '<span class="dim">&hellip;</span>' : '<span class="dim">' + (r.ver === false && lib ? 'n/a' : '&ndash;') + '</span>') : fmt(r.o) + (r.ver ? '' : ' <span class="dim">~</span>')) + '</td><td class="n">' + (r.s == null ? '<span class="dim">&ndash;</span>' : fmt(r.s)) + '</td><td class="n">' + ((r.o == null || r.s == null) ? '' : sgn(r.o - r.s)) + '</td><td>' + (op === null ? '' : (r.ver ? rpRes(r.o, l) : '<span class="dim">unverified</span>')) + '</td><td>' + (sp === null ? '<span class="dim">&ndash;</span>' : rpRes(r.s, l)) + '</td></tr>';
+    }
+    body += tr;
+  });
+  var verdict;
+  if (o || nVer) { var tot = oFail.length; verdict = '<span class="verdict ' + (tot ? 'fail' : 'pass') + '">' + (tot ? 'OUT OF SPEC &middot; ' + tot + ' item' + (tot > 1 ? 's' : '') : 'ALL MEASURED ITEMS IN SPEC') + '</span><div class="note">Ours: ' + (oFail.join(', ') || 'nothing failing') + '<br>Scanner: ' + (sFail.join(', ') || 'nothing failing') + (o ? '<br>Dim04 and Dim06 are not counted in ours (not verified)' : '<br>Only the ' + nVer + ' dimensions that tracked the scanner on test scans are counted in ours; the rest are scanner-only or marked ~') + '</div>'; }
+  else { var n2 = sFail.length; verdict = '<span class="verdict ' + (n2 ? 'fail' : 'pass') + '">' + (n2 ? 'SCANNER: OUT OF SPEC &middot; ' + n2 : 'SCANNER: ALL IN SPEC') + '</span><div class="note">' + (sFail.join(', ') || 'nothing failing') + ((lib && lib.items) || (lib && lib.dimDefs) ? '<br>Our own check is ' + (an && an.ok === false ? 'not available for this scan (picture did not fit the drawing)' : 'being calculated…') : (lib ? '<br>Outline overlay only: our own measurements for this part are not defined yet.' : '<br>No drawing outline loaded for this part yet, so only the scanner’s numbers are shown.')) + '</div>'; }
+  var showMap = !!lib; if (lib) RP.map.setPart(p);
+  $('rp-map-wrap').style.display = showMap ? '' : 'none'; $('rp-ctl').style.display = showMap ? '' : 'none'; $('rp-stats').style.display = showMap ? '' : 'none'; $('rp-leg').style.display = showMap ? '' : 'none';
+  $('rp-tb').innerHTML = body;
+  $('rp-title').textContent = p + (lib ? '' : '');
+  $('rp-hdr').innerHTML = 'Date/time: <b>' + s.ts.replace('T', ' ') + '</b> &nbsp; Scanner: <b>MV-09</b>' + (lib && lib.material ? ' &nbsp; Material: ' + lib.material : '') + (lib ? ' &nbsp; Drawing: ' + esc(lib.drawing) : '') + '<br>Operator comment: ' + esc(s.c) + (s.line ? ' &nbsp;<span class="dim">(line ' + s.line + ')</span>' : '') + '<br><span class="dim">Scan file: ' + esc(s.image) + '</span>';
+  $('rp-verdict').innerHTML = verdict;
+  $('rp-foot').innerHTML = lib && lib.items ? 'Method: the drawing outline (read from the ' + esc(p) + ' inspection sheet) is fitted to the scan picture at 600 pixels per inch; edges are measured in the part’s own frame, from the median of each face. Item 4 and the scanner’s exact wall-station positions are not reproduced; Dim06 follows the scanner on average but not scan to scan. Independent check: not a release record until validated.' : 'Scanner values and limits as recorded in the scanner export. Grey ticks show the previous 60 scans.';
+  $('rp-sub').textContent = lib ? 'Scan picture + drawing outline' + (lib.items ? ', measured independently' : '') : 'Scanner values';
+  if (lib) rpLoadPicture(id, p, s, rows);
+}
+async function rpLoadPicture(id, p, s, rows) {
+  var tok = ++RP.token; RP.cur = null; $('rp-wait').style.display = '';
+  try {
+    if (!s.image || !DB.images || !DB.images[s.image]) { $('rp-wait').textContent = 'Scan picture not found in the folder.'; return; }
+    var buf = await SRC.read(s.image), im = await decodeGray(buf); if (tok !== RP.token) return;
+    var V = PARTS[p].outline, blob = QC.blobFromGray(im.g, im.w, im.h), rec = AN[s.image], T;
+    if (!blob) { $('rp-wait').textContent = 'No part found in the picture.'; return; }
+    if (rec && rec.th != null) { T = { th: rec.th, s: PARTS[p].scale, tx: rec.tx, ty: rec.ty }; }
+    else { await tick(); var pt = PARTS[p]; T = QC.fit(V, blob, warm[p] == null ? pt.th0 : warm[p], pt.scale); if (tok !== RP.token) return; rec = { ok: T.iou >= .85, iou: T.iou, th: T.th, tx: T.tx, ty: T.ty, area: blob.area, cov: QC.coverage(blob, T, pt.grid), ver: ENGINE_VER }; if (pt.features) { var fw = QC.features(QC.localPoints(blob, T)); rec.F = fw.F; rec.W = fw.W; } AN[s.image] = rec; idb('an', 'readwrite', function (st) { st.put(rec, s.image); }); rowCache = {}; renderReportTableOnly(); }
+    await tick(); var dev = QC.deviations(V, blob, T); if (tok !== RP.token) return;
+    RP.cur = { id: id, blob: blob, T: T, dev: dev, poly: V, holes: PARTS[p].holes, iou: rec.iou };
+    $('rp-wait').style.display = 'none'; rpStats(); RP.map.req();
+  } catch (e) { $('rp-wait').textContent = 'Could not load the picture: ' + e; }
+}
+function renderReportTableOnly() { if (APP.tab === 'report') { var keep = RP.cur; renderReport(); } }
+function rpStats() {
+  var c = RP.cur, ds = c.dev.stats, wp = ds.max, wn = ds.min;
+  $('rp-stats').innerHTML = '<span><b>' + Math.round(ds.within5 * 100) + '%</b> of the real outline within &plusmn;0.005 in of the drawing (' + Math.round(ds.within3 * 100) + '% within &plusmn;0.003)</span><span>Worst extra: <b style="color:#2166ac">' + sgn(wp) + ' in</b> &middot; worst short: <b style="color:#c46a00">' + fmt(wn) + ' in</b></span><span>Fit quality (overlap): <b>' + Math.round(c.iou * 100) + '%</b></span>';
+}
+function rpDraw(m, g, RW, RH, s, view) {
+  var c = RP.cur; g.fillStyle = '#fff'; g.fillRect(0, 0, RW, RH); if (!c) return;
+  var dpr = m.dpr, P = c.T, pc = Math.cos(P.th), ps = Math.sin(P.th), MW = c.blob.bw, MH = c.blob.bh, mask = c.blob.raw || c.blob.m;
+  if (!m.off || m.off.width !== RW || m.off.height !== RH) { m.off = document.createElement('canvas'); m.off.width = RW; m.off.height = RH; }
+  var og = m.off.getContext('2d'); og.clearRect(0, 0, RW, RH); og.fillStyle = '#000'; polyPath(og, c.poly, view, RW, RH, s, c.holes); og.fill('evenodd');
+  var dd = og.getImageData(0, 0, RW, RH).data, im = g.createImageData(RW, RH), o = im.data, mode = RP.mode, opac = RP.op, X, Y;
+  function m_(x, y) { return (x < 0 || y < 0 || x >= MW || y >= MH) ? 0 : mask[y * MW + x]; }
+  for (Y = 0; Y < RH; Y++) {
+    var y = (Y + .5 - RH / 2) / s + view.cy;
+    for (X = 0; X < RW; X++) {
+      var x = (X + .5 - RW / 2) / s + view.cx, u = pc * x * P.s - ps * y * P.s + P.tx - .5, v = ps * x * P.s + pc * y * P.s + P.ty - .5, S = 0, u0 = Math.floor(u), v0 = Math.floor(v);
+      if (u0 >= -1 && v0 >= -1 && u0 < MW && v0 < MH) { var fu = u - u0, fv = v - v0; S = (m_(u0, v0) * (1 - fu) + m_(u0 + 1, v0) * fu) * (1 - fv) + (m_(u0, v0 + 1) * (1 - fu) + m_(u0 + 1, v0 + 1) * fu) * fv; }
+      var D = dd[(Y * RW + X) * 4 + 3] / 255, r, gg, bb;
+      if (mode === 'ov') { r = 255 * (1 - S) + 105 * S; gg = 255 * (1 - S) + 150 * S; bb = 255 * (1 - S) + 210 * S; var q = opac * D; r = r * (1 - q) + 255 * q; gg = gg * (1 - q) + 140 * q; bb = bb * (1 - q); }
+      else { var mn = Math.min(S, D), ex = S - mn, sh = D - mn, T = Math.max(S, D); r = 255 * (1 - T) + (215 * mn + 33 * ex + 235 * sh); gg = 255 * (1 - T) + (215 * mn + 102 * ex + 120 * sh); bb = 255 * (1 - T) + (215 * mn + 172 * ex); }
+      var k = (Y * RW + X) * 4; o[k] = r; o[k + 1] = gg; o[k + 2] = bb; o[k + 3] = 255;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  g.save(); g.strokeStyle = '#111'; g.lineWidth = 1.3 * dpr; polyPath(g, c.poly, view, RW, RH, s, c.holes); g.stroke(); g.restore();
+  scaleBar(g, RW, RH, s, dpr, partK(APP.part));
+}
+function rpLegend() { $('rp-leg').innerHTML = RP.mode === 'ov' ? '<b style="color:#4f7fc4">Blue</b> = the real scan. <b style="color:#c46a00">Orange tint</b> = the drawing, see-through (slider). <b>Black line</b> = drawing edge. Orange showing outside the blue = real part is <b>short</b> there; blue sticking out past the orange = <b>extra</b> material.' : '<b style="color:#888">Grey</b> = real part matches the drawing. <b style="color:#2166ac">Blue</b> = extra material (part sticks out past the drawing). <b style="color:#c46a00">Orange</b> = short (drawing has material the part lacks).'; }
+function rpWire() {
+  RP.map = MapView($('rp-map'), rpDraw, function () { return partBounds(APP.part); }); rpLegend();
+  Array.prototype.forEach.call(document.getElementsByName('rp-v'), function (r) { r.addEventListener('change', function () { RP.mode = r.value; rpLegend(); RP.map.req(); }); });
+  $('rp-op').addEventListener('input', function (e) { RP.op = e.target.value / 100; RP.map.req(); });
+  $('rp-zin').onclick = function () { RP.map.zoom(1.4, RP.map.CW / 2, RP.map.CH / 2); }; $('rp-zout').onclick = function () { RP.map.zoom(1 / 1.4, RP.map.CW / 2, RP.map.CH / 2); }; $('rp-zr').onclick = function () { RP.map.reset(); };
+  $('rp-scan').onchange = function () { RP.id = this.value; renderReport(); };
+  function step(d) { var P = DB.parts[APP.part], i = P.ids.indexOf(RP.id) + d; if (i >= 0 && i < P.ids.length) { RP.id = P.ids[i]; renderReport(); } }
+  $('rp-prev').onclick = function () { step(-1); }; $('rp-next').onclick = function () { step(1); };
+  $('rp-print').onclick = function () { var s = DB.scans[RP.id]; printView('ScanQC ' + s.part + ' report ' + s.ts.replace(/[T:]/g, ' ')); };
+}
+
+/* ---------- Average overlay view: every scan stacked in the part's own frame ---------- */
+var AV = { mode: 'avg', n: 'all', line: '', days: 'all', op: .4, C: null, stats: null, map: null, part: null };
+function avPick() {
+  var p = APP.part, P = DB.parts[p], recs = [];
+  if (!P || !PARTS[p]) return { ids: [], recs: [] };
+  var last = msOf(P.last), from = -1e18;
+  if (AV.days === '3d') from = last - 3 * 864e5; else if (AV.days === '1d') from = last - 864e5;
+  var ids = P.ids.filter(function (id) { var s = DB.scans[id], an = s.image && AN[s.image]; return an && an.ok && an.cov && msOf(s.ts) >= from && (!AV.line || s.line === AV.line); });
+  if (AV.n !== 'all') ids = ids.slice(-(+AV.n));
+  ids.forEach(function (id) { recs.push(AN[DB.scans[id].image]); });
+  return { ids: ids, recs: recs };
+}
+function avCompute() {
+  var G = PARTS[APP.part].grid, pk = avPick(), N = G.nx * G.ny, sum = new Float32Array(N), i, k;
+  pk.recs.forEach(function (r) { var c = r.cov; for (k = 0; k < N; k++) sum[k] += c[k]; });
+  var n = pk.recs.length, C = new Float32Array(N); if (n) for (k = 0; k < N; k++) C[k] = sum[k] / (255 * n);
+  AV.C = n ? C : null; AV.n_used = n;
+  if (!n) { AV.stats = null; return; }
+  // compare with the drawing at the same grid
+  var cv = document.createElement('canvas'); cv.width = G.nx; cv.height = G.ny; var g = cv.getContext('2d'), V = PARTS[APP.part].outline;
+  g.fillStyle = '#000'; g.beginPath(); V.forEach(function (p, j) { var X = (p[0] - G.x0) / G.cell, Y = (p[1] - G.y0) / G.cell; if (j) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.closePath(); g.fill();
+  var dd = g.getImageData(0, 0, G.nx, G.ny).data, extra = 0, short = 0, band = 0, perim = 0, cellA = G.cell * G.cell * partK(APP.part) * partK(APP.part);
+  for (i = 0; i < V.length; i++) { var a = V[i], b = V[(i + 1) % V.length]; perim += Math.hypot(a[0] - b[0], a[1] - b[1]) * partK(APP.part); }
+  for (k = 0; k < N; k++) { var D = dd[k * 4 + 3] > 127, M = C[k] >= .5; if (M && !D) extra++; if (!M && D) short++; if (C[k] > .05 && C[k] < .95) band++; }
+  var ious = pk.recs.map(function (r) { return r.iou; });
+  AV.stats = { n: n, extra: extra * cellA / perim, short: short * cellA / perim, band: band * cellA / perim, iou: mean(ious), perim: perim, first: pk.ids[0], last: pk.ids[n - 1] };
+}
+function renderAvg() {
+  var p = APP.part, P = DB.parts[p];
+  if (!PARTS[p]) { $('av-body').style.display = 'none'; $('av-none').style.display = ''; $('av-none').innerHTML = 'No drawing outline is loaded for <b>' + esc(p) + '</b> yet, so there is nothing to overlay. Parts with an outline: ' + Object.keys(PARTS).join(', ') + '.'; return; }
+  $('av-body').style.display = ''; $('av-none').style.display = 'none';
+  if (AV.part !== p) { AV.part = p; AV.line = ''; var lines = {}; P.ids.forEach(function (id) { var l = DB.scans[id].line; if (l) lines[l] = 1; }); $('av-line').innerHTML = '<option value="">all lines</option>' + Object.keys(lines).sort().map(function (l) { return '<option>' + l + '</option>'; }).join(''); }
+  AV.map.setPart(p); avCompute(); avStats(); AV.map.size() && AV.map.req(); avLegend();
+}
+function avStats() {
+  var s = AV.stats, nAn = 0, nAll = 0, P = DB.parts[APP.part];
+  P.ids.forEach(function (id) { nAll++; var im = DB.scans[id].image; if (im && AN[im] && AN[im].ok) nAn++; });
+  if (!s) { $('av-stats').innerHTML = '<div class="msg">' + (nAn ? 'No analysed scans match these filters.' : 'No scans analysed yet. The picture analysis runs in the background (see the top bar).') + '</div>'; return; }
+  var mm = function (x) { return (x * 25.4).toFixed(2); };
+  $('av-stats').innerHTML =
+    '<div class="card"><h2>Scans stacked</h2><div class="big">' + s.n + '</div><div class="dim">of ' + nAll + ' ' + esc(APP.part) + ' scans (' + nAn + ' analysed)<br>' + niceTs(DB.scans[s.first].ts) + ' &rarr; ' + niceTs(DB.scans[s.last].ts) + '<br>mean fit to drawing ' + Math.round(s.iou * 100) + '%</div></div>' +
+    '<div class="card"><h2>Average vs drawing</h2><div>Extra material along the edge: <b style="color:#2166ac">' + fmt(s.extra, 4) + ' in</b><br>Short along the edge: <b style="color:#c46a00">' + fmt(s.short, 4) + ' in</b></div><div class="dim">average thickness of the mismatch band (' + mm(s.extra) + ' / ' + mm(s.short) + ' mm) over the ' + s.perim.toFixed(1) + ' in outline</div></div>' +
+    '<div class="card"><h2>Scatter between scans</h2><div>Edge band: <b>' + fmt(s.band, 4) + ' in</b> wide</div><div class="dim">width of the zone where some scans have material and others do not (5&ndash;95%). Small = the process repeats well.</div></div>';
+}
+function avLegend() {
+  $('av-leg').innerHTML = AV.mode === 'avg' ? '<b style="color:#4f7fc4">Blue</b> = where the scans have material (darker = more of them). Fuzzy edge = scan-to-scan scatter. <b style="color:#c46a00">Orange tint</b> = the drawing (slider). Black line = drawing edge.'
+    : AV.mode === 'diff' ? '<b>Average outline</b> (material in at least half the scans) against the drawing: <b style="color:#888">grey</b> = matches, <b style="color:#2166ac">blue</b> = extra material, <b style="color:#c46a00">orange</b> = short.'
+    : '<b>Where the scans disagree.</b> White = all scans agree, yellow &rarr; red = more disagreement. Bright red edges are the spots the extrusion moves most.';
+}
+function avDraw(m, g, RW, RH, s, view) {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, RW, RH); var C = AV.C, G = PARTS[APP.part] && PARTS[APP.part].grid, V = PARTS[APP.part] && PARTS[APP.part].outline; if (!C || !V) return;
+  if (!m.off || m.off.width !== RW || m.off.height !== RH) { m.off = document.createElement('canvas'); m.off.width = RW; m.off.height = RH; }
+  var og = m.off.getContext('2d'); og.clearRect(0, 0, RW, RH); og.fillStyle = '#000'; polyPath(og, V, view, RW, RH, s, PARTS[APP.part].holes); og.fill('evenodd');
+  var dd = og.getImageData(0, 0, RW, RH).data, im = g.createImageData(RW, RH), o = im.data, mode = AV.mode, opac = AV.op, nx = G.nx, ny = G.ny, X, Y;
+  function c_(x, y) { return (x < 0 || y < 0 || x >= nx || y >= ny) ? 0 : C[y * nx + x]; }
+  for (Y = 0; Y < RH; Y++) {
+    var y = (Y + .5 - RH / 2) / s + view.cy, gy = (y - G.y0) / G.cell - .5, y0 = Math.floor(gy), fv = gy - y0;
+    for (X = 0; X < RW; X++) {
+      var x = (X + .5 - RW / 2) / s + view.cx, gx = (x - G.x0) / G.cell - .5, x0 = Math.floor(gx), fu = gx - x0;
+      var S = (c_(x0, y0) * (1 - fu) + c_(x0 + 1, y0) * fu) * (1 - fv) + (c_(x0, y0 + 1) * (1 - fu) + c_(x0 + 1, y0 + 1) * fu) * fv;
+      var D = dd[(Y * RW + X) * 4 + 3] / 255, r, gg, bb;
+      if (mode === 'avg') { r = 255 * (1 - S) + 70 * S; gg = 255 * (1 - S) + 120 * S; bb = 255 * (1 - S) + 190 * S; var q = opac * D; r = r * (1 - q) + 255 * q; gg = gg * (1 - q) + 140 * q; bb = bb * (1 - q); }
+      else if (mode === 'diff') { var Sb = S >= .5 ? 1 : 0, mn = Math.min(Sb, D), ex = Sb - mn, sh = D - mn, T = Math.max(Sb, D); r = 255 * (1 - T) + (215 * mn + 33 * ex + 235 * sh); gg = 255 * (1 - T) + (215 * mn + 102 * ex + 120 * sh); bb = 255 * (1 - T) + (215 * mn + 172 * ex); }
+      else { var h = Math.min(1, 4 * S * (1 - S)); r = 255; gg = 255 - 215 * h * h - 20 * h; bb = 255 - 255 * Math.min(1, h * 1.6); }
+      var k = (Y * RW + X) * 4; o[k] = r; o[k + 1] = gg; o[k + 2] = bb; o[k + 3] = 255;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  g.save(); g.strokeStyle = '#111'; g.lineWidth = 1.2 * m.dpr; polyPath(g, V, view, RW, RH, s, PARTS[APP.part].holes); g.stroke(); g.restore(); scaleBar(g, RW, RH, s, m.dpr, partK(APP.part));
+}
+function avWire() {
+  AV.map = MapView($('av-map'), avDraw, function () { return partBounds(APP.part); });
+  Array.prototype.forEach.call(document.getElementsByName('av-v'), function (r) { r.addEventListener('change', function () { AV.mode = r.value; avLegend(); AV.map.req(); }); });
+  $('av-op').addEventListener('input', function (e) { AV.op = e.target.value / 100; AV.map.req(); });
+  $('av-zin').onclick = function () { AV.map.zoom(1.4, AV.map.CW / 2, AV.map.CH / 2); }; $('av-zout').onclick = function () { AV.map.zoom(1 / 1.4, AV.map.CW / 2, AV.map.CH / 2); }; $('av-zr').onclick = function () { AV.map.reset(); };
+  $('av-n').onchange = function () { AV.n = this.value; renderAvg(); }; $('av-days').onchange = function () { AV.days = this.value; renderAvg(); }; $('av-line').onchange = function () { AV.line = this.value; renderAvg(); };
+  $('av-print').onclick = function () { printView('ScanQC ' + APP.part + ' average overlay'); };
+}
+
+/* ---------- Drift watch: plain-language notes on where the numbers are heading ---------- */
+var DR = { onlyPart: false, showNotes: false, res: null, ver: -1, sparks: [] };
+function tstat(a, b) { var se = Math.sqrt(Math.pow(sdev(a), 2) / a.length + Math.pow(sdev(b), 2) / b.length); return se > 0 ? (mean(a) - mean(b)) / se : 0; }
+function linreg(x, y) {
+  var n = x.length, mx = mean(x), my = mean(y), sxx = 0, sxy = 0, i; for (i = 0; i < n; i++) { sxx += (x[i] - mx) * (x[i] - mx); sxy += (x[i] - mx) * (y[i] - my); }
+  var b = sxx ? sxy / sxx : 0, a = my - b * mx, sse = 0; for (i = 0; i < n; i++) { var e = y[i] - (a + b * x[i]); sse += e * e; }
+  var se = n > 2 && sxx ? Math.sqrt(sse / (n - 2) / sxx) : 0; return { a: a, b: b, sse: sse, t: se ? b / se : 0 };
+}
+function sseSplit(v, k) { var A = v.slice(0, k), B = v.slice(k), ma = mean(A), mb = mean(B), s = 0, i; for (i = 0; i < A.length; i++) s += Math.pow(A[i] - ma, 2); for (i = 0; i < B.length; i++) s += Math.pow(B[i] - mb, 2); return s; }
+function findStep(v) { var n = v.length, best = null, k; for (k = 8; k <= n - 8; k++) { var t = tstat(v.slice(k), v.slice(0, k)); if (!best || Math.abs(t) > Math.abs(best.t)) best = { k: k, t: t, shift: mean(v.slice(k)) - mean(v.slice(0, k)) }; } return best; }
+function toolLabel(p, t) { var n = itemName(p, t); return n ? n.toLowerCase() + ' (' + t + ')' : t; }
+function dayTime(ts) { var d = new Date(ts + 'Z'), mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]; return mo + ' ' + d.getUTCDate() + ' ' + ts.slice(11, 16); }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function medianOf(a) { if (!a.length) return NaN; var b = a.slice().sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
+function robustSd(a) { var m = medianOf(a), d = a.map(function (x) { return Math.abs(x - m); }); return medianOf(d) * 1.4826; }
+function winsor(a) { var m = medianOf(a), s = robustSd(a) || sdev(a) || 1e-6; return a.map(function (x) { return Math.min(m + 6 * s, Math.max(m - 6 * s, x)); }); }
+
+function analyzeSeries(S, L, p, t) {
+  var out = [], band = L.hi - L.lo, n0 = S.length, endT = S[n0 - 1].t, name = cap(toolLabel(p, t));
+  var Sw = S.filter(function (x) { return endT - x.t <= 5 * 864e5; }); if (Sw.length < 14) Sw = S.slice(-Math.min(n0, 24));
+  var n = Sw.length, W = Sw.slice(-80), raw = W.map(function (x) { return x.v; }), v = winsor(raw), hrs = W.map(function (x) { return x.t / 36e5; });
+  var nr = Math.min(20, Math.floor(n / 2)), Rraw = Sw.slice(-nr).map(function (x) { return x.v; }), Braw = Sw.slice(Math.max(0, n - nr - 60), n - nr).map(function (x) { return x.v; });
+  var all = winsor(Sw.map(function (x) { return x.v; })), R = all.slice(-nr), B = all.slice(Math.max(0, n - nr - 60), n - nr);
+  var mR = mean(Rraw), mB = mean(Braw), spark = { vals: S.slice(-60).map(function (x) { return x.v; }), lo: L.lo, hi: L.hi, mark: -1 };
+  function push(sev, score, text, kind, short) { out.push({ sev: sev, score: score, text: text, kind: kind, short: short || t, spark: spark, tool: t }); }
+  var st = findStep(v), moved = false, outside = function (x) { return x < L.lo - 1e-9 || x > L.hi + 1e-9; };
+  // ramp: only over the last two days, where the scans are close together
+  var W2 = S.filter(function (x) { return endT - x.t <= 48 * 36e5; }).slice(-30), lin = null, ramp = false;
+  if (W2.length >= 14) { var h2 = W2.map(function (x) { return x.t / 36e5; }), v2 = winsor(W2.map(function (x) { return x.v; })); lin = linreg(h2, v2); lin.span = h2[h2.length - 1] - h2[0]; lin.total = lin.b * lin.span; ramp = lin.span >= 3 && Math.abs(lin.t) > 5 && Math.abs(lin.total) > .15 * band; lin.h2 = h2; lin.v2 = v2; }
+  if (st && Math.abs(st.t) > 6 && Math.abs(st.shift) > .12 * band && Math.abs(st.shift) > 1.5 * Math.sqrt(sseSplit(v, st.k) / v.length) && !(ramp && lin.sse < .8 * sseSplit(lin.v2, Math.min(lin.v2.length - 8, Math.max(8, lin.v2.length >> 1))))) {
+    var after = mean(v.slice(st.k)), before = mean(v.slice(0, st.k)), ageH = (endT - W[st.k].t) / 36e5, towards = st.shift > 0 ? L.hi - after : after - L.lo, frac = Math.abs(st.shift) / band;
+    var sev = (towards < .1 * band || after < L.lo || after > L.hi) ? 2 : (ageH < 36 ? 1 : 0);
+    spark.mark = Math.max(0, spark.vals.length - (v.length - st.k));
+    push(sev, frac + (sev ? 1 : 0), name + ' ' + (st.shift > 0 ? 'jumped up' : 'dropped') + ' by ' + fmt(Math.abs(st.shift)) + ' in at about ' + dayTime(W[st.k].ts) + ' and has stayed there (before ' + fmt(before) + ', since ' + fmt(after) + '; limits ' + fmt(L.lo) + '\u2013' + fmt(L.hi) + '). That is ' + Math.round(frac * 100) + '% of the tolerance band' + (sev === 2 ? ', and it is now ' + (after < L.lo || after > L.hi ? 'outside' : 'close to') + ' the limit' : '') + '.', 'step'); moved = true;
+  } else if (ramp) {
+    var nowFit = lin.a + lin.b * lin.h2[lin.h2.length - 1], lim = lin.b > 0 ? L.hi : L.lo, toLim = (lim - nowFit) / lin.b, sev2 = (toLim > 0 && toLim <= 8) ? 2 : ((toLim > 0 && toLim <= 48) ? 1 : 0);
+    push(sev2, Math.abs(lin.total) / band + (sev2 ? 1 : 0), name + ' is ' + (lin.b > 0 ? 'creeping up' : 'sliding down') + ': about ' + fmt(Math.abs(lin.total)) + ' in over the last ' + dur(lin.span) + ' (' + fmt(Math.abs(lin.b), 4) + ' in per hour)' + (toLim > 0 && toLim <= 72 ? '. At this pace it reaches the ' + (lin.b > 0 ? 'upper' : 'lower') + ' limit (' + fmt(lim) + ') in about ' + dur(toLim) : (toLim <= 0 ? '. It is already past the ' + (lin.b > 0 ? 'upper' : 'lower') + ' limit' : '')) + '.', 'ramp'); moved = true;
+  } else {
+    var z = tstat(R, B), sh = mean(R) - mean(B);
+    if (B.length >= 10 && Math.abs(z) > 3.5 && Math.abs(sh) > .12 * band) { push(Math.abs(sh) > .3 * band ? 1 : 0, Math.abs(sh) / band, name + ' is averaging ' + fmt(Math.abs(sh)) + ' in ' + (sh > 0 ? 'higher' : 'lower') + ' over the last ' + nr + ' scans than over the ' + B.length + ' before (now ' + fmt(mean(R)) + ', before ' + fmt(mean(B)) + '; ' + Math.round(Math.abs(sh) / band * 100) + '% of the tolerance band).', 'level'); moved = true; }
+  }
+  // limits: one statement per series
+  var fR = Rraw.filter(outside).length, fB = Braw.filter(outside).length, fAll = S.filter(function (x) { return outside(x.v); }).length / n0;
+  if (fR / nr >= .3 && Braw.length >= 10 && fB / Braw.length < .15) push(2, 3 + fR / nr, name + ' has started failing: ' + fR + ' of the last ' + nr + ' scans are out of limit (before: ' + fB + ' of ' + Braw.length + ').', 'fail', t + ' ' + fR + '/' + nr);
+  else if (fAll >= .5 && fR / nr >= .5 && (!Braw.length || fB / Braw.length >= .4)) push(1, 1.5, name + ' fails on ' + Math.round(fAll * 100) + '% of all scans (' + fR + ' of the last ' + nr + '). It has been like this from the start, so this looks like a steady offset (setup or limit) rather than drift.', 'chronic', t + ' ' + Math.round(fAll * 100) + '%');
+  else if (medianOf(Rraw) < L.lo || medianOf(Rraw) > L.hi) push(2, 2.5, name + ' is averaging ' + fmt(mR) + ', which is ' + (mR > L.hi ? 'above the upper' : 'below the lower') + ' limit (' + fmt(mR > L.hi ? L.hi : L.lo) + '). ' + fR + ' of the last ' + nr + ' scans fail.', 'out', t + ' ' + fmt(mR) + ' vs ' + fmt(mR > L.hi ? L.hi : L.lo));
+  else if (Math.min(L.hi - mR, mR - L.lo) < .1 * band && !moved) push(1, 1, name + ' is running close to the ' + (L.hi - mR < mR - L.lo ? 'upper' : 'lower') + ' limit: average ' + fmt(mR) + ' against ' + fmt(L.hi - mR < mR - L.lo ? L.hi : L.lo) + '.', 'near');
+  // scatter, from the robust spread so one stray reading does not count
+  if (Braw.length >= 10) { var sR = robustSd(Rraw), sB = robustSd(Braw); if (sB > 0 && sR / sB > 1.7 && sR > .04 * band) push(1, Math.min(sR / sB, 8) / 2, name + ' is more scattered than before: scan-to-scan spread is ' + (sR / sB > 8 ? 'far' : (sR / sB).toFixed(1) + ' times') + ' larger (now \u00b1' + fmt(sR, 4) + ' in).', 'spread', t + (sR / sB > 8 ? '' : ' \u00d7' + (sR / sB).toFixed(1))); }
+  // stray readings
+  var mm = medianOf(Rraw), sAll = Math.max(robustSd(Sw.map(function (x) { return x.v; })), .03 * band), strays = Sw.slice(-nr).filter(function (x) { return Math.abs(x.v - mm) > 8 * sAll && Math.abs(x.v - mm) > .4 * band; });
+  if (strays.length) push(strays.length >= 3 ? 1 : 0, strays.length / 4, name + ': ' + strays.length + ' of the last ' + nr + ' readings are far from the rest (for example ' + fmt(strays[strays.length - 1].v) + ' at ' + dayTime(strays[strays.length - 1].ts) + ', typical ' + fmt(mm) + '). Often a part lying crooked, a dirty scan or a wrong part name.', 'stray', t + ' ' + strays.length);
+  return out;
+}
+// several findings of the same plain kind on one card become one line
+var KIND_HEAD = { chronic: 'Fail on most scans (a steady offset, setup or limit, rather than drift): ', out: 'Average outside the limit: ', fail: 'Started failing: ', near: 'Running close to a limit: ', spread: 'More scattered than before: ', stray: 'Stray readings: ' };
+function collapse(c) {
+  var by = {}, rest = [];
+  c.f.forEach(function (f) { if (KIND_HEAD[f.kind]) (by[f.kind] = by[f.kind] || []).push(f); else rest.push(f); });
+  Object.keys(by).forEach(function (k) {
+    var a = by[k]; if (a.length === 1) { rest.push(a[0]); return; }
+    var sev = Math.max.apply(0, a.map(function (x) { return x.sev; })), sc = Math.max.apply(0, a.map(function (x) { return x.score; }));
+    rest.push({ sev: sev, score: sc + a.length / 10, kind: k, tool: a[0].tool, spark: a[0].spark, text: KIND_HEAD[k] + a.slice(0, 6).map(function (x) { return x.short; }).join('; ') + (a.length > 6 ? ' and ' + (a.length - 6) + ' more' : '') + '.' });
+  });
+  c.f = rest;
+}
+function driftCompute() {
+  var res = { cards: {}, steady: [], nSeries: 0, nParts: 0, idle: 0, thin: 0, newest: null, newestPart: null }, ref = 0;
+  Object.keys(DB.parts).forEach(function (p) { var l = msOf(DB.parts[p].last); if (l > ref) { ref = l; res.newest = DB.parts[p].last; res.newestPart = p; } });
+  function card(p, line, label) { var k = p + '|' + line + '|' + (label || ''); return res.cards[k] || (res.cards[k] = { part: p, line: line, label: label || '', f: [], n: 0, last: '' }); }
+  Object.keys(DB.parts).forEach(function (p) {
+    if (DR.onlyPart && p !== APP.part) return;
+    var P = DB.parts[p]; if (P.n < 14) { res.thin++; return; }
+    var rows = partRows(p), groups = {};
+    rows.forEach(function (r) { (groups[r.line] || (groups[r.line] = [])).push(r); });
+    var active = false;
+    Object.keys(groups).forEach(function (line) {
+      var G = groups[line]; if (G.length < 14) return;
+      if (ref - G[G.length - 1].t > 36 * 36e5) { res.idle++; return; }
+      active = true; var c = card(p, line); c.n = G.length; c.last = G[G.length - 1].ts; var got = 0;
+      P.tools.forEach(function (t, ti) {
+        var S = G.filter(function (r) { return r.v[ti] != null; }).map(function (r) { return { t: r.t, ts: r.ts, v: r.v[ti] }; }); if (S.length < 14) return;
+        res.nSeries++; var L = P.lim[t], fs = analyzeSeries(S, L, p, t); fs.forEach(function (f) { c.f.push(f); }); got += fs.length;
+      });
+    });
+    if (active) res.nParts++;
+    // lines against each other (last 3 days of that part)
+    var lastT = msOf(P.last), lg = {};
+    rows.forEach(function (r) { if (r.line && lastT - r.t < 3 * 864e5) (lg[r.line] || (lg[r.line] = [])).push(r); });
+    var lines = Object.keys(lg).filter(function (l) { return lg[l].length >= 8; });
+    if (lines.length >= 2) {
+      var c2 = card(p, '', 'lines compared');
+      P.tools.forEach(function (t, ti) {
+        var L = P.lim[t], band = L.hi - L.lo, ms = lines.map(function (l) { return { l: l, m: mean(lg[l].filter(function (r) { return r.v[ti] != null; }).map(function (r) { return r.v[ti]; })), n: lg[l].length }; }).filter(function (x) { return !isNaN(x.m); });
+        if (ms.length < 2) return; ms.sort(function (a, b) { return a.m - b.m; });
+        var lo = ms[0], hi = ms[ms.length - 1], gap = hi.m - lo.m;
+        if (gap > .3 * band) c2.f.push({ sev: gap > .5 * band ? 1 : 0, score: gap / band, kind: 'lines', tool: t, text: cap(toolLabel(p, t)) + ': line ' + lo.l + ' averages ' + fmt(gap) + ' in below line ' + hi.l + ' over the last 3 days (' + fmt(lo.m) + ' against ' + fmt(hi.m) + '; ' + Math.round(gap / band * 100) + '% of the tolerance band). Different lines are making different parts.', spark: null });
+      });
+      c2.n = lines.length; c2.last = P.last;
+    }
+    // our own measurement against the scanner
+    if (PARTS[p] && PARTS[p].dims === 'v819') {
+      var c3 = card(p, '', 'our check vs scanner');
+      ['Dim01', 'Dim02', 'Dim03', 'Dim05'].forEach(function (t) {
+        var ti = P.tools.indexOf(t); if (ti < 0) return;
+        var D = rows.filter(function (r) { return r.o && r.o[t] != null && r.v[ti] != null; }).map(function (r) { return { t: r.t, v: r.o[t] - r.v[ti] }; }); if (D.length < 30) return;
+        var nr = 20, R = D.slice(-nr).map(function (x) { return x.v; }), B = D.slice(Math.max(0, D.length - nr - 60), D.length - nr).map(function (x) { return x.v; }), z = tstat(R, B), sh = mean(R) - mean(B);
+        if (Math.abs(z) > 3.5 && Math.abs(sh) > .0015) c3.f.push({ sev: 1, score: Math.abs(sh) * 200, kind: 'bias', tool: t, text: 'Our independent measure of ' + toolLabel(p, t) + ' has moved ' + sgn(sh, 4) + ' in against the scanner over the last ' + nr + ' scans (it was ' + sgn(mean(B), 4) + ', now ' + sgn(mean(R), 4) + '). One of the two is shifting: check the scanner glass, cleaning and calibration, or the part position.', spark: { vals: D.slice(-60).map(function (x) { return x.v; }), lo: null, hi: null, mark: -1 } });
+      });
+      c3.n = rows.filter(function (r) { return r.o; }).length; c3.last = P.last;
+    }
+  });
+  // sort and split
+  var cards = Object.keys(res.cards).map(function (k) { return res.cards[k]; });
+  cards.forEach(collapse);
+  cards.forEach(function (c) { c.f.sort(function (a, b) { return b.sev - a.sev || b.score - a.score; }); c.sev = c.f.length ? c.f[0].sev : -1; c.score = c.f.length ? c.f[0].score : 0; });
+  res.attn = cards.filter(function (c) { return c.sev === 2; }).sort(function (a, b) { return b.score - a.score; });
+  res.watch = cards.filter(function (c) { return c.sev === 1; }).sort(function (a, b) { return b.score - a.score; });
+  res.notes = cards.filter(function (c) { return c.sev === 0; }).sort(function (a, b) { return b.score - a.score; });
+  res.steady = cards.filter(function (c) { return c.sev === -1 && !c.label; });
+  return res;
+}
+
+function driftCard(c, cls) {
+  var title = '<b>' + esc(c.part) + '</b>' + (c.label ? ' &middot; ' + esc(c.label) : (c.line ? ' &middot; line ' + esc(c.line) : ' &middot; line not noted')), top = c.f[0];
+  var id = 'sp' + DR.sparks.length, h = '<div class="dcard ' + cls + '"><div class="dh">' + title + ' <span class="dim">' + (c.label === 'lines compared' ? c.n + ' lines' : c.n + ' scans') + ' &middot; latest ' + niceTs(c.last) + '</span></div><div class="drow">';
+  var sp = null, i; for (i = 0; i < c.f.length; i++) if (c.f[i].spark) { sp = c.f[i]; break; }
+  if (sp) { h += '<canvas id="' + id + '" class="spark" width="150" height="54"></canvas>'; DR.sparks.push([id, sp.spark]); }
+  h += '<ul>'; c.f.slice(0, 5).forEach(function (f) { h += '<li class="s' + f.sev + '">' + esc(f.text) + '</li>'; }); if (c.f.length > 5) h += '<li class="dim">&hellip; and ' + (c.f.length - 5) + ' more</li>'; h += '</ul></div></div>';
+  return h;
+}
+function drawSpark(id, S) {
+  var cv = $(id); if (!cv) return; var g = cv.getContext('2d'), W = cv.width, H = cv.height, v = S.vals, lo = Infinity, hi = -Infinity;
+  v.forEach(function (x) { if (x < lo) lo = x; if (x > hi) hi = x; }); if (S.lo != null) { lo = Math.min(lo, S.lo); hi = Math.max(hi, S.hi); } var pd = (hi - lo) * .1 || .001; lo -= pd; hi += pd;
+  var X = function (i) { return 3 + i / Math.max(1, v.length - 1) * (W - 6); }, Y = function (x) { return 3 + (1 - (x - lo) / (hi - lo)) * (H - 6); };
+  g.clearRect(0, 0, W, H); if (S.lo != null) { g.fillStyle = '#d6efdc'; g.fillRect(0, Y(S.hi), W, Y(S.lo) - Y(S.hi)); } else { g.strokeStyle = '#6aa57d'; g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(W, Y(0)); g.stroke(); }
+  if (S.mark >= 0) { g.strokeStyle = '#a40000'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(S.mark), 0); g.lineTo(X(S.mark), H); g.stroke(); g.setLineDash([]); }
+  g.strokeStyle = '#222'; g.lineWidth = 1.2; g.beginPath(); v.forEach(function (x, i) { if (i) g.lineTo(X(i), Y(x)); else g.moveTo(X(i), Y(x)); }); g.stroke();
+  v.forEach(function (x, i) { var bad = S.lo != null && (x < S.lo - 1e-9 || x > S.hi + 1e-9); g.fillStyle = bad ? '#c00000' : '#444'; g.beginPath(); g.arc(X(i), Y(x), bad ? 2.3 : 1.5, 0, 7); g.fill(); });
+}
+function renderDrift() {
+  var res = driftCompute(); DR.res = res; DR.sparks = [];
+  var tot = res.attn.length + res.watch.length, h = '';
+  var head = res.nSeries ? '<b>' + res.attn.length + '</b> need attention &middot; <b>' + res.watch.length + '</b> to keep an eye on &middot; <b>' + res.notes.length + '</b> notes &middot; <b>' + res.steady.length + '</b> steady' : 'Not enough data yet';
+  $('dr-sum').innerHTML = head + '<span class="dim"> &nbsp;&middot;&nbsp; ' + res.nSeries + ' measurement series on ' + res.nParts + ' active part' + (res.nParts === 1 ? '' : 's') + (res.newest ? ' &middot; newest scan ' + esc(res.newestPart) + ' ' + niceTs(res.newest) + ' (' + ago(nowClock() - msOf(res.newest)) + ')' : '') + (res.idle ? ' &middot; ' + res.idle + ' idle line group' + (res.idle > 1 ? 's' : '') + ' skipped' : '') + '</span>';
+  if (res.attn.length) { h += '<div class="dsec s2">Needs attention</div><div class="dgrid">'; res.attn.forEach(function (c) { h += driftCard(c, 'c2'); }); h += '</div>'; }
+  if (res.watch.length) { h += '<div class="dsec s1">Keep an eye on</div><div class="dgrid">'; res.watch.forEach(function (c) { h += driftCard(c, 'c1'); }); h += '</div>'; }
+  if (!tot) h += '<div class="dok"><b>Nothing is drifting.</b> The latest 20 scans of every active measurement sit where the 60 before them did, away from the limits.</div>';
+  if (DR.showNotes && res.notes.length) { h += '<div class="dsec s0">Notes</div><div class="dgrid">'; res.notes.forEach(function (c) { h += driftCard(c, 'c0'); }); h += '</div>'; }
+  if (res.steady.length) h += '<div class="dsteady"><b>Steady:</b> ' + res.steady.map(function (c) { return esc(c.part) + (c.line ? ' ' + esc(c.line) : ''); }).join(', ') + '</div>';
+  $('dr-body').innerHTML = h;
+  $('dr-notes').textContent = (DR.showNotes ? 'Hide' : 'Show') + ' notes (' + res.notes.length + ')'; $('dr-notes').style.display = res.notes.length ? '' : 'none';
+  DR.sparks.forEach(function (s) { drawSpark(s[0], s[1]); });
+}
+function drWire() {
+  $('dr-only').onchange = function () { DR.onlyPart = this.checked; renderDrift(); };
+  $('dr-notes').onclick = function () { DR.showNotes = !DR.showNotes; renderDrift(); };
+  $('dr-print').onclick = function () { printView('ScanQC drift watch ' + new Date().toISOString().slice(0, 16).replace('T', ' ')); };
+}
+
+/* ---------- shell: tabs, folder connection, refresh, printing ---------- */
+var APP = { tab: 'trends', part: null, saved: null };
+var TABS = ['trends', 'report', 'avg', 'drift'];
+function setStatus(t) { $('status').textContent = t; }
+function updateStatus() {
+  if (!SRC) { setStatus('No folder connected'); return; }
+  var t = DB.nScans + ' scans · ' + Object.keys(DB.parts).length + ' parts';
+  if (QUEUE.running) t += ' · analysing pictures ' + QUEUE.done + '/' + QUEUE.total; else if (Object.keys(PARTS).length) { var nA = 0; Object.keys(AN).forEach(function (k) { if (AN[k].ok) nA++; }); t += ' · ' + nA + ' pictures analysed'; }
+  if (APP.libNote) t += ' · ' + APP.libNote;
+  setStatus(t);
+  $('prog').style.width = QUEUE.running && QUEUE.total ? (100 * QUEUE.done / QUEUE.total) + '%' : '0';
+}
+function showTab(t) {
+  APP.tab = t; try { localStorage.setItem('scanqc.tab', t); } catch (e) { }
+  TABS.forEach(function (x) { $('v-' + x).className = 'view' + (x === t ? ' on' : ''); $('t-' + x).className = x === t ? 'on' : ''; });
+  $('partwrap').style.visibility = t === 'drift' ? 'hidden' : '';
+  refreshActive();
+}
+function refreshActive() {
+  if (!SRC || !APP.part) return;
+  if (APP.tab === 'trends') renderTrends(); else if (APP.tab === 'report') renderReport(); else if (APP.tab === 'avg') renderAvg(); else if (APP.tab === 'drift') renderDrift();
+  if (APP.tab === 'drift') { $('dr-only').parentNode.style.display = ''; }
+  updateStatus();
+}
+function fillParts() {
+  var ps = Object.keys(DB.parts).sort(function (a, b) { return (PARTS[b] ? 1e6 : 0) + DB.parts[b].n - ((PARTS[a] ? 1e6 : 0) + DB.parts[a].n); });
+  $('part').innerHTML = ps.map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + ' (' + DB.parts[p].n + ')' + (PARTS[p] ? ' ✓' : '') + '</option>'; }).join('');
+  if (!APP.part || !DB.parts[APP.part]) APP.part = ps[0];
+  $('part').value = APP.part;
+}
+async function afterSync(changed) {
+  if (changed || !APP.part) { fillParts(); }
+  $('splash').style.display = 'none'; $('main').style.display = '';
+  refreshActive(); runQueue();
+}
+async function connect(src, label) {
+  SRC = src; $('srcname').textContent = label || src.name; setStatus('Connecting…'); $('splash').style.display = 'none'; $('main').style.display = '';
+  try {
+    await loadAnalysisCache(); var ch = await syncFolder({ force: true });
+    if (!DB.nScans) { setStatus('No scan data found in this folder'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'That folder has no samples-*.csv / scans-*.csv files. Pick the Scanner folder (inside terminal-data).'; return; }
+    await afterSync(ch);
+  } catch (e) { setStatus('Could not read the folder: ' + e); console.error(e); }
+}
+var polling = false;
+async function poll() {
+  if (!SRC || polling || !$('auto').checked || document.hidden) return; polling = true;
+  try { var ch = await syncFolder({ again: true }); if (ch) { await afterSync(true); } else if (!QUEUE.running) { runQueue(); } } catch (e) { setStatus('Folder read failed: ' + e); }
+  polling = false;
+}
+async function pickFolder() {
+  if (!window.showDirectoryPicker) { alert('This browser cannot open folders. Use Microsoft Edge or Google Chrome.'); return; }
+  try {
+    var h = await window.showDirectoryPicker({ id: 'fp-scanqc', mode: 'read' }); h = await resolveDir(h); await kvPut('dir', h); connect(DirSource(h), h.name);
+  } catch (e) { if (e && e.name !== 'AbortError') setStatus('Could not open the folder: ' + e); }
+}
+async function reconnectSaved() {
+  var h = await kvGet('dir'); if (!h) return false;
+  try {
+    var perm = await h.queryPermission({ mode: 'read' });
+    if (perm === 'granted') { connect(DirSource(h), h.name); return true; }
+    APP.saved = h; $('btn-reconnect').style.display = ''; $('btn-reconnect').textContent = 'Reconnect to “' + h.name + '”'; return false;
+  } catch (e) { return false; }
+}
+function printView(title) {
+  var old = document.title; document.title = title;
+  var st = document.getElementById('pgsize') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'pgsize' }));
+  st.textContent = '@page{size:' + (APP.tab === 'trends' ? 'landscape' : 'portrait') + ';margin:8mm}';
+  $('phead').textContent = title + '  ·  printed ' + new Date().toLocaleString();
+  document.body.setAttribute('data-print', APP.tab);
+  var done = function () { document.title = old; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  prepPrint(); setTimeout(function () { window.print(); }, 250);
+}
+function prepPrint() { // redraw canvases at the size they will print
+  if (APP.tab === 'trends') trDrawAll(); else if (APP.tab === 'report' && RP.map) RP.map.snapshot(); else if (APP.tab === 'avg' && AV.map) AV.map.snapshot();
+}
+window.addEventListener('beforeprint', function () { document.body.setAttribute('data-print', APP.tab); prepPrint(); });
+
+function init() {
+  TABS.forEach(function (t) { $('t-' + t).onclick = function () { showTab(t); }; });
+  $('part').onchange = function () { APP.part = this.value; try { localStorage.setItem('scanqc.part', APP.part); } catch (e) { } RP.id = null; refreshActive(); };
+  $('btn-connect').onclick = pickFolder; $('splash-connect').onclick = pickFolder;
+  $('btn-reconnect').onclick = async function () { try { var p = await APP.saved.requestPermission({ mode: 'read' }); if (p === 'granted') { connect(DirSource(APP.saved), APP.saved.name); $('btn-reconnect').style.display = 'none'; } } catch (e) { setStatus('Permission not granted'); } };
+  $('btn-refresh').onclick = async function () { if (!SRC) return; setStatus('Refreshing…'); var ch = await syncFolder({ again: true, force: true }); await afterSync(true); };
+  trWire(); rpWire(); avWire(); drWire();
+  setInterval(poll, 120000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  var q = new URLSearchParams(location.search), http = q.get('http');
+  try { var t = localStorage.getItem('scanqc.tab'); if (t && TABS.indexOf(t) >= 0) APP.tab = t; APP.part = localStorage.getItem('scanqc.part') || null; } catch (e) { }
+  TABS.forEach(function (x) { $('v-' + x).className = 'view' + (x === APP.tab ? ' on' : ''); $('t-' + x).className = x === APP.tab ? 'on' : ''; });
+  $('partwrap').style.visibility = APP.tab === 'drift' ? 'hidden' : '';
+  var libUrl = q.get('lib');   // testing only: ?lib=<url of a library .json>
+  var libReady = libUrl ? fetch(libUrl).then(function (r) { return r.json(); }).then(function (j) { applyLibrary(j); return true; }) : loadLibrary();
+  libReady.catch(function (e) { return String(e); }).then(function (r) {
+    if (r !== true) APP.libNote = 'part library not loaded (' + r + ')';
+    if (http) connect(HttpSource(http), 'test data');
+    else reconnectSaved().then(function (ok) { if (!ok) setStatus(APP.libNote ? 'No folder connected - ' + APP.libNote : 'No folder connected'); });
+  });
+}
+init();
+
+</script></body></html>

@@ -1,0 +1,109 @@
+{
+ "scale": 6.15,
+ "th0": 1.657,
+ "features": true,
+ "dims": "v819",
+ "grid": {
+  "x0": -67,
+  "y0": -30,
+  "cell": 0.25,
+  "nx": 432,
+  "ny": 184
+ },
+ "drawing": "V819 QC, rev A (02/02/2021)",
+ "material": "PVC",
+ "items": [
+  {
+   "tool": "Dim01",
+   "item": "Item 1",
+   "name": "Hook flange length",
+   "lim": [
+    0.187,
+    0.197
+   ],
+   "ours": "Dim01",
+   "verified": true
+  },
+  {
+   "tool": "Dim02",
+   "item": "Item 2",
+   "name": "Overall height",
+   "lim": [
+    0.36,
+    0.38
+   ],
+   "ours": "Dim02",
+   "verified": true
+  },
+  {
+   "tool": "Dim03",
+   "item": "Item 3",
+   "name": "Overall length",
+   "lim": [
+    0.995,
+    1.01
+   ],
+   "ours": "Dim03",
+   "verified": true
+  },
+  {
+   "tool": "Dim04",
+   "item": "Item 4",
+   "name": "Arm tip thickness",
+   "lim": [
+    0.085,
+    0.095
+   ],
+   "ours": null,
+   "verified": false
+  },
+  {
+   "tool": "Dim05",
+   "item": "Item 5",
+   "name": "Left face to step",
+   "lim": [
+    0.69,
+    0.71
+   ],
+   "ours": "Dim05",
+   "verified": true
+  },
+  {
+   "tool": "Dim06",
+   "item": "Item 6",
+   "name": "Top face to arm tip",
+   "lim": [
+    0.252,
+    0.262
+   ],
+   "ours": "Dim06",
+   "verified": false
+  }
+ ],
+ "walls": {
+  "item": "Item 7",
+  "name": "Wall thickness, 4 stations",
+  "tools": [
+   "WallThick1",
+   "WallThick2",
+   "WallThick3",
+   "WallThick4"
+  ],
+  "lim": [
+   0.065,
+   0.075
+  ]
+ },
+ "extra": [
+  {
+   "item": "Item 8",
+   "name": "Step face to arm tip",
+   "lim": [
+    0.295,
+    0.31
+   ],
+   "ours": "Item8",
+   "note": "sheet item, not measured by the scanner"
+  }
+ ]
+}
