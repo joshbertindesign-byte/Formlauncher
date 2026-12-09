@@ -13,7 +13,7 @@ $inboundFile = Join-Path $cfgDir 'publish-inbound.json'; $scannerFile = Join-Pat
 $docs = [ordered]@{
   'schedule' = 'schedule.json'; 'goals' = 'goals.json'
   'profile-list' = 'profile-list.json'; 'profile-weights' = 'profile-weights.json'; 'profile-customers' = 'profile-customers.json'; 'profile-settings' = 'profile-settings.json'
-  'ws-catalogue' = 'ws-catalogue.json'; 'operators' = 'shift-data\operators.json'; 'config' = 'shift-data\config.json'
+  'ws-catalogue' = 'ws-catalogue.json'; 'operators' = 'shift-data\operators.json'; 'config' = 'shift-data\config.json'; 'scanqc-library' = 'scanqc-library.json'
 }
 function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; Write-Host $l; if (-not $DryRun) { try { if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item $logFile ($logFile + '.old') -Force }; Add-Content -LiteralPath $logFile -Value $l } catch { } } }
 function Quiet($s) { if ($Loop -and $s -match 'nothing changed') { return $null } return $s }

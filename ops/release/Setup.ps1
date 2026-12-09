@@ -125,17 +125,21 @@ $Steps['power'] = @{
 }
 $Steps['shortcut'] = @{
   title = 'Put the shortcut on the desktop'
-  help = 'Makes the desktop icon for this kind of PC. Display screens ask which page to show.'
+  help = 'Makes the desktop icon(s) for this kind of PC: the hub also gets ScanQC, the scanner picture checker. Display screens ask which page to show.'
   fields = { $o = @(); if ($script:KindKey -eq 'screen') { $o += @{ name = 'screenpage'; label = 'Which screen (goals or schedule)'; value = 'goals' } }; $o }
-  check = { $n = $script:LinkName; if (-not $n) { return $null }; Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) ($n + '.lnk')) }
+  check = { $n = @($script:LinkNames); if (-not $n.Count) { return $null }; foreach ($x in $n) { if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) ($x + '.lnk')))) { return $false } }; $true }
   run = { param($v)
-    $map = @{ planner = @('Needs form', 'pages\enter-needs.html'); line = @('Shift sheet', 'pages\shift-sheet.html'); hub = @('Production report', 'pages\production-report.html'); hosthub = @('Production report', 'pages\production-report.html') }
-    if ($script:KindKey -eq 'screen') { $pg = $v.screenpage.Trim().ToLower(); if ($pg -notin 'goals', 'schedule') { throw 'Type goals or schedule.' }; $map['screen'] = @(('Screen - ' + $pg), ('pages\screen.html?page=' + $pg)) }
-    $m = $map[$script:KindKey]; if (-not $m) { return 'This kind of PC needs no desktop icon.' }
-    $t = Join-Path $script:Root ($m[1] -replace '\?.*$', ''); if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
-    $u = 'file:///' + (($script:Root -replace '\\', '/') + '/' + ($m[1] -replace '\\', '/')).Replace(' ', '%20')
-    $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) ($m[0] + '.lnk')))
-    $s.TargetPath = EdgePath; $s.Arguments = '--new-window "' + $u + '"'; $s.Save(); $script:LinkName = $m[0]; 'Desktop icon: ' + $m[0] }
+    $map = @{ planner = @(, @('Needs form', 'pages\enter-needs.html')); line = @(, @('Shift sheet', 'pages\shift-sheet.html')); hub = @(@('Production report', 'pages\production-report.html'), @('ScanQC', 'pages\ScanQC.html')); hosthub = @(@('Production report', 'pages\production-report.html'), @('ScanQC', 'pages\ScanQC.html')) }
+    if ($script:KindKey -eq 'screen') { $pg = $v.screenpage.Trim().ToLower(); if ($pg -notin 'goals', 'schedule') { throw 'Type goals or schedule.' }; $map['screen'] = @(, @(('Screen - ' + $pg), ('pages\screen.html?page=' + $pg))) }
+    $list = $map[$script:KindKey]; if (-not $list) { return 'This kind of PC needs no desktop icon.' }
+    $names = @()
+    foreach ($m in $list) {
+      $t = Join-Path $script:Root ($m[1] -replace '\?.*$', ''); if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
+      $u = 'file:///' + (($script:Root -replace '\\', '/') + '/' + ($m[1] -replace '\\', '/')).Replace(' ', '%20')
+      $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) ($m[0] + '.lnk')))
+      $s.TargetPath = EdgePath; $s.Arguments = '--new-window "' + $u + '"'; $s.Save(); $names += $m[0]
+    }
+    $script:LinkNames = $names; 'Desktop icon' + $(if ($names.Count -gt 1) { 's' } else { '' }) + ': ' + ($names -join ', ') }
 }
 $Steps['plant'] = @{
   title = "Tell the feed about this plant (plant settings)"
@@ -292,12 +296,12 @@ $Steps['scannersync'] = @{
 function StateOf($id) { try { $r = & $Steps[$id].check; if ($null -eq $r) { 'n/a' } elseif ($r) { 'done' } else { 'todo' } } catch { 'todo' } }
 if ($Plan) {
   if (-not $Kind -or -not $Kinds.Contains($Kind)) { Write-Host ('Kinds: ' + ($Kinds.Keys -join ', ')); return }
-  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkName = $null
+  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkNames = @()
   Write-Host $Kinds[$Kind].name; foreach ($id in $Kinds[$Kind].steps) { Write-Host ('  [{0}] {1}' -f (StateOf $id), $Steps[$id].title) }; return
 }
 
 if ($Do) {   # run one step without the window (for checking and automation): -Kind host -Do plant -ValuesJson '{"dataDir":"..."}'
-  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkName = $null; $vals = @{}; ($(if (Test-Path -LiteralPath $ValuesJson) { Get-Content -LiteralPath $ValuesJson -Raw } else { $ValuesJson }) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $vals[$_.Name] = [string]$_.Value }
+  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkNames = @(); $vals = @{}; ($(if (Test-Path -LiteralPath $ValuesJson) { Get-Content -LiteralPath $ValuesJson -Raw } else { $ValuesJson }) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $vals[$_.Name] = [string]$_.Value }
   $res = & $Steps[$Do].run $vals; Write-Host $res; Write-Host ('state now: ' + (StateOf $Do)); return}
 
 # ---------------- the window ----------------
@@ -339,7 +343,7 @@ function Show-Step($id) {
   $btn.Text = if ((StateOf $id) -eq 'done') { 'Do this step again' } else { 'Do this step' }
 }
 function Rebuild {
-  $key = @($Kinds.Keys)[$cb.SelectedIndex]; $script:KindKey = $key; $script:KindInfo = $Kinds[$key]; $script:LinkName = $null
+  $key = @($Kinds.Keys)[$cb.SelectedIndex]; $script:KindKey = $key; $script:KindInfo = $Kinds[$key]; $script:LinkNames = @()
   try { New-Item -ItemType Directory -Force (Join-Path $script:Root 'config') | Out-Null; Set-Content -LiteralPath (Join-Path $script:Root 'config\setup.json') -Value (@{ kind = $key } | ConvertTo-Json -Compress) } catch { }
   $tree.Nodes.Clear(); foreach ($id in $Kinds[$key].steps) { $n = $tree.Nodes.Add($Steps[$id].title); $n.Tag = $id }
   Refresh; if ($tree.Nodes.Count) { $tree.SelectedNode = $tree.Nodes[0] }
