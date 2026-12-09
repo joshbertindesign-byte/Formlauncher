@@ -85,17 +85,17 @@ function carryPlan(prevEnd, dies) {
   (prevEnd ? prevEnd.endCounts || [] : []).forEach(c => { if (!(c.pieces > 0)) return; const d = dies.find(x => x.key === c.key); out.push({ key: c.key, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, die: d ? d.letter : '', fits: !!d }); });
   return out;
 }
-// nominal weight per foot from the raw AAMA list (Abilene first, then Dickson); a value set by hand in Settings wins
+// nominal weight per foot from the raw AAMA list (the plant list); a value set by hand in Settings wins
 function nominalFor(d, raw, cfg) {
   const ov = cfg && cfg.nominals && cfg.nominals[norm(d.number)]; if (ov !== undefined && ov !== '' && !isNaN(+ov)) return { lbft: +ov, src: 'set by hand' };
   if (!raw || !raw.plants) return null;
   const al = raw.aliases || {}, cands = [], add = c => { if (c && !cands.includes(c)) { cands.push(c); if (al[c]) cands.push(norm(al[c])); } };
   add(norm(d.number)); const base = /^([A-Za-z]*\d+)/.exec(String(d.number || '')); if (base) add(norm(base[1])); if (d.alias) add(norm(d.alias));
-  const P = raw.plants.TX; if (!P || !P.parts) return null;   // the Abilene sheet is the only list used; a part that is not on it is not checked
-  for (const c of cands) { const k = Object.keys(P.parts).find(x => norm(x) === c); if (k) { const p = P.parts[k]; return { lbft: p.lbft, min: p.min > 0 ? p.min : null, max: p.max > 0 ? p.max : null, src: 'Abilene sheet ' + k }; } }
+  const P = raw.plants.TX; if (!P || !P.parts) return null;   // the plant weights sheet is the only list used; a part that is not on it is not checked
+  for (const c of cands) { const k = Object.keys(P.parts).find(x => norm(x) === c); if (k) { const p = P.parts[k]; return { lbft: p.lbft, min: p.min > 0 ? p.min : null, max: p.max > 0 ? p.max : null, src: 'weights sheet ' + k }; } }
   return null;
 }
-// customer of a part and length, from the Abilene sheet (profile-customers.json); '' when unknown. A length with no row of its own
+// customer of a part and length, from the customer sheet (profile-customers.json); '' when unknown. A length with no row of its own
 // shows the customer only when every row of that part names the same one.
 function customerFor(d, C) {
   if (!C || !C.items) return '';
@@ -376,7 +376,7 @@ function settingsView() {
   const al = Array.isArray(c.activeLines) ? c.activeLines : null;
   $('main').innerHTML = '<div class="panel"><h2>Lines being tested</h2><div class="small">Only ticked lines appear on the cover page and can be started. Lines left unticked are ignored by this sheet.</div><div class="row" style="margin-top:4px">' + (state.allLines || []).map(l => '<label><input type="checkbox" data-al="' + esc(l) + '"' + (!al || al.includes(l) ? ' checked' : '') + ' style="min-height:24px;width:24px"> ' + esc(l) + '</label>').join('') + '</div></div>' +
     '<div class="panel"><h2>Shifts</h2><div class="small">Shifts are data: change a name or time here and the sheets follow.</div>' + c.shifts.map((s, i) => '<div class="row" style="margin-top:4px"><input data-sn="' + i + '" value="' + esc(s.name) + '" style="width:120px"><input type="time" data-ss="' + i + '" value="' + esc(s.start) + '"> to <input type="time" data-se="' + i + '" value="' + esc(s.end) + '"><button data-delsh="' + i + '">Remove</button></div>').join('') + '<div class="row" style="margin-top:6px"><button id="btnAddShift">Add a shift</button></div></div>' +
-    '<div class="panel"><h2>Nominal weight per foot</h2><div class="small">Nominals and limits come from the Abilene sheet (profile-weights.json). A value set here wins. Where the sheet has no limits, the allowed range is the nominal plus or minus 10%.</div><div class="row" style="margin-top:4px"><select id="npart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="nval" type="number" step="0.0001" placeholder="lb/ft" style="width:110px"><button id="btnNom">Set</button></div>' +
+    '<div class="panel"><h2>Nominal weight per foot</h2><div class="small">Nominals and limits come from the weights sheet (profile-weights.json). A value set here wins. Where the sheet has no limits, the allowed range is the nominal plus or minus 10%.</div><div class="row" style="margin-top:4px"><select id="npart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="nval" type="number" step="0.0001" placeholder="lb/ft" style="width:110px"><button id="btnNom">Set</button></div>' +
     '<div class="small" style="margin-top:4px">' + (parts.map(p => { const d = { number: p }, n = nominalFor(d, state.raw, state.cfg); return esc(p) + ': ' + (n ? n.lbft + ' (' + esc(n.src) + ')' : '<b>none</b>'); }).join(' · ') || 'No parts') + '</div></div>' +
     '<div class="panel"><h2>Weight limits per piece (by hand)</h2><div class="small">Limits set here replace the plus or minus 10% for that part.</div><div class="row" style="margin-top:4px"><select id="wpart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="wmin" type="number" step="0.001" placeholder="min" style="width:100px"><input id="wmax" type="number" step="0.001" placeholder="max" style="width:100px"><button id="btnWl">Set</button></div>' +
     '<div class="small" style="margin-top:4px">' + (Object.keys(c.weightLimits).map(k => esc(k) + ': ' + esc(c.weightLimits[k].min) + ' to ' + esc(c.weightLimits[k].max)).join(' · ') || 'None set yet') + '</div></div><div class="panel"><h2>Reset test data</h2><div class="small">Moves every shift, hourly check, count and partial rack into a dated archive folder inside shift-data (nothing is deleted; delete the archive folder by hand later). People, PINs and settings stay. All terminals start from an empty sheet within about 15 seconds.</div><div class="row" style="margin-top:6px"><label>Supervisor ID <input id="rid" style="width:120px" autocomplete="off"></label><label>PIN <input id="rpin" type="password" style="width:100px" autocomplete="off"></label><button class="warn" id="btnReset">Reset shift and run data</button></div></div><div class="row"><button class="primary" id="btnSaveSet">Save settings</button></div>';

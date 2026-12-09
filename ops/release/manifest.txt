@@ -1,0 +1,12 @@
+﻿# manifest for the public release zip: source path (from the repo root) | path inside the zip
+# Only code goes here. Plant data (part lists, customers, weights, people, keys) never goes in.
+ops/goal-tracker/shift-sheet.html|pages/shift-sheet.html
+ops/goal-tracker/production-report.html|pages/production-report.html
+ops/goal-tracker/operator-tags.html|pages/operator-tags.html
+ops/goal-tracker/Set-AlwaysOn.cmd|tools/Set-AlwaysOn.cmd
+ops/goal-tracker/Test-Window.ps1|tools/Test-Window.ps1
+ops/hub-test/Hub-Test.ps1|hub/Hub-Test.ps1
+ops/hub-test/Check-Child.ps1|hub/Check-Child.ps1
+ops/hub-test/Launch-HubTest.cmd|hub/Launch-HubTest.cmd
+ops/release/README-RELEASE.txt|README.txt
+ops/goal-tracker/Sync-Clock.cmd|tools/Sync-Clock.cmd
