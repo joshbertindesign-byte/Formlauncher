@@ -9,7 +9,8 @@ $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path; if (-not $root) { $root = (Get-Location).Path }
 # Folders are looked for next to this script first, then one folder up (the release zip keeps this script in hub\, with pages\ beside it).
 function FindDir($name) { foreach ($c in @((Join-Path $root $name), (Join-Path (Split-Path -Parent $root) $name))) { if (Test-Path $c) { return $c } }; return (Join-Path $root $name) }
-$forms = FindDir 'forms'; $data = FindDir 'backup-data'; $pages = FindDir 'pages'; $prof = Join-Path $root 'edge-profile'; $log = Join-Path $root 'hub-test-log.txt'
+$forms = FindDir 'forms'; $data = FindDir 'backup-data'; $pages = FindDir 'pages'
+if (-not (Test-Path (Join-Path $data 'erp-feed.json'))) { $hit = Get-ChildItem (Split-Path -Parent $root) -Recurse -Depth 3 -Filter 'erp-feed.json' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($hit) { $data = $hit.DirectoryName } } $prof = Join-Path $root 'edge-profile'; $log = Join-Path $root 'hub-test-log.txt'
 function Log($t) { try { Add-Content -Path $log -Value ('{0}  {1}' -f (Get-Date -Format 'HH:mm:ss'), $t) } catch { } }
 Log "---- hub started on $env:COMPUTERNAME as $env:USERNAME, folder $root; forms=$forms; data=$data; pages=$pages"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -32,6 +33,7 @@ function CloseForms {
 }
 function PullData {
   Say '--- Pull data (backup copy) ---'
+  if (-not (Test-Path $data)) { Say "The data folder does not exist: $data"; Say 'Put a folder named backup-data (with erp-feed.json, schedule.json ...) next to this script or one folder up.'; return }
   $f = ReadJson 'erp-feed.json'
   if ($f) { $r = @($f.racks); Say ("racks in feed: {0}, generated {1}" -f $r.Count, $f.generated); $r | Group-Object line | Sort-Object Name | ForEach-Object { Say ("   {0}: {1} racks, {2} pieces" -f $(if ($_.Name) { $_.Name } else { '(no line)' }), $_.Count, (($_.Group | Measure-Object pieces -Sum).Sum)) } }
   $s = ReadJson 'schedule.json'; if ($s) { Say ("needs in schedule: {0}" -f @($s.needs).Count) }
@@ -41,10 +43,22 @@ function PullData {
 }
 function WriteTest {
   Say '--- Write test (backup folder only) ---'
+  Say "folder used: $data"
   $p = Join-Path $data 'hub-write-test.txt'
-  try { Set-Content -Path $p -Value ("written by the hub at {0}" -f (Get-Date -Format 's')) -Encoding UTF8; Add-Content -Path $p -Value 'second line appended'; $back = Get-Content -Path $p; Say ("wrote and read back {0} lines from hub-write-test.txt" -f @($back).Count) } catch { Say "write failed: $($_.Exception.Message)" }
-  $sd = Join-Path $data 'shift-data\hub-test.jsonl'
-  try { Add-Content -Path $sd -Value ('{"t":"hub-test","at":"' + (Get-Date -Format 's') + '"}'); Say 'appended one line to shift-data\hub-test.jsonl (same way the shift sheet writes)' } catch { Say "append failed: $($_.Exception.Message)" }
+  try {
+    if (-not (Test-Path $data)) { New-Item -ItemType Directory -Force -Path $data -ErrorAction Stop | Out-Null; Say 'the folder did not exist, so the hub created it' }
+    Set-Content -Path $p -Value ("written by the hub at {0}" -f (Get-Date -Format 's')) -Encoding UTF8 -ErrorAction Stop
+    Add-Content -Path $p -Value 'second line appended' -ErrorAction Stop
+    $back = @(Get-Content -Path $p -ErrorAction Stop); Say ("wrote and read back {0} lines from hub-write-test.txt" -f $back.Count)
+    if ($back.Count -ne 2) { Say 'WRITE TEST FAILED: expected 2 lines' }
+  } catch { Say "WRITE TEST FAILED: $($_.Exception.Message)"; return }
+  $sdir = Join-Path $data 'shift-data'; $sd = Join-Path $sdir 'hub-test.jsonl'
+  try {
+    New-Item -ItemType Directory -Force -Path $sdir -ErrorAction Stop | Out-Null
+    $line = '{"t":"hub-test","at":"' + (Get-Date -Format 's') + '"}'
+    Add-Content -Path $sd -Value $line -ErrorAction Stop
+    $n = @(Get-Content -Path $sd -ErrorAction Stop).Count; Say ("appended one line to shift-data\hub-test.jsonl (the file now has {0} line(s))" -f $n)
+  } catch { Say "APPEND FAILED: $($_.Exception.Message)" }
 }
 function RunCheck {
   Say '--- Run check script (a second PowerShell, hidden) ---'
