@@ -23,6 +23,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:2px 4px;b
   <button id="b3">3  Pull entries from the server</button>
   <button id="b4">4  Read documents</button>
   <button id="b5">5  Send a heartbeat</button>
+  <button id="b6">6  Read the racks and the feed</button>
   <div class="dim" style="font-size:12px">Writes only entries marked stream "test". Nothing here touches the shift sheet or plant data.</div>
  </div>
  <div class="card"><div id="log"></div></div>
@@ -39,10 +40,11 @@ const steps = {
   b1: () => run('sign in and add a test entry', async () => { const e = await L.addEntry({ t: 'test', note: 'from the data layer test page' }, 'test'); return 'saved on this PC first, id ' + e.id; }),
   b2: () => run('send waiting entries', async () => { const f = await L.flush(); if (f.error) throw new Error(f.error); return f.sent + ' sent, ' + f.pending + ' still waiting'; }),
   b3: () => run('pull entries', async () => { const n = await L.pull('test'); const all = await L.entries('test'); return n + ' new from the server, ' + all.length + ' test entries held on this PC'; }),
-  b4: () => run('read documents', async () => { const d = await L.getDoc('_device_test'); return d ? 'document found' : 'no document with that key (fine if not created)'; }),
+  b4: () => run('read documents', async () => { const s = await L.getDoc('schedule'), w = await L.getDoc('profile-weights'), o = await L.getDoc('operators'); return 'schedule ' + (s && s.needs ? s.needs.length + ' needs' : 'missing') + ', weights ' + (w ? 'found' : 'missing') + ', people ' + (o && o.operators ? Object.keys(o.operators).length : 'missing'); }),
+  b6: () => run('racks and feed', async () => { const n = await L.pullRacks({ sweep: true }); const f = await L.getFeed(); const last = f.racks.map(r => r.at).sort().pop() || ''; return n + ' racks downloaded, ' + f.racks.length + ' held on this PC; week of ' + (f.weekStart || '?') + '; newest rack ' + last.replace('T', ' ').slice(0, 16) + '; feed time ' + String(f.generated || '').replace('T', ' ').slice(0, 16); }),
   b5: () => run('heartbeat', async () => { const h = await L.heartbeat({ page: 'data-layer-test' }, true); return h.skipped ? 'skipped' : 'sent'; })
 };
-['b1', 'b2', 'b3', 'b4', 'b5'].forEach(k => $(k).onclick = steps[k]);
-$('all').onclick = async () => { for (const k of ['b1', 'b2', 'b3', 'b4', 'b5']) { if (!(await steps[k]())) break; } log('Done. Send the lines above (or a photo) back.', 'dim'); };
+['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].forEach(k => $(k).onclick = steps[k]);
+$('all').onclick = async () => { for (const k of ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']) { if (!(await steps[k]())) break; } log('Done. Send the lines above (or a photo) back.', 'dim'); };
 refresh(); setInterval(refresh, 3000);
 </script></body></html>
