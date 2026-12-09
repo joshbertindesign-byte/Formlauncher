@@ -191,11 +191,18 @@ $Steps['snapshot'] = @{
 }
 $Steps['feed'] = @{
   title = 'Start the ERP feed (runs by itself at sign-in)'
-  help = 'Installs the background tasks that build the tracker data every 10 seconds and restart it if it stops. Windows-user only; no administrator rights. Replaces an existing feed task on this PC.'
+  help = 'Builds the small feed program on this PC with the C# compiler that already ships with Windows (nothing is downloaded), then installs the background tasks that run it every 10 seconds and restart it if it stops. If the program cannot be built, the slower PowerShell feed is used instead. Windows-user only; no administrator rights. Replaces an existing feed task on this PC.'
   confirm = $true
   fields = { @() }
-  check = { TaskExists 'FP Tracker Feed - at sign-in' }
-  run = { param($v) $f = Join-Path $script:Root 'feed\Install-TrackerFeed.ps1'; if (-not (Test-Path (PlantFile))) { throw 'Do the plant settings step first.' }; RunScript $f @(); 'Feed installed.' }
+  check = { (TaskExists 'FP Tracker Feed - at sign-in') -and (Test-Path (Join-Path $script:Root 'feed\FpTrackerFeed.exe')) }
+  run = { param($v)
+    $f = Join-Path $script:Root 'feed\Install-TrackerFeed.ps1'; if (-not (Test-Path (PlantFile))) { throw 'Do the plant settings step first.' }
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'FpTrackerFeed.exe' -or ($_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Update-Trackers\.ps1' -and $_.CommandLine -match '-Watch') } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }   # never two feeds at once
+    $exe = Join-Path $script:Root 'feed\FpTrackerFeed.exe'; $useExe = $false
+    try { RunScript (Join-Path $script:Root 'feed\csharp\build.ps1') @(); $useExe = Test-Path $exe } catch { Log ('The feed program could not be built (' + $_.Exception.Message + '): using the PowerShell feed instead.') }
+    RunScript $f $(if ($useExe) { @('-UseExe') } else { @() })
+    Start-ScheduledTask -TaskName 'FP Tracker Feed - at sign-in'
+    $(if ($useExe) { 'Feed program built and started.' } else { 'PowerShell feed started (the program could not be built).' }) }
 }
 $Steps['publisher'] = @{
   title = 'Start the publisher (sends data to the service)'

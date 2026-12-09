@@ -55,8 +55,8 @@ namespace FpTrackerFeed
     {
         static readonly CultureInfo US = new CultureInfo("en-US");
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
-        static string DataDir = @"C:\BavarianApps\GoalTracker", SnapshotPath = @"C:\BavarianApps\ErpSnapshot\erp-profiles.json", DataForms = @"C:\BavarianApps\DataForms";
-        static string Location = "Production Abilene", FinishedGoods = "Finished Goods Abilene", TemplateDir;
+        static string DataDir = "", SnapshotPath = "", DataForms = "";   // plant folders: plant.json beside this program, or the options below
+        static string Location = "", FinishedGoods = "", TemplateDir;   // warehouse names: plant.json or --location / --fg
         static int WeekTurnHour = 18;   // a week runs from Sunday 18:00 to the next Sunday 18:00 (night shift can run to Saturday morning)
         static int EverySeconds = 10, LineCount = 9, CurrentMinutes = 20;
         static double ActiveHours = 4;
@@ -152,7 +152,10 @@ ORDER BY r.FirstIn DESC";
         // ---------- ERP connection (saved by ERP-Explorer.ps1: Export-Clixml, password protected for this Windows user) ----------
         static SqlConnection OpenErp()
         {
-            string file = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", @"FpErp\connection.xml");
+            // one install folder: the login sits in config\ next to this program's folder; the old per-user spot is still read if the new file is absent
+            string root = Path.GetDirectoryName(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\')) ?? "";
+            string file = Path.Combine(root, @"config\erp-connection.xml");
+            if (!File.Exists(file)) { string legacy = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", @"FpErp\connection.xml"); if (File.Exists(legacy)) file = legacy; }
             var doc = new XmlDocument(); doc.Load(file);
             var vals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (XmlElement e in doc.GetElementsByTagName("*")) { string n = e.GetAttribute("N"); if (n != "" && !vals.ContainsKey(n)) vals[n] = e.InnerText; }
@@ -828,6 +831,19 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
 
         static int Main(string[] args)
         {
+            // plant settings (folders, warehouse names) come from plant.json beside this program: never from the code, never in the public release
+            try
+            {
+                string pj = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plant.json");
+                if (File.Exists(pj))
+                {
+                    var pd = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(pj, Utf8));
+                    Func<string, string> pg = k => { object o; return pd.TryGetValue(k, out o) && o != null ? o.ToString() : ""; };
+                    if (pg("dataDir") != "") DataDir = pg("dataDir"); if (pg("snapshot") != "") SnapshotPath = pg("snapshot"); if (pg("dataForms") != "") DataForms = pg("dataForms");
+                    if (pg("location") != "") Location = pg("location"); if (pg("finishedGoods") != "") FinishedGoods = pg("finishedGoods");
+                }
+            }
+            catch (Exception ex) { Console.Error.WriteLine("plant.json could not be read: " + ex.Message); return 2; }
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i].ToLowerInvariant(); string v = i + 1 < args.Length ? args[i + 1] : "";
@@ -849,7 +865,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     default: Console.Error.WriteLine("Unknown option " + args[i]); return 2;
                 }
             }
-            if (!Once && !args.Contains("--console")) FreeConsole();   // the feed runs unattended: drop the console window a scheduled task would otherwise show
+            if (DataDir == "" || SnapshotPath == "" || DataForms == "" || Location == "" || FinishedGoods == "") { Console.Error.WriteLine("Plant settings are missing: put them in plant.json beside this program (see plant.example.json) or pass --data-dir, --snapshot, --dataforms, --location and --fg."); return 2; }            if (!Once && !args.Contains("--console")) FreeConsole();   // the feed runs unattended: drop the console window a scheduled task would otherwise show
             if (TemplateDir == null) TemplateDir = AppDomain.CurrentDomain.BaseDirectory;
             Tz = TimeZoneInfo.FindSystemTimeZoneById("Central Standard Time");
             Ser = new JavaScriptSerializer(); Ser.MaxJsonLength = int.MaxValue; Ser.RecursionLimit = 100;

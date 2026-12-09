@@ -4,8 +4,12 @@
 # Reads erp-feed.json (racks the feed saved, kept from one week before the current week began) and schedule.json (needs, this week and next week).
 # While the week runs the report is "final": false and is refreshed; once the week has ended and the saved racks cover all of it, it is written once more with "final": true and left alone.
 # Counting rule (same as the feed): racks first booked into Production/Finished Goods, not doomed; a need matches a rack on part number + length + colour (ERP values).
-param([string]$DataDir = 'C:\BavarianApps\GoalTracker', [int]$TurnHour = 18)
+param([string]$DataDir = '', [int]$TurnHour = 18)
 Set-StrictMode -Off
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Plant settings come from plant.json next to this script on the host: never from the code, never in the public release.
+$plant = $null; $pf = Join-Path $Here 'plant.json'; if (Test-Path -LiteralPath $pf) { $plant = Get-Content -LiteralPath $pf -Raw | ConvertFrom-Json }
+if (-not $DataDir) { if ($plant -and $plant.dataDir) { $DataDir = [string]$plant.dataDir } else { throw 'Plant data folder is missing: pass -DataDir or put it in plant.json beside this script.' } }
 $ErrorActionPreference = 'Stop'
 $us = [Globalization.CultureInfo]::GetCultureInfo('en-US')
 function N([object]$s) { if ($null -eq $s) { '' } else { ([string]$s).Trim().ToLowerInvariant() } }

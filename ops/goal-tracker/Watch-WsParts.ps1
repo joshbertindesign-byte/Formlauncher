@@ -5,9 +5,13 @@
 #   .\Watch-WsParts.ps1 -Decide "RV01502-02-WS" -Reject                              owner says this is NOT a W/S designation
 # Rules: the watcher only ever ADDS candidates and refreshes ERP facts (active, class). It never changes an owner decision.
 # Output: ws-catalogue.json (parts + "bifurcate" families), ws-watch-status.json, ws-watch-log.txt. Plant data: never commit.
-param([string]$DataDir = 'C:\BavarianApps\GoalTracker', [switch]$Force, [string]$Decide, [string]$Type, [string]$Past, [switch]$Reject, [int]$EveryMinutes = 60)
+param([string]$DataDir = '', [switch]$Force, [string]$Decide, [string]$Type, [string]$Past, [switch]$Reject, [int]$EveryMinutes = 60)
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Plant settings come from plant.json next to this script on the host: never from the code, never in the public release.
+$plant = $null; $pf = Join-Path $Here 'plant.json'; if (Test-Path -LiteralPath $pf) { $plant = Get-Content -LiteralPath $pf -Raw | ConvertFrom-Json }
+if (-not $DataDir) { if ($plant -and $plant.dataDir) { $DataDir = [string]$plant.dataDir } else { throw 'Plant data folder is missing: pass -DataDir or put it in plant.json beside this script.' } }
 $catFile = Join-Path $DataDir 'ws-catalogue.json'; $stFile = Join-Path $DataDir 'ws-watch-status.json'; $logFile = Join-Path $DataDir 'ws-watch-log.txt'
 $TYPES = @('White W/S', 'Gray W/S', 'Black W/S', 'None')
 function Say([string]$m) { Add-Content -LiteralPath $logFile -Value ('{0}  {1}' -f (Get-Date).ToString('s'), $m) -Encoding UTF8 }
@@ -53,7 +57,8 @@ if ($Decide) {
 if (-not $skipErp) {
   if (-not $Force) { $last = Read-Json $stFile; if ($last -and $last.checked -and ((Get-Date) - [datetime]::Parse($last.checked)).TotalMinutes -lt $EveryMinutes -and $last.ok) { exit 0 } }
   try {
-    $c = Import-Clixml -LiteralPath "$env:LOCALAPPDATA\FpErp\connection.xml"
+    $erpFile = Join-Path (Split-Path -Parent $Here) 'config\erp-connection.xml'; if (-not (Test-Path -LiteralPath $erpFile)) { $erpFile = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml' }
+    $c = Import-Clixml -LiteralPath $erpFile
     $b = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
     $b['Data Source'] = $c.Server; $b['Connect Timeout'] = 15; $b['Application Name'] = 'FP-WsWatcher'
     if ($c.Database) { $b['Initial Catalog'] = $c.Database }; if ($c.TrustCert) { $b['TrustServerCertificate'] = $true }

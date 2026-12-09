@@ -24,6 +24,10 @@ ops/goal-tracker/tracker-schedule.template.html|feed/tracker-schedule.template.h
 ops/goal-tracker/tracker.css|feed/tracker.css
 ops/goal-tracker/tracker-common.js|feed/tracker-common.js
 ops/goal-tracker/plant.example.json|feed/plant.example.json
+ops/goal-tracker/Write-WeekReport.ps1|feed/Write-WeekReport.ps1
+ops/goal-tracker/Watch-WsParts.ps1|feed/Watch-WsParts.ps1
+ops/goal-tracker/csharp/FpTrackerFeed.cs|feed/csharp/FpTrackerFeed.cs
+ops/goal-tracker/csharp/build.ps1|feed/csharp/build.ps1
 ops/data-layer/Publish-Docs.ps1|tools/Publish-Docs.ps1
 ops/data-layer/Install-Publisher.ps1|tools/Install-Publisher.ps1
 ops/release/Setup.ps1|Setup.ps1
