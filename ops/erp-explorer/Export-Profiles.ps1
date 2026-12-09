@@ -8,8 +8,8 @@ param([Parameter(Mandatory)][string]$OutDir, [switch]$Force)
 
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
-$ConnFile = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'
-if (-not (Test-Path -LiteralPath $ConnFile)) { throw 'No saved ERP connection. Run ERP-Explorer.ps1 and choose option 1 first.' }
+$ConnFile = Join-Path (Split-Path -Parent $PSScriptRoot) 'config\erp-connection.xml'; if (-not (Test-Path -LiteralPath $ConnFile)) { $legacy = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'; if (Test-Path -LiteralPath $legacy) { $ConnFile = $legacy } }
+if (-not (Test-Path -LiteralPath $ConnFile)) { throw 'No saved ERP login. Do the Save the ERP login step in Setup first.' }
 if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Path $OutDir | Out-Null }
 $jsonPath = Join-Path $OutDir 'erp-profiles.json'
 if ((Test-Path -LiteralPath $jsonPath) -and -not $Force) { throw "$jsonPath already exists. It is meant to be a frozen copy: use -Force only to replace it on purpose (the old one is kept as .bak)." }

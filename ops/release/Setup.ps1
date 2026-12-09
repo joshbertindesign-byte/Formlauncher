@@ -21,8 +21,8 @@ $Kinds = [ordered]@{
   planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'shortcut') }
   scanner = @{ name = 'Scanner PC  (sends scanner pictures to the cloud)';       role = 'scanner';  fn = @('scanner');         steps = @('folder', 'signin', 'verify', 'scannercopier', 'scannerupload') }
   hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
-  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'feed', 'publisher') }
-  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'feed', 'publisher', 'scannersync', 'shortcut') }
+  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'snapshot', 'feed', 'publisher') }
+  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'snapshot', 'feed', 'publisher', 'scannersync', 'shortcut') }
 }
 
 # ---------------- helpers ----------------
@@ -174,6 +174,20 @@ $Steps['erp'] = @{
     }
     $f = ErpFile; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [PSCustomObject]$c | Export-Clixml -LiteralPath $f
     'Tested and saved for this Windows user: ' + $f }
+}
+$Steps['snapshot'] = @{
+  title = 'Read the profile list from the ERP (one time)'
+  help = "The feed needs the ERP's profile list (profile numbers, lengths, colours, pieces per rack). This reads it once with the saved read-only ERP login and keeps it in the plant data folder. It only reads; nothing is written to the ERP. If the list is already here (restored from an old folder), this step is done."
+  confirmIf = { $p = ReadPlant; $p -and (Test-Path -LiteralPath $p.snapshot) }
+  confirmText = 'A profile list is already saved on this PC. Read it again from the ERP and replace it? (The old one is kept as .bak.)'
+  fields = { @() }
+  check = { $p = ReadPlant; if (-not $p) { return $null }; [bool](Test-Path -LiteralPath $p.snapshot) }
+  run = { param($v)
+    $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }
+    if (-not (Test-Path (ErpFile))) { throw 'Save the ERP login first.' }
+    if ((Split-Path -Leaf $p.snapshot) -ne 'erp-profiles.json') { throw 'The profile list file must be called erp-profiles.json (plant settings step).' }
+    $a = @('-OutDir', (Split-Path -Parent $p.snapshot)); if (Test-Path -LiteralPath $p.snapshot) { $a += '-Force' }
+    RunScript (Join-Path $script:Root 'tools\Export-Profiles.ps1') $a; 'Profile list saved: ' + $p.snapshot }
 }
 $Steps['feed'] = @{
   title = 'Start the ERP feed (runs by itself at sign-in)'
