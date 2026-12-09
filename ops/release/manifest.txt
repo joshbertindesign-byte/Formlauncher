@@ -16,3 +16,13 @@ ops/data-layer/Set-DeviceConfig.ps1|tools/Set-DeviceConfig.ps1
 ops/data-layer/screen.html|pages/screen.html
 ops/data-layer/Sync-Scanner.ps1|tools/Sync-Scanner.ps1
 ops/data-layer/Install-ScannerSync.ps1|tools/Install-ScannerSync.ps1
+ops/goal-tracker/Update-Trackers.ps1|feed/Update-Trackers.ps1
+ops/goal-tracker/Install-TrackerFeed.ps1|feed/Install-TrackerFeed.ps1
+ops/goal-tracker/Check-TrackerFeed.ps1|feed/Check-TrackerFeed.ps1
+ops/goal-tracker/tracker-goals.template.html|feed/tracker-goals.template.html
+ops/goal-tracker/tracker-schedule.template.html|feed/tracker-schedule.template.html
+ops/goal-tracker/tracker.css|feed/tracker.css
+ops/goal-tracker/tracker-common.js|feed/tracker-common.js
+ops/goal-tracker/plant.example.json|feed/plant.example.json
+ops/data-layer/Publish-Docs.ps1|tools/Publish-Docs.ps1
+ops/data-layer/Install-Publisher.ps1|tools/Install-Publisher.ps1

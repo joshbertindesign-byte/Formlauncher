@@ -2,8 +2,13 @@
 #   - no feed process      -> start the feed task
 #   - feed process present but feed-status.json older than -StaleSeconds (hung, e.g. waiting on the ERP or starved of memory) -> stop it and start it again
 # A feed process younger than -GraceMinutes is left alone: on a busy PC a fresh start can take several minutes before its first write.
-param([string]$DataDir = 'C:\BavarianApps\GoalTracker', [int]$StaleSeconds = 180, [int]$GraceMinutes = 8, [string]$Task = 'FP Tracker Feed - at sign-in')
+param([string]$DataDir = '', [int]$StaleSeconds = 180, [int]$GraceMinutes = 8, [string]$Task = 'FP Tracker Feed - at sign-in')
 $ErrorActionPreference = 'Stop'
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Plant settings (folders, warehouse names) come from plant.json next to this script on the host: never from the code, never in the public release.
+$plant = $null; $pf = Join-Path $Here 'plant.json'; if (Test-Path -LiteralPath $pf) { $plant = Get-Content -LiteralPath $pf -Raw | ConvertFrom-Json }
+function Plant($name, $given) { if ($given) { return $given }; if ($plant -and $plant.$name) { return [string]$plant.$name }; throw "Setting '$name' is missing: pass it as an option or put it in plant.json next to this script (see plant.example.json)." }
+$DataDir = Plant 'dataDir' $DataDir
 $log = Join-Path $DataDir 'feed-log.txt'
 function Say($m) { Add-Content -LiteralPath $log -Value ('{0}  watchdog: {1}' -f (Get-Date).ToString('s'), $m) -Encoding UTF8 }
 # the weekly report is written from here, on the host, whether or not the feed window is open (Write-WeekReport.ps1 sits beside this script)

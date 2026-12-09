@@ -5,3 +5,4 @@ config/device-config.js
 device-config.js
 
 ops/config/
+plant.json

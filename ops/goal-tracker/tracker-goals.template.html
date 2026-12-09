@@ -190,7 +190,7 @@
 <script src="profile-customers.js" onerror="void 0"></script>
 <script>
 /*COMMON*/
-/* customer of a part and length (profile-customers.js next to this page, from the Abilene sheet); nothing is shown when the file or the part is missing */
+/* customer of a part and length (profile-customers.js next to this page, from the plant's profile sheet); nothing is shown when the file or the part is missing */
 const custOf = (number, length) => {
   const C = window.FP_CUSTOMERS; if (!C || !C.items) return '';
   const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), cands = [], add = c => { if (c && cands.indexOf(c) < 0) { cands.push(c); const a = C.aliases && C.aliases[c]; if (a) cands.push(nm(a)); } };

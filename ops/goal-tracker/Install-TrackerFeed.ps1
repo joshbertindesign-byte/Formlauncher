@@ -7,10 +7,14 @@
 #   "FP Tracker Feed - watchdog"   : every 5 minutes (Check-TrackerFeed.ps1): start the feed if it is not running, and restart it if it is running but has not written for 3 minutes (hung).
 # Like the scan copier guard, it runs only while this user is signed in: after a power cut the PC must sign this user in again.
 # Run it from the folder that holds Update-Trackers.ps1 on THIS PC's own disk (not a network path).
-param([switch]$Status, [switch]$Remove, [switch]$UseExe, [string]$DataDir = 'C:\BavarianApps\GoalTracker')
+param([switch]$Status, [switch]$Remove, [switch]$UseExe, [string]$DataDir = '')
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Plant settings (folders, warehouse names) come from plant.json next to this script on the host: never from the code, never in the public release.
+$plant = $null; $pf = Join-Path $Here 'plant.json'; if (Test-Path -LiteralPath $pf) { $plant = Get-Content -LiteralPath $pf -Raw | ConvertFrom-Json }
+function Plant($name, $given) { if ($given) { return $given }; if ($plant -and $plant.$name) { return [string]$plant.$name }; throw "Setting '$name' is missing: pass it as an option or put it in plant.json next to this script (see plant.example.json)." }
+$DataDir = Plant 'dataDir' $DataDir
 $Feed = Join-Path $Here 'Update-Trackers.ps1'
 $T1 = 'FP Tracker Feed - at sign-in'; $T2 = 'FP Tracker Feed - watchdog'
 

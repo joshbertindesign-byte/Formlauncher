@@ -10,17 +10,21 @@
 # Needs: the saved ERP connection (ERP-Explorer.ps1 option 1, same Windows user on this PC), the profile snapshot (Export-Profiles.ps1),
 # goals.json and schedule.json in the data folder. Plant data (goals, schedule, snapshot, pages) stays in the data folder, never the repo.
 param(
-  [string]$DataDir = 'C:\BavarianApps\GoalTracker',
-  [string]$Snapshot = 'C:\BavarianApps\ErpSnapshot\erp-profiles.json',
-  [string]$DataForms = 'C:\BavarianApps\DataForms',
-  [string]$Location = 'Production Abilene',
-  [string]$FinishedGoods = 'Finished Goods Abilene',
+  [string]$DataDir = '',
+  [string]$Snapshot = '',
+  [string]$DataForms = '',
+  [string]$Location = '',
+  [string]$FinishedGoods = '',
   [ValidateSet('Both', 'Goals', 'Schedule', 'None')][string]$Open = 'Both',
   [switch]$Watch, [int]$EverySeconds = 10, [double]$ActiveHours = 4, [int]$LineCount = 9, [int]$CurrentMinutes = 20
 )
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Plant settings (folders, warehouse names) come from plant.json next to this script on the host: never from the code, never in the public release.
+$plant = $null; $pf = Join-Path $Here 'plant.json'; if (Test-Path -LiteralPath $pf) { $plant = Get-Content -LiteralPath $pf -Raw | ConvertFrom-Json }
+function Plant($name, $given) { if ($given) { return $given }; if ($plant -and $plant.$name) { return [string]$plant.$name }; throw "Setting '$name' is missing: pass it as an option or put it in plant.json next to this script (see plant.example.json)." }
+$DataDir = Plant 'dataDir' $DataDir; $Snapshot = Plant 'snapshot' $Snapshot; $DataForms = Plant 'dataForms' $DataForms; $Location = Plant 'location' $Location; $FinishedGoods = Plant 'finishedGoods' $FinishedGoods
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $us = [Globalization.CultureInfo]'en-US'
 $tz = [TimeZoneInfo]::FindSystemTimeZoneById('Central Standard Time')

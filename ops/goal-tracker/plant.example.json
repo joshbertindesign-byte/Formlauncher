@@ -1,0 +1,7 @@
+{
+  "dataDir": "C:\\Path\\To\\GoalTracker",
+  "snapshot": "C:\\Path\\To\\ErpSnapshot\\erp-profiles.json",
+  "dataForms": "C:\\Path\\To\\DataForms",
+  "location": "Name of the production warehouse in the ERP",
+  "finishedGoods": "Name of the finished-goods warehouse in the ERP"
+}
