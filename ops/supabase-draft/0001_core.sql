@@ -1,0 +1,78 @@
+﻿-- DRAFT 0001: core tables for the plant terminals. NOT APPLIED. Kept in ops/supabase-draft on purpose:
+-- the project is linked to GitHub, so a file under supabase/migrations on a linked branch could run on the live database.
+-- Move it there only after review. No plant data in this file.
+--
+-- Shape: the pages today read JSON files and append JSONL lines on the share. These tables keep that shape, so the rewrite is
+-- mostly swapping the file reads/writes for table calls:
+--   documents  = the JSON files (schedule, weights, customers, rack feed, config, ...)  one row per file, whole value as jsonb
+--   entries    = the append-only logs (shift-data .jsonl, rack-notes .jsonl)             one row per line, never updated
+--   heartbeats = what each terminal / agent reports about itself (health page)
+--   operators  = badge IDs and PIN hashes (the PIN itself is never stored)
+
+create table if not exists public.documents (
+  key         text primary key,                 -- e.g. 'schedule', 'profile-weights', 'erp-feed'
+  value       jsonb not null,
+  updated_at  timestamptz not null default now(),
+  updated_by  text
+);
+
+create table if not exists public.entries (
+  id          text primary key,                 -- made by the terminal (TERM-timestamp-counter): sending it twice does nothing
+  stream      text not null,                    -- 'shift', 'rack-note', ...
+  term        text not null,
+  kind        text,                             -- shift-start, hourly, run, run-summary, shift-end, partial, rack-claim, rack-dismiss ...
+  line        text,
+  shift_id    text,
+  run_id      text,
+  at          timestamptz not null,             -- when it happened on the terminal
+  payload     jsonb not null,                   -- the whole entry exactly as the page wrote it
+  received_at timestamptz not null default now()
+);
+create index if not exists entries_stream_at on public.entries (stream, at desc);
+create index if not exists entries_shift on public.entries (shift_id);
+create index if not exists entries_run on public.entries (run_id);
+
+create table if not exists public.heartbeats (
+  term        text primary key,
+  at          timestamptz not null default now(),
+  version     text,
+  status      jsonb not null default '{}'::jsonb
+);
+
+create table if not exists public.operators (
+  id          text primary key,                 -- badge number
+  name        text not null,
+  role        text not null default 'operator' check (role in ('operator', 'trainee', 'supervisor')),
+  pin_salt    text,
+  pin_hash    text,
+  active      boolean not null default true
+);
+
+-- Who may do what. Each device signs in as its own user; its kind is set by an admin in app_metadata.fp_role:
+--   'terminal' (floor), 'host' (the PC that reads the ERP), 'admin' (the hub)
+create or replace function public.fp_role() returns text language sql stable as
+  $$ select coalesce(auth.jwt() -> 'app_metadata' ->> 'fp_role', '') $$;
+
+alter table public.documents  enable row level security;
+alter table public.entries    enable row level security;
+alter table public.heartbeats enable row level security;
+alter table public.operators  enable row level security;
+
+-- documents: every signed-in device reads; only the host and admins write
+create policy documents_read   on public.documents for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
+create policy documents_write  on public.documents for insert to authenticated with check (public.fp_role() in ('host', 'admin'));
+create policy documents_update on public.documents for update to authenticated using (public.fp_role() in ('host', 'admin')) with check (public.fp_role() in ('host', 'admin'));
+
+-- entries: append only. Terminals add, everyone signed in reads, nobody edits or deletes except admins
+create policy entries_read   on public.entries for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
+create policy entries_insert on public.entries for insert to authenticated with check (public.fp_role() in ('terminal', 'host', 'admin'));
+create policy entries_delete on public.entries for delete to authenticated using (public.fp_role() = 'admin');
+
+-- heartbeats: a device reports itself; the hub reads
+create policy heartbeats_read   on public.heartbeats for select to authenticated using (public.fp_role() in ('host', 'admin'));
+create policy heartbeats_write  on public.heartbeats for insert to authenticated with check (public.fp_role() in ('terminal', 'host', 'admin'));
+create policy heartbeats_update on public.heartbeats for update to authenticated using (public.fp_role() in ('terminal', 'host', 'admin')) with check (public.fp_role() in ('terminal', 'host', 'admin'));
+
+-- operators: terminals read (badge scan and PIN check happen on the terminal); only admins change
+create policy operators_read  on public.operators for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
+create policy operators_admin on public.operators for all to authenticated using (public.fp_role() = 'admin') with check (public.fp_role() = 'admin');
