@@ -6,13 +6,33 @@
 # or are typed in at the step that needs them.
 #   -Plan -Kind host    print the steps and their state in this window instead of opening it (for checking)
 #   -SelfTest           build the window without showing it (for checking)
+#   -NoUpdate           do not look for a newer version when started from the install folder
 param([string]$Root = 'C:\FormPlatform', [string]$Url = 'https://zpiybfwgtxbnjwcmzpnu.supabase.co', [string]$Key = 'sb_publishable_AxAIzefgG3tzjqiGo-805g_mb4s8HbD',
-  [string]$Kind = '', [switch]$Plan, [switch]$SelfTest, [string]$Do = '', [string]$ValuesJson = '{}')
+  [string]$Kind = '', [switch]$Plan, [switch]$SelfTest, [switch]$NoUpdate, [string]$Do = '', [string]$ValuesJson = '{}')
 $ErrorActionPreference = 'Stop'
 $Zip = Split-Path -Parent $MyInvocation.MyCommand.Path          # where this file and the downloaded folders are
 $Url = $Url.TrimEnd('/')
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $script:Root = $Root
+function MyVersion { $f = Join-Path $Zip 'VERSION'; if (Test-Path $f) { (Get-Content $f -Raw).Trim() } else { '?' } }
+# When started from the installed copy (the install folder) and config\update-url.txt names the download folder, look once for a newer public release; if there is one, download it (checked against the published SHA-256),
+# unpack it to a temp folder and return the Setup.ps1 there: the caller opens that one instead, so a stale installed copy never runs.
+$RelBase = ''; try { $uf = Join-Path $script:Root 'config\update-url.txt'; if (Test-Path $uf) { $RelBase = (Get-Content $uf -Raw).Trim().TrimEnd('/') } } catch { }   # where the public download lives: kept on this PC, never in the release
+function Find-Newer {
+  try {
+    if (-not $RelBase -or -not (Test-Path (Join-Path $Zip 'VERSION'))) { return $null }
+    if ((Resolve-Path $Zip).Path -ne (Resolve-Path $script:Root).Path) { return $null }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $txt = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 8).Content
+    $ver = [regex]::Match($txt, 'version\s+(\d+\.\d+\.\d+)').Groups[1].Value; $sha = [regex]::Match($txt, 'sha256\s+([0-9a-fA-F]{64})').Groups[1].Value
+    if (-not $ver -or -not $sha -or [version]$ver -le [version](MyVersion)) { return $null }
+    $tmp = Join-Path $env:TEMP ('FormPlatformUpdate-' + $ver); if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }; New-Item -ItemType Directory -Force $tmp | Out-Null
+    $zf = Join-Path $tmp 'update.zip'; Invoke-WebRequest -Uri ($RelBase + '/FormlauncherApps-' + $ver + '.zip') -OutFile $zf -UseBasicParsing -TimeoutSec 180
+    if ((Get-FileHash $zf -Algorithm SHA256).Hash -ne $sha.ToUpper()) { return $null }
+    Expand-Archive -LiteralPath $zf -DestinationPath (Join-Path $tmp 'apps') -Force
+    $new = Join-Path $tmp 'apps\Setup.ps1'; if (Test-Path $new) { return $new } else { return $null }
+  } catch { return $null }
+}
 
 # ---------------- what each kind of PC needs (add new kinds / steps here and nowhere else) ----------------
 $Kinds = [ordered]@{
@@ -54,7 +74,7 @@ $Steps['folder'] = @{
   title = 'Put the programs on this PC'
   help = "The programs live in one folder on this PC's own disk, never a network folder. This copies what you downloaded into it, so every other step finds its files in the same place."
   fields = { @(@{ name = 'root'; label = 'Install folder'; value = $script:Root }) }
-  check = { (Test-Path (Join-Path $script:Root 'pages\fp-data.js')) -and (Test-Path (Join-Path $script:Root 'config')) }
+  check = { (Test-Path (Join-Path $script:Root 'pages\fp-data.js')) -and (Test-Path (Join-Path $script:Root 'config')) -and (Test-Path (Join-Path $script:Root 'VERSION')) -and ((Get-Content (Join-Path $script:Root 'VERSION') -Raw).Trim() -eq (MyVersion)) }
   run = { param($v)
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
@@ -272,7 +292,8 @@ if ($Do) {   # run one step without the window (for checking and automation): -K
   $res = & $Steps[$Do].run $vals; Write-Host $res; Write-Host ('state now: ' + (StateOf $Do)); return}
 
 # ---------------- the window ----------------
-$form = New-Object Windows.Forms.Form; $form.Text = 'Set up this PC'; $form.Size = New-Object Drawing.Size(1000, 680); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10); $form.MinimumSize = New-Object Drawing.Size(860, 560)
+if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '"' + $newer + '"', '-Root', '"' + $script:Root + '"') | Out-Null; return } }
+$form = New-Object Windows.Forms.Form; $form.Text = 'Set up this PC  -  version ' + (MyVersion); $form.Size = New-Object Drawing.Size(1000, 680); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10); $form.MinimumSize = New-Object Drawing.Size(860, 560)
 $top = New-Object Windows.Forms.Panel; $top.Dock = 'Top'; $top.Height = 52; $form.Controls.Add($top)
 $lb = New-Object Windows.Forms.Label; $lb.Text = 'What is this PC?'; $lb.Location = New-Object Drawing.Point(12, 16); $lb.AutoSize = $true; $top.Controls.Add($lb)
 $cb = New-Object Windows.Forms.ComboBox; $cb.DropDownStyle = 'DropDownList'; $cb.Location = New-Object Drawing.Point(140, 12); $cb.Width = 420; $top.Controls.Add($cb)
