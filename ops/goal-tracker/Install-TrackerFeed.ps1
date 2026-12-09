@@ -48,7 +48,8 @@ Register-ScheduledTask -TaskName $T1 -Trigger $logon -Action $a -Principal $prin
 $wd = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
 $wdLogon = New-ScheduledTaskTrigger -AtLogOn -User $user; $wdLogon.Delay = 'PT2M'
 $check = Join-Path $Here 'Check-TrackerFeed.ps1'
-$a2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$check`" -DataDir `"$DataDir`""
+# conhost --headless starts PowerShell with no window at all; "-WindowStyle Hidden" alone still flashes a console every 5 minutes
+$a2 = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$check`" -DataDir `"$DataDir`""
 Register-ScheduledTask -TaskName $T2 -Trigger @($wd, $wdLogon) -Action $a2 -Principal $principal -Settings $settings -Force | Out-Null
 
 Write-Output "Installed for $user, using $Feed."
