@@ -89,3 +89,10 @@ drop policy if exists operators_read on public.operators;
 create policy operators_read on public.operators for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
 drop policy if exists operators_admin on public.operators;
 create policy operators_admin on public.operators for all to authenticated using (public.fp_role() = 'admin') with check (public.fp_role() = 'admin');
+-- Table permissions. Newer projects do not hand these out automatically. A signed-in device gets only what its rules above can use
+-- (the rules still decide row by row); a visitor who is not signed in gets nothing.
+revoke all on public.documents, public.entries, public.heartbeats, public.operators from anon;
+grant select, insert, update          on public.documents  to authenticated;
+grant select, insert, delete          on public.entries    to authenticated;
+grant select, insert, update          on public.heartbeats to authenticated;
+grant select, insert, update, delete  on public.operators  to authenticated;
