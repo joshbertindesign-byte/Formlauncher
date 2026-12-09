@@ -76,9 +76,9 @@ create policy entries_insert on public.entries for insert to authenticated with 
 drop policy if exists entries_delete on public.entries;
 create policy entries_delete on public.entries for delete to authenticated using (public.fp_role() = 'admin');
 
--- heartbeats: a device reports itself; the hub reads
+-- heartbeats: a device reports itself. Every device may read them (health notes only; an update of a device's own row also needs read access).
 drop policy if exists heartbeats_read on public.heartbeats;
-create policy heartbeats_read on public.heartbeats for select to authenticated using (public.fp_role() in ('host', 'admin'));
+create policy heartbeats_read on public.heartbeats for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
 drop policy if exists heartbeats_write on public.heartbeats;
 create policy heartbeats_write on public.heartbeats for insert to authenticated with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
 drop policy if exists heartbeats_update on public.heartbeats;
