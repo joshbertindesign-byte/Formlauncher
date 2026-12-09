@@ -37,7 +37,7 @@ async function connect(src, label) {
   SRC = src; $('srcname').textContent = label || src.name; setStatus('Connecting…'); $('splash').style.display = 'none'; $('main').style.display = '';
   try {
     await loadAnalysisCache(); var ch = await syncFolder({ force: true });
-    if (!DB.nScans) { setStatus('No scan data found in this folder'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'That folder has no samples-*.csv / scans-*.csv files. Pick the Scanner folder (inside terminal-data).'; return; }
+    if (!DB.nScans) { setStatus('No scan data found in this folder'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'No scanner files were found. If this is a hub, check that the scanner PC is sending files; otherwise pick the Scanner folder.'; return; }
     await afterSync(ch);
   } catch (e) { setStatus('Could not read the folder: ' + e); console.error(e); }
 }
@@ -93,7 +93,9 @@ function init() {
   var libReady = libUrl ? fetch(libUrl).then(function (r) { return r.json(); }).then(function (j) { applyLibrary(j); return true; }) : loadLibrary();
   libReady.catch(function (e) { return String(e); }).then(function (r) {
     if (r !== true) APP.libNote = 'part library not loaded (' + r + ')';
+    var dev = window.FP_DEVICE;
     if (http) connect(HttpSource(http), 'test data');
+    else if (dev && dev.url && dev.email) { $('btn-connect').style.display = 'none'; connect(CloudSource(dev), 'the cloud'); }   // this PC is set up: read the scanner files from the cloud, no folder to pick
     else reconnectSaved().then(function (ok) { if (!ok) setStatus(APP.libNote ? 'No folder connected - ' + APP.libNote : 'No folder connected'); });
   });
 }
