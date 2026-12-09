@@ -1,0 +1,232 @@
+# Setup.ps1 - the ONE tool that sets up any PC from the public download. Right-click > Run with PowerShell, or:
+#   powershell -ExecutionPolicy Bypass -File Setup.ps1
+# Pick what this PC is; a tree of the steps it needs appears. Each step checks itself, runs when you press the button, and ticks off.
+# Safe to run again at any time: finished steps show as done, and pressing a step again redoes it.
+# Needs no administrator rights. Contains no plant data: the plant's settings come from this PC's own sign-in (the cloud service),
+# or are typed in at the step that needs them.
+#   -Plan -Kind host    print the steps and their state in this window instead of opening it (for checking)
+#   -SelfTest           build the window without showing it (for checking)
+param([string]$Root = 'C:\FormPlatform', [string]$Url = 'https://zpiybfwgtxbnjwcmzpnu.supabase.co', [string]$Key = 'sb_publishable_AxAIzefgG3tzjqiGo-805g_mb4s8HbD',
+  [string]$Kind = '', [switch]$Plan, [switch]$SelfTest, [string]$Do = '', [string]$ValuesJson = '{}')
+$ErrorActionPreference = 'Stop'
+$Zip = Split-Path -Parent $MyInvocation.MyCommand.Path          # where this file and the downloaded folders are
+$Url = $Url.TrimEnd('/')
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$script:Root = $Root
+
+# ---------------- what each kind of PC needs (add new kinds / steps here and nowhere else) ----------------
+$Kinds = [ordered]@{
+  line    = @{ name = 'Line terminal  (shift sheet)';                          role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
+  screen  = @{ name = 'Display screen  (Goal Tracker / Weekly Schedule)';      role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
+  planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify') }
+  hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
+  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher') }
+  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher', 'scannersync', 'shortcut') }
+}
+
+# ---------------- helpers ----------------
+function CfgPath { Join-Path $script:Root 'config\device-config.js' }
+function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; try { $d = Join-Path $script:Root 'config'; if (Test-Path $d) { Add-Content -LiteralPath (Join-Path $d 'setup-log.txt') -Value $l } } catch { }; if ($script:logBox) { $script:logBox.AppendText($l + "`r`n") } elseif ($Plan) { Write-Host $l } }
+function ReadCfg { $t = [IO.File]::ReadAllText((CfgPath)); ($t -replace '^\s*window\.FP_DEVICE\s*=\s*', '' -replace ';\s*$', '') | ConvertFrom-Json }
+function JwtRole($tok) { $p = $tok.Split('.')[1].Replace('-', '+').Replace('_', '/'); switch ($p.Length % 4) { 2 { $p += '==' } 3 { $p += '=' } }; $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)) | ConvertFrom-Json; [string]$j.app_metadata.fp_role }
+function SignIn($email, $pw) {
+  $body = (@{ email = $email; password = $pw } | ConvertTo-Json -Compress)
+  try { $r = Invoke-RestMethod -Uri ($Url + '/auth/v1/token?grant_type=password') -Method POST -Headers @{ apikey = $Key } -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -TimeoutSec 30 }
+  catch { $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch { }; if ($code -eq 400) { throw 'The service did not accept that email and password. Check them and try again.' }; throw "Could not reach the service ($($_.Exception.Message)). Check this PC's internet connection." }
+  return $r.access_token
+}
+function Get-Api($path, $tok) { Invoke-RestMethod -Uri ($Url + $path) -Headers @{ apikey = $Key; Authorization = "Bearer $tok" } -TimeoutSec 30 }
+function TaskExists($n) { [bool](Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) }
+function PlantFile { Join-Path $script:Root 'feed\plant.json' }
+function ReadPlant { $f = PlantFile; if (Test-Path $f) { try { return (Get-Content $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
+function RunScript($file, $argList) {   # run one of the packaged scripts in its own window-less process and show what it said
+  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file @argList 2>&1 | ForEach-Object { "$_" }
+  foreach ($o in $out) { if ($o.Trim()) { Log $o } }
+  if ($LASTEXITCODE -ne 0) { throw "That step reported a problem (see the log below)." }
+}
+function EdgePath { foreach ($p in "$env:ProgramFiles (x86)\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") { if (Test-Path $p) { return $p } }; throw 'Microsoft Edge was not found on this PC.' }
+
+# ---------------- the steps: title, help, fields (asked for), check (true/false/null = cannot tell), run ----------------
+$Steps = @{}
+$Steps['folder'] = @{
+  title = 'Put the programs on this PC'
+  help = "The programs live in one folder on this PC's own disk, never a network folder. This copies what you downloaded into it, so every other step finds its files in the same place."
+  fields = { @(@{ name = 'root'; label = 'Install folder'; value = $script:Root }) }
+  check = { (Test-Path (Join-Path $script:Root 'pages\fp-data.js')) -and (Test-Path (Join-Path $script:Root 'config')) }
+  run = { param($v)
+    $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
+    New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
+    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } } }
+    $script:Root = $r; 'Programs are in ' + $r }
+}
+$Steps['signin'] = @{
+  title = 'Sign this PC in to the service'
+  help = "Each PC has its own account (email and password the plant manager made for it). It is checked with the service first, then saved in this PC's config folder, readable only by this Windows user. Nothing else is stored."
+  fields = { $c = $null; if (Test-Path (CfgPath)) { try { $c = ReadCfg } catch { } }
+    @(@{ name = 'email'; label = 'Device email'; value = $(if ($c) { $c.email } else { '' }) }, @{ name = 'password'; label = 'Device password'; secret = $true; value = '' }, @{ name = 'term'; label = 'Name of this PC (shown on pages)'; value = $(if ($c) { $c.term } else { '' }) }) }
+  check = { Test-Path (CfgPath) }
+  run = { param($v)
+    if (-not $v.email -or -not $v.password) { throw 'Type the email and the password.' }
+    $tok = SignIn $v.email.Trim() $v.password; $role = JwtRole $tok; $want = $script:KindInfo.role
+    $ok = if ($want -eq 'host') { $role -in 'host', 'admin' } else { $role -eq $want }
+    if (-not $ok) { throw "That account is a '$role' account, but this kind of PC needs a '$want' account. Check you typed the right email." }
+    $term = $v.term.Trim(); if (-not $term) { $term = ($v.email -split '@')[0] }
+    $o = [ordered]@{ url = $Url; key = $Key; email = $v.email.Trim(); password = $v.password; term = $term; functions = @($script:KindInfo.fn) }
+    $f = CfgPath; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
+    [IO.File]::WriteAllText($f, 'window.FP_DEVICE = ' + ($o | ConvertTo-Json -Compress) + ';' + "`r`n", (New-Object Text.UTF8Encoding($false)))
+    & icacls $f /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
+    "Signed in as $term (account type: $role). Saved."; }
+}
+$Steps['verify'] = @{
+  title = 'Check the connection'
+  help = 'Signs in with the saved account and reads one setting from the service, to prove this PC can reach it and is allowed to.'
+  fields = { @() }
+  check = { $null }
+  run = { param($v)
+    if (-not (Test-Path (CfgPath))) { throw 'Do the sign-in step first.' }
+    $c = ReadCfg; $tok = SignIn $c.email $c.password; $role = JwtRole $tok
+    $r = Get-Api '/rest/v1/documents?key=eq.config&select=key' $tok
+    "Connected. Account type: $role. Plant settings readable: " + [bool]$r }
+}
+$Steps['power'] = @{
+  title = 'Keep the screen and PC awake'
+  help = 'Stops the screen saver and sleep while someone is working (sleeps after 2.5 hours untouched). Needs no administrator rights and installs nothing.'
+  fields = { @() }
+  check = { $null }
+  run = { param($v) $f = Join-Path $script:Root 'tools\Set-AlwaysOn.cmd'; if (-not (Test-Path $f)) { throw 'tools\Set-AlwaysOn.cmd was not found. Do the first step again.' }; RunScript 'cmd.exe' @('/c', $f); 'Done.' }
+}
+$Steps['shortcut'] = @{
+  title = 'Put the shortcut on the desktop'
+  help = 'Makes the desktop icon for this kind of PC. Display screens ask which page to show.'
+  fields = { $o = @(); if ($script:KindKey -eq 'screen') { $o += @{ name = 'screenpage'; label = 'Which screen (goals or schedule)'; value = 'goals' } }; $o }
+  check = { $n = $script:LinkName; if (-not $n) { return $null }; Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) ($n + '.lnk')) }
+  run = { param($v)
+    $map = @{ line = @('Shift sheet', 'pages\shift-sheet.html'); hub = @('Production report', 'pages\production-report.html'); hosthub = @('Production report', 'pages\production-report.html') }
+    if ($script:KindKey -eq 'screen') { $pg = $v.screenpage.Trim().ToLower(); if ($pg -notin 'goals', 'schedule') { throw 'Type goals or schedule.' }; $map['screen'] = @(('Screen - ' + $pg), ('pages\screen.html?page=' + $pg)) }
+    $m = $map[$script:KindKey]; if (-not $m) { return 'This kind of PC needs no desktop icon.' }
+    $t = Join-Path $script:Root ($m[1] -replace '\?.*$', ''); if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
+    $u = 'file:///' + (($script:Root -replace '\\', '/') + '/' + ($m[1] -replace '\\', '/')).Replace(' ', '%20')
+    $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) ($m[0] + '.lnk')))
+    $s.TargetPath = EdgePath; $s.Arguments = '--new-window "' + $u + '"'; $s.Save(); $script:LinkName = $m[0]; 'Desktop icon: ' + $m[0] }
+}
+$Steps['plant'] = @{
+  title = "Tell the feed about this plant (plant settings)"
+  help = "The host's ERP feed needs the plant's folders and warehouse names. They are kept only on this PC (feed\plant.json), never in the download. If the service holds them, they are filled in for you."
+  fields = { $p = ReadPlant; $cloud = $null
+    if (-not $p -and (Test-Path (CfgPath))) { try { $c = ReadCfg; $r = Get-Api '/rest/v1/documents?key=eq.plant-config&select=value' (SignIn $c.email $c.password); if ($r) { $cloud = $r[0].value } } catch { } }
+    $g = { param($n) if ($p -and $p.$n) { [string]$p.$n } elseif ($cloud -and $cloud.$n) { [string]$cloud.$n } else { '' } }
+    @(@{ name = 'dataDir'; label = 'Folder with goals.json, schedule.json'; value = (& $g 'dataDir') }, @{ name = 'snapshot'; label = 'Profile snapshot file'; value = (& $g 'snapshot') }, @{ name = 'dataForms'; label = 'DataForms folder'; value = (& $g 'dataForms') },
+      @{ name = 'location'; label = 'Production warehouse name (ERP)'; value = (& $g 'location') }, @{ name = 'finishedGoods'; label = 'Finished-goods warehouse name (ERP)'; value = (& $g 'finishedGoods') }) }
+  check = { $p = ReadPlant; [bool]($p -and $p.dataDir -and $p.location) }
+  run = { param($v)
+    foreach ($k in 'dataDir', 'snapshot', 'dataForms', 'location', 'finishedGoods') { if (-not $v[$k].Trim()) { throw "Fill in every box ($k is empty)." } }
+    if (-not (Test-Path -LiteralPath $v.dataDir.Trim())) { throw "That data folder does not exist on this PC: $($v.dataDir)" }
+    $o = [ordered]@{}; foreach ($k in 'dataDir', 'snapshot', 'dataForms', 'location', 'finishedGoods') { $o[$k] = $v[$k].Trim() }
+    $f = PlantFile; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($o | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))); 'Saved ' + $f }
+}
+$Steps['erp'] = @{
+  title = 'Save the ERP login (read-only)'
+  help = 'The feed reads the ERP with a saved read-only login, kept encrypted for this Windows user only. This part is not in the download yet: it is done once with the ERP Explorer tool. Press Re-check afterwards.'
+  fields = { @() }
+  check = { Test-Path (Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml') }
+  run = { param($v) throw 'Not automated yet: run ERP-Explorer.ps1 and choose option 1 (save connection), as the same Windows user, then press Re-check.' }
+}
+$Steps['feed'] = @{
+  title = 'Start the ERP feed (runs by itself at sign-in)'
+  help = 'Installs the background tasks that build the tracker data every 10 seconds and restart it if it stops. Windows-user only; no administrator rights. Replaces an existing feed task on this PC.'
+  confirm = $true
+  fields = { @() }
+  check = { TaskExists 'FP Tracker Feed - at sign-in' }
+  run = { param($v) $f = Join-Path $script:Root 'feed\Install-TrackerFeed.ps1'; if (-not (Test-Path (PlantFile))) { throw 'Do the plant settings step first.' }; RunScript $f @(); 'Feed installed.' }
+}
+$Steps['publisher'] = @{
+  title = 'Start the publisher (sends data to the service)'
+  help = 'Installs the quiet background task that copies the plant data to the service (and scanner pictures if they are on this PC). Replaces an existing publisher task on this PC.'
+  confirm = $true
+  fields = { @() }
+  check = { TaskExists 'FP Publisher' }
+  run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); 'Publisher installed.' }
+}
+$Steps['scannersync'] = @{
+  title = 'Copy the scanner pictures here (for ScanQC)'
+  help = 'Keeps a local folder of the scanner pictures and CSVs, up to date in the background, so ScanQC can open it without the scanner PC. Open the Scanner folder inside the install folder in ScanQC.'
+  confirm = $true
+  fields = { @() }
+  check = { TaskExists 'FP Scanner Sync' }
+  run = { param($v) RunScript (Join-Path $script:Root 'tools\Install-ScannerSync.ps1') @('-To', $script:Root, '-Dest', (Join-Path $script:Root 'Scanner')); 'Scanner sync installed.' }
+}
+
+# ---------------- plan mode (no window) ----------------
+function StateOf($id) { try { $r = & $Steps[$id].check; if ($null -eq $r) { 'n/a' } elseif ($r) { 'done' } else { 'todo' } } catch { 'todo' } }
+if ($Plan) {
+  if (-not $Kind -or -not $Kinds.Contains($Kind)) { Write-Host ('Kinds: ' + ($Kinds.Keys -join ', ')); return }
+  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkName = $null
+  Write-Host $Kinds[$Kind].name; foreach ($id in $Kinds[$Kind].steps) { Write-Host ('  [{0}] {1}' -f (StateOf $id), $Steps[$id].title) }; return
+}
+
+if ($Do) {   # run one step without the window (for checking and automation): -Kind host -Do plant -ValuesJson '{"dataDir":"..."}'
+  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkName = $null; $vals = @{}; ($(if (Test-Path -LiteralPath $ValuesJson) { Get-Content -LiteralPath $ValuesJson -Raw } else { $ValuesJson }) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $vals[$_.Name] = [string]$_.Value }
+  $res = & $Steps[$Do].run $vals; Write-Host $res; Write-Host ('state now: ' + (StateOf $Do)); return}
+
+# ---------------- the window ----------------
+$form = New-Object Windows.Forms.Form; $form.Text = 'Set up this PC'; $form.Size = New-Object Drawing.Size(1000, 680); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10); $form.MinimumSize = New-Object Drawing.Size(860, 560)
+$top = New-Object Windows.Forms.Panel; $top.Dock = 'Top'; $top.Height = 52; $form.Controls.Add($top)
+$lb = New-Object Windows.Forms.Label; $lb.Text = 'What is this PC?'; $lb.Location = New-Object Drawing.Point(12, 16); $lb.AutoSize = $true; $top.Controls.Add($lb)
+$cb = New-Object Windows.Forms.ComboBox; $cb.DropDownStyle = 'DropDownList'; $cb.Location = New-Object Drawing.Point(140, 12); $cb.Width = 420; $top.Controls.Add($cb)
+foreach ($k in $Kinds.Keys) { [void]$cb.Items.Add($Kinds[$k].name) }
+$btnAll = New-Object Windows.Forms.Button; $btnAll.Text = 'Re-check all'; $btnAll.Location = New-Object Drawing.Point(580, 10); $btnAll.Size = New-Object Drawing.Size(110, 30); $top.Controls.Add($btnAll)
+$split = New-Object Windows.Forms.SplitContainer; $split.Dock = 'Fill'; $split.SplitterDistance = 330; $split.FixedPanel = 'Panel1'; $form.Controls.Add($split); $split.BringToFront()
+$tree = New-Object Windows.Forms.TreeView; $tree.Dock = 'Fill'; $tree.HideSelection = $false; $tree.FullRowSelect = $true; $tree.ItemHeight = 28; $tree.ShowLines = $true; $split.Panel1.Controls.Add($tree)
+$log = New-Object Windows.Forms.TextBox; $log.Multiline = $true; $log.ReadOnly = $true; $log.ScrollBars = 'Vertical'; $log.Dock = 'Bottom'; $log.Height = 130; $log.BackColor = [Drawing.Color]::White; $split.Panel2.Controls.Add($log); $script:logBox = $log
+$title = New-Object Windows.Forms.Label; $title.Font = New-Object Drawing.Font('Segoe UI Semibold', 14); $title.Location = New-Object Drawing.Point(14, 10); $title.AutoSize = $true; $split.Panel2.Controls.Add($title)
+$help = New-Object Windows.Forms.Label; $help.Location = New-Object Drawing.Point(16, 46); $help.Size = New-Object Drawing.Size(560, 70); $help.Anchor = 'Top,Left,Right'; $split.Panel2.Controls.Add($help)
+$fp = New-Object Windows.Forms.Panel; $fp.Location = New-Object Drawing.Point(16, 120); $fp.Size = New-Object Drawing.Size(560, 220); $fp.Anchor = 'Top,Left,Right'; $fp.AutoScroll = $true; $split.Panel2.Controls.Add($fp)
+$btn = New-Object Windows.Forms.Button; $btn.Text = 'Do this step'; $btn.Size = New-Object Drawing.Size(150, 36); $btn.Location = New-Object Drawing.Point(16, 350); $split.Panel2.Controls.Add($btn)
+$msg = New-Object Windows.Forms.Label; $msg.Location = New-Object Drawing.Point(180, 356); $msg.Size = New-Object Drawing.Size(420, 40); $msg.Anchor = 'Top,Left,Right'; $split.Panel2.Controls.Add($msg)
+$script:inputs = @{}; $script:cur = $null; $script:ids = @()
+
+function Mark($id) { switch (StateOf $id) { 'done' { '[x] ' } 'todo' { '[ ] ' } default { '[-] ' } } }
+function Refresh {
+  foreach ($n in $tree.Nodes) { $n.Text = (Mark $n.Tag) + $Steps[$n.Tag].title; $s = StateOf $n.Tag; $n.ForeColor = switch ($s) { 'done' { [Drawing.Color]::SeaGreen } 'todo' { [Drawing.Color]::Black } default { [Drawing.Color]::Gray } } }
+}
+function Show-Step($id) {
+  $script:cur = $id; $st = $Steps[$id]; $title.Text = $st.title; $help.Text = $st.help; $msg.Text = ''; $fp.Controls.Clear(); $script:inputs = @{}; $y = 0
+  foreach ($f in @(& $st.fields)) {
+    $l = New-Object Windows.Forms.Label; $l.Text = $f.label; $l.Location = New-Object Drawing.Point(0, ($y + 4)); $l.Size = New-Object Drawing.Size(200, 24); $fp.Controls.Add($l)
+    $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.Text = [string]$f.value; if ($f.secret) { $t.UseSystemPasswordChar = $true }; $fp.Controls.Add($t); $script:inputs[$f.name] = $t; $y += 34
+  }
+  $btn.Text = if ((StateOf $id) -eq 'done') { 'Do this step again' } else { 'Do this step' }
+}
+function Rebuild {
+  $key = @($Kinds.Keys)[$cb.SelectedIndex]; $script:KindKey = $key; $script:KindInfo = $Kinds[$key]; $script:LinkName = $null
+  try { New-Item -ItemType Directory -Force (Join-Path $script:Root 'config') | Out-Null; Set-Content -LiteralPath (Join-Path $script:Root 'config\setup.json') -Value (@{ kind = $key } | ConvertTo-Json -Compress) } catch { }
+  $tree.Nodes.Clear(); foreach ($id in $Kinds[$key].steps) { $n = $tree.Nodes.Add($Steps[$id].title); $n.Tag = $id }
+  Refresh; if ($tree.Nodes.Count) { $tree.SelectedNode = $tree.Nodes[0] }
+}
+$cb.Add_SelectedIndexChanged({ Rebuild })
+$tree.Add_AfterSelect({ if ($tree.SelectedNode) { Show-Step $tree.SelectedNode.Tag } })
+$btnAll.Add_Click({ Refresh; if ($script:cur) { Show-Step $script:cur } })
+$btn.Add_Click({
+  $id = $script:cur; if (-not $id) { return }; $st = $Steps[$id]
+  if ($st.confirm -and ([Windows.Forms.MessageBox]::Show($st.help + "`r`n`r`nGo ahead?", $st.title, 'YesNo', 'Question') -ne 'Yes')) { return }
+  $v = @{}; foreach ($k in $script:inputs.Keys) { $v[$k] = $script:inputs[$k].Text }
+  $form.Cursor = 'WaitCursor'; $btn.Enabled = $false; $msg.ForeColor = [Drawing.Color]::Black; $msg.Text = 'Working...'; [Windows.Forms.Application]::DoEvents()
+  try {
+    $res = & $st.run $v; $msg.ForeColor = [Drawing.Color]::SeaGreen; $msg.Text = [string]$res; Log ($st.title + ': ' + $res)
+    Refresh
+    $next = $tree.Nodes | Where-Object { (StateOf $_.Tag) -eq 'todo' } | Select-Object -First 1; if ($next) { $tree.SelectedNode = $next } else { Show-Step $id }; $msg.ForeColor = [Drawing.Color]::SeaGreen; $msg.Text = [string]$res
+  } catch { $msg.ForeColor = [Drawing.Color]::Firebrick; $msg.Text = $_.Exception.Message; Log ($st.title + ' - problem: ' + $_.Exception.Message) }
+  finally { $form.Cursor = 'Default'; $btn.Enabled = $true }
+})
+# start on the kind this PC was last set up as, or ask
+$start = 0; $sf = Join-Path $script:Root 'config\setup.json'
+if ($Kind -and $Kinds.Contains($Kind)) { $start = [array]::IndexOf(@($Kinds.Keys), $Kind) } elseif (Test-Path $sf) { try { $k = (Get-Content $sf -Raw | ConvertFrom-Json).kind; if ($Kinds.Contains($k)) { $start = [array]::IndexOf(@($Kinds.Keys), $k) } } catch { } }
+$cb.SelectedIndex = $start
+if ($SelfTest) {
+  Write-Host ('self-test ok: ' + $tree.Nodes.Count + ' steps for ' + $script:KindInfo.name)
+  if (Test-Path (CfgPath)) {   # briefly show the window and press the real button on the connection check, to prove the click handler works
+    $form.Add_Shown({ $script:tm = New-Object Windows.Forms.Timer; $script:tm.Interval = 400; $script:tm.Add_Tick({ $script:tm.Stop(); try { $vn = $tree.Nodes | Where-Object { $_.Tag -eq 'verify' } | Select-Object -First 1; $tree.SelectedNode = $vn; $btn.PerformClick(); Write-Host ('button result: ' + $msg.Text) } catch { Write-Host ('button test failed: ' + $_.Exception.Message) }; $form.Close() }); $script:tm.Start() })
+    [void]$form.ShowDialog()
+  }
+  $form.Dispose(); return
+}[void]$form.ShowDialog()

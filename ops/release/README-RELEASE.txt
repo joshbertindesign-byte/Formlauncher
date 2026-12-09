@@ -1,3 +1,13 @@
+Set up any PC (start here)
+==========================
+  1. Download the zip in Edge and choose Keep when it asks. Right-click it, Extract All (any folder on the LOCAL disk).
+  2. Right-click Setup.ps1 and choose Run with PowerShell (or:  powershell -ExecutionPolicy Bypass -File Setup.ps1).
+  3. Choose what this PC is (line terminal, display screen, planner, hub, host, or host and hub).
+  4. Work down the list on the left. Each step says what it does, asks only what it needs, checks itself, and ticks off.
+  You can run it again at any time: finished steps show as done. It needs no administrator rights and the zip holds no plant data;
+  the account email and password for each PC come from the plant manager. Everything is installed under C:\FormPlatform by default.
+  The rest of this file describes the individual tools, which Setup.ps1 runs for you.
+
 Terminal programs (code only)
 =============================
 This zip holds the pages and tools for the line terminals. It contains no plant data:
