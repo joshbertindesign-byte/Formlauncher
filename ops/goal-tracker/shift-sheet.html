@@ -131,6 +131,17 @@ function racksByDie(racks, dies, startIso, endMs, hours) {
 function lastHourly(entries, runId) {   // the latest entry for each hour and die wins
   const m = {}; entries.filter(e => e.t === 'hourly' && e.runId === runId).sort((a, b) => ms(a.at) - ms(b.at)).forEach(e => { m[e.hour + '|' + e.die] = e; }); return m;
 }
+// racks the ERP feed shows plus the ones only the 21-day rack ledger still remembers (counted, same fields the feed uses)
+function allRacks(feed, ledger) {
+  const out = ((feed && feed.racks) || []).slice(), seen = new Set(out.map(r => String(r.serial)));
+  const L = ledger && ledger.racks; if (L) Object.keys(L).forEach(k => { if (seen.has(k)) return; const r = L[k]; out.push({ serial: k, number: r.number, length: r.len, colour: r.colour, pieces: r.pieces, at: r.at, counted: true }); });
+  return out;
+}
+// what a run made, per die, for the permanent record (the rack list itself is only kept for a few weeks)
+function madeSummary(racks, run, endMs) {
+  const r = racksByDie(racks, run.dies, run.at, endMs, 1);
+  return run.dies.map(d => { const len = parseFloat(String(d.length || '').replace(/[^0-9.]/g, '')) || 0, o = r[d.letter]; return { key: d.key, die: d.letter, racks: o.total, pieces: o.pieces, feet: Math.round(o.pieces * len / 12 * 100) / 100 }; });
+}
 // ==END PURE==
 
 const state = { dir: null, tab: 'floor', screen: 'cover', from: null, lines: [], raw: null, line: '', needs: [], feed: null, ops: { operators: {} }, cfg: { shifts: DEFAULT_SHIFTS, weightLimits: {} }, entries: [], draft: {}, carry: {}, fresh: 0 };
@@ -160,7 +171,7 @@ async function loadPeople() {   // badge IDs and settings are read again from th
 }
 async function loadAll() {
   const dir = state.dir; const sc = await readJson(dir, 'schedule.json'); state.needs = (sc && sc.needs) || [];
-  state.feed = await readJson(dir, 'erp-feed.json');
+  state.feed = await readJson(dir, 'erp-feed.json'); state.ledger = await readJson(dir, 'rack-ledger.json');
   const sd = await sdir(false).catch(() => null); const o2 = sd ? await readJson(sd, 'operators.json') : null, c2 = sd ? await readJson(sd, 'config.json') : null;
   state.ops = o2 && o2.operators ? o2 : { operators: {} }; state.cfg = c2 && c2.shifts ? Object.assign({ weightLimits: {}, nominals: {} }, c2) : { shifts: DEFAULT_SHIFTS, weightLimits: {}, nominals: {} };
   state.raw = await readJson(dir, 'profile-weights.json'); state.cust = await readJson(dir, 'profile-customers.json');
@@ -495,6 +506,7 @@ async function doEnd() {
   if (!D.cale) { say('err', 'Say whether the caliper is still on the line.'); return; }
   const endCounts = run.dies.map(d => ({ key: d.key, die: d.letter, number: d.number, length: d.length, colour: d.colour, pieces: +(D.endc && D.endc[d.letter]) || 0 }));
   if (run.dies.some(d => D.endc == null || D.endc[d.letter] == null || D.endc[d.letter] === '')) { say('err', 'Count the parts left on every die (0 if none).'); return; }
+  { const nowIso = isoLocal(new Date()); await appendEntry({ t: 'run-summary', shiftId: sh.shiftId, runId: run.runId, line: state.line, made: madeSummary(allRacks(state.feed, state.ledger), run, ms(nowIso)), at: nowIso }); }
   await appendEntry({ t: 'shift-end', shiftId: sh.shiftId, line: state.line, machineEnd: D.mhe || '', caliperOff: D.cale, handoverTo: (opOf(D.hand || '') || {}).name || D.hand || '', endCounts });
   state.draft = {}; state.view = null; state.screen = 'cover'; state.from = null; say('ok', 'Shift ended. The parts you counted are offered to the next shift.'); draw();
 }
@@ -502,6 +514,7 @@ async function doChange() {
   await ensureWrite(); const sh = openShift(state.entries, state.line), run = currentRun(state.entries, sh.shiftId), D = state.draft, runs = runsOf(state.needs, state.line), nr = runs.find(r => r.pri === D.npri) || runs[0], now = isoLocal(new Date());
   if (run.dies.some(d => D.leftc == null || D.leftc[d.letter] == null || D.leftc[d.letter] === '')) { say('err', 'Count the parts left on every die (0 if none).'); return; }
   for (const d of run.dies) { const n = +D.leftc[d.letter] || 0; if (n > 0) await appendEntry({ t: 'partial', id: run.runId + '-p-' + d.letter, line: state.line, number: d.number, length: d.length, colour: d.colour, pieces: n, why: 'changeover', shiftId: sh.shiftId, at: now }); }
+  await appendEntry({ t: 'run-summary', shiftId: sh.shiftId, runId: run.runId, line: state.line, made: madeSummary(allRacks(state.feed, state.ledger), run, ms(now)), at: now });
   const n = state.entries.filter(e => e.t === 'run' && e.shiftId === sh.shiftId).length + 2;
   await appendEntry({ t: 'run', shiftId: sh.shiftId, runId: sh.shiftId + '-' + n, pri: nr.pri, dies: nr.dies.map(d => Object.assign({}, d, { nom: (nominalFor(d, state.raw, state.cfg) || {}).lbft || null })), carry: [], at: now });
   state.draft = {}; state.view = null; if (state.from === 'cover') state.screen = 'cover'; say('ok', 'Changed over. Partial racks were recorded.'); draw();

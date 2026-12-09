@@ -30,7 +30,7 @@ body.tv { background: #0b1623; color: #eef3f9; font-family: 'Segoe UI', system-u
 .rr .nm { font-size: 2.3rem; font-weight: 700; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dl { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-left: 1.9rem; } .rr .dt, .dl .dt { font-size: 1.15rem; color: #c3d0e0; white-space: nowrap; } .rr .big { margin-left: auto; font-size: 2.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #7ee8ac; } .rr .big small { display: block; font-size: .75rem; font-weight: 400; color: #9fb0c4; text-align: right; }
 .lc.multi3 .rr .nm { font-size: 1.25rem; } .lc.multi3 .rr .big { font-size: 1.5rem; } .lc.multi3 .rr .big small { display: none; } .lc.multi3 .lb { gap: .2rem; } .lc.multi .pbar { height: .35rem; margin-top: 0; } .lc.multi .rr .nm { font-size: 1.5rem; flex: 0 1 auto; } .lc.multi .rr .big { font-size: 1.9rem; } .lc.multi .rr .dt { font-size: .95rem; } .lc.multi .rr .sw { width: 1rem; height: 1rem; }
-.tv .chip { background: #2a4260; color: #dbe7f5; font-size: .85rem; padding: .05rem .55rem; } .tv .chip.ws { background: #1f4e79; color: #fff; font-weight: 600; } .tv .chip.cap { background: #4b3f9c; color: #fff; font-weight: 700; } .tv .chip.cpvc { background: #8a5a12; color: #fff1d0; font-weight: 700; } .tv .chip.warn { background: #6b4a10; color: #ffd98a; }
+.tv .chip { background: #2a4260; color: #dbe7f5; font-size: .85rem; padding: .05rem .55rem; } .tv .chip.ws { background: #1f4e79; color: #fff; font-weight: 600; } .tv .chip.cap { background: #4b3f9c; color: #fff; font-weight: 700; } .tv .chip.cpvc { background: #8a5a12; color: #fff1d0; font-weight: 700; } .tv .chip.cust { background: #5b3d8a; color: #f1e6ff; font-weight: 600; } .tv .chip.warn { background: #6b4a10; color: #ffd98a; }
 .pbar { height: .6rem; background: #243a52; border-radius: .3rem; overflow: hidden; margin-top: .15rem; } .pbar i { display: block; height: 100%; border-radius: .3rem; }
 .pt { font-size: .95rem; color: #aebdd0; font-variant-numeric: tabular-nums; }
 .nx { flex: none; border-top: 1px solid #263a52; margin-top: .3rem; padding-top: .3rem; font-size: 1.05rem; color: #aebdd0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nx b { color: #eef3f9; }
@@ -51,7 +51,7 @@ body.tv.day { background: #eef1f5; color: #1d2b3a; }
 .day .rr .sw { border-color: #00000033; } .day .rr .nm { color: #1d2b3a; }
 .day .rr .dt, .day .dl .dt, .day .pt, .day .nx { color: #5d6b7c; } .day .nx { border-top-color: #e1e6ed; } .day .nx b { color: #1d2b3a; }
 .day .rr .big { color: #2f6f55; } .day .rr .big small { color: #6b7a8c; }
-.day .chip { background: #e8edf3; color: #3d4c5e; } .day .chip.ws { background: #dbe6f4; color: #24508f; } .day .chip.cap { background: #e3e0f4; color: #3b2f86; font-weight: 700; } .day .chip.cpvc { background: #fde7c8; color: #7a4a00; font-weight: 700; } .day .chip.warn { background: #f6ead0; color: #7a5a12; }
+.day .chip { background: #e8edf3; color: #3d4c5e; } .day .chip.ws { background: #dbe6f4; color: #24508f; } .day .chip.cap { background: #e3e0f4; color: #3b2f86; font-weight: 700; } .day .chip.cpvc { background: #fde7c8; color: #7a4a00; font-weight: 700; } .day .chip.cust { background: #efe6f8; color: #4b2a7a; font-weight: 600; } .day .chip.warn { background: #f6ead0; color: #7a5a12; }
 .day .pbar { background: #e1e6ed; }
 .day .idle-t { color: #8795a6; }
 .day .dy { background: #ffffff; color: #5d6b7c; box-shadow: 0 1px 2px rgba(29,43,58,.1); } .day .dy b { color: #1d2b3a; } .day .dy.today { background: #6f87a6; color: #fff; } .day .dy.today b { color: #fff; }
@@ -70,9 +70,23 @@ body.tv.day { background: #eef1f5; color: #1d2b3a; }
 <div id="stale"></div>
 <div class="lg" id="lines"></div>
 <div class="ft" id="ft"></div>
+<script src="profile-customers.js" onerror="void 0"></script>
 <script>
 /*COMMON*/
-let D = /*DATA*/null;
+/* customer of a part and length (profile-customers.js next to this page); nothing is shown when the file or the part is missing */
+const custOf = (number, length) => {
+  const C = window.FP_CUSTOMERS; if (!C || !C.items) return '';
+  const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), cands = [], add = c => { if (c && cands.indexOf(c) < 0) { cands.push(c); const a = C.aliases && C.aliases[c]; if (a) cands.push(nm(a)); } };
+  add(nm(number)); const b = /^([A-Za-z]*\d+)/.exec(String(number || '')); if (b) add(nm(b[1]));
+  const len = parseFloat(String(length || '').replace(/[^0-9.]/g, ''));
+  for (const c of cands) {
+    const rows = C.items.filter(i => nm(i.part) === c); if (!rows.length) continue;
+    const ex = rows.filter(i => len && Math.round(i.length) === Math.round(len)), set = a => Array.from(new Set(a.map(i => i.customer))).join(' / ');
+    return ex.length ? set(ex) : (new Set(rows.map(i => i.customer)).size === 1 ? rows[0].customer : '');
+  }
+  return '';
+};
+const custChip = x => { const c = custOf(x.number, x.length); return c ? ' <span class="chip cust" title="Customer">' + String(c).replace(/[&<>"]/g, q => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[q])) + '</span>' : ''; };let D = /*DATA*/null;
 FPT.header(D);
 const { fmt, esc, swatch } = FPT;
 
@@ -90,7 +104,7 @@ const na = s => /^n\/a$/i.test(String(s || '').trim()) ? '' : s;   // a test par
 const pn = x => x.alias ? x.alias : x.number, ln = x => na(x.cut ? 'cut ' + x.cut : x.length);
 const dot = c => '<span class="sw" style="background:' + swatch(c) + '"></span>';
 const mt = x => (x.cap ? ' <span class="chip cap">' + esc(x.cap) + '</span>' : '') + ' <span class="chip' + (x.cpvc ? ' cpvc' : '') + '">' + (x.cpvc ? 'CPVC' : 'PVC') + '</span>' + (x.material ? ' <span class="chip">' + esc(x.material) + '</span>' : '');
-const ws = x => (x.strip ? ' <span class="chip ws">' + esc(x.strip) + '</span>' : '') + mt(x);
+const ws = x => custChip(x) + (x.strip ? ' <span class="chip ws">' + esc(x.strip) + '</span>' : '') + mt(x);
 const su = x => (x.cuts > 1 || x.into > 1) ? ' <span class="chip">' + x.cuts + (x.cuts === 1 ? ' cut' : ' cuts') + ' &rarr; ' + x.into + (x.into === 1 ? ' rack' : ' racks') + '</span>' : '';
 const wkOf = {}; D.lines.forEach(L => { wkOf[L.name] = L; });
 
@@ -112,7 +126,7 @@ D.today.forEach(L => {
   });  else if (idle) h += '<div class="idle-t">Nothing scheduled</div>';
   else h += '<div class="idle-t">' + (L.scheduled ? 'Nothing made yet today' : 'Nothing scheduled today') + '</div>';
   h += '</div>';
-  if (L.next) { const set = L.nextSet && L.nextSet.length ? L.nextSet : [L.next]; h += '<div class="nx">' + (L.next.nextWeek ? 'Next week' : 'Next') + ': ' + set.map(n => '<b>' + esc(pn(n)) + '</b> ' + esc(ln(n)) + ' ' + esc(na(n.colour)) + (n.strip ? ' ' + esc(n.strip) : '') + (n.cap ? ' &middot; ' + esc(n.cap) : '') + ' &middot; ' + (n.cpvc ? 'CPVC' : 'PVC') + (n.material ? ' ' + esc(n.material) : '') + (n.planned != null ? ' &middot; ' + fmt(n.planned) + ' racks' : '')).join(' + ') + '</div>'; }
+  if (L.next) { const set = L.nextSet && L.nextSet.length ? L.nextSet : [L.next]; h += '<div class="nx">' + (L.next.nextWeek ? 'Next week' : 'Next') + ': ' + set.map(n => '<b>' + esc(pn(n)) + '</b> ' + esc(ln(n)) + ' ' + esc(na(n.colour)) + (n.strip ? ' ' + esc(n.strip) : '') + custChip(n) + (n.cap ? ' &middot; ' + esc(n.cap) : '') + ' &middot; ' + (n.cpvc ? 'CPVC' : 'PVC') + (n.material ? ' ' + esc(n.material) : '') + (n.planned != null ? ' &middot; ' + fmt(n.planned) + ' racks' : '')).join(' + ') + '</div>'; }
   else if (L.nextWeekFirst) h += '<div class="nx">Next week: <b>' + esc(pn(L.nextWeekFirst)) + '</b> ' + esc(ln(L.nextWeekFirst)) + ' ' + esc(na(L.nextWeekFirst.colour)) + (L.nextWeekFirst.planned != null ? ' &middot; ' + fmt(L.nextWeekFirst.planned) + ' racks' : '') + '</div>';
   else h += '<div class="nx">' + (L.scheduled ? 'Everything scheduled is done' : '&nbsp;') + '</div>';
   h += '</div>';

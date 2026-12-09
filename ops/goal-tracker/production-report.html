@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Production report</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box} html,body{height:100%} body{font:14px/1.3 Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1c2733;display:flex;flex-direction:column;overflow:hidden}
+  header{background:#1f4e79;color:#fff;padding:6px 14px;display:flex;gap:10px;align-items:center;flex:none;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;font-weight:600} header .sp{flex:1} header .small{color:#d6e3f2}
+  button{font:inherit;padding:4px 12px;border-radius:7px;border:1px solid #9fb0c3;background:#fff;cursor:pointer;min-height:38px} header button{border-color:#fff4;background:#ffffff14;color:#fff} header button.on{background:#fff;color:#1f4e79;font-weight:600}
+  button.primary{background:#1f7a3d;border-color:#1f7a3d;color:#fff;font-weight:600}
+  input,select{font:inherit;padding:4px 8px;border:1px solid #b6c1ce;border-radius:6px;background:#fff;min-height:38px}
+  .small{font-size:12px;color:#52606f}
+  #msg{flex:none} .st{padding:6px 14px;font-size:14px} .st.err{background:#fde7e4;color:#8c1d18} .st.info{background:#e6eef7;color:#1d3f66}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:#fff;border-bottom:1px solid #d5dce5;flex:none} .bar label{display:flex;gap:6px;align-items:center}
+  main{flex:1;min-height:0;padding:8px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+  .kp{display:flex;gap:10px;flex:none;flex-wrap:wrap} .kp>div{background:#fff;border:1px solid #d5dce5;border-radius:10px;padding:6px 14px;min-width:120px} .kp b{display:block;font-size:22px} .kp span{font-size:12px;color:#52606f}
+  .note{background:#fff8e1;border:1px solid #f0d58a;border-radius:8px;padding:5px 10px;font-size:12.5px;flex:none}
+  .tw{flex:1;min-height:0;overflow:auto;background:#fff;border:1px solid #d5dce5;border-radius:10px}
+  table.g{border-collapse:collapse;font-size:12.5px;width:100%} table.g th,table.g td{border:1px solid #d5dce5;padding:3px 6px;text-align:right;white-space:nowrap} table.g td.l,table.g th.l{text-align:left}
+  table.g th{background:#eef2f7;position:sticky;top:0;z-index:1} table.g tr.tot td{font-weight:700;background:#f3f6fa} table.g tr.day td{background:#e8eef5;font-weight:600;text-align:left}
+  .na{color:#9aa6b3} .cust{background:#efe6f8;color:#4b2a7a;border-radius:6px;padding:0 6px;font-size:11.5px;font-weight:600}
+  .cf-direct{color:#1e7a3d;font-weight:600} .cf-derived{color:#1d5fa8} .cf-ambiguous{color:#b36b00;font-weight:600} .cf-none{color:#b3261e;font-weight:600}
+  .ph{display:none}
+  @media print{ header,#msg,.bar,.kp,.noprint{display:none !important} body{overflow:visible;background:#fff;display:block} main{overflow:visible;padding:0} .tw{overflow:visible;border:0} table.g{font-size:9.5px} table.g th{position:static} .ph{display:block;font-weight:700;font-size:14px;margin-bottom:4px} @page{size:landscape;margin:8mm} }
+</style></head>
+<body>
+<header><h1>Production report</h1>
+  <button id="tDaily" class="on">Daily sheet</button><button id="tProf">By profile</button><button id="tLine">By line</button><button id="tCust">By customer</button><button id="tRack">Rack back trace</button>
+  <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFs">&#9974; Full screen</button><button id="btnFolder">Choose folder</button></header>
+<div id="msg"></div>
+<div class="bar" id="bar">
+  <label>From <input type="date" id="from"></label><label>To <input type="date" id="to"></label>
+  <label>Line <select id="lsel"><option value="">All lines</option></select></label>
+  <button id="bWeek">This week</button><button id="bMonth">This month</button><button id="bToday">Today</button>
+  <span class="sp" style="flex:1"></span><button id="btnCsv">Download CSV (Excel)</button><button id="btnPrint" class="primary">Print</button>
+</div>
+<main id="main"><div class="note">Opening&hellip;</div></main>
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// ==PURE== (logic with no screen in it; tested on its own)
+const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const keyOf = n => norm(n.number) + '|' + norm(n.length) + '|' + norm(n.colour);
+const ms = s => new Date(s).getTime();
+const pad = n => String(n).padStart(2, '0');
+const isoLocal = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+const lenIn = s => parseFloat(String(s || '').replace(/[^0-9.]/g, '')) || 0;
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function customerFor(d, C) {
+  if (!C || !C.items) return '';
+  const al = C.aliases || {}, cands = [], add = c => { if (c && !cands.includes(c)) { cands.push(c); if (al[c]) cands.push(norm(al[c])); } };
+  add(norm(d.number)); const base = /^([A-Za-z]*\d+)/.exec(String(d.number || '')); if (base) add(norm(base[1])); if (d.alias) add(norm(d.alias));
+  const len = lenIn(d.length);
+  for (const c of cands) {
+    const rows = C.items.filter(i => norm(i.part) === c); if (!rows.length) continue;
+    const ex = rows.filter(i => len && Math.round(i.length) === Math.round(len)), set = a => Array.from(new Set(a.map(i => i.customer))).join(' / ');
+    return ex.length ? set(ex) : (new Set(rows.map(i => i.customer)).size === 1 ? rows[0].customer : '');
+  }
+  return '';
+}
+// racks the ERP feed shows plus the ones only the 21-day rack ledger still remembers
+function allRacks(feed, ledger) {
+  const out = ((feed && feed.racks) || []).slice(), seen = new Set(out.map(r => String(r.serial)));
+  const L = ledger && ledger.racks; if (L) Object.keys(L).forEach(k => { if (seen.has(k)) return; const r = L[k]; out.push({ serial: k, number: r.number, length: r.len, colour: r.colour, pieces: r.pieces, at: r.at, counted: true }); });
+  return out;
+}
+// racks of one run by die: counted racks of the same part, length and colour, first scanned inside the run
+function racksOfRun(racks, dies, startIso, endMs) {
+  const out = {}; dies.forEach(d => { out[d.letter] = { total: 0, pieces: 0, list: [] }; });
+  (racks || []).forEach(r => {
+    if (!r.counted) return; const d = dies.find(x => x.key === keyOf({ number: r.number, length: r.length, colour: r.colour })); if (!d) return;
+    const t = ms(r.at); if (t < ms(startIso)) return; if (endMs && t > endMs) return;
+    const o = out[d.letter]; o.total++; o.pieces += +r.pieces || 0; o.list.push(r);
+  });
+  return out;
+}
+// one row per shift, run and die: the line of the old production sheet, filled in from what the terminals and the ERP already know
+function buildRows(entries, racks, ctx, nowMs) {
+  const rows = [], starts = entries.filter(e => e.t === 'shift-start').sort((a, b) => ms(a.at) - ms(b.at));
+  starts.forEach(sh => {
+    const end = entries.find(e => e.t === 'shift-end' && e.shiftId === sh.shiftId);
+    const runs = entries.filter(e => (e.t === 'shift-start' || e.t === 'run') && e.shiftId === sh.shiftId).sort((a, b) => ms(a.at) - ms(b.at));
+    runs.forEach((run, ri) => {
+      const endMs = runs[ri + 1] ? ms(runs[ri + 1].at) : (end ? ms(end.at) : null), live = racksOfRun(racks, run.dies, run.at, endMs || nowMs);
+      const sum = (entries.find(e => e.t === 'run-summary' && e.runId === run.runId) || {}).made || [];
+      const hr = {}; entries.filter(e => e.t === 'hourly' && e.runId === run.runId).sort((a, b) => ms(a.at) - ms(b.at)).forEach(e => { hr[e.hour + '|' + e.die] = e; });
+      run.dies.forEach(d => {
+        const lv = live[d.letter], sm = sum.find(x => x.key === d.key || x.die === d.letter) || null, fromLive = lv.total > 0 || !sm;
+        const racksN = fromLive ? lv.total : sm.racks, pieces = fromLive ? lv.pieces : sm.pieces, lenFt = lenIn(d.length) / 12;
+        const w = []; let runHrs = 0, scrapHrs = 0, idleHrs = 0;
+        Object.keys(hr).forEach(k => { const e = hr[k]; if (k.split('|')[1] !== d.letter) return; if (e.status === 'Running') runHrs++; else if (e.status === 'Scrapping') scrapHrs++; else if (e.status === 'Idle / down') idleHrs++; (e.weights || []).forEach(x => { if (x !== '' && x != null && !isNaN(+x) && +x > 0) w.push(+x); }); });
+        const measured = w.length ? w.reduce((a, b) => a + b, 0) / w.length : null, wt = measured != null ? measured : (d.nom != null ? +d.nom : null);
+        const primeFt = fromLive ? pieces * lenFt : (sm.feet != null ? sm.feet : pieces * lenFt), primeLbs = wt != null ? primeFt * wt : null;
+        const day = sh.at.slice(0, 10), dt = new Date(day + 'T12:00:00'), hh = +sh.at.slice(11, 13);
+        rows.push({ date: day, month: MONTHS[dt.getMonth()], dow: DAYS[dt.getDay()], line: sh.line, crew: sh.crew, shift: hh < 12 ? 'A' : 'P', shiftId: sh.shiftId, runId: run.runId, die: d.letter, operator: sh.operatorName, trainee: !!sh.trainee,
+          part: d.alias || d.number, number: d.number, length: d.length, colour: d.colour, customer: customerFor(d, ctx.cust), strip: d.strip || '', material: d.material || '', cpvc: !!d.cpvc, cap: d.cap || '',
+          wt, wtSrc: measured != null ? 'measured' : (wt != null ? 'nominal' : ''), racks: racksN, pieces, primeFt, primeLbs, runHrs, scrapHrs, idleHrs, open: !end, src: fromLive ? 'ERP racks' : 'run summary', startAt: run.at });
+      });
+    });
+  });
+  return rows;
+}
+function inRange(rows, from, to, line) { return rows.filter(r => (!from || r.date >= from) && (!to || r.date <= to) && (!line || r.line === line)); }
+function groupSum(rows, keyFn) {
+  const m = new Map();
+  rows.forEach(r => { const k = keyFn(r); let g = m.get(k); if (!g) { g = { key: k, rows: [], racks: 0, pieces: 0, ft: 0, lbs: 0, lbsFt: 0, runHrs: 0, scrapHrs: 0, last: '' }; m.set(k, g); } g.rows.push(r); g.racks += r.racks; g.pieces += r.pieces; g.ft += r.primeFt; g.runHrs += r.runHrs; g.scrapHrs += r.scrapHrs; if (r.primeLbs != null) { g.lbs += r.primeLbs; g.lbsFt += r.primeFt; } if (r.date > g.last) g.last = r.date; });
+  return Array.from(m.values());
+}
+// rack back trace: each rack is tied to the run that was open on a line when it was first scanned, or to the line and operator who claimed it
+function traceRacks(entries, racks, nowMs) {
+  const claims = {}; entries.filter(e => e.t === 'rack-claim').forEach(e => { claims[String(e.serial)] = e; });
+  const starts = entries.filter(e => e.t === 'shift-start'), windows = [];
+  starts.forEach(sh => {
+    const end = entries.find(e => e.t === 'shift-end' && e.shiftId === sh.shiftId);
+    const runs = entries.filter(e => (e.t === 'shift-start' || e.t === 'run') && e.shiftId === sh.shiftId).sort((a, b) => ms(a.at) - ms(b.at));
+    runs.forEach((run, ri) => windows.push({ sh, run, from: ms(run.at), to: runs[ri + 1] ? ms(runs[ri + 1].at) : (end ? ms(end.at) : nowMs) }));
+  });
+  return racks.filter(r => r.counted).map(r => {
+    const t = ms(r.at), key = keyOf({ number: r.number, length: r.length, colour: r.colour }), c = claims[String(r.serial)];
+    const hit = windows.filter(w => t >= w.from && t <= w.to && w.run.dies.some(d => d.key === key));
+    const out = { serial: r.serial, at: r.at, number: r.number, length: r.length, colour: r.colour, pieces: r.pieces, line: '', crew: '', operator: '', die: '', shiftId: '', conf: 'none', how: 'no shift sheet was open for this part when it was scanned' };
+    if (c) { const w = windows.find(x => x.sh.shiftId === c.shiftId && x.run.runId === c.runId) || windows.find(x => x.sh.shiftId === c.shiftId); out.line = c.line; out.operator = c.operatorName; out.shiftId = c.shiftId; out.conf = 'direct'; out.how = 'claimed by the operator on the shift sheet'; if (w) { out.crew = w.sh.crew; const d = w.run.dies.find(x => x.key === key); out.die = d ? d.letter : ''; } return out; }
+    if (hit.length === 1) { const w = hit[0], d = w.run.dies.find(x => x.key === key); Object.assign(out, { line: w.sh.line, crew: w.sh.crew, operator: w.sh.operatorName, die: d ? d.letter : '', shiftId: w.sh.shiftId, conf: 'derived', how: 'only this line had a run open on this part at the scan time' }); }
+    else if (hit.length > 1) { const lines = Array.from(new Set(hit.map(w => w.sh.line))); if (lines.length === 1) { const w = hit[hit.length - 1]; Object.assign(out, { line: w.sh.line, crew: w.sh.crew, operator: w.sh.operatorName, shiftId: w.sh.shiftId, conf: 'derived', how: 'one line, overlapping shifts (the later one is shown)' }); } else Object.assign(out, { line: lines.join(' or '), conf: 'ambiguous', how: 'more than one line had this part open: ' + lines.join(', ') }); }
+    return out;
+  }).sort((a, b) => ms(b.at) - ms(a.at));
+}
+const csvCell = v => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const SHEET_COLS = ['DATE', 'MONTH', 'DAY', 'YEAR', 'DAY OF WK', 'LINE ', 'SHIFT', 'PROFILE', 'COLOR', 'WT/FT', 'PRIME FT', 'PRIME #', 'SCRAP FT', 'SCRAP #', 'TOTAL #', 'SCRAP %', 'REGRIND WHITE', 'PULVERIZED', 'VIRGIN WHITE', 'REGRIND BRONZE', 'VIRGIN BRONZE', 'REGRIND BLACK', 'VIRGIN BLACK', 'DESERT SAND VIRGIN', 'DESERT SAND REGRIND', 'ALMOND VIRGIN', 'ALMOND REGRIND', 'MIX SELL', 'Weather Stripping', 'Strands', 'Color2', 'Size'];
+function sheetCsv(rows) {   // same columns, same order as the old workbook, so it can be pasted straight in; scrap and material columns stay empty (not recorded anywhere yet)
+  const out = [SHEET_COLS.map(csvCell).join(',')];
+  rows.forEach(r => { const ws = r.strip ? [r.strip] : []; out.push([r.date, r.month, r.date.slice(8, 10), r.date.slice(0, 4), r.dow, String(r.line).replace(/\D/g, '') || r.line, r.shift, r.part, r.colour, r.wt == null ? '' : r.wt.toFixed(4), Math.round(r.primeFt), r.primeLbs == null ? '' : r.primeLbs.toFixed(2), '', '', r.primeLbs == null ? '' : r.primeLbs.toFixed(2), '', '', '', '', '', '', '', '', '', '', '', '', '', ws.length ? 'Y' : '', r.strip, '', ''].map(csvCell).join(',')); });
+  return out.join('\r\n') + '\r\n';
+}
+// ==END PURE==
+
+const S = { dir: null, tab: 'daily', entries: [], feed: null, ledger: null, cust: null, raw: null, cfg: null, rows: [], lines: [] };
+const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
+  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
+  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
+function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
+async function readText(dir, name) { try { const fh = await dir.getFileHandle(name); return await (await fh.getFile()).text(); } catch (e) { return null; } }
+async function readJson(dir, name) { const t = await readText(dir, name); try { return t == null ? null : JSON.parse(t); } catch (e) { return null; } }
+async function loadAll() {
+  const d = S.dir; S.feed = await readJson(d, 'erp-feed.json'); S.ledger = await readJson(d, 'rack-ledger.json'); S.cust = await readJson(d, 'profile-customers.json'); S.raw = await readJson(d, 'profile-weights.json');
+  const sc = await readJson(d, 'schedule.json'); const out = [];
+  try { const sd = await d.getDirectoryHandle('shift-data'); for await (const [n, h] of sd.entries()) { if (h.kind !== 'file' || !/\.jsonl$/.test(n)) continue; const t = await (await h.getFile()).text(); t.split('\n').forEach(l => { if (!l.trim()) return; try { out.push(JSON.parse(l)); } catch (_) { } }); } } catch (e) { }
+  S.entries = out; S.rows = buildRows(out, allRacks(S.feed, S.ledger), { cust: S.cust }, Date.now());
+  S.lines = Array.from(new Set(S.rows.map(r => r.line).concat(((sc && sc.needs) || []).map(n => n.line)).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const cur = $('lsel').value; $('lsel').innerHTML = '<option value="">All lines</option>' + S.lines.map(l => '<option' + (l === cur ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+  $('stamp').textContent = S.feed && S.feed.generated ? 'racks as of ' + String(S.feed.generated).slice(11, 16) : '';
+}
+const fmt = (n, p) => n == null || isNaN(n) ? '<span class="na">&ndash;</span>' : Number(n).toLocaleString('en-US', { maximumFractionDigits: p || 0, minimumFractionDigits: p || 0 });
+const NOSCRAP = '<span class="na" title="Scrap and material are not recorded by the terminals yet">n/r</span>';
+function range() { return { from: $('from').value, to: $('to').value, line: $('lsel').value }; }
+function title() { const r = range(); return 'Production report' + (r.line ? ' - ' + r.line : '') + ' - ' + (r.from || 'start') + ' to ' + (r.to || 'now'); }
+function kpis(rows) { const g = groupSum(rows, () => 'x')[0] || { racks: 0, pieces: 0, ft: 0, lbs: 0, runHrs: 0 }; return '<div class="kp"><div><b>' + fmt(g.racks) + '</b><span>racks</span></div><div><b>' + fmt(g.pieces) + '</b><span>pieces</span></div><div><b>' + fmt(g.ft) + '</b><span>prime feet</span></div><div><b>' + fmt(g.lbs) + '</b><span>prime lbs</span></div><div><b>' + fmt(g.runHrs) + '</b><span>running hours</span></div></div>'; }
+const NOTE = '<div class="note noprint">Prime feet come from the racks the ERP booked (pieces x length). Pounds use the weight per foot measured on the shift sheet (average of the hourly checks), or the nominal when none was entered. <b>Scrap, regrind and virgin material are not recorded by the terminals yet</b> (shown n/r).</div>';
+function dailyView(rows) {
+  if (!rows.length) return '<div class="note">No shifts in this range.</div>';
+  const sorted = rows.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.shift < b.shift ? -1 : a.shift > b.shift ? 1 : String(a.line).localeCompare(String(b.line), undefined, { numeric: true })) || (a.startAt < b.startAt ? -1 : 1));
+  let h = '<div class="tw"><div class="ph">' + esc(title()) + '</div><table class="g"><tr><th class="l">Date</th><th class="l">Day</th><th class="l">Line</th><th>Shift</th><th class="l">Operator</th><th class="l">Profile</th><th class="l">Colour</th><th class="l">Customer</th><th>Length</th><th>Wt/ft</th><th>Racks</th><th>Pieces</th><th>Prime ft</th><th>Prime lbs</th><th>Scrap ft</th><th>Scrap lbs</th><th>Scrap %</th><th>Material</th><th>Run hrs</th><th>Scrap hrs</th><th class="l">W/S</th><th class="l">Source</th></tr>', last = '';
+  sorted.forEach(r => { h += '<tr><td class="l">' + (r.date === last ? '' : esc(r.date)) + '</td><td class="l">' + (r.date === last ? '' : esc(r.dow.slice(0, 3))) + '</td><td class="l">' + esc(r.line) + '</td><td>' + esc(r.shift) + '</td><td class="l">' + esc(r.operator) + (r.trainee ? ' (trainee)' : '') + '</td><td class="l"><b>' + esc(r.part) + '</b></td><td class="l">' + esc(r.colour) + '</td><td class="l">' + (r.customer ? '<span class="cust">' + esc(r.customer) + '</span>' : '') + '</td><td>' + esc(r.length) + '</td><td title="' + esc(r.wtSrc) + '">' + fmt(r.wt, 4) + (r.wtSrc === 'nominal' ? '*' : '') + '</td><td>' + fmt(r.racks) + '</td><td>' + fmt(r.pieces) + '</td><td>' + fmt(r.primeFt) + '</td><td>' + fmt(r.primeLbs) + '</td><td>' + NOSCRAP + '</td><td>' + NOSCRAP + '</td><td>' + NOSCRAP + '</td><td>' + NOSCRAP + '</td><td>' + fmt(r.runHrs) + '</td><td>' + fmt(r.scrapHrs) + '</td><td class="l">' + esc(r.strip) + '</td><td class="l small">' + esc(r.src) + (r.open ? ' (shift open)' : '') + '</td></tr>'; last = r.date; });
+  const g = groupSum(rows, () => 'x')[0];
+  h += '<tr class="tot"><td class="l" colspan="10">Total</td><td>' + fmt(g.racks) + '</td><td>' + fmt(g.pieces) + '</td><td>' + fmt(g.ft) + '</td><td>' + fmt(g.lbs) + '</td><td colspan="4"></td><td>' + fmt(g.runHrs) + '</td><td>' + fmt(g.scrapHrs) + '</td><td colspan="2"></td></tr></table><div class="small" style="padding:4px 8px">* nominal weight (no weight measured for this run)</div></div>';
+  return h;
+}
+function summaryView(rows, by) {
+  if (!rows.length) return '<div class="note">No shifts in this range.</div>';
+  const keyFn = by === 'prof' ? r => r.part + ' ' + r.colour : by === 'line' ? r => r.line : r => r.customer || '(no customer on the sheet)';
+  const gs = groupSum(rows, keyFn).sort((a, b) => b.ft - a.ft || String(a.key).localeCompare(String(b.key), undefined, { numeric: true }));
+  const lblh = by === 'prof' ? 'Profile and colour' : by === 'line' ? 'Line' : 'Customer';
+  let h = '<div class="tw"><div class="ph">' + esc(title()) + '</div><table class="g"><tr><th class="l">' + lblh + '</th>' + (by === 'prof' ? '<th class="l">Customer</th>' : '') + '<th>Runs</th><th>Racks</th><th>Pieces</th><th>Prime ft</th><th>Prime lbs</th><th>Avg wt/ft</th><th>Run hrs</th><th>lbs / run hr</th><th class="l">Last run</th>' + (by === 'prof' ? '<th class="l">Best line (lbs/hr)</th>' : '') + '<th>Scrap %</th></tr>';
+  gs.forEach(g => {
+    let best = '';
+    if (by === 'prof') { const bl = groupSum(g.rows, r => r.line).filter(x => x.runHrs > 0 && x.lbs > 0).map(x => ({ line: x.key, rate: x.lbs / x.runHrs })).sort((a, b) => b.rate - a.rate); if (bl.length) best = esc(bl[0].line) + ' (' + Math.round(bl[0].rate) + ')'; }
+    const cu = by === 'prof' ? Array.from(new Set(g.rows.map(r => r.customer).filter(Boolean))).join(' / ') : '';
+    h += '<tr><td class="l"><b>' + esc(g.key) + '</b></td>' + (by === 'prof' ? '<td class="l">' + (cu ? '<span class="cust">' + esc(cu) + '</span>' : '') + '</td>' : '') + '<td>' + g.rows.length + '</td><td>' + fmt(g.racks) + '</td><td>' + fmt(g.pieces) + '</td><td>' + fmt(g.ft) + '</td><td>' + fmt(g.lbs) + '</td><td>' + (g.lbsFt ? fmt(g.lbs / g.lbsFt, 4) : fmt(null)) + '</td><td>' + fmt(g.runHrs) + '</td><td>' + (g.runHrs && g.lbs ? fmt(g.lbs / g.runHrs) : fmt(null)) + '</td><td class="l">' + esc(g.last) + '</td>' + (by === 'prof' ? '<td class="l">' + best + '</td>' : '') + '<td>' + NOSCRAP + '</td></tr>';
+  });
+  return h + '</table></div>';
+}
+let TRACE = [];
+function rackView() {
+  const r = range(); TRACE = traceRacks(S.entries, allRacks(S.feed, S.ledger), Date.now()).filter(x => (!r.from || x.at.slice(0, 10) >= r.from) && (!r.to || x.at.slice(0, 10) <= r.to) && (!r.line || x.line === r.line || (x.conf === 'ambiguous' && x.line.indexOf(r.line) >= 0)));
+  const cnt = c => TRACE.filter(x => x.conf === c).length;
+  let h = '<div class="kp noprint"><div><b>' + TRACE.length + '</b><span>racks</span></div><div><b class="cf-direct">' + cnt('direct') + '</b><span>claimed by an operator</span></div><div><b class="cf-derived">' + cnt('derived') + '</b><span>matched to one open run</span></div><div><b class="cf-ambiguous">' + cnt('ambiguous') + '</b><span>more than one line</span></div><div><b class="cf-none">' + cnt('none') + '</b><span>no shift found</span></div></div>';
+  if (!TRACE.length) return h + '<div class="note">No racks in this range. The ERP feed keeps this week; the rack ledger keeps 21 days.</div>';
+  h += '<div class="tw"><div class="ph">Rack back trace - ' + esc(r.from || 'start') + ' to ' + esc(r.to || 'now') + '</div><table class="g"><tr><th class="l">Rack</th><th class="l">First scanned</th><th class="l">Part</th><th>Length</th><th class="l">Colour</th><th>Pieces</th><th class="l">Line</th><th class="l">Crew</th><th>Die</th><th class="l">Operator</th><th class="l">How sure</th></tr>';
+  TRACE.slice(0, 1500).forEach(x => { h += '<tr><td class="l">' + esc(x.serial) + '</td><td class="l">' + esc(x.at.replace('T', ' ').slice(0, 16)) + '</td><td class="l">' + esc(x.number) + '</td><td>' + esc(x.length) + '</td><td class="l">' + esc(x.colour) + '</td><td>' + fmt(x.pieces) + '</td><td class="l">' + esc(x.line) + '</td><td class="l">' + esc(x.crew) + '</td><td>' + esc(x.die) + '</td><td class="l">' + esc(x.operator) + '</td><td class="l cf-' + x.conf + '" title="' + esc(x.how) + '">' + esc({ direct: 'claimed', derived: 'matched', ambiguous: 'ambiguous', none: 'not found' }[x.conf]) + '</td></tr>'; });
+  return h + '</table></div>';
+}
+function draw() {
+  if (!S.dir) return; const r = range(), rows = inRange(S.rows, r.from, r.to, r.line);
+  const t = S.tab; for (const [id, k] of [['tDaily', 'daily'], ['tProf', 'prof'], ['tLine', 'line'], ['tCust', 'cust'], ['tRack', 'rack']]) $(id).classList.toggle('on', t === k);
+  $('main').innerHTML = (t === 'rack' ? '' : kpis(rows) + NOTE) + (t === 'daily' ? dailyView(rows) : t === 'rack' ? rackView() : summaryView(rows, t));
+}
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+function setRange(kind) {
+  const n = new Date(), d = x => x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate());
+  if (kind === 'today') { $('from').value = $('to').value = d(n); } else if (kind === 'month') { $('from').value = d(new Date(n.getFullYear(), n.getMonth(), 1)); $('to').value = d(n); } else { const w = new Date(n); w.setDate(n.getDate() - ((n.getDay() + 6) % 7)); $('from').value = d(w); $('to').value = d(n); }
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const tabs = { tDaily: 'daily', tProf: 'prof', tLine: 'line', tCust: 'cust', tRack: 'rack' };
+  if (tabs[b.id]) { S.tab = tabs[b.id]; draw(); return; }
+  if (b.id === 'bWeek') { setRange('week'); draw(); } else if (b.id === 'bMonth') { setRange('month'); draw(); } else if (b.id === 'bToday') { setRange('today'); draw(); }
+  else if (b.id === 'btnPrint') window.print();
+  else if (b.id === 'btnFs') { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
+  else if (b.id === 'btnFolder') pickDir();
+  else if (b.id === 'btnCsv') {
+    const r = range();
+    if (S.tab === 'rack') { const head = ['Rack', 'First scanned', 'Part', 'Length', 'Colour', 'Pieces', 'Line', 'Crew', 'Die', 'Operator', 'How sure', 'How']; rackView(); download('rack-back-trace.csv', [head.join(',')].concat(TRACE.map(x => [x.serial, x.at, x.number, x.length, x.colour, x.pieces, x.line, x.crew, x.die, x.operator, x.conf, x.how].map(csvCell).join(','))).join('\r\n') + '\r\n', 'text/csv'); }
+    else download('production-report-' + (r.from || 'all') + '-to-' + (r.to || 'now') + '.csv', sheetCsv(inRange(S.rows, r.from, r.to, r.line).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startAt < b.startAt ? -1 : 1))), 'text/csv');
+  }
+});
+['from', 'to', 'lsel'].forEach(id => $(id).addEventListener('change', draw));
+async function pickDir() { try { S.dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'read' }); await idb.set('dir', S.dir); await boot(); } catch (e) { if (e.name !== 'AbortError') say('err', 'Could not open the folder: ' + e.message); } }
+async function boot() { say('', ''); await loadAll(); draw(); }
+setInterval(async () => { if (!S.dir || document.hidden) return; const a = document.activeElement; if (a && /INPUT|SELECT/.test(a.tagName)) return; try { await loadAll(); draw(); } catch (_) { } }, 60000);
+(async () => {
+  setRange('week');
+  if (!window.showDirectoryPicker) { say('err', 'This browser cannot read a folder. Open this page in Microsoft Edge or Chrome.'); return; }
+  try { const h = await idb.get('dir'); if (h) { S.dir = h; if ((await h.queryPermission({ mode: 'read' })) === 'granted') { await boot(); return; } $('main').innerHTML = '<div class="note"><b>Reconnect the GoalTracker folder</b><div style="margin-top:8px"><button class="primary" id="btnRe">Reconnect</button></div></div>'; $('btnRe').onclick = async () => { try { if ((await h.requestPermission({ mode: 'read' })) === 'granted') await boot(); else pickDir(); } catch (e) { pickDir(); } }; return; } } catch (e) { }
+  $('main').innerHTML = '<div class="note"><b>Choose the GoalTracker folder</b> (the same one the shift sheet uses).<div style="margin-top:8px"><button class="primary" id="btnSetup">Choose the GoalTracker folder</button></div></div>'; $('btnSetup').onclick = pickDir;
+})();
+</script>
+</body></html>

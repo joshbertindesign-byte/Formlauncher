@@ -125,3 +125,10 @@ CLAIMING RACKS (8 Dec 2026)
 
 CUSTOMERS (8 Dec 2026)
   GoalTracker\profile-customers.json (shift sheet) and profile-customers.js (Goal Tracker page, loaded next to it) hold part + length -> customer, from the customer sections of the Abilene profile sheet; kept on the share, not in the repo. The shift sheet shows a customer tag on the line cards, the die cards and tabs, and the report; the Goal Tracker shows it on rack rows, goal rows and tiles. A length with no row of its own shows the customer only if every row of that part names the same one; two customers for the same part and length show as 'A / B'. Keep the .json and .js copies identical when editing by hand.
+
+
+PRODUCTION REPORT AND RACK BACK TRACE (9 Dec 2026)
+  production-report.html (GoalTracker folder, opens in Edge like the other pages): a facsimile of the old production sheet built from the shift sheet and the ERP racks, with no typing. One row per shift, run and die: date, line, shift (A = starts before noon, P = after), operator, profile, colour, customer, wt/ft (average of the hourly weights, else the nominal, marked *), racks, pieces, prime feet (pieces x length), prime lbs, running and scrapping hours, weather stripping. Tabs: Daily sheet, By profile (with last run and best line by lbs per running hour), By line, By customer, Rack back trace. 'Download CSV' writes the columns of the old workbook in the same order so it can be pasted in. Print is letter landscape.
+  NOT RECORDED YET: scrap feet and pounds, and the regrind / pulverized / virgin material by colour. They show as n/r and stay empty in the CSV. They need an entry on the shift sheet or another source.
+  The shift sheet now writes a run-summary entry (racks, pieces, feet per die) when a run ends or the shift ends, so totals stay after the 21-day rack ledger forgets the racks.
+  Rack back trace: each rack is claimed (an operator claimed it on the shift sheet), matched (exactly one line had a run open on that part at the scan time), ambiguous (more than one line) or not found. Download CSV gives the list.
