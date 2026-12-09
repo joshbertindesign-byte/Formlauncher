@@ -21,8 +21,8 @@ $Kinds = [ordered]@{
   planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'shortcut') }
   scanner = @{ name = 'Scanner PC  (sends scanner pictures to the cloud)';       role = 'scanner';  fn = @('scanner');         steps = @('folder', 'signin', 'verify', 'scannercopier', 'scannerupload') }
   hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
-  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher') }
-  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher', 'scannersync', 'shortcut') }
+  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'feed', 'publisher') }
+  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'feed', 'publisher', 'scannersync', 'shortcut') }
 }
 
 # ---------------- helpers ----------------
@@ -38,7 +38,7 @@ function SignIn($email, $pw) {
 }
 function Get-Api($path, $tok) { Invoke-RestMethod -Uri ($Url + $path) -Headers @{ apikey = $Key; Authorization = "Bearer $tok" } -TimeoutSec 30 }
 function TaskExists($n) { [bool](Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) }
-function ErpFile { Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml' }
+function ErpFile { Join-Path $script:Root 'config\erp-connection.xml' }   # everything lives under the one install folder
 function PlantFile { Join-Path $script:Root 'feed\plant.json' }
 function ReadPlant { $f = PlantFile; if (Test-Path $f) { try { return (Get-Content $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
 function RunScript($file, $argList) {   # run one of the packaged scripts in its own window-less process and show what it said
@@ -114,18 +114,42 @@ $Steps['shortcut'] = @{
 }
 $Steps['plant'] = @{
   title = "Tell the feed about this plant (plant settings)"
-  help = "The host's ERP feed needs the plant's folders and warehouse names. They are kept only on this PC (feed\plant.json), never in the download. If the service holds them, they are filled in for you."
+  help = "The host's ERP feed needs the plant's folders and warehouse names. They are kept only on this PC (feed\plant.json), never in the download. The folders are created inside the install folder, so everything stays together. If the service holds the settings, they are filled in for you."
   fields = { $p = ReadPlant; $cloud = $null
     if (-not $p -and (Test-Path (CfgPath))) { try { $c = ReadCfg; $r = Get-Api '/rest/v1/documents?key=eq.plant-config&select=value' (SignIn $c.email $c.password); if ($r) { $cloud = $r[0].value } } catch { } }
     $g = { param($n) if ($p -and $p.$n) { [string]$p.$n } elseif ($cloud -and $cloud.$n) { [string]$cloud.$n } else { '' } }
-    @(@{ name = 'dataDir'; label = 'Folder with goals.json, schedule.json'; value = (& $g 'dataDir') }, @{ name = 'snapshot'; label = 'Profile snapshot file'; value = (& $g 'snapshot') }, @{ name = 'dataForms'; label = 'DataForms folder'; value = (& $g 'dataForms') },
+    $dd = Join-Path $script:Root 'data'; $d1 = & $g 'dataDir'; $d2 = & $g 'snapshot'; $d3 = & $g 'dataForms'
+    @(@{ name = 'dataDir'; label = 'Plant data folder (schedule, goals, settings)'; value = $(if ($d1) { $d1 } else { Join-Path $dd 'GoalTracker' }) }, @{ name = 'snapshot'; label = 'Profile snapshot file'; value = $(if ($d2) { $d2 } else { Join-Path $dd 'ErpSnapshot\erp-profiles.json' }) }, @{ name = 'dataForms'; label = 'Rack notes folder (DataForms)'; value = $(if ($d3) { $d3 } else { Join-Path $dd 'DataForms' }) },
       @{ name = 'location'; label = 'Production warehouse name (ERP)'; value = (& $g 'location') }, @{ name = 'finishedGoods'; label = 'Finished-goods warehouse name (ERP)'; value = (& $g 'finishedGoods') }) }
   check = { $p = ReadPlant; [bool]($p -and $p.dataDir -and $p.location) }
   run = { param($v)
     foreach ($k in 'dataDir', 'snapshot', 'dataForms', 'location', 'finishedGoods') { if (-not $v[$k].Trim()) { throw "Fill in every box ($k is empty)." } }
-    if (-not (Test-Path -LiteralPath $v.dataDir.Trim())) { throw "That data folder does not exist on this PC: $($v.dataDir)" }
+    foreach ($k in 'dataDir', 'dataForms') { New-Item -ItemType Directory -Force $v[$k].Trim() | Out-Null }; New-Item -ItemType Directory -Force (Split-Path $v.snapshot.Trim()) | Out-Null
     $o = [ordered]@{}; foreach ($k in 'dataDir', 'snapshot', 'dataForms', 'location', 'finishedGoods') { $o[$k] = $v[$k].Trim() }
     $f = PlantFile; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($o | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))); 'Saved ' + $f }
+}
+$Steps['restore'] = @{
+  title = 'Restore the plant data (from the service, and any old folder on this PC)'
+  help = "Fills the plant data folder: first from the service (schedule, goals, settings, people, W/S list), then, only if you name one, from an old install folder ON THIS PC (rack-note history, ledger, profile snapshot, saved ERP login). Files that already exist are never overwritten. Nothing is read over the network."
+  fields = { $old = ''; foreach ($c in 'C:\BavarianApps') { if (Test-Path (Join-Path $c 'GoalTracker')) { $old = $c } }; @(@{ name = 'old'; label = 'Old install folder on this PC to copy leftovers from (empty = skip)'; value = $old }) }
+  check = { $p = ReadPlant; if (-not $p) { return $null }; [bool](Test-Path (Join-Path $p.dataDir 'schedule.json')) }
+  run = { param($v)
+    $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; $dd = $p.dataDir; $got = 0; $kept = 0
+    if (-not (Test-Path (CfgPath))) { throw 'Sign this PC in first.' }; $c = ReadCfg; $tok = SignIn $c.email $c.password
+    $docs = [ordered]@{ 'schedule' = 'schedule.json'; 'goals' = 'goals.json'; 'profile-settings' = 'profile-settings.json'; 'profile-customers' = 'profile-customers.json'; 'profile-weights' = 'profile-weights.json'; 'ws-catalogue' = 'ws-catalogue.json'; 'operators' = 'shift-data\operators.json'; 'config' = 'shift-data\config.json' }
+    $need = @($docs.Keys | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dd $docs[$_])) }); $kept = $docs.Count - $need.Count
+    if ($need.Count) {   # one request for everything that is missing
+      $rows = Get-Api ('/rest/v1/documents?key=in.(' + ($need -join ',') + ')&select=key,value') $tok
+      foreach ($r in @($rows)) { if (-not $r -or -not $docs.Contains([string]$r.key)) { continue }; $f = Join-Path $dd $docs[[string]$r.key]; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($r.value | ConvertTo-Json -Depth 30), (New-Object Text.UTF8Encoding($false))); $got++ }
+    }    $o = $v.old.Trim(); $copied = 0
+    if ($o) {
+      if (-not (Test-Path -LiteralPath $o)) { throw "That folder does not exist on this PC: $o" }
+      $pairs = @(@((Join-Path $o 'GoalTracker'), $dd), @((Join-Path $o 'DataForms'), $p.dataForms))
+      foreach ($pr in $pairs) { if (Test-Path -LiteralPath $pr[0]) { $n = (& robocopy $pr[0] $pr[1] /E /XC /XN /XO /XF *.html *.cmd *.ps1 feed-log.txt /NFL /NDL /NJH /NJS /NP | Out-Null); $copied++ } }
+      $snap = Join-Path $o 'ErpSnapshot\erp-profiles.json'; if ((Test-Path -LiteralPath $snap) -and -not (Test-Path -LiteralPath $p.snapshot)) { New-Item -ItemType Directory -Force (Split-Path $p.snapshot) | Out-Null; Copy-Item -LiteralPath $snap -Destination $p.snapshot; $copied++ }
+      $erp = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'; if ((Test-Path $erp) -and -not (Test-Path (ErpFile))) { New-Item -ItemType Directory -Force (Split-Path (ErpFile)) | Out-Null; Copy-Item $erp (ErpFile); $copied++ }
+    }
+    "Restored $got file(s) from the service, kept $kept that were already here" + $(if ($o) { ", copied from $o ($copied part(s))" } else { '' }) + '.' }
 }
 $Steps['erp'] = @{
   title = 'Save the ERP login (read-only)'

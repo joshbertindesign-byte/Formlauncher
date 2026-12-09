@@ -28,7 +28,7 @@ $DataDir = Plant 'dataDir' $DataDir; $Snapshot = Plant 'snapshot' $Snapshot; $Da
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $us = [Globalization.CultureInfo]'en-US'
 $tz = [TimeZoneInfo]::FindSystemTimeZoneById('Central Standard Time')
-$ConnFile = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'
+$ConnFile = Join-Path (Split-Path -Parent $Here) 'config\erp-connection.xml'; if (-not (Test-Path -LiteralPath $ConnFile)) { $legacy = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'; if (Test-Path -LiteralPath $legacy) { $ConnFile = $legacy } }   # one install root: config\ next to feed\; the old per-user spot still works until Setup moves it
 $GoalsFile = Join-Path $DataDir 'goals.json'; $SchedFile = Join-Path $DataDir 'schedule.json'
 foreach ($f in $Snapshot, $GoalsFile, $SchedFile, $ConnFile, (Join-Path $Here 'tracker.css'), (Join-Path $Here 'tracker-common.js'), (Join-Path $Here 'tracker-goals.template.html'), (Join-Path $Here 'tracker-schedule.template.html')) {
   if (-not (Test-Path -LiteralPath $f)) { throw "Missing file: $f" }
