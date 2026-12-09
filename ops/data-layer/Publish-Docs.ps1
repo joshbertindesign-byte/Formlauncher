@@ -101,6 +101,28 @@ function WriteClaim($c) {   # $c = the payload of one rack-claim entry; returns 
   $obj = [ordered]@{ v = 6; entryId = $entryId; entry = 'rack-notes.note'; item = [ordered]@{ structure = 'rack-notes'; id = $serial }; refs = [ordered]@{}; form = [ordered]@{ id = 'goal-tracker'; version = $null }; writtenAt = $when.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); terminalId = $term; userId = $null; corrects = $null; submissionId = 'S-' + $entryId; commit = $true; values = [ordered]@{ operator = ((([string]$c['operatorName']) -replace '[\x00-\x1f]', '') + ' ').Substring(0, [Math]::Min(60, ([string]$c['operatorName']).Length)); line = [string]$c['line']; notes = $notes } }
   [IO.File]::AppendAllText($file, $js.Serialize($obj) + "`n", (New-Object Text.UTF8Encoding $false)); return $true
 }
+function WriteNoteEntry($c, $kind) {   # Operator / Line / Notes, reprint links and "do not count" typed on the goals page: same note files the folder version wrote. Returns $true when written.
+  $serial = [string]$c['serial']; $entryId = 'NOTE-' + [string]$c['id']
+  # nothing from a terminal is trusted: only digits for a rack number, short printable text, a safe file name
+  if ($serial -notmatch '^[0-9]{1,12}$' -or $entryId -notmatch '^NOTE-[A-Za-z0-9._-]{1,80}$') { return $false }
+  $clean = { param($s, $n) $x = (([string]$s) -replace '[\x00-\x1f]', ' ').Trim(); if ($x.Length -gt $n) { $x = $x.Substring(0, $n) }; $x }
+  $v = $c['values']; if (-not $v) { return $false }
+  if ($kind -eq 'rack-note') {
+    $line = [string]$v['line']; if ($line -and $line -notmatch '^[A-Za-z0-9 ._-]{1,40}$') { return $false }
+    $entry = 'rack-notes.note'; $vals = [ordered]@{ operator = (& $clean $v['operator'] 60); line = $line; notes = (& $clean $v['notes'] 1000) }
+  } elseif ($kind -eq 'rack-reprint') {
+    $of = [string]$v['of']; if ($of -ne 'none' -and $of -notmatch '^[0-9]{1,12}$') { return $false }
+    $entry = 'rack-notes.reprint'; $vals = [ordered]@{ of = $of }
+  } elseif ($kind -eq 'rack-exclude') {
+    $entry = 'rack-notes.exclude'; $vals = [ordered]@{ exclude = [bool]$v['exclude']; reason = (& $clean $v['reason'] 300) }
+  } else { return $false }
+  $at = [string]$c['at']; $term = ([string]$c['term']) -replace '[^A-Za-z0-9_-]', ''; if (-not $term) { $term = 'CLOUD' }
+  $when = try { [DateTime]::Parse($at).ToUniversalTime() } catch { (Get-Date).ToUniversalTime() }; $day = $when.ToLocalTime().ToString('yyyy-MM-dd')
+  $dir = Join-Path $DataForms ('data\rack-notes\' + $day); New-Item -ItemType Directory -Force $dir | Out-Null; $file = Join-Path $dir ($term + '.jsonl')
+  if ((Test-Path -LiteralPath $file) -and ([IO.File]::ReadAllText($file) -match [regex]::Escape($entryId))) { return $false }   # already written
+  $obj = [ordered]@{ v = 6; entryId = $entryId; entry = $entry; item = [ordered]@{ structure = 'rack-notes'; id = $serial }; refs = [ordered]@{}; form = [ordered]@{ id = 'goal-tracker'; version = $null }; writtenAt = $when.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); terminalId = $term; userId = $null; corrects = $null; submissionId = 'S-' + $entryId; commit = $true; values = $vals }
+  [IO.File]::AppendAllText($file, $js.Serialize($obj) + "`n", (New-Object Text.UTF8Encoding $false)); return $true
+}
 $script:claimLast = [DateTime]::MinValue
 function ClaimPass {
   if (-not $DataForms) { return 'claims: nothing changed (no DataForms folder found)' }
@@ -109,10 +131,10 @@ function ClaimPass {
   $st = @{ cursor = ''; applied = @{} }; if (Test-Path $claimFile) { try { $j = Get-Content $claimFile -Raw | ConvertFrom-Json; $st.cursor = [string]$j.cursor; if ($j.applied) { $j.applied.PSObject.Properties | ForEach-Object { $st.applied[$_.Name] = [string]$_.Value } } } catch { } }
   $since = if ($st.cursor) { ([DateTime]::Parse($st.cursor).ToUniversalTime().AddMinutes(-5)).ToString('o') } else { (Get-Date).ToUniversalTime().AddDays(-2).ToString('o') }
   if ($sess.exp -lt (Get-Date)) { SignIn }
-  $r = Api 'GET' ('/rest/v1/entries?stream=eq.shift&kind=eq.rack-claim&received_at=gte.' + [Uri]::EscapeDataString($since) + '&order=received_at.asc&limit=500&select=id,payload,received_at') $null $null
+  $r = Api 'GET' ('/rest/v1/entries?stream=eq.shift&kind=in.(rack-claim,rack-note,rack-reprint,rack-exclude)&received_at=gte.' + [Uri]::EscapeDataString($since) + '&order=received_at.asc&limit=500&select=id,kind,payload,received_at') $null $null
   if ($r.code -ne 200) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; throw "claims not readable (status $($r.code)) $($r.body)" }
   $rows = $js.DeserializeObject($r.body); $n = 0; $max = $st.cursor
-  foreach ($x in $rows) { $id = [string]$x['id']; if ($x['received_at'] -gt $max) { $max = [string]$x['received_at'] }; if ($st.applied.ContainsKey($id)) { continue }; $p = $x['payload']; $p['id'] = $id; if (WriteClaim $p) { $n++ }; $st.applied[$id] = (Get-Date).ToString('s') }
+  foreach ($x in $rows) { $id = [string]$x['id']; if ($x['received_at'] -gt $max) { $max = [string]$x['received_at'] }; if ($st.applied.ContainsKey($id)) { continue }; $p = $x['payload']; $p['id'] = $id; $ok = if ([string]$x['kind'] -eq 'rack-claim') { WriteClaim $p } else { WriteNoteEntry $p ([string]$x['kind']) }; if ($ok) { $n++ }; $st.applied[$id] = (Get-Date).ToString('s') }
   $cut = (Get-Date).AddDays(-3).ToString('s'); foreach ($k in @($st.applied.Keys)) { if ($st.applied[$k] -lt $cut) { $st.applied.Remove($k) } }
   ([ordered]@{ cursor = $max; applied = $st.applied } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $claimFile -Encoding UTF8
   if ($n) { return "claims: wrote $n rack note(s)" } else { return 'claims: nothing changed' }

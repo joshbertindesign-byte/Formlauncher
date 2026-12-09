@@ -299,7 +299,7 @@ async function repClick(ev) {
   else if (a === 'undo') await queueSave(b.dataset.new, { of: 'none' }, 'reprint');
   else if (a === 'manual') { const bx = b.closest('.rman'), n = bx.querySelector('.repN').value.trim(), d = bx.querySelector('.repD').value.trim(); if (!/^\d+$/.test(n) || !/^\d+$/.test(d) || n === d) { alert('Type the two rack numbers (digits only).'); return; } await queueSave(n, { of: d }, 'reprint'); }
   drawAllRep();
-  if (unsaved()) alert('NOT SAVED YET. This terminal has no access to the shared data folder, so the answer is only waiting in this browser and the reports will not change. Click the orange button at the top right, choose the DataForms folder, and it will be saved.');
+  if (unsaved()) alert('NOT SAVED YET. This PC could not store the change. Tell a supervisor.');
 }
 ['rep', 'repOp', 'manOp'].forEach(id => document.getElementById(id).addEventListener('click', repClick));
 drawAllRep();
@@ -356,7 +356,7 @@ async function markReprint(ev) {
   const d = (prompt('Rack #' + n + ' is a reprint. Type the number of the DOOMED rack it replaced:') || '').trim().replace(/^#/, '');
   if (!d) return; if (!/^\d+$/.test(d) || d === n) { alert('Type the doomed rack number (digits only, different from #' + n + ').'); return; }
   await queueSave(n, { of: d }, 'reprint'); drawAllRep();
-  alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the link is only waiting in this browser and the reports will not change. Click the orange button at the top right, choose the DataForms folder, and it will be saved.' : 'Saved. Rack #' + n + ' will count when #' + d + ' was first scanned, within a minute. Check the Reprints card on the Supervisor page.');
+  alert(unsaved() ? 'NOT SAVED YET. This PC could not store the change. Tell a supervisor.' : 'Saved. Rack #' + n + ' will count when #' + d + ' was first scanned, within a minute. Check the Reprints card on the Supervisor page.');
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', markReprint));
 async function exClick(ev) {   // 'Don't count towards goals' (with a reason) and 'Count it again'
@@ -365,62 +365,32 @@ async function exClick(ev) {   // 'Don't count towards goals' (with a reason) an
   if (on) { reason = (prompt('Rack #' + n + ' will NOT count towards goals, totals or reports. Why? (required)') || '').trim(); if (!reason) { alert('A reason is required, so nothing was changed.'); return; } }
   await queueSave(n, { exclude: on, reason }, 'exclude');
   const row = b.closest('.row'), r = allRacks().find(x => x.serial === n); if (row && r) { const tmp = document.createElement('div'); tmp.innerHTML = rackRow(r); row.replaceWith(tmp.firstChild); } editing = 0;
-  alert(unsaved() ? 'NOT SAVED YET. This terminal has no access to the shared data folder, so the change is only waiting in this browser. Click the orange button at the top right, choose the DataForms folder, and it will be saved.' : (on ? 'Saved. Rack #' + n + ' will stop counting towards goals within a minute.' : 'Saved. Rack #' + n + ' will count again within a minute.'));
+  alert(unsaved() ? 'NOT SAVED YET. This PC could not store the change. Tell a supervisor.' : (on ? 'Saved. Rack #' + n + ' will stop counting towards goals within a minute.' : 'Saved. Rack #' + n + ' will count again within a minute.'));
 }
 ['cur', 'panel'].forEach(id => document.getElementById(id).addEventListener('click', exClick));
 document.getElementById('panel').addEventListener('click', ev => { const b = ev.target.closest('[data-showall]'); if (!b) return; showAll[tab] = b.dataset.showall === '1'; drawPanel(); });
 
-/* ---------- saving: the platform's own entry format, into <DataForms>\data\rack-notes\<date>\<terminal>.jsonl ---------- */
-let rootDir = null, busy = false, editing = 0, picking = 0;   // picking: a folder or permission dialog is open; the page must not reload under it
-const idb = () => new Promise((ok, no) => { const q = indexedDB.open('fpt-tracker', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
-const idbGet = async k => { const d = await idb(); return new Promise(ok => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
-const idbSet = async (k, v) => { const d = await idb(); return new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; }); };
-const termId = () => { let t = store.getItem(LS_TERM); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); store.setItem(LS_TERM, t); } return t; };
+/* ---------- saving: every typed note, reprint link and "do not count" is sent to the cloud as an entry (kept on this PC first, sent in the background);
+   the host writes it into the platform's rack-notes files within about a minute, and the next feed build shows it ---------- */
+let busy = false, editing = 0, picking = 0;   // picking: a dialog is open; the page must not reload under it
+const FPL = (window.FpData && window.FP_DEVICE) ? FpData.create({ config: window.FP_DEVICE, streams: [], racks: false, version: 'goal-tracker' }) : null;
+const termId = () => { if (window.FP_DEVICE && window.FP_DEVICE.term) return String(window.FP_DEVICE.term); let t = store.getItem(LS_TERM); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); store.setItem(LS_TERM, t); } return t; };
 const p2 = n => String(n).padStart(2, '0');
 function setConn(state, text) { const b = document.getElementById('conn'); b.className = 'conn ' + state; b.textContent = text; }
-
-async function haveAccess(ask) {
-  if (!rootDir) return false;
-  let perm = 'prompt'; try { perm = await rootDir.queryPermission({ mode: 'readwrite' }); } catch (_) { }
-  if (perm !== 'granted' && ask) { try { perm = await rootDir.requestPermission({ mode: 'readwrite' }); } catch (_) { } }
-  return perm === 'granted';
-}
-async function pickFolder() {
-  if (typeof window.showDirectoryPicker !== 'function') { alert('This browser cannot save to the shared folder. Use Microsoft Edge.'); return; }
-  picking++;
-  try {
-    const h = await window.showDirectoryPicker({ id: 'fp-data', mode: 'readwrite' });
-    try { await h.getDirectoryHandle('data'); } catch (_) { alert('Please choose the DataForms folder (the one that contains "data).'); return; }
-    rootDir = h; try { await idbSet('root', h); } catch (e) { alert('The folder was chosen but this browser could not remember it (' + (e && e.name) + '). It will work until the page is closed.'); }
-    if (!(await haveAccess(true))) { alert('Edge did not give edit access to the folder. Choose the folder again and click Edit files when Edge asks.'); }
-    await flushQueue(); refreshConn();
-  } catch (e) { if (!e || e.name !== 'AbortError') alert('The folder could not be opened: ' + (e && e.name ? e.name + ' - ' : '') + (e && e.message || e)); }
-  finally { picking--; }
-}
+const haveAccess = async () => !!FPL;
 async function refreshConn() {
-  const w = lsGet(LS_Q, []).length, tail = w ? ' · ' + w + ' change' + (w === 1 ? '' : 's') + ' NOT SAVED yet' : '';
-  if (await haveAccess(false)) setConn(w ? 'warn' : 'ok', 'Saving to ' + rootDir.name + (w ? '' : ' ✓') + tail);
-  else if (rootDir) setConn('warn', 'Click to allow saving' + tail);
-  else setConn('warn', 'Click to choose the data folder' + tail);
+  if (!FPL) { setConn('warn', 'This PC is not set up for saving (run Setup.ps1)'); return; }
+  let st = { pending: 0, online: true, failed: 0 }; try { st = await FPL.status(); } catch (_) { }
+  const w = lsGet(LS_Q, []).length + (st.pending || 0);
+  setConn(w || st.failed || !st.online ? 'warn' : 'ok', !st.online ? 'Offline: saving on this PC' + (w ? ' · ' + w + ' waiting to send' : '') : st.failed ? st.failed + ' change(s) not accepted by the service' : w ? w + ' waiting to send' : 'Saved to the cloud ✓');
 }
 const unsaved = () => lsGet(LS_Q, []).length;
-document.getElementById('conn').addEventListener('click', async () => {
-  picking++;
-  try { if (rootDir && await haveAccess(true)) { await flushQueue(); refreshConn(); } else if (!rootDir || !(await haveAccess(false))) { picking--; try { await pickFolder(); } finally { picking++; } } }
-  finally { picking--; }
-});
+document.getElementById('conn').addEventListener('click', async () => { await flushQueue(); refreshConn(); });
 
 async function appendEntry(serial, v, at, kind) {
-  const now = new Date(at), y = now.getFullYear(), mo = p2(now.getMonth() + 1), d = p2(now.getDate());
-  const seq = (+store.getItem(LS_SEQ) || 0) + 1; store.setItem(LS_SEQ, seq);
-  const term = termId(), entryId = term + '-' + y + mo + d + '-' + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + '-' + String(seq).padStart(4, '0');
-  const obj = { v: 6, entryId, entry: kind === 'reprint' ? 'rack-notes.reprint' : kind === 'exclude' ? 'rack-notes.exclude' : 'rack-notes.note', item: { structure: 'rack-notes', id: serial }, refs: {}, form: { id: 'goal-tracker', version: null }, writtenAt: now.toISOString(), terminalId: term, site: D.site || undefined, userId: null, corrects: null, submissionId: 'S-' + entryId, commit: true, values: kind === 'reprint' ? { of: v.of } : kind === 'exclude' ? { exclude: v.exclude, reason: v.reason } : { operator: v.operator, line: v.line, notes: v.notes } };
-  const dir = await (await (await rootDir.getDirectoryHandle('data')).getDirectoryHandle('rack-notes', { create: true })).getDirectoryHandle(y + '-' + mo + '-' + d, { create: true });
-  const fh = await dir.getFileHandle(term + '.jsonl', { create: true });
-  const size = (await fh.getFile()).size, w = await fh.createWritable({ keepExistingData: true });
-  await w.seek(size); await w.write(JSON.stringify(obj) + '\n'); await w.close();
-}
-async function flushQueue() {
+  const t = kind === 'reprint' ? 'rack-reprint' : kind === 'exclude' ? 'rack-exclude' : 'rack-note';
+  await FPL.addEntry({ t, serial: String(serial), at: new Date(at).toISOString(), values: kind === 'reprint' ? { of: v.of } : kind === 'exclude' ? { exclude: v.exclude, reason: v.reason } : { operator: v.operator, line: v.line, notes: v.notes } }, 'shift');
+}async function flushQueue() {
   if (busy || !(await haveAccess(false))) return; busy = true;
   try {
     let q = lsGet(LS_Q, []);
@@ -464,7 +434,7 @@ function flashSave(row) {
     const serial = row.dataset.serial, r = allRacks().find(x => x.serial === serial); if (!r) return;
     const cur = effective(r), v = { operator: row.querySelector('.f-op').value.trim(), line: row.querySelector('.f-line').value, notes: row.querySelector('.f-notes').value.trim() };
     if (v.operator !== cur.operator || v.line !== cur.line || v.notes !== cur.notes) await queueSave(serial, v);
-    if (unsaved()) { picking++; try { if (rootDir && await haveAccess(true)) await flushQueue(); else if (!rootDir) await pickFolder(); } finally { picking--; } await refreshConn(); }
+    if (unsaved()) await flushQueue(); await refreshConn();
     flashSave(row);
   });
   box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') ev.target.blur(); });
@@ -483,8 +453,8 @@ FPT.soft('tracker-goals-data.js', () => D, nd => {
 });
 
 (async function init() {
-  try { rootDir = await idbGet('root') || null; } catch (_) { rootDir = null; }
-  await refreshConn(); await flushQueue();
+  if (FPL) FPL.start();
+  await refreshConn(); await flushQueue(); setInterval(refreshConn, 30000);
 })();
 
 /* ---------- badge scan (card from operator-tags.html): fills Operator and Line of the newest current rack. The people list and the open shifts come from the shift sheet's data (GoalTracker\shift-data), through the same folder the shift sheet was given on this terminal. One open line: filled. Several: the person picks. ---------- */
@@ -493,23 +463,15 @@ scanBox.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-
 document.body.appendChild(scanBox);
 let scanTimer = 0;
 function scanSay(html, keep) { scanBox.innerHTML = html; scanBox.style.display = 'block'; clearTimeout(scanTimer); if (!keep) scanTimer = setTimeout(() => { scanBox.style.display = 'none'; }, 4500); }
-async function shiftDirHandle() {
-  const db = await new Promise(ok => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); if (!db) return null;
-  const h = await new Promise(ok => { const r = db.transaction('h').objectStore('h').get('dir'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); if (!h) return null;
-  try { if ((await h.queryPermission({ mode: 'read' })) !== 'granted' && (await h.requestPermission({ mode: 'read' })) !== 'granted') return null; } catch (_) { return null; }
-  return h;
-}
 async function lookupBadge(id) {   // -> { name, role, lines: [open shift lines], err }
-  const dir = await shiftDirHandle(); if (!dir) return { err: 'This terminal has not been given the GoalTracker folder yet. Open the shift sheet once and choose the folder.' };
-  let sd; try { sd = await dir.getDirectoryHandle('shift-data'); } catch (_) { return { err: 'No shift data yet.' }; }
-  let ops; try { ops = JSON.parse(await (await (await sd.getFileHandle('operators.json')).getFile()).text()).operators || {}; } catch (_) { return { err: 'No people list yet (People tab of the shift sheet).' }; }
+  if (!FPL) return { err: 'This PC is not set up yet (run Setup.ps1).' };
+  let ops; try { ops = ((await FPL.getDoc('operators', { maxAgeMs: 20000 })) || {}).operators; } catch (_) { ops = null; } if (!ops) return { err: 'No people list yet (People tab of the shift sheet).' };
   const op = ops[id]; if (!op) return { err: 'Badge ' + id + ' is not in the People list.' };
-  const starts = [], ends = new Set();
-  for await (const [n, f] of sd.entries()) { if (f.kind !== 'file' || !/\.jsonl$/.test(n)) continue; (await (await f.getFile()).text()).split('\n').forEach(l => { if (!l.trim()) return; try { const e = JSON.parse(l); if (e.t === 'shift-start' && e.operatorId === id) starts.push(e); else if (e.t === 'shift-end') ends.add(e.shiftId); } catch (_) { } }); }
+  try { await FPL.pull('shift'); } catch (_) { }
+  const starts = [], ends = new Set(); (await FPL.entries('shift')).forEach(e => { if (e.t === 'shift-start' && e.operatorId === id) starts.push(e); else if (e.t === 'shift-end') ends.add(e.shiftId); });
   const lines = []; starts.filter(s => !ends.has(s.shiftId)).forEach(s => { if (!lines.includes(s.line)) lines.push(s.line); });
   return { name: op.name, role: op.role || 'operator', lines };
-}
-async function fillCurrent(name, line) {
+}async function fillCurrent(name, line) {
   const row = document.querySelector('#cur .row[data-serial]'); if (!row || !row.querySelector('.f-op')) { scanSay('<b>' + esc(name) + '</b>: no rack is open for typing right now. Scan the badge after the rack is scanned in.'); return; }
   const serial = row.dataset.serial, r = allRacks().find(x => x.serial === serial); if (!r) return;
   const sel = row.querySelector('.f-line'), has = line && Array.from(sel.options).some(o => o.value === line);
@@ -723,7 +685,7 @@ function setMode(m) {
 }
 document.getElementById('modes').addEventListener('click', ev => { const b = ev.target.closest('[data-mode]'); if (b) { setMode(b.dataset.mode); window.scrollTo(0, 0); } });
 setMode(mode);
-document.getElementById('foot').innerHTML = 'A rack counts when it is first scanned into ' + esc(D.plant) + ' or Finished Goods; doomed racks and unassigned labels never count. Operator, Line and Notes you type are saved to the shared data folder in the platform&rsquo;s entry format; every terminal picks them up within a minute.';
+document.getElementById('foot').innerHTML = 'A rack counts when it is first scanned into ' + esc(D.plant) + ' or Finished Goods; doomed racks and unassigned labels never count. Operator, Line and Notes you type are saved to the cloud; the host applies them within about a minute and every terminal then shows them.';
 </script>
 </body>
 </html>
