@@ -45,8 +45,16 @@ if ($UseExe) {
   $a = New-ScheduledTaskAction -Execute $exe -Argument "--data-dir `"$DataDir`""
 } else { $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg }
 
+# a task made earlier with higher rights (an older install run as administrator) cannot be replaced by a normal session: say so plainly
+function Register-Mine($name, $trigger, $action) {
+  try { Register-ScheduledTask -TaskName $name -Trigger $trigger -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null }
+  catch {
+    if ($_.Exception.Message -match 'denied') { throw "The scheduled task '$name' was made earlier with higher rights (by an older install run as administrator), so this window cannot replace it. Delete that task once in Task Scheduler (or in an administrator PowerShell: Unregister-ScheduledTask -TaskName '$name' -Confirm:`$false), then run this step again." }
+    throw
+  }
+}
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $user; $logon.Delay = 'PT30S'
-Register-ScheduledTask -TaskName $T1 -Trigger $logon -Action $a -Principal $principal -Settings $settings -Force | Out-Null
+Register-Mine $T1 $logon $a
 
 # the watchdog needs a trigger that starts NOW: a logon trigger with repetition only starts repeating after the next logon, so it never ran
 $wd = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
@@ -54,7 +62,7 @@ $wdLogon = New-ScheduledTaskTrigger -AtLogOn -User $user; $wdLogon.Delay = 'PT2M
 $check = Join-Path $Here 'Check-TrackerFeed.ps1'
 # conhost --headless starts PowerShell with no window at all; "-WindowStyle Hidden" alone still flashes a console every 5 minutes
 $a2 = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$check`" -DataDir `"$DataDir`""
-Register-ScheduledTask -TaskName $T2 -Trigger @($wd, $wdLogon) -Action $a2 -Principal $principal -Settings $settings -Force | Out-Null
+Register-Mine $T2 @($wd, $wdLogon) $a2
 
 Write-Output "Installed for $user, using $Feed."
 Show-Status
