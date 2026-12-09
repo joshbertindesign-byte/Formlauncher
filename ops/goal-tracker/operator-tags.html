@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Badge cards</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="../config/device-config.js" onerror="void 0"></script>
+<script src="fp-data.js" onerror="void 0"></script>
 <style>
   *{box-sizing:border-box} body{font:15px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1c2733}
   header{background:#1f4e79;color:#fff;padding:8px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap} header h1{font-size:18px;margin:0}
@@ -14,7 +16,7 @@
   @media print{ header,.noprint,#msg{display:none !important} body{background:#fff} main{padding:0} @page{size:letter portrait;margin:0.4in} #cards{gap:0.12in} }
 </style></head>
 <body>
-<header class="noprint"><h1>Badge cards</h1><span class="small" style="color:#d6e3f2">One bar code card per person, from the People list of the shift sheet</span><span style="flex:1"></span><button id="btnFolder">Choose folder</button></header>
+<header class="noprint"><h1>Badge cards</h1><span class="small" style="color:#d6e3f2">One bar code card per person, from the People list of the shift sheet</span><span style="flex:1"></span><button id="btnFolder">Reload</button></header>
 <div id="msg"></div>
 <main>
   <div class="noprint">
@@ -40,17 +42,14 @@ function code128Svg(text) {
   return '<svg viewBox="0 0 ' + total + ' 40" preserveAspectRatio="none" shape-rendering="crispEdges" fill="#000">' + rects + '</svg>';
 }
 // ==END CODE128==
-const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
-  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
-  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
 function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
 let people = [];
-async function load(dir) {
-  try { const sd = await dir.getDirectoryHandle('shift-data'), fh = await sd.getFileHandle('operators.json'), j = JSON.parse(await (await fh.getFile()).text()); people = Object.keys(j.operators || {}).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(id => ({ id, name: j.operators[id].name, role: j.operators[id].role || 'operator', on: true })); }
+let L = null;
+async function load() {
+  try { const j = await L.getDoc('operators'); if (!j || !j.operators) throw new Error('none'); people = Object.keys(j.operators).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(id => ({ id, name: j.operators[id].name, role: j.operators[id].role || 'operator', on: true })); say('', ''); }
   catch (e) { people = []; say('err', 'No people list yet. Add people under People on the shift sheet first.'); }
   drawList();
-}
-function drawList() { $('list').innerHTML = people.map((p, i) => '<label><input type="checkbox" data-i="' + i + '"' + (p.on ? ' checked' : '') + '> ' + esc(p.name) + ' <span class="small">(' + esc(p.id) + ', ' + esc(p.role) + ')</span></label>').join('') || '<span class="small">Nobody yet.</span>'; drawCards(); }
+}function drawList() { $('list').innerHTML = people.map((p, i) => '<label><input type="checkbox" data-i="' + i + '"' + (p.on ? ' checked' : '') + '> ' + esc(p.name) + ' <span class="small">(' + esc(p.id) + ', ' + esc(p.role) + ')</span></label>').join('') || '<span class="small">Nobody yet.</span>'; drawCards(); }
 function cardHtml(p) { return '<div class="card"><div><div class="nm">' + esc(p.name) + '</div><div class="rl">' + esc(p.role === 'operator' ? '' : p.role) + '</div></div><div>' + code128Svg('FP' + p.id) + '<div class="id">' + esc(p.id) + '</div></div></div>'; }
 function drawCards() { $('cards').innerHTML = people.filter(p => p.on).map(cardHtml).join(''); }
 document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.i != null) { people[+t.dataset.i].on = t.checked; drawCards(); } });
@@ -59,12 +58,10 @@ document.addEventListener('click', async e => {
   if (b.id === 'btnPrint') window.print();
   else if (b.id === 'btnAll' || b.id === 'btnNone') { people.forEach(p => p.on = b.id === 'btnAll'); drawList(); }
   else if (b.id === 'btnTest') { people.forEach(p => p.on = false); $('cards').innerHTML = cardHtml({ id: '0000', name: 'Test card', role: 'operator' }); }
-  else if (b.id === 'btnFolder') { try { const d = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'read' }); await idb.set('dir', d); say('', ''); await load(d); } catch (_) { } }
+  else if (b.id === 'btnFolder') { if (L) await load(); }
 });
 (async () => {
-  if (!window.showDirectoryPicker) { say('err', 'Open this page in Microsoft Edge or Chrome.'); return; }
-  try { const h = await idb.get('dir'); if (h) { if ((await h.queryPermission({ mode: 'read' })) !== 'granted') await h.requestPermission({ mode: 'read' }); if ((await h.queryPermission({ mode: 'read' })) === 'granted') { await load(h); return; } } } catch (_) { }
-  say('err', 'Choose the GoalTracker folder (button at the top right).');
-})();
-</script>
+  if (!window.FP_DEVICE || !window.FpData) { say('err', 'This PC is not set up yet. Run Setup.ps1 (from the download), then reload this page.'); return; }
+  L = FpData.create({ config: window.FP_DEVICE, version: 'badge-cards' }); await load();
+})();</script>
 </body></html>

@@ -28,4 +28,5 @@ ops/data-layer/Publish-Docs.ps1|tools/Publish-Docs.ps1
 ops/data-layer/Install-Publisher.ps1|tools/Install-Publisher.ps1
 ops/release/Setup.ps1|Setup.ps1
 ops/goal-tracker/enter-needs.html|pages/enter-needs.html
+ops/goal-tracker/profile-settings.html|pages/profile-settings.html
 ops/data-layer/Upload-Scanner.ps1|tools/Upload-Scanner.ps1

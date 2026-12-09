@@ -81,6 +81,7 @@
     <div class="bar"><button class="primary" id="btnSave">Save</button><span id="saveInfo" class="small"></span></div>
   </div>
 </main>
+<div id="lastWeek" style="display:none;position:fixed;right:10px;bottom:10px;z-index:30;max-width:min(560px,96vw);font-size:13px"></div>
 <datalist id="partList"></datalist>
 <script>
 'use strict';
@@ -613,6 +614,28 @@ $('btnCopy').onclick = () => { const from = state.weeks[state.cur], toK = state.
   to.rows = JSON.parse(JSON.stringify(from.rows)); state.dirty = true; status('info', 'Copied ' + from.rows.length + ' rows to ' + (toK === 'next' ? 'next week' : 'this week') + '. Open that tab to adjust them.'); draw(); };
 window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
+// the host publishes the latest finished week's report (unfinished goals, orphaned racks); show it as a small chip in the corner
+async function showLastWeek() {
+  const box = $('lastWeek'); box.style.display = 'none';
+  try {
+    const rep = await L.getDoc('last-week-report'); if (!rep) return;   // no finished week reported yet: nothing to warn about, so no corner chip
+    const nm = x => esc(x.alias || x.number) + (x.alias ? ' <span class="small">(ERP ' + esc(x.number) + ')</span>' : '') + ' ' + esc(x.cut || x.length) + ' ' + esc(x.colour) + (x.strip ? ' <span class="small">[' + esc(x.strip) + ']</span>' : '');
+    const un = rep.unfinished || [], orp = rep.orphaned || [];
+    const nOrp = orp.reduce((a, x) => a + (x.racks || 0), 0), warn = un.length > 0 || nOrp > 0;
+    let h = '<div class="bar" style="margin:0 0 6px"><b>Last week (week of ' + esc(rep.weekStart) + (rep.sample ? ', SAMPLE data' : '') + '): ' + un.length + ' unfinished goal' + (un.length === 1 ? '' : 's') + ', ' + nOrp + ' orphaned rack' + (nOrp === 1 ? '' : 's') + '</b><span class="sp" style="flex:1"></span><button class="xs" id="btnHideLast">Collapse</button></div>';
+    h += '<div class="small" style="margin-bottom:4px">' + (rep.final ? 'Final report' : 'Report so far (the week was not closed yet)') + ', written ' + esc(String(rep.generated || '').replace('T', ' ').slice(0, 16)) + '; the week ran to ' + esc(String(rep.end || '').replace('T', ' ').slice(0, 16)) + '. ' + (rep.warning ? '<b style="color:#b3261e">' + esc(rep.warning) + '</b> ' : '') + 'Carry anything still needed into this week\'s needs.</div>';
+    if (un.length) h += '<table><thead><tr><th>Part</th><th>Where / set-up</th><th>Made</th><th>Needed</th><th>Still to make</th></tr></thead><tbody>' + un.map(x => '<tr><td>' + nm(x) + (x.trial ? ' <span class="small">(test)</span>' : '') + '</td><td>' + esc(x.setup || x.lines) + '</td><td>' + x.made + '</td><td>' + x.target + '</td><td><b>' + x.remaining + '</b></td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">Every goal with an end count was finished.</div>';
+    h += '<div style="margin-top:8px"><b>Orphaned racks</b> <span class="small">(made, but on no need that week)</span></div>';
+    if (orp.length) h += '<table><thead><tr><th>Part</th><th>Racks</th><th>Last booked</th></tr></thead><tbody>' + orp.map(x => '<tr><td>' + esc(x.number) + ' ' + esc(x.length) + ' ' + esc(x.colour) + (x.name ? ' <span class="small">' + esc(x.name) + '</span>' : '') + '</td><td>' + x.racks + '</td><td>' + esc(x.last) + '</td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">None.</div>';
+    // a small chip in the bottom-right corner; click it to open the full report, Collapse to shrink it again
+    const chip = '&#9888; Last week: ' + un.length + ' unfinished, ' + nOrp + ' orphaned';
+    box.innerHTML = '<button id="lwChip" style="border:1px solid ' + (warn ? '#d68a00' : '#b8c0c8') + ';background:' + (warn ? '#fff4d6' : '#f1f4f7') + ';color:#333;border-radius:14px;padding:3px 12px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)">' + chip + ' &#9650;</button>'
+      + '<div id="lwPanel" class="card" style="display:none;margin:0;max-height:70vh;overflow:auto;border-left:6px solid ' + (warn ? '#d68a00' : '#b8c0c8') + ';box-shadow:0 2px 10px rgba(0,0,0,.3)">' + h + '</div>';
+    box.style.display = 'block';
+    $('lwChip').onclick = () => { $('lwPanel').style.display = 'block'; $('lwChip').style.display = 'none'; };
+    $('btnHideLast').onclick = () => { $('lwPanel').style.display = 'none'; $('lwChip').style.display = 'inline-block'; };
+  } catch (e) { box.style.display = 'none'; }
+}
 // ---------- cloud (this page reads and saves through the data layer; there is no shared folder) ----------
 let L = null;
 const canon = v => Array.isArray(v) ? v.map(canon) : (v && typeof v === 'object') ? Object.keys(v).sort().reduce((o, k) => (o[k] = canon(v[k]), o), {}) : v;
@@ -623,7 +646,7 @@ async function loadAll() {
   if (!prof) status('err', 'The profile list has not been published by the host yet, so part, length and colour are not checked against the ERP.');
   else status('info', sch ? 'Loaded the current schedule (' + state.weeks.this.rows.length + ' rows this week, ' + state.weeks.next.rows.length + ' next week).' : 'No schedule yet: starting with an empty one.');
   if (sch && sch.sample) status('info', 'The current schedule is SAMPLE data. Delete the rows you do not want and enter the real ones; saving marks it as real.');
-  draw();
+  draw(); showLastWeek();
 }
 $('btnFolder').onclick = async () => { if (state.dirty && !confirm('You have unsaved changes. Reload and lose them?')) return; try { await loadAll(); } catch (e) { status('err', 'Could not reload: ' + e.message); } };
 $('btnSave').onclick = async () => {

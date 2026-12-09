@@ -230,6 +230,15 @@ function Pass {
       if ($pc.Count) { $raw = $js.Serialize($pc); $h = Sha $raw; if ($state['plant-config'] -ne $h) { $send += [pscustomobject]@{ key = 'plant-config'; hash = $h; kb = [math]::Round($raw.Length / 1KB, 1) }; $parts += '{"key":"plant-config","value":' + $raw + ',"updated_by":' + (ConvertTo-Json ([string]$cfg.email) -Compress) + '}' } }
     } catch { Log 'skip plant-config (plant.json not readable right now)' }
   }
+  # the latest finished week's report (the feed writes week-reports\week-YYYY-MM-DD.json): the needs form shows its unfinished goals and orphaned racks
+  try {
+    $rd = Join-Path $From 'week-reports'
+    if (Test-Path -LiteralPath $rd) {
+      $t6 = (Get-Date).AddHours(6); $mon = $t6.Date.AddDays(-(([int]$t6.DayOfWeek + 6) % 7)).ToString('yyyy-MM-dd')
+      $lw = Get-ChildItem -LiteralPath $rd -Filter 'week-*.json' -File | Where-Object { $_.Name -match '^week-(\d{4}-\d{2}-\d{2})\.json$' -and $Matches[1] -lt $mon } | Sort-Object Name | Select-Object -Last 1
+      if ($lw) { $raw = [IO.File]::ReadAllText($lw.FullName).Trim(); [void]$js.DeserializeObject($raw); $h = Sha ($raw -replace '"generated"\s*:\s*"[^"]*"\s*,?', ''); if ($state['last-week-report'] -ne $h) { $send += [pscustomobject]@{ key = 'last-week-report'; hash = $h; kb = [math]::Round($raw.Length / 1KB, 1) }; $parts += '{"key":"last-week-report","value":' + $raw + ',"updated_by":' + (ConvertTo-Json ([string]$cfg.email) -Compress) + '}' } }
+    }
+  } catch { Log 'skip last-week-report (file not readable right now)' }
   if (-not $send.Count) { return 'nothing changed' }
   if ($DryRun) { return 'would send: ' + (($send | ForEach-Object { "$($_.key) ($($_.kb) KB)" }) -join ', ') }
   if ($sess.exp -lt (Get-Date)) { SignIn }
