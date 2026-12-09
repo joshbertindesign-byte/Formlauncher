@@ -240,7 +240,7 @@ function hourlyView(sh) {
   const D = state.draft, nowH = hourIndex(sh.at, Date.now(), hours), hr = Math.min(hours - 1, Math.max(0, D.hour != null ? D.hour : nowH)); D.hour = hr; D.rows = D.rows || {}; D.die = dies.some(d => d.letter === D.die) ? D.die : dies[0].letter;
   const racks = racksByDie(state.feed && state.feed.racks, dies, sh.at, null, hours), last = lastHourly(state.entries, run.runId);
   const startHour = hm(shiftDef.start) / 60, label = h => { const x = (Math.floor(startHour) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
-  const rows = dies.map(d => { const r = D.rows[d.letter] = D.rows[d.letter] || { status: '', color: '', length: '', gauge: '', weights: Array(d.cuts).fill('') }; r.number = d.number; r.d = d; return r; });
+  const rows = dies.map(d => { const r = D.rows[d.letter] = D.rows[d.letter] || { status: '', color: '', length: '', gauge: '', speed: '', weights: Array(d.cuts).fill('') }; r.number = d.number; r.d = d; return r; });
   const bad = [].concat.apply([], rows.map(r => discrepancy(r)));
   const needSup = bad.length > 0, canSave = rows.every(r => r.status) && (!needSup || !!D.supOk);
   const who = opOf(sh.operatorId), d = dies.find(x => x.letter === D.die), r = rows[dies.indexOf(d)];
@@ -248,6 +248,7 @@ function hourlyView(sh) {
   const card = '<div class="die"><div class="seg">' + STATUSES.map(s => '<button data-st="' + d.letter + '" data-v="' + s + '" class="' + (r.status === s ? 'on' : '') + '">' + s + '</button>').join('') + '</div>' + (NODATA.includes(r.status) ? '<div class="small" style="padding:8px 0">Nothing to record while the die is ' + esc(r.status.toLowerCase()) + '. Save the hour.</div>' : '<div class="chk">' +
     ['color', 'gauge'].map(k => '<span>' + k[0].toUpperCase() + k.slice(1) + '</span><span class="seg"><button data-ck="' + d.letter + '|' + k + '" data-v="OK" class="' + (r[k] === 'OK' ? 'on' : '') + '">OK</button><button data-ck="' + d.letter + '|' + k + '" data-v="Fail" class="bad ' + (r[k] === 'Fail' ? 'on' : '') + '">Fail</button></span>').join('') +
     '<span>Length (in)</span><span class="row"><input type="number" step="0.01" data-len="' + d.letter + '" value="' + esc(r.length) + '"><span class="small">order: ' + esc(d.length) + '</span></span>' +
+    '<span>Speed (m/min)</span><span class="row"><input type="number" step="0.01" data-sp="' + d.letter + '" value="' + esc(r.speed) + '"><span class="small">puller speed, used for scrap on the production report</span></span>' +
     r.weights.map((w, wi) => { const m = weightIssue(d, w, state.raw, state.cfg); return '<span>Weight lb/ft' + (r.weights.length > 1 ? ' ' + (wi + 1) : '') + '</span><span class="row"><input type="number" step="0.001" data-w="' + d.letter + '|' + wi + '" value="' + esc(w) + '" class="' + (m ? 'out' : '') + '"> ' + (m ? '<b style="color:#b3261e">' + esc(m) + '</b>' : '') + '</span>'; }).join('') + '</div>') + '</div>';
   const claimHtml = claimCard(sh, run);
   const recent = [].concat.apply([], dies.map(x => racks[x.letter].list.map(q => ({ d: x.letter, r: q })))).sort((a, b) => ms(b.r.at) - ms(a.r.at)).slice(0, 3).map(x => x.d + ' #' + x.r.serial + ' ' + String(x.r.at).slice(11, 16)).join(' · ') || 'none yet';
@@ -344,6 +345,7 @@ function sheetsHtml(sh) {
     const hdr = '<tr><th class="l">Hour</th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>';
     const stat = STATUSES.map(s => '<tr><td class="l">' + s + '</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => (last[i + '|' + d.letter] || {}).status === s ? d.letter : '').join('') + '</td>').join('') + '</tr>').join('');
     const chk = ['color', 'gauge'].map(k => '<tr><td class="l">' + k[0].toUpperCase() + k.slice(1) + ' check</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => { const e = last[i + '|' + d.letter]; return e && e[k] ? (e[k] === 'Fail' ? d.letter + '✗' : d.letter + '✓') : ''; }).join(' ') + '</td>').join('') + '</tr>').join('') +
+      run.dies.map(d => '<tr><td class="l">Speed m/min ' + d.letter + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter]; return '<td>' + esc(e && e.speed != null ? e.speed : '') + '</td>'; }).join('') + '</tr>').join('') +
       run.dies.map(d => '<tr><td class="l">Length ' + d.letter + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter]; return '<td>' + esc(e && e.length != null ? e.length : '') + '</td>'; }).join('') + '</tr>').join('');
     const wt = [].concat.apply([], run.dies.map(d => Array.from({ length: d.cuts }, (_, wi) => '<tr><td class="l">Weight ' + d.letter + (d.cuts > 1 ? '-' + (wi + 1) : '') + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + d.letter], w = e && e.weights ? e.weights[wi] : ''; return '<td' + (e && weightIssue(d, w, state.raw, state.cfg) ? ' style="color:#b3261e;font-weight:700"' : '') + '>' + esc(w == null ? '' : w) + '</td>'; }).join('') + '</tr>')));
     const supr = '<tr><td class="l">Supervisor sign-off</td>' + Array.from({ length: hours }, (_, i) => '<td>' + run.dies.map(d => { const e = last[i + '|' + d.letter]; return e && e.sup ? esc(e.sup.name.split(' ')[0]) : ''; }).filter(Boolean).join(',') + '</td>').join('') + '</tr>';
@@ -436,6 +438,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'badge') { D.badge = idOf(t.value); if (t.value && !opOf(t.value) && state.dir) loadPeople().then(() => { if (D.badge === idOf(t.value)) { const o2 = opOf(t.value); if (o2 && $('who')) { $('who').textContent = o2.name + (o2.role === 'trainee' ? ' (trainee)' : ''); setStart(); } } }); const o = opOf(t.value); $('who').textContent = o ? o.name + (o.role === 'trainee' ? ' (trainee)' : '') : (t.value ? 'ID not found: ask a supervisor to add it (People)' : ''); setStart(); }
   else if (t.dataset.w) { const [d, i] = t.dataset.w.split('|'); D.rows[d].weights[+i] = t.value; }
   else if (t.dataset.len) D.rows[t.dataset.len].length = t.value;
+  else if (t.dataset.sp) D.rows[t.dataset.sp].speed = t.value;
   else if (t.id === 'sup' || t.id === 'supin') { if (t.id === 'sup') D.sup = idOf(t.value); else D.supin = t.value; D.supOk = false; refreshSup(); }
   else if (t.id === 'mhe') D.mhe = t.value; else if (t.id === 'hand') D.hand = t.value; else if (t.dataset.ec) D.endc[t.dataset.ec] = t.value; else if (t.dataset.lc) D.leftc[t.dataset.lc] = t.value;
   else if (t.dataset.sn) state.cfg.shifts[+t.dataset.sn].name = t.value; else if (t.dataset.ss) state.cfg.shifts[+t.dataset.ss].start = t.value; else if (t.dataset.se) state.cfg.shifts[+t.dataset.se].end = t.value;
@@ -498,7 +501,7 @@ async function doStart() {
 async function doHour() {
   await ensureWrite(); const sh = openShift(state.entries, state.line), run = currentRun(state.entries, sh.shiftId), D = state.draft, sup = opOf(D.sup || '');
   if (run.dies.some(d => discrepancy(D.rows[d.letter]).length)) { await refreshSup(); if (!D.supOk) { say('err', 'A supervisor must sign off the out-of-range entry (ID and PIN).'); return; } }
-  for (const d of run.dies) { const r = D.rows[d.letter], bad = discrepancy(r); await appendEntry({ t: 'hourly', shiftId: sh.shiftId, runId: run.runId, hour: D.hour, die: d.letter, status: r.status, color: NODATA.includes(r.status) ? '' : r.color, length: NODATA.includes(r.status) ? '' : r.length, gauge: NODATA.includes(r.status) ? '' : r.gauge, weights: NODATA.includes(r.status) ? r.weights.map(() => '') : r.weights, discrepancy: bad, sup: bad.length && sup ? { id: sup.id, name: sup.name } : null }); }
+  for (const d of run.dies) { const r = D.rows[d.letter], bad = discrepancy(r); await appendEntry({ t: 'hourly', shiftId: sh.shiftId, runId: run.runId, hour: D.hour, die: d.letter, status: r.status, color: NODATA.includes(r.status) ? '' : r.color, length: NODATA.includes(r.status) ? '' : r.length, gauge: NODATA.includes(r.status) ? '' : r.gauge, speed: NODATA.includes(r.status) ? '' : (r.speed || ''), weights: NODATA.includes(r.status) ? r.weights.map(() => '') : r.weights, discrepancy: bad, sup: bad.length && sup ? { id: sup.id, name: sup.name } : null }); }
   say('ok', 'Hour saved.'); D.rows = null; D.sup = ''; D.supin = ''; D.supOk = false; D.hour = null; draw();
 }
 async function doEnd() {

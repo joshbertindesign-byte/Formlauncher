@@ -85,14 +85,19 @@ function buildRows(entries, racks, ctx, nowMs) {
       run.dies.forEach(d => {
         const lv = live[d.letter], sm = sum.find(x => x.key === d.key || x.die === d.letter) || null, fromLive = lv.total > 0 || !sm;
         const racksN = fromLive ? lv.total : sm.racks, pieces = fromLive ? lv.pieces : sm.pieces, lenFt = lenIn(d.length) / 12;
-        const w = []; let runHrs = 0, scrapHrs = 0, idleHrs = 0;
-        Object.keys(hr).forEach(k => { const e = hr[k]; if (k.split('|')[1] !== d.letter) return; if (e.status === 'Running') runHrs++; else if (e.status === 'Scrapping') scrapHrs++; else if (e.status === 'Idle / down') idleHrs++; (e.weights || []).forEach(x => { if (x !== '' && x != null && !isNaN(+x) && +x > 0) w.push(+x); }); });
+        const w = [], sp = []; let runHrs = 0, scrapHrs = 0, idleHrs = 0;
+        Object.keys(hr).forEach(k => { const e = hr[k]; if (k.split('|')[1] !== d.letter) return; if (e.status === 'Running') runHrs++; else if (e.status === 'Scrapping') scrapHrs++; else if (e.status === 'Idle / down') idleHrs++; if (e.status === 'Running' && e.speed !== '' && e.speed != null && +e.speed > 0) sp.push(+e.speed); (e.weights || []).forEach(x => { if (x !== '' && x != null && !isNaN(+x) && +x > 0) w.push(+x); }); });
         const measured = w.length ? w.reduce((a, b) => a + b, 0) / w.length : null, wt = measured != null ? measured : (d.nom != null ? +d.nom : null);
-        const primeFt = fromLive ? pieces * lenFt : (sm.feet != null ? sm.feet : pieces * lenFt), primeLbs = wt != null ? primeFt * wt : null;
+        const beg = ri === 0 ? ((run.carry || []).filter(c => c.use === 'adopt' && (c.key === d.key || c.die === d.letter))[0] || {}).pieces || 0 : 0;
+        const endP = runs[ri + 1] ? ((entries.find(e => e.t === 'partial' && e.id === run.runId + '-p-' + d.letter) || {}).pieces || 0) : (end ? (((end.endCounts || []).find(c => c.key === d.key || c.die === d.letter)) || {}).pieces || 0 : 0);
+        const totalPcs = Math.max(0, pieces + endP - beg), primeFt = fromLive ? totalPcs * lenFt : (sm.feet != null ? sm.feet : totalPcs * lenFt), primeLbs = wt != null ? primeFt * wt : null;
+        // the supervisors' method: total feet = puller speed (m/min) x 3.28 x parts on the die x 60 x hours run; scrap = total - prime; material pounds = lbs/ft x total feet
+        const speed = sp.length ? sp.reduce((a, b) => a + b, 0) / sp.length : null, parts = Math.max(1, +d.cuts || 1), totalFt = speed != null && runHrs > 0 ? speed * 3.28 * parts * 60 * runHrs : null;
+        const scrapFt = totalFt != null ? Math.max(0, totalFt - primeFt) : null, scrapLbs = scrapFt != null && wt != null ? scrapFt * wt : null, totalLbs = totalFt != null && wt != null ? totalFt * wt : null, regrind = /regrind/i.test(d.material || '');
         const day = sh.at.slice(0, 10), dt = new Date(day + 'T12:00:00'), hh = +sh.at.slice(11, 13);
         rows.push({ date: day, month: MONTHS[dt.getMonth()], dow: DAYS[dt.getDay()], line: sh.line, crew: sh.crew, shift: hh < 12 ? 'A' : 'P', shiftId: sh.shiftId, runId: run.runId, die: d.letter, operator: sh.operatorName, trainee: !!sh.trainee,
           part: d.alias || d.number, number: d.number, length: d.length, colour: d.colour, customer: customerFor(d, ctx.cust), strip: d.strip || '', material: d.material || '', cpvc: !!d.cpvc, cap: d.cap || '',
-          wt, wtSrc: measured != null ? 'measured' : (wt != null ? 'nominal' : ''), racks: racksN, pieces, primeFt, primeLbs, runHrs, scrapHrs, idleHrs, open: !end, src: fromLive ? 'ERP racks' : 'run summary', startAt: run.at });
+          wt, wtSrc: measured != null ? 'measured' : (wt != null ? 'nominal' : ''), racks: racksN, pieces, begPcs: beg, endPcs: endP, totalPcs, primeFt, primeLbs, speed, totalFt, scrapFt, scrapLbs, totalLbs, scrapPct: totalFt ? scrapFt / totalFt : null, regrind, runHrs, scrapHrs, idleHrs, open: !end, src: fromLive ? 'ERP racks' : 'run summary', startAt: run.at });
       });
     });
   });
@@ -101,7 +106,7 @@ function buildRows(entries, racks, ctx, nowMs) {
 function inRange(rows, from, to, line) { return rows.filter(r => (!from || r.date >= from) && (!to || r.date <= to) && (!line || r.line === line)); }
 function groupSum(rows, keyFn) {
   const m = new Map();
-  rows.forEach(r => { const k = keyFn(r); let g = m.get(k); if (!g) { g = { key: k, rows: [], racks: 0, pieces: 0, ft: 0, lbs: 0, lbsFt: 0, runHrs: 0, scrapHrs: 0, last: '' }; m.set(k, g); } g.rows.push(r); g.racks += r.racks; g.pieces += r.pieces; g.ft += r.primeFt; g.runHrs += r.runHrs; g.scrapHrs += r.scrapHrs; if (r.primeLbs != null) { g.lbs += r.primeLbs; g.lbsFt += r.primeFt; } if (r.date > g.last) g.last = r.date; });
+  rows.forEach(r => { const k = keyFn(r); let g = m.get(k); if (!g) { g = { key: k, rows: [], racks: 0, pieces: 0, ft: 0, lbs: 0, lbsFt: 0, runHrs: 0, scrapHrs: 0, last: '', sFt: 0, sTot: 0, sLbs: 0 }; m.set(k, g); } g.rows.push(r); g.racks += r.racks; g.pieces += r.pieces; g.ft += r.primeFt; g.runHrs += r.runHrs; g.scrapHrs += r.scrapHrs; if (r.primeLbs != null) { g.lbs += r.primeLbs; g.lbsFt += r.primeFt; } if (r.scrapFt != null) { g.sFt += r.scrapFt; g.sTot += r.totalFt; if (r.scrapLbs != null) g.sLbs += r.scrapLbs; } if (r.date > g.last) g.last = r.date; });
   return Array.from(m.values());
 }
 // rack back trace: each rack is tied to the run that was open on a line when it was first scanned, or to the line and operator who claimed it
@@ -123,11 +128,17 @@ function traceRacks(entries, racks, nowMs) {
     return out;
   }).sort((a, b) => ms(b.at) - ms(a.at));
 }
+// material pounds go in the column of their colour: REGRIND WHITE, PULVERIZED, VIRGIN WHITE, REGRIND BRONZE, VIRGIN BRONZE, REGRIND BLACK, VIRGIN BLACK, DESERT SAND VIRGIN / REGRIND, ALMOND VIRGIN / REGRIND, MIX SELL
+function matCols(r) {
+  const c = String(r.colour || '').toLowerCase(), cols = Array(12).fill(''), v = r.totalLbs == null ? '' : r.totalLbs.toFixed(0), rg = r.regrind;
+  const at = /black|^bl/.test(c) ? (rg ? 5 : 6) : /bronze|^bz|^bm/.test(c) ? (rg ? 3 : 4) : /desert|^ds/.test(c) ? (rg ? 8 : 7) : /almond|^al/.test(c) ? (rg ? 10 : 9) : /white|^wh|^w$/.test(c) ? (rg ? 0 : 2) : -1;
+  if (at >= 0) cols[at] = v; return cols;
+}
 const csvCell = v => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const SHEET_COLS = ['DATE', 'MONTH', 'DAY', 'YEAR', 'DAY OF WK', 'LINE ', 'SHIFT', 'PROFILE', 'COLOR', 'WT/FT', 'PRIME FT', 'PRIME #', 'SCRAP FT', 'SCRAP #', 'TOTAL #', 'SCRAP %', 'REGRIND WHITE', 'PULVERIZED', 'VIRGIN WHITE', 'REGRIND BRONZE', 'VIRGIN BRONZE', 'REGRIND BLACK', 'VIRGIN BLACK', 'DESERT SAND VIRGIN', 'DESERT SAND REGRIND', 'ALMOND VIRGIN', 'ALMOND REGRIND', 'MIX SELL', 'Weather Stripping', 'Strands', 'Color2', 'Size'];
 function sheetCsv(rows) {   // same columns, same order as the old workbook, so it can be pasted straight in; scrap and material columns stay empty (not recorded anywhere yet)
   const out = [SHEET_COLS.map(csvCell).join(',')];
-  rows.forEach(r => { const ws = r.strip ? [r.strip] : []; out.push([r.date, r.month, r.date.slice(8, 10), r.date.slice(0, 4), r.dow, String(r.line).replace(/\D/g, '') || r.line, r.shift, r.part, r.colour, r.wt == null ? '' : r.wt.toFixed(4), Math.round(r.primeFt), r.primeLbs == null ? '' : r.primeLbs.toFixed(2), '', '', r.primeLbs == null ? '' : r.primeLbs.toFixed(2), '', '', '', '', '', '', '', '', '', '', '', '', '', ws.length ? 'Y' : '', r.strip, '', ''].map(csvCell).join(',')); });
+  rows.forEach(r => { const ws = r.strip ? [r.strip] : []; out.push([r.date, r.month, r.date.slice(8, 10), r.date.slice(0, 4), r.dow, String(r.line).replace(/\D/g, '') || r.line, r.shift, r.part, r.colour, r.wt == null ? '' : r.wt.toFixed(4), Math.round(r.primeFt), r.primeLbs == null ? '' : r.primeLbs.toFixed(2), r.scrapFt == null ? '' : Math.round(r.scrapFt), r.scrapLbs == null ? '' : r.scrapLbs.toFixed(2), r.totalLbs == null ? '' : r.totalLbs.toFixed(2), r.scrapPct == null ? '' : r.scrapPct.toFixed(4)].concat(matCols(r)).concat([ws.length ? 'Y' : '', r.strip, '', '']).map(csvCell).join(',')); });
   return out.join('\r\n') + '\r\n';
 }
 // ==END PURE==
@@ -149,18 +160,19 @@ async function loadAll() {
   $('stamp').textContent = S.feed && S.feed.generated ? 'racks as of ' + String(S.feed.generated).slice(11, 16) : '';
 }
 const fmt = (n, p) => n == null || isNaN(n) ? '<span class="na">&ndash;</span>' : Number(n).toLocaleString('en-US', { maximumFractionDigits: p || 0, minimumFractionDigits: p || 0 });
-const NOSCRAP = '<span class="na" title="Scrap and material are not recorded by the terminals yet">n/r</span>';
+const sc = v => v == null ? NOSCRAP : fmt(v);
+const NOSCRAP = '<span class="na" title="Needs the puller speed (m/min) entered on at least one running hour">n/r</span>';
 function range() { return { from: $('from').value, to: $('to').value, line: $('lsel').value }; }
 function title() { const r = range(); return 'Production report' + (r.line ? ' - ' + r.line : '') + ' - ' + (r.from || 'start') + ' to ' + (r.to || 'now'); }
 function kpis(rows) { const g = groupSum(rows, () => 'x')[0] || { racks: 0, pieces: 0, ft: 0, lbs: 0, runHrs: 0 }; return '<div class="kp"><div><b>' + fmt(g.racks) + '</b><span>racks</span></div><div><b>' + fmt(g.pieces) + '</b><span>pieces</span></div><div><b>' + fmt(g.ft) + '</b><span>prime feet</span></div><div><b>' + fmt(g.lbs) + '</b><span>prime lbs</span></div><div><b>' + fmt(g.runHrs) + '</b><span>running hours</span></div></div>'; }
-const NOTE = '<div class="note noprint">Prime feet come from the racks the ERP booked (pieces x length). Pounds use the weight per foot measured on the shift sheet (average of the hourly checks), or the nominal when none was entered. <b>Scrap, regrind and virgin material are not recorded by the terminals yet</b> (shown n/r).</div>';
+const NOTE = '<div class="note noprint">Prime feet = pieces made (racks + parts left at the end - parts adopted at the start) x length. Total feet, scrap and material follow the supervisors sheet: puller speed (m/min) x 3.28 x parts on the die (cuts) x 60 x hours run; scrap = total - prime; material lbs = wt/ft x total feet, as regrind or virgin from the needs. Hours are whole hourly entries marked Running. <b>n/r</b> = no speed was entered for that run.</div>';
 function dailyView(rows) {
   if (!rows.length) return '<div class="note">No shifts in this range.</div>';
   const sorted = rows.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.shift < b.shift ? -1 : a.shift > b.shift ? 1 : String(a.line).localeCompare(String(b.line), undefined, { numeric: true })) || (a.startAt < b.startAt ? -1 : 1));
   let h = '<div class="tw"><div class="ph">' + esc(title()) + '</div><table class="g"><tr><th class="l">Date</th><th class="l">Day</th><th class="l">Line</th><th>Shift</th><th class="l">Operator</th><th class="l">Profile</th><th class="l">Colour</th><th class="l">Customer</th><th>Length</th><th>Wt/ft</th><th>Racks</th><th>Pieces</th><th>Prime ft</th><th>Prime lbs</th><th>Scrap ft</th><th>Scrap lbs</th><th>Scrap %</th><th>Material</th><th>Run hrs</th><th>Scrap hrs</th><th class="l">W/S</th><th class="l">Source</th></tr>', last = '';
-  sorted.forEach(r => { h += '<tr><td class="l">' + (r.date === last ? '' : esc(r.date)) + '</td><td class="l">' + (r.date === last ? '' : esc(r.dow.slice(0, 3))) + '</td><td class="l">' + esc(r.line) + '</td><td>' + esc(r.shift) + '</td><td class="l">' + esc(r.operator) + (r.trainee ? ' (trainee)' : '') + '</td><td class="l"><b>' + esc(r.part) + '</b></td><td class="l">' + esc(r.colour) + '</td><td class="l">' + (r.customer ? '<span class="cust">' + esc(r.customer) + '</span>' : '') + '</td><td>' + esc(r.length) + '</td><td title="' + esc(r.wtSrc) + '">' + fmt(r.wt, 4) + (r.wtSrc === 'nominal' ? '*' : '') + '</td><td>' + fmt(r.racks) + '</td><td>' + fmt(r.pieces) + '</td><td>' + fmt(r.primeFt) + '</td><td>' + fmt(r.primeLbs) + '</td><td>' + NOSCRAP + '</td><td>' + NOSCRAP + '</td><td>' + NOSCRAP + '</td><td>' + NOSCRAP + '</td><td>' + fmt(r.runHrs) + '</td><td>' + fmt(r.scrapHrs) + '</td><td class="l">' + esc(r.strip) + '</td><td class="l small">' + esc(r.src) + (r.open ? ' (shift open)' : '') + '</td></tr>'; last = r.date; });
+  sorted.forEach(r => { h += '<tr><td class="l">' + (r.date === last ? '' : esc(r.date)) + '</td><td class="l">' + (r.date === last ? '' : esc(r.dow.slice(0, 3))) + '</td><td class="l">' + esc(r.line) + '</td><td>' + esc(r.shift) + '</td><td class="l">' + esc(r.operator) + (r.trainee ? ' (trainee)' : '') + '</td><td class="l"><b>' + esc(r.part) + '</b></td><td class="l">' + esc(r.colour) + '</td><td class="l">' + (r.customer ? '<span class="cust">' + esc(r.customer) + '</span>' : '') + '</td><td>' + esc(r.length) + '</td><td title="' + esc(r.wtSrc) + '">' + fmt(r.wt, 4) + (r.wtSrc === 'nominal' ? '*' : '') + '</td><td>' + fmt(r.racks) + '</td><td>' + fmt(r.pieces) + '</td><td>' + fmt(r.primeFt) + '</td><td>' + fmt(r.primeLbs) + '</td><td>' + sc(r.scrapFt) + '</td><td>' + sc(r.scrapLbs) + '</td><td>' + (r.scrapPct == null ? NOSCRAP : fmt(r.scrapPct * 100, 1) + '%') + '</td><td>' + (r.totalLbs == null ? NOSCRAP : fmt(r.totalLbs) + (r.regrind ? ' regrind' : ' virgin')) + '</td><td>' + fmt(r.runHrs) + '</td><td>' + fmt(r.scrapHrs) + '</td><td class="l">' + esc(r.strip) + '</td><td class="l small">' + esc(r.src) + (r.open ? ' (shift open)' : '') + '</td></tr>'; last = r.date; });
   const g = groupSum(rows, () => 'x')[0];
-  h += '<tr class="tot"><td class="l" colspan="10">Total</td><td>' + fmt(g.racks) + '</td><td>' + fmt(g.pieces) + '</td><td>' + fmt(g.ft) + '</td><td>' + fmt(g.lbs) + '</td><td colspan="4"></td><td>' + fmt(g.runHrs) + '</td><td>' + fmt(g.scrapHrs) + '</td><td colspan="2"></td></tr></table><div class="small" style="padding:4px 8px">* nominal weight (no weight measured for this run)</div></div>';
+  h += '<tr class="tot"><td class="l" colspan="10">Total</td><td>' + fmt(g.racks) + '</td><td>' + fmt(g.pieces) + '</td><td>' + fmt(g.ft) + '</td><td>' + fmt(g.lbs) + '</td><td>' + (g.sTot ? fmt(g.sFt) : '') + '</td><td>' + (g.sTot ? fmt(g.sLbs) : '') + '</td><td>' + (g.sTot ? fmt(g.sFt / g.sTot * 100, 1) + '%' : '') + '</td><td></td><td>' + fmt(g.runHrs) + '</td><td>' + fmt(g.scrapHrs) + '</td><td colspan="2"></td></tr></table><div class="small" style="padding:4px 8px">* nominal weight (no weight measured for this run)</div></div>';
   return h;
 }
 function summaryView(rows, by) {
@@ -173,7 +185,7 @@ function summaryView(rows, by) {
     let best = '';
     if (by === 'prof') { const bl = groupSum(g.rows, r => r.line).filter(x => x.runHrs > 0 && x.lbs > 0).map(x => ({ line: x.key, rate: x.lbs / x.runHrs })).sort((a, b) => b.rate - a.rate); if (bl.length) best = esc(bl[0].line) + ' (' + Math.round(bl[0].rate) + ')'; }
     const cu = by === 'prof' ? Array.from(new Set(g.rows.map(r => r.customer).filter(Boolean))).join(' / ') : '';
-    h += '<tr><td class="l"><b>' + esc(g.key) + '</b></td>' + (by === 'prof' ? '<td class="l">' + (cu ? '<span class="cust">' + esc(cu) + '</span>' : '') + '</td>' : '') + '<td>' + g.rows.length + '</td><td>' + fmt(g.racks) + '</td><td>' + fmt(g.pieces) + '</td><td>' + fmt(g.ft) + '</td><td>' + fmt(g.lbs) + '</td><td>' + (g.lbsFt ? fmt(g.lbs / g.lbsFt, 4) : fmt(null)) + '</td><td>' + fmt(g.runHrs) + '</td><td>' + (g.runHrs && g.lbs ? fmt(g.lbs / g.runHrs) : fmt(null)) + '</td><td class="l">' + esc(g.last) + '</td>' + (by === 'prof' ? '<td class="l">' + best + '</td>' : '') + '<td>' + NOSCRAP + '</td></tr>';
+    h += '<tr><td class="l"><b>' + esc(g.key) + '</b></td>' + (by === 'prof' ? '<td class="l">' + (cu ? '<span class="cust">' + esc(cu) + '</span>' : '') + '</td>' : '') + '<td>' + g.rows.length + '</td><td>' + fmt(g.racks) + '</td><td>' + fmt(g.pieces) + '</td><td>' + fmt(g.ft) + '</td><td>' + fmt(g.lbs) + '</td><td>' + (g.lbsFt ? fmt(g.lbs / g.lbsFt, 4) : fmt(null)) + '</td><td>' + fmt(g.runHrs) + '</td><td>' + (g.runHrs && g.lbs ? fmt(g.lbs / g.runHrs) : fmt(null)) + '</td><td class="l">' + esc(g.last) + '</td>' + (by === 'prof' ? '<td class="l">' + best + '</td>' : '') + '<td>' + (g.sTot ? fmt(g.sFt / g.sTot * 100, 1) + '%' : NOSCRAP) + '</td></tr>';
   });
   return h + '</table></div>';
 }
