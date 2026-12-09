@@ -38,8 +38,8 @@ function Find-Newer {
 $Kinds = [ordered]@{
   line    = @{ name = 'Line terminal  (shift sheet)';                          role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
   screen  = @{ name = 'Display screen  (Goal Tracker / Weekly Schedule)';      role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'shortcut') }
-  scanner = @{ name = 'Scanner PC  (sends scanner pictures to the cloud)';       role = 'scanner';  fn = @('scanner');         steps = @('folder', 'signin', 'verify', 'scannercopier', 'scannerupload') }
+  planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
+  scanner = @{ name = 'Scanner PC  (sends scanner pictures to the cloud)';       role = 'scanner';  fn = @('scanner');         steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload') }
   hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
   host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'snapshot', 'feed', 'publisher') }
   hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'snapshot', 'feed', 'publisher', 'scannersync', 'shortcut') }
@@ -112,11 +112,16 @@ $Steps['verify'] = @{
     "Connected. Account type: $role. Plant settings readable: " + [bool]$r }
 }
 $Steps['power'] = @{
-  title = 'Keep the screen and PC awake'
-  help = 'Stops the screen saver and sleep while someone is working (sleeps after 2.5 hours untouched). Needs no administrator rights and installs nothing.'
-  fields = { @() }
+  title = 'Keep the screen and PC awake (optional)'
+  help = 'Choose what to do with this PC''s power settings. Keep awake: the screen and PC stay on while someone is working and sleep after 2.5 hours untouched; the screen saver and hibernate are turned off. Leave alone: nothing is changed. Restore: puts back the Windows defaults (screen off after 10 minutes, sleep after 30). Needs no administrator rights and installs nothing.'
+  fields = { @(@{ name = 'awake'; label = 'Power settings for this PC'; choices = @('Keep this PC awake', 'Leave the power settings alone', 'Restore the Windows defaults'); value = 'Keep this PC awake' }) }
   check = { $null }
-  run = { param($v) $f = Join-Path $script:Root 'tools\Set-AlwaysOn.cmd'; if (-not (Test-Path $f)) { throw 'tools\Set-AlwaysOn.cmd was not found. Do the first step again.' }; RunScript 'cmd.exe' @('/c', $f); 'Done.' }
+  run = { param($v)
+    $c = [string]$v.awake; if ($c -like 'Leave*') { return 'Left as it is: no power settings were changed.' }
+    $f = Join-Path $script:Root 'tools\Set-AlwaysOn.cmd'; if (-not (Test-Path $f)) { throw 'tools\Set-AlwaysOn.cmd was not found. Do the first step again.' }
+    $mode = $(if ($c -like 'Restore*') { 'undo' } else { 'set' })
+    RunScript 'cmd.exe' @('/c', $f, $mode, 'nopause')
+    $(if ($mode -eq 'undo') { 'Windows defaults are back.' } else { 'This PC now stays awake while in use (sleeps after 2.5 hours untouched).' }) }
 }
 $Steps['shortcut'] = @{
   title = 'Put the shortcut on the desktop'
@@ -321,7 +326,7 @@ function Show-Step($id) {
   $script:cur = $id; $st = $Steps[$id]; $title.Text = $st.title; $help.Text = $st.help; $msg.Text = ''; $fp.Controls.Clear(); $script:inputs = @{}; $y = 0
   foreach ($f in @(& $st.fields)) {
     $l = New-Object Windows.Forms.Label; $l.Text = $f.label; $l.Location = New-Object Drawing.Point(0, ($y + 4)); $l.Size = New-Object Drawing.Size(200, 24); $fp.Controls.Add($l)
-    $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.Text = [string]$f.value; if ($f.secret) { $t.UseSystemPasswordChar = $true }; if ($f.browse) {   # a Browse... button next to the box: pick a folder or a file instead of typing the path
+    if ($f.choices) { $t = New-Object Windows.Forms.ComboBox; $t.DropDownStyle = 'DropDownList'; foreach ($ch in $f.choices) { [void]$t.Items.Add($ch) }; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.SelectedItem = [string]$f.value } else { $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.Text = [string]$f.value }; if ($f.secret) { $t.UseSystemPasswordChar = $true }; if ($f.browse) {   # a Browse... button next to the box: pick a folder or a file instead of typing the path
       $t.Width = 270; $b = New-Object Windows.Forms.Button; $b.Text = 'Browse...'; $b.Location = New-Object Drawing.Point(480, $y); $b.Size = New-Object Drawing.Size(75, 24)
       $kind = $f.browse; $filter = $(if ($f.filter) { $f.filter } else { 'All files|*.*' }); $tb = $t
       $b.Add_Click({

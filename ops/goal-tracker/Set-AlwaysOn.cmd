@@ -3,6 +3,7 @@ rem Always-on mode for a terminal (8 Dec 2026).
 rem Double-click or run from any folder. No admin, no install, nothing stays running.
 rem Result: the screen stays on and the PC stays awake until nobody has touched it for 150 minutes (2.5 hours); then it sleeps.
 rem Plugged in and on battery are both set. Screen saver and hibernate are turned off. Sign-in after waking is left as it is.
+rem Setup runs it as  Set-AlwaysOn.cmd set nopause  or  Set-AlwaysOn.cmd undo nopause  (no waiting for a key).
 rem To undo: run  Set-AlwaysOn.cmd undo  (puts back Windows defaults: screen off 10 min, sleep 30 min plugged in / 15 min on battery).
 
 set MIN=150
@@ -36,4 +37,4 @@ powercfg /q SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | findstr /i "Current"
 powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE | findstr /i "Current"
 echo.
 echo If a value does not match, a company policy is overriding it: tell the owner.
-pause
+if /i not "%2"=="nopause" pause
