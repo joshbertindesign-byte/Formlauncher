@@ -4,11 +4,11 @@
 #   powershell -ExecutionPolicy Bypass -File Publish-Docs.ps1 -From <GoalTracker folder>            one pass
 #   ... -Loop -Seconds 30                                                                            keep checking
 #   ... -DryRun                                                                                      show what would be sent, sign in to nothing
-param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 30, [switch]$DryRun)
+param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 30, [switch]$DryRun, [string]$DataForms = '')
 $ErrorActionPreference = 'Stop'
 if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'config\device-config.js' }
 $cfgDir = Split-Path -Parent $Config; if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Force $cfgDir | Out-Null }
-$stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
+$claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
 # key in Supabase  =  file (relative to the GoalTracker folder). The rack feed and ledger are NOT documents: they go up as rows (see Racks below).
 $docs = [ordered]@{
   'schedule' = 'schedule.json'; 'goals' = 'goals.json'
@@ -78,6 +78,45 @@ function RackPass {
   $day = (Get-Date).ToString('yyyy-MM-dd'); if ($st['_pruned'] -ne $day -and $sess.token) { $cut = (Get-Date).AddDays(-21).ToString('s'); [void](Api 'DELETE' ('/rest/v1/racks?at=lt.' + $cut) $null @{ Prefer = 'return=minimal' }); $hashes['_pruned'] = $day; ($hashes | ConvertTo-Json -Compress) | Set-Content -LiteralPath $rackFile -Encoding UTF8 } else { $hashes['_pruned'] = $st['_pruned'] }
   return "racks: sent $($changed.Count) changed of $($got.rows.Count)" + $(if ($metaMsg) { ' + feed meta' }) + "  [bytes sent so far this run: $sentBytes, received: $recvBytes]"
 }
+# ---- Rack claims: "Mine" pressed on a terminal arrives as a rack-claim entry; write it as the same rack note the folder version wrote,
+# so the feed (Update-Trackers.ps1) picks up the line and operator for that rack exactly as before. ----
+if (-not $DataForms) { $c = Join-Path (Split-Path -Parent $From) 'DataForms'; if (Test-Path -LiteralPath $c) { $DataForms = $c } }
+function LatestNote($serial) {
+  $root = Join-Path $DataForms 'data\rack-notes'; $best = $null; if (-not (Test-Path -LiteralPath $root)) { return $null }
+  $cut = (Get-Date).AddDays(-10).ToString('yyyy-MM-dd'); $pat = '"id":"' + [regex]::Escape($serial) + '"'
+  foreach ($d in Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -ge $cut }) { foreach ($f in Get-ChildItem -LiteralPath $d.FullName -Filter *.jsonl) { foreach ($ln in [IO.File]::ReadAllLines($f.FullName)) {
+    if ($ln -notmatch $pat) { continue }; try { $e = $js.DeserializeObject($ln) } catch { continue }
+    if ($e['entry'] -ne 'rack-notes.note' -or -not $e['commit']) { continue }; if (-not $best -or [string]$e['writtenAt'] -gt [string]$best['writtenAt']) { $best = $e } } } }
+  return $best
+}
+function WriteClaim($c) {   # $c = the payload of one rack-claim entry; returns $true when a note was written
+  $serial = [string]$c['serial']; $entryId = 'CLAIM-' + [string]$c['id']; if (-not $serial -or -not $c['line']) { return $false }
+  # nothing from a terminal is trusted: it only becomes a rack number, a short line name, a short person name and a file name made of safe characters
+  if ($serial -notmatch '^[0-9]{1,12}$' -or [string]$c['line'] -notmatch '^[A-Za-z0-9 ._-]{1,40}$' -or $entryId -notmatch '^CLAIM-[A-Za-z0-9._-]{1,80}$') { return $false }
+  $at = [string]$c['at']; $day = if ($at.Length -ge 10) { $at.Substring(0, 10) } else { (Get-Date).ToString('yyyy-MM-dd') }; $term = ([string]$c['term']) -replace '[^A-Za-z0-9_-]', ''; if (-not $term) { $term = 'CLAIM' }; if ($day -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') { $day = (Get-Date).ToString('yyyy-MM-dd') }
+  $dir = Join-Path $DataForms ('data\rack-notes\' + $day); New-Item -ItemType Directory -Force $dir | Out-Null; $file = Join-Path $dir ($term + '.jsonl')
+  if ((Test-Path -LiteralPath $file) -and ([IO.File]::ReadAllText($file) -match [regex]::Escape($entryId))) { return $false }   # already written
+  $prior = LatestNote $serial; $notes = ''; if ($prior -and $prior['values']) { $notes = [string]$prior['values']['notes'] }   # keep any note typed on the tracker
+  $when = try { [DateTime]::Parse($at).ToUniversalTime() } catch { (Get-Date).ToUniversalTime() }
+  $obj = [ordered]@{ v = 6; entryId = $entryId; entry = 'rack-notes.note'; item = [ordered]@{ structure = 'rack-notes'; id = $serial }; refs = [ordered]@{}; form = [ordered]@{ id = 'goal-tracker'; version = $null }; writtenAt = $when.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); terminalId = $term; userId = $null; corrects = $null; submissionId = 'S-' + $entryId; commit = $true; values = [ordered]@{ operator = ((([string]$c['operatorName']) -replace '[\x00-\x1f]', '') + ' ').Substring(0, [Math]::Min(60, ([string]$c['operatorName']).Length)); line = [string]$c['line']; notes = $notes } }
+  [IO.File]::AppendAllText($file, $js.Serialize($obj) + "`n", (New-Object Text.UTF8Encoding $false)); return $true
+}
+$script:claimLast = [DateTime]::MinValue
+function ClaimPass {
+  if (-not $DataForms) { return 'claims: nothing changed (no DataForms folder found)' }
+  if ($DryRun) { return 'claims: dry run, not checked' }
+  if (((Get-Date) - $script:claimLast).TotalSeconds -lt 55) { return 'claims: nothing changed (checked a moment ago)' }; $script:claimLast = Get-Date
+  $st = @{ cursor = ''; applied = @{} }; if (Test-Path $claimFile) { try { $j = Get-Content $claimFile -Raw | ConvertFrom-Json; $st.cursor = [string]$j.cursor; if ($j.applied) { $j.applied.PSObject.Properties | ForEach-Object { $st.applied[$_.Name] = [string]$_.Value } } } catch { } }
+  $since = if ($st.cursor) { ([DateTime]::Parse($st.cursor).ToUniversalTime().AddMinutes(-5)).ToString('o') } else { (Get-Date).ToUniversalTime().AddDays(-2).ToString('o') }
+  if ($sess.exp -lt (Get-Date)) { SignIn }
+  $r = Api 'GET' ('/rest/v1/entries?stream=eq.shift&kind=eq.rack-claim&received_at=gte.' + [Uri]::EscapeDataString($since) + '&order=received_at.asc&limit=500&select=id,payload,received_at') $null $null
+  if ($r.code -ne 200) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; throw "claims not readable (status $($r.code)) $($r.body)" }
+  $rows = $js.DeserializeObject($r.body); $n = 0; $max = $st.cursor
+  foreach ($x in $rows) { $id = [string]$x['id']; if ($x['received_at'] -gt $max) { $max = [string]$x['received_at'] }; if ($st.applied.ContainsKey($id)) { continue }; $p = $x['payload']; $p['id'] = $id; if (WriteClaim $p) { $n++ }; $st.applied[$id] = (Get-Date).ToString('s') }
+  $cut = (Get-Date).AddDays(-3).ToString('s'); foreach ($k in @($st.applied.Keys)) { if ($st.applied[$k] -lt $cut) { $st.applied.Remove($k) } }
+  ([ordered]@{ cursor = $max; applied = $st.applied } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $claimFile -Encoding UTF8
+  if ($n) { return "claims: wrote $n rack note(s)" } else { return 'claims: nothing changed' }
+}
 function Pass {
   $state = @{}; if (Test-Path $stateFile) { try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $state[$_.Name] = $_.Value } } catch { } }
   $send = @(); $parts = @()
@@ -113,6 +152,7 @@ if ($DryRun -and -not (Test-Path $Config)) { $cfg = [pscustomobject]@{ url = 'ht
 do {
   try { $m = Quiet (Pass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = Quiet (RackPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  try { $m = Quiet (ClaimPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = HeartbeatPass; if ($m -and -not $Loop) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   if ($Loop) { Start-Sleep -Seconds $Seconds }
 } while ($Loop)
