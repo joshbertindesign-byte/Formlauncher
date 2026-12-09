@@ -1,7 +1,7 @@
 # Install-Publisher.ps1 - run ONCE on the host. Puts the publisher on this PC's local disk and makes it run quietly in the background:
 # starts at sign-in, restarts itself within 5 minutes if it stops, shows no window (conhost --headless).
 #   powershell -ExecutionPolicy Bypass -File Install-Publisher.ps1 -From <GoalTracker folder>
-# Uses its own sign-in file in <To>\config (asks for the host account the first time; the account must have the host role).
+# Uses its own sign-in file in <To>\config (asks for the account the first time: host role, or admin when this PC is host and hub).
 param([Parameter(Mandatory)][string]$From, [string]$To = 'C:\FpHost', [string]$TaskName = 'FP Publisher')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -10,7 +10,7 @@ Copy-Item (Join-Path $here 'Publish-Docs.ps1') $tools -Force
 $cfg = Join-Path $cfgDir 'device-config.js'
 if (-not (Test-Path $cfg)) {   # this PC's sign-in for the HOST account: ask for it here (never copied from another account's file)
   Copy-Item (Join-Path $here 'Set-DeviceConfig.ps1') $tools -Force
-  Write-Host 'Enter the HOST account (host-1@...) when asked.' -ForegroundColor Yellow
+  Write-Host 'Enter the HOST account (host-1@...) when asked. If this PC is also the hub, use the HUB account (hub-1@...) and answer host,hub for what it runs.' -ForegroundColor Yellow
   & (Join-Path $tools 'Set-DeviceConfig.ps1')
   if (-not (Test-Path $cfg)) { throw 'No sign-in file was saved, so the publisher was not installed.' }
 }& icacls $cfg /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null

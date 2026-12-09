@@ -100,11 +100,11 @@ function Pass {
 $script:hbLast = [DateTime]::MinValue; $script:hbHash = ''; $script:lastOk = ''
 function HeartbeatPass {
   $fs = $null; $sp = Join-Path $From 'feed-status.json'; if (Test-Path -LiteralPath $sp) { try { $fs = $js.DeserializeObject([IO.File]::ReadAllText($sp)) } catch { } }
-  $st = [ordered]@{ role = 'host'; publisher = 'ok'; feedOk = $(if ($fs) { $fs['ok'] } else { $null }); feedAt = $(if ($fs) { $fs['at'] } else { $null }); feedRacks = $(if ($fs) { $fs['racks'] } else { $null }); feedSqlMs = $(if ($fs) { $fs['sqlMs'] } else { $null }); feedError = $(if ($fs) { $fs['error'] } else { $null }); lastPublish = $script:lastOk }
+  $st = [ordered]@{ program = 'publisher'; functions = $(if ($cfg.functions) { $cfg.functions -join ',' } else { '' }); publisher = 'ok'; feedOk = $(if ($fs) { $fs['ok'] } else { $null }); feedAt = $(if ($fs) { $fs['at'] } else { $null }); feedRacks = $(if ($fs) { $fs['racks'] } else { $null }); feedSqlMs = $(if ($fs) { $fs['sqlMs'] } else { $null }); feedError = $(if ($fs) { $fs['error'] } else { $null }); lastPublish = $script:lastOk }
   $h = Sha (($st.GetEnumerator() | Where-Object { $_.Key -notin 'feedAt', 'feedSqlMs', 'lastPublish' } | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ';')
   if ($DryRun -or (($h -eq $script:hbHash) -and (((Get-Date) - $script:hbLast).TotalMinutes -lt 10))) { return $null }
   if ($sess.exp -lt (Get-Date)) { SignIn }
-  $body = '{"term":' + (ConvertTo-Json ([string]$cfg.term) -Compress) + ',"at":"' + (Get-Date).ToUniversalTime().ToString('o') + '","version":"publisher-0.1","status":' + $js.Serialize($st) + '}'
+  $body = '{"term":' + (ConvertTo-Json ([string]$cfg.term + '/publisher') -Compress) + ',"at":"' + (Get-Date).ToUniversalTime().ToString('o') + '","version":"publisher-0.1","status":' + $js.Serialize($st) + '}'
   $r = Api 'POST' '/rest/v1/heartbeats' $body @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
   if ($r.code -lt 200 -or $r.code -ge 300) { throw "heartbeat refused (status $($r.code)) $($r.body)" }
   $script:hbHash = $h; $script:hbLast = Get-Date; return 'heartbeat sent'
