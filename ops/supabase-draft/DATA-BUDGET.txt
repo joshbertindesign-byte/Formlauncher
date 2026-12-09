@@ -1,4 +1,4 @@
-﻿DATA BUDGET (9 Dec 2026) - what the terminals would send and read, measured on today's files, and the rules to keep it small
+DATA BUDGET (9 Dec 2026) - what the terminals would send and read, measured on today's files, and the rules to keep it small
 =========================================================================================================================
 
 MEASURED TODAY (share files, KB unless noted)
@@ -47,3 +47,10 @@ LOCAL DATA INTEGRITY (kept while using less)
   - Once a day each terminal asks the server for a count and a short fingerprint per day (about 100 bytes) and compares it
     with its own. A mismatch resends that day only.
   - Plain files on the terminal are the working copy. The server is the shared copy. Losing the network loses nothing.
+
+MEASURED ON THE DATA LAYER (9 Dec 2026, against a pretend server and the real terminal test)
+  racks as rows: ~304 bytes a rack; first download of 300 racks 98 KB; check with nothing new 2 bytes of body; one changed rack 330 bytes.
+  Whole-file way for the same change: 52 KB. Entries: stored as columns + the full entry (+56% on upload, which is not billed; downloads are compressed).
+  The meter counts bodies only. Real traffic also carries a ~1 KB sign-in token upward and ~0.5 KB of headers back on every call,
+  so an empty 30-second check is really ~1 KB, about 3 MB a day per device. Realtime push would remove that polling.
+  Rule: a rack-style table needs a strictly-newer cursor plus an occasional cheap sweep, never an overlap window (a bulk publish stamps every row within a fraction of a second).

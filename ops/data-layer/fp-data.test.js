@@ -3,7 +3,7 @@ const FpData = require('./fp-data.js');
 let fails = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if (!c) fails++; };
 
 function fakeServer() {
-  const s = { entries: [], docs: {}, hb: {}, tokens: new Set(), down: false, calls: 0, badKind: 'bad', now: () => new Date().toISOString(), tick: 0 };
+  const s = { entries: [], docs: {}, hb: {}, racks: {}, tokens: new Set(), down: false, calls: 0, badKind: 'bad', now: () => new Date().toISOString(), tick: 0 };
   s.fetch = async (u, o) => {
     s.calls++; if (s.down) throw new TypeError('network down');
     const url = new URL(u), p = url.pathname, q = url.searchParams, m = o.method, body = o.body ? JSON.parse(o.body) : null, auth = (o.headers.Authorization || '').replace('Bearer ', '');
@@ -20,6 +20,7 @@ function fakeServer() {
     }
     if (p === '/rest/v1/documents' && m === 'GET') { const k = q.get('key').replace('eq.', ''), gt = (q.get('updated_at') || '').replace('gt.', ''), d = s.docs[k]; return R(200, d && (!gt || d.updated_at > gt) ? [{ value: d.value, updated_at: d.updated_at }] : []); }
     if (p === '/rest/v1/documents' && m === 'POST') { s.docs[body.key] = { value: body.value, updated_at: new Date(Date.now() + (++s.tick)).toISOString() }; return R(201); }
+    if (p === '/rest/v1/racks' && m === 'GET') { const u = q.get('updated_at') || '', ser = q.get('serial'); let rows = Object.values(s.racks); if (u.startsWith('gt.')) rows = rows.filter(r => r.updated_at > u.slice(3)); if (ser) { const ids = ser.slice(4, -1).split(','); rows = rows.filter(r => ids.includes(r.serial)); } rows = rows.sort((a, b) => a.updated_at < b.updated_at ? -1 : 1).slice(0, +(q.get('limit') || 1000)); if (q.get('select') === 'serial,updated_at') rows = rows.map(r => ({ serial: r.serial, updated_at: r.updated_at })); return R(200, rows); }
     if (p === '/rest/v1/heartbeats' && m === 'POST') { s.hb[body.term] = body; return R(201); }
     return R(404, { message: 'no such thing ' + p });
   };
@@ -74,5 +75,22 @@ const dev = (srv, term) => FpData.create({ config: { url: 'https://x.test', key:
   ok(!h1.skipped && h2.skipped && srv.hb.T1 && srv.hb.T1.status.meter.total.calls > 0, 'heartbeat sent once, second skipped; carries the byte totals');
   // 10 meter
   const mr = A.meterReport(); ok(mr.total.sent > 0 && mr.total.recv > 0 && mr.kinds.entries, 'bytes are counted by kind: ' + Object.keys(mr.kinds).join(', ') + ' (sent ' + mr.total.sent + ', received ' + mr.total.recv + ')');
-  console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED'); process.exit(fails ? 1 : 0);
+  // 11 racks: the first pull gets all, later pulls only the changed rows; empty fields come back the way the pages expect
+  const hostRack = (n, extra) => Object.assign({ serial: String(n), number: '817', length: '212"', colour: 'White', pieces: 140, at: '2026-12-09T11:26:59', location: 'Finished Goods', tab: 'fg', counted: true, doomed: false, doom_reason: null, line: null, ws: null, ws_status: null, reprint_of: null, reprint_state: null, scanned: null, updated_at: new Date(Date.now() - 600000 + n).toISOString() }, extra || {});
+  for (let i = 1; i <= 300; i++) srv.racks[i] = hostRack(i);
+  const C = dev(srv, 'T3'); const rn = await C.pullRacks(); const firstKB = C.meterReport().kinds.racks.recv;
+  ok(rn === 300 && (await C.getRacks()).length === 300, 'first racks pull: ' + rn + ' racks, ' + firstKB + ' bytes');
+  const rr = (await C.getRacks()).find(r => r.serial === '5'); ok(rr.line === '' && rr.doomReason === '' && rr.counted === true && rr.pieces === 140, 'empty fields come back as empty text, flags as true/false, names as the pages use them');
+  const b0 = C.meterReport().kinds.racks.recv; const rn0 = await C.pullRacks(); const idle = C.meterReport().kinds.racks.recv - b0;
+  ok(rn0 === 0 && idle <= 5, 'nothing changed: ' + rn0 + ' racks, ' + idle + ' bytes (the old overlap would have re-downloaded the whole cluster)');
+  const bR1 = C.meterReport().kinds.racks.recv; srv.racks[7] = hostRack(7, { line: 'Line 3', updated_at: new Date(Date.now() + 5000).toISOString() });
+  const rn2 = await C.pullRacks(); const delta = C.meterReport().kinds.racks.recv - bR1;
+  ok(rn2 === 1 && delta < 600 && (await C.getRacks()).find(r => r.serial === '7').line === 'Line 3', 'one rack changed: pulled ' + rn2 + ' row, ' + delta + ' bytes (a full download is ' + firstKB + ')');
+  // a row that committed late with an older time than the cursor is missed by a normal poll but caught by the sweep, and only that row is downloaded
+  srv.racks[999] = hostRack(999, { updated_at: new Date(Date.now() + 4000).toISOString() });
+  const miss = await C.pullRacks(); ok(miss === 0 && !(await C.getRacks()).some(r => r.serial === '999'), 'late-committed row is not seen by a normal poll');
+  const bR2 = C.meterReport().kinds.racks.recv; const swept = await C.pullRacks({ sweep: true }); const sweepBytes = C.meterReport().kinds.racks.recv - bR2;
+  ok(swept === 1 && (await C.getRacks()).some(r => r.serial === '999') && sweepBytes < 1500, 'sweep found it: ' + swept + ' row downloaded, ' + sweepBytes + ' bytes in total');
+  ok(!('_u' in (await C.getRacks())[0]), 'the local bookkeeping field is not handed to the pages');  srv.docs['erp-feed-meta'] = { value: { location: 'Plant', weekStart: '2026-12-07', generated: '2026-12-09T12:00:00' }, updated_at: '2026-12-09T12:00:00.000Z' };
+  const feed = await C.getFeed(); ok(feed.location === 'Plant' && feed.racks.length === 301 && feed.generated, 'getFeed gives the meta fields plus racks[] like erp-feed.json');  console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERROR ' + e.stack); process.exit(1); });

@@ -14,8 +14,9 @@
  */
 (function (root) {
   'use strict';
-  var BUCKETS = ['outbox', 'sent', 'failed', 'entries', 'docs', 'meta'];
+  var BUCKETS = ['outbox', 'sent', 'failed', 'entries', 'docs', 'meta', 'racks'];
   var VERSION = '0.1';
+  var OVERLAP_MS = 15000;   // a pull re-asks for the last 15 s so a row that committed late is not missed; duplicates are merged by key
 
   // ---------- local stores ----------
   function memoryStore() {
@@ -30,7 +31,7 @@
   }
   function idbStore() {
     var dbp = null;
-    function open() { return dbp || (dbp = new Promise(function (ok, no) { var q = indexedDB.open('fp-data', 1); q.onupgradeneeded = function () { BUCKETS.forEach(function (b) { q.result.createObjectStore(b); }); }; q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; })); }
+    function open() { return dbp || (dbp = new Promise(function (ok, no) { var q = indexedDB.open('fp-data', 2); q.onupgradeneeded = function () { BUCKETS.forEach(function (b) { if (!q.result.objectStoreNames.contains(b)) q.result.createObjectStore(b); }); }; q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; })); }
     async function tx(b, mode, fn) { var d = await open(); return new Promise(function (ok, no) { var t = d.transaction(b, mode), r = fn(t.objectStore(b)); t.oncomplete = function () { ok(r && 'result' in r ? r.result : undefined); }; t.onerror = function () { no(t.error); }; t.onabort = function () { no(t.error || new Error('local store aborted')); }; }); }
     return {
       get: function (b, k) { return tx(b, 'readonly', function (s) { return s.get(k); }); },
@@ -142,7 +143,7 @@
     }
     async function pull(stream) {
       stream = stream || 'shift'; var ck = 'cursor-' + stream, cursor = await store.get('meta', ck), total = 0, since;
-      since = cursor ? new Date(Date.parse(cursor) - 120000).toISOString() : new Date(now() - 45 * 86400000).toISOString();   // overlap by 2 minutes; duplicates are merged by id
+      since = cursor ? new Date(Date.parse(cursor) - OVERLAP_MS).toISOString() : new Date(now() - 45 * 86400000).toISOString();   // overlap a few seconds; duplicates are merged by id
       var maxSeen = cursor || '';
       for (;;) {
         var q = '/rest/v1/entries?stream=eq.' + encodeURIComponent(stream) + '&received_at=gte.' + encodeURIComponent(since) + '&order=received_at.asc,id.asc&limit=1000&select=id,at,payload,received_at', r = await api('entries', 'GET', q);
@@ -177,6 +178,44 @@
       await store.put('meta', 'put-' + k, h); await store.put('docs', k, { value: value, updatedAt: null, checkedAt: now() }); await saveMeter(); return { skipped: false };
     }
 
+    // ----- racks: one row per rack on the server; this PC holds a copy and asks only for rows changed since its last check -----
+    var RACK_MAP = { serial: 'serial', number: 'number', length: 'length', colour: 'colour', pieces: 'pieces', at: 'at', location: 'location', tab: 'tab', counted: 'counted', doomed: 'doomed', doom_reason: 'doomReason', line: 'line', ws: 'ws', ws_status: 'wsStatus', reprint_of: 'reprintOf', reprint_state: 'reprintState', scanned: 'scanned' };
+    function rackOf(r) { var o = {}; Object.keys(RACK_MAP).forEach(function (c) { var v = r[c]; o[RACK_MAP[c]] = v == null ? (c === 'pieces' ? 0 : (c === 'counted' || c === 'doomed') ? false : '') : v; }); return o; }
+    var rackPolls = 0, RACK_COLS = Object.keys(RACK_MAP).join(',');
+    async function fetchRacks(extraQuery) {
+      var out = [], from = '';
+      for (;;) {
+        var r = await api('racks', 'GET', '/rest/v1/racks?order=updated_at.asc,serial.asc&limit=1000&select=' + RACK_COLS + ',updated_at' + extraQuery + from);
+        if (r.status !== 200) { lastError = 'racks pull failed (' + r.status + ')'; throw new Error(lastError); }
+        var rows = r.json() || []; out = out.concat(rows); if (rows.length < 1000) return out; from = '&updated_at=gt.' + encodeURIComponent(rows[rows.length - 1].updated_at);
+        extraQuery = extraQuery.replace(/&updated_at=gt\.[^&]*/, '');
+      }
+    }
+    async function pullRacks(o) {
+      // Normal poll: rows strictly newer than the last one held (an unchanged answer is "[]", about 2 bytes of body).
+      // Sweep (every 10th poll): list serial + time for the last 2 minutes, then download only racks that differ from the local copy,
+      // which catches a row that committed late without re-downloading a cluster of unchanged ones.
+      rackPolls++; var cursor = await store.get('meta', 'cursor-racks'), maxSeen = cursor || '', total = 0, rows, pairs = [];
+      if (cursor) { rows = await fetchRacks('&updated_at=gt.' + encodeURIComponent(cursor)); }
+      else { rows = await fetchRacks(''); }
+      rows.forEach(function (x) { var rk = rackOf(x); rk._u = x.updated_at; pairs.push([x.serial, rk]); if (x.updated_at > maxSeen) maxSeen = x.updated_at; });
+      if (pairs.length) { await store.putMany('racks', pairs); total += pairs.length; }
+      if (cursor && ((o && o.sweep) || rackPolls % 10 === 0)) {
+        var since = new Date(Date.parse(cursor) - 120000).toISOString(), r = await api('racks', 'GET', '/rest/v1/racks?select=serial,updated_at&updated_at=gt.' + encodeURIComponent(since) + '&limit=1000');
+        if (r.status === 200) {
+          var list = r.json() || [], need = [];
+          for (var i = 0; i < list.length; i++) { var have = await store.get('racks', list[i].serial); if (!have || have._u !== list[i].updated_at) need.push(list[i].serial); }
+          for (var j = 0; j < need.length; j += 100) {
+            var rr = await api('racks', 'GET', '/rest/v1/racks?select=' + RACK_COLS + ',updated_at&serial=in.(' + need.slice(j, j + 100).map(encodeURIComponent).join(',') + ')'), got = (rr.status === 200 && rr.json()) || [], ps = [];
+            got.forEach(function (x) { var rk = rackOf(x); rk._u = x.updated_at; ps.push([x.serial, rk]); if (x.updated_at > maxSeen) maxSeen = x.updated_at; }); if (ps.length) { await store.putMany('racks', ps); total += ps.length; }
+          }
+        }
+      }
+      if (maxSeen) await store.put('meta', 'cursor-racks', maxSeen); await saveMeter(); return total;
+    }
+    async function getRacks() { return (await store.all('racks')).map(function (r) { var o = Object.assign({}, r); delete o._u; return o; }); }    async function getFeed() {   // the same shape the pages read from erp-feed.json: the feed's meta fields plus racks[]
+      var meta = (await getDoc('erp-feed-meta')) || {}; return Object.assign({}, meta, { racks: await getRacks() });
+    }
     // ----- heartbeat -----
     async function status() {
       var ob = (await store.all('outbox')).length, fl = (await store.all('failed')).length;
@@ -194,17 +233,19 @@
     async function housekeeping() {   // sent copies stay 30 days; old meter days stay 40
       var cut = new Date(now() - 30 * 86400000).toISOString(), sent = await store.all('sent');
       for (var i = 0; i < sent.length; i++) if (sent[i].sentAt < cut) await store.del('sent', sent[i].id);
+      var rc = new Date(now() - 23 * 86400000).toISOString().slice(0, 19), rks = await store.all('racks');
+      for (var m = 0; m < rks.length; m++) if (rks[m].at && rks[m].at < rc) await store.del('racks', rks[m].serial);
       var ec = new Date(now() - 90 * 86400000).toISOString(), ents = await store.all('entries');
       for (var j = 0; j < ents.length; j++) if (ents[j].at < ec && !ents[j].pending) await store.del('entries', ents[j].id);
     }
 
     function start() {   // browser use: keep sending, pulling and reporting by themselves
       loadMeter();
-      var tick = function () { flush().catch(function () { }); }, ptick = function () { if (typeof document !== 'undefined' && document.hidden) return; streams.forEach(function (s) { pull(s).catch(function () { }); }); };
+      var tick = function () { flush().catch(function () { }); }, ptick = function () { if (typeof document !== 'undefined' && document.hidden) return; streams.forEach(function (s) { pull(s).catch(function () { }); }); if (opts.racks) pullRacks().catch(function () { }); };
       setInterval(tick, 15000); setInterval(ptick, 30000); setInterval(function () { heartbeat().catch(function () { }); }, 300000); setInterval(function () { housekeeping().catch(function () { }); }, 6 * 3600000);
       if (typeof addEventListener !== 'undefined') addEventListener('online', tick); tick(); ptick();
     }
-    return { addEntry: addEntry, entries: entries, flush: flush, pull: pull, getDoc: getDoc, putDoc: putDoc, heartbeat: heartbeat, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
+    return { addEntry: addEntry, entries: entries, flush: flush, pull: pull, getDoc: getDoc, putDoc: putDoc, pullRacks: pullRacks, getRacks: getRacks, getFeed: getFeed, heartbeat: heartbeat, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
   }
 
   var api = { create: create, memoryStore: memoryStore, idbStore: idbStore, version: VERSION };
