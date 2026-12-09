@@ -6,14 +6,16 @@ param([Parameter(Mandatory)][string]$From, [string]$To = 'C:\FpHost', [string]$T
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $tools = Join-Path $To 'tools'; $cfgDir = Join-Path $To 'config'; New-Item -ItemType Directory -Force $tools, $cfgDir | Out-Null
-Copy-Item (Join-Path $here 'Publish-Docs.ps1') $tools -Force
+function Copy-Here($name) { $s = Join-Path $here $name; $d = Join-Path $tools $name; if ((Test-Path -LiteralPath $d) -and ((Resolve-Path -LiteralPath $s).Path -eq (Resolve-Path -LiteralPath $d).Path)) { return }; Copy-Item $s $tools -Force }   # running from the install folder already: nothing to copy
+Copy-Here 'Publish-Docs.ps1'
 $cfg = Join-Path $cfgDir 'device-config.js'
 if (-not (Test-Path $cfg)) {   # this PC's sign-in for the HOST account: ask for it here (never copied from another account's file)
-  Copy-Item (Join-Path $here 'Set-DeviceConfig.ps1') $tools -Force
+  Copy-Here 'Set-DeviceConfig.ps1'
   Write-Host 'Enter the HOST account (host-1@...) when asked. If this PC is also the hub, use the HUB account (hub-1@...) and answer host,hub for what it runs.' -ForegroundColor Yellow
   & (Join-Path $tools 'Set-DeviceConfig.ps1')
   if (-not (Test-Path $cfg)) { throw 'No sign-in file was saved, so the publisher was not installed.' }
-}& icacls $cfg /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
+}
+& icacls $cfg /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
 # the scanner PC sends its own files to the cloud now (Upload-Scanner.ps1); pass -Scanner only if this host should still upload a scanner folder
 $plantFile = Join-Path $To 'feed\plant.json'
 $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 10' + $(if (Test-Path $plantFile) { ' -Plant "' + $plantFile + '"' } else { '' }) + $(if ($Scanner) { ' -Scanner "' + $Scanner + '"' } else { '' })

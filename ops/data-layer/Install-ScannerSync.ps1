@@ -6,10 +6,11 @@ $ErrorActionPreference = 'Stop'
 if (-not $Dest) { $Dest = Join-Path $To 'Scanner' }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $tools = Join-Path $To 'tools'; $cfgDir = Join-Path $To 'config'; New-Item -ItemType Directory -Force $tools, $cfgDir | Out-Null
-Copy-Item (Join-Path $here 'Sync-Scanner.ps1') $tools -Force
+function Copy-Here($name) { $s = Join-Path $here $name; $d = Join-Path $tools $name; if ((Test-Path -LiteralPath $d) -and ((Resolve-Path -LiteralPath $s).Path -eq (Resolve-Path -LiteralPath $d).Path)) { return }; Copy-Item $s $tools -Force }   # running from the install folder already: nothing to copy
+Copy-Here 'Sync-Scanner.ps1'
 $cfg = Join-Path $cfgDir 'device-config.js'
 if (-not (Test-Path $cfg)) {
-  Copy-Item (Join-Path $here 'Set-DeviceConfig.ps1') $tools -Force
+  Copy-Here 'Set-DeviceConfig.ps1'
   Write-Host 'Enter the HUB account (hub-1@...) when asked, and answer hub for what this PC runs.' -ForegroundColor Yellow
   & (Join-Path $tools 'Set-DeviceConfig.ps1')
   if (-not (Test-Path $cfg)) { throw 'No sign-in file was saved, so the sync was not installed.' }
