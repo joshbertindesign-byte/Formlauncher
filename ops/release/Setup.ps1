@@ -131,7 +131,7 @@ $Steps['plant'] = @{
 $Steps['restore'] = @{
   title = 'Restore the plant data (from the service, and any old folder on this PC)'
   help = "Fills the plant data folder: first from the service (schedule, goals, settings, people, W/S list), then, only if you name one, from an old install folder ON THIS PC (rack-note history, ledger, profile snapshot, saved ERP login). Files that already exist are never overwritten. Nothing is read over the network."
-  fields = { $old = ''; foreach ($c in 'C:\BavarianApps') { if (Test-Path (Join-Path $c 'GoalTracker')) { $old = $c } }; @(@{ name = 'old'; label = 'Old install folder on this PC to copy leftovers from (empty = skip)'; value = $old }) }
+  fields = { $old = ''; foreach ($c in (Get-ChildItem -LiteralPath ([IO.Path]::GetPathRoot($script:Root)) -Directory -ErrorAction SilentlyContinue)) { if ($c.FullName -ne $script:Root -and (Test-Path (Join-Path $c.FullName 'GoalTracker'))) { $old = $c.FullName; break } }   # an old install folder on this drive that holds a GoalTracker folder; @(@{ name = 'old'; label = 'Old install folder on this PC to copy leftovers from (empty = skip)'; value = $old }) }
   check = { $p = ReadPlant; if (-not $p) { return $null }; [bool](Test-Path (Join-Path $p.dataDir 'schedule.json')) }
   run = { param($v)
     $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; $dd = $p.dataDir; $got = 0; $kept = 0
