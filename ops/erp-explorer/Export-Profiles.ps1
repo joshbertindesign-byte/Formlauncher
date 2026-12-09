@@ -1,6 +1,6 @@
 # One-time, READ-ONLY export of the ERP's profile (article) data into a FROZEN reference copy.
 # Run on a PC that can reach the ERP SQL server, as the Windows user that saved the connection with ERP-Explorer.ps1 (option 1).
-#   .\Export-Profiles.ps1 -OutDir C:\BavarianApps\ErpSnapshot
+#   .\Export-Profiles.ps1 -OutDir <folder for the snapshot>      (Setup runs this for you)
 # It runs only SELECT statements. The files it writes are a snapshot: nothing keeps them in step with the ERP afterwards.
 # Per profile: number, label name, active flag, article class, pieces per rack (rack unit), rack tare weight, specific weight,
 # the allowed lengths and colours, and every packaging unit the ERP lists. Plant data: keep the output out of the repository.
