@@ -1,6 +1,6 @@
-﻿# Test-SupabaseDevice.ps1 - signs in as ONE device account and checks what it may and may not do. Run it on the device itself.
+# Test-SupabaseDevice.ps1 - signs in as ONE device account and checks what it may and may not do. Run it on the device itself.
 # It asks for the device's email and password (the password is typed hidden and is never saved or printed).
-# It writes only harmless rows with stream = 'test'. Result: supabase-device-test-result.txt in the folder you run it from.
+# It writes only harmless rows with stream = 'test'. Result: supabase-device-test-result.txt in your temp folder (the path is printed at the end).
 #   powershell -ExecutionPolicy Bypass -File .\Test-SupabaseDevice.ps1
 param([string]$Url = 'https://zpiybfwgtxbnjwcmzpnu.supabase.co', [string]$Key = 'sb_publishable_AxAIzefgG3tzjqiGo-805g_mb4s8HbD', [string]$Email = '')
 $ErrorActionPreference = 'Continue'; $Url = $Url.TrimEnd('/'); $out = @(); $sent = 0; $got = 0
@@ -17,7 +17,7 @@ function Call($method, $path, $headers, $body) {
 if (-not $Email) { $Email = Read-Host 'Device email' }
 $sec = Read-Host 'Device password (hidden)' -AsSecureString; $pw = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
 $r = Call 'POST' '/auth/v1/token?grant_type=password' $null @{ email = $Email; password = $pw }; $pw = $null
-if ($r.code -ne 200) { Note $false "sign-in failed (status $($r.code)): $($r.body)"; $out | Set-Content 'supabase-device-test-result.txt'; return }
+if ($r.code -ne 200) { Note $false "sign-in failed (status $($r.code)): $($r.body)"; $res = Join-Path $env:TEMP 'supabase-device-test-result.txt'; $out | Set-Content $res; Write-Host "Result saved to $res"; return }
 $tok = ($r.body | ConvertFrom-Json).access_token; Note $true "signed in as $Email ($($r.ms) ms)"
 $p = $tok.Split('.')[1].Replace('-', '+').Replace('_', '/'); while ($p.Length % 4) { $p += '=' }
 $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)) | ConvertFrom-Json; $role = $claims.app_metadata.fp_role
@@ -40,4 +40,4 @@ $ow = Call 'POST' '/rest/v1/operators' $auth @{ id = '_test'; name = 'test'; rol
 if ($role -eq 'admin') { Note ($ow.code -in 200, 201, 204) "change the operator list, allowed for admin (status $($ow.code))"; [void](Call 'DELETE' '/rest/v1/operators?id=eq._test' $auth $null) } else { Note ($ow.code -in 401, 403) "change the operator list must be REFUSED for role '$role' (status $($ow.code))" }
 $rl = Call 'GET' '/rest/v1/operators?select=id&limit=1' $auth $null; Note ($rl.code -eq 200 -or $role -eq '') "read the operator list (status $($rl.code))"
 Info ("data moved by this test: {0} bytes sent, {1} bytes received" -f $sent, $got)
-$out | Set-Content 'supabase-device-test-result.txt'
+$res = Join-Path $env:TEMP 'supabase-device-test-result.txt'; $out | Set-Content $res; Write-Host "Result saved to $res"
