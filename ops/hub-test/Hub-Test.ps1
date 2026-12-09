@@ -7,19 +7,22 @@
 # Every action is written to hub-test-log.txt next to this script, so a block shows up as the last line.
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path; if (-not $root) { $root = (Get-Location).Path }
-$forms = Join-Path $root 'forms'; $data = Join-Path $root 'backup-data'; $prof = Join-Path $root 'edge-profile'; $log = Join-Path $root 'hub-test-log.txt'
+# Folders are looked for next to this script first, then one folder up (the release zip keeps this script in hub\, with pages\ beside it).
+function FindDir($name) { foreach ($c in @((Join-Path $root $name), (Join-Path (Split-Path -Parent $root) $name))) { if (Test-Path $c) { return $c } }; return (Join-Path $root $name) }
+$forms = FindDir 'forms'; $data = FindDir 'backup-data'; $pages = FindDir 'pages'; $prof = Join-Path $root 'edge-profile'; $log = Join-Path $root 'hub-test-log.txt'
 function Log($t) { try { Add-Content -Path $log -Value ('{0}  {1}' -f (Get-Date -Format 'HH:mm:ss'), $t) } catch { } }
-Log "---- hub started on $env:COMPUTERNAME as $env:USERNAME, folder $root"
+Log "---- hub started on $env:COMPUTERNAME as $env:USERNAME, folder $root; forms=$forms; data=$data; pages=$pages"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 function Say($t) { $script:box.AppendText($t + "`r`n"); Log ($t -replace "`r?`n", ' | ') }
-function ReadJson($name) { $p = Join-Path $data $name; if (-not (Test-Path $p)) { Say "missing: $name"; return $null }; try { return (Get-Content -Raw -Path $p -Encoding UTF8 | ConvertFrom-Json) } catch { Say "could not read $name : $($_.Exception.Message)"; return $null } }
+function ReadJson($name) { $p = Join-Path $data $name; if (-not (Test-Path $p)) { Say "missing: $name (data folder: $data)"; return $null }; try { return (Get-Content -Raw -Path $p -Encoding UTF8 | ConvertFrom-Json) } catch { Say "could not read $name : $($_.Exception.Message)"; return $null } }
 
 function OpenForm($file, $name) {
   $p = Join-Path $forms $file
+  if (-not (Test-Path $p)) { $alt = @{ 'test-form-1.html' = 'shift-sheet.html'; 'test-form-2.html' = 'production-report.html'; 'test-form-3.html' = 'operator-tags.html' }[$file]; $q = if ($alt) { Join-Path $pages $alt } else { $null }; if ($q -and (Test-Path $q)) { $p = $q } }
   if (-not $edge) { Say 'Edge was not found.'; return }
-  if (-not (Test-Path $p)) { Say "missing form: $file"; return }
+  if (-not (Test-Path $p)) { Say "missing form: $file (looked in $forms and $pages)"; return }
   $uri = ([Uri]$p).AbsoluteUri
   try { Start-Process -FilePath $edge -ArgumentList @("--app=$uri", "--user-data-dir=`"$prof`"", '--no-first-run', '--window-size=1280,800') | Out-Null; Say "opened $name" } catch { Say "could not open $name : $($_.Exception.Message)" }
 }
