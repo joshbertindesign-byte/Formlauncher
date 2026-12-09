@@ -37,10 +37,11 @@ var idbP = new Promise(function (res) {
     r.onsuccess = function () { res(r.result); }; r.onerror = function () { res(null); };
   } catch (e) { res(null); }
 });
+// a get on a missing key answers nothing (it used to hand back the request object itself)
 function idb(store, mode, fn) {
   return idbP.then(function (db) {
     if (!db) return null;
-    return new Promise(function (res) { var tx = db.transaction(store, mode), out = fn(tx.objectStore(store)); tx.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); }; tx.onerror = function () { res(null); }; });
+    return new Promise(function (res) { var tx = db.transaction(store, mode), out = fn(tx.objectStore(store)); tx.oncomplete = function () { res(out && out.readyState ? out.result : out); }; tx.onerror = function () { res(null); }; });
   });
 }
 var kvGet = function (k) { return idb('kv', 'readonly', function (s) { return s.get(k); }); };
@@ -62,6 +63,49 @@ function HttpSource(base) {
     list: function () { return fetch(base).then(function (r) { return r.text(); }).then(function (t) { var o = [], re = /href="([^"]+)"/g, m; while ((m = re.exec(t))) { var n = decodeURIComponent(m[1]); if (n.slice(-1) !== '/') o.push(n); } return o; }); },
     read: function (n) { return fetch(base + encodeURIComponent(n)).then(function (r) { return r.arrayBuffer(); }); },
     text: function (n) { return fetch(base + encodeURIComponent(n)).then(function (r) { return r.text(); }); }
+  };
+}
+// the scanner files straight from the cloud (the hub's own sign-in): no folder to choose, and new pictures and CSVs appear by themselves
+function CloudSource(cfg) {
+  var tok = '', exp = 0, rows = {}, last = 0, store = null;   // store: the measurement CSVs already downloaded, kept in this browser (name -> {seq, text})
+  async function head() {
+    if (Date.now() > exp) {
+      var r = await fetch(cfg.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: cfg.email, password: cfg.password }) });
+      if (!r.ok) throw new Error('could not sign in to the service (' + r.status + ')');
+      var j = await r.json(); tok = j.access_token; exp = Date.now() + (j.expires_in - 120) * 1000;
+    }
+    return { apikey: cfg.key, Authorization: 'Bearer ' + tok };
+  }
+  async function file(n) {
+    var row = rows[n]; if (!row) throw new Error('file not listed: ' + n);
+    var r = await fetch(cfg.url + '/storage/v1/object/authenticated/scanner/' + encodeURIComponent(row.path), { headers: await head() });
+    if (!r.ok) throw new Error('download of ' + n + ' failed (' + r.status + ')');
+    return r;
+  }
+  async function prefetch() {   // download the CSVs this PC has not seen yet, six at a time, and keep them: later opens are instant
+    if (!store) { try { store = (await kvGet('cloudcsv')) || {}; } catch (e) { store = {}; } }
+    var need = Object.keys(rows).filter(function (n) { return /\.csv$/i.test(n) && !(store[n] && store[n].seq === rows[n].seq); });
+    if (!need.length) return;
+    var done = 0, i = 0, total = need.length;
+    async function worker() { while (i < need.length) { var n = need[i++]; try { var r = await file(n); store[n] = { seq: rows[n].seq, text: await r.text() }; } catch (e) { } done++; if (done % 10 === 0 || done === total) setStatus('Downloading scanner data ' + done + ' of ' + total + '...'); } }
+    await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+    try { await kvPut('cloudcsv', store); } catch (e) { }
+  }  return {
+    name: 'the cloud',
+    list: function () {
+      return (async function () {
+        for (;;) {   // only files newer than the last look
+          var r = await fetch(cfg.url + '/rest/v1/scan_files?seq=gt.' + last + '&order=seq.asc&limit=1000&select=name,path,size,seq', { headers: await head() });
+          if (!r.ok) throw new Error('could not list the scanner files (' + r.status + ')');
+          var got = await r.json(); got.forEach(function (x) { rows[x.name] = x; last = Math.max(last, x.seq); });
+          if (got.length < 1000) break;
+        }
+        await prefetch();
+        return Object.keys(rows);
+      })();
+    },
+    read: function (n) { return file(n).then(function (r) { return r.arrayBuffer(); }); },
+    text: function (n) { var c = store && store[n]; if (c && rows[n] && c.seq === rows[n].seq) return Promise.resolve(c.text); return file(n).then(function (r) { return r.text(); }); }
   };
 }
 async function resolveDir(h) { // accept the Scanner folder itself, or its parent
