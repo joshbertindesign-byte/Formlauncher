@@ -15,9 +15,9 @@ $Url = $Url.TrimEnd('/')
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $script:Root = $Root
 function MyVersion { $f = Join-Path $Zip 'VERSION'; if (Test-Path $f) { (Get-Content $f -Raw).Trim() } else { '?' } }
-# When started from the installed copy (the install folder) and config\update-url.txt names the download folder, look once for a newer public release; if there is one, download it (checked against the published SHA-256),
+# When started from the installed copy (the install folder) look once for a newer public release; if there is one, download it (checked against the published SHA-256),
 # unpack it to a temp folder and return the Setup.ps1 there: the caller opens that one instead, so a stale installed copy never runs.
-$RelBase = ''; try { $uf = Join-Path $script:Root 'config\update-url.txt'; if (Test-Path $uf) { $RelBase = (Get-Content $uf -Raw).Trim().TrimEnd('/') } } catch { }   # where the public download lives: kept on this PC, never in the release
+$RelBase = 'https://github.com/joshbertindesign-byte/Formlauncher-release/raw/main'; try { $uf = Join-Path $script:Root 'config\update-url.txt'; if (Test-Path $uf) { $RelBase = (Get-Content $uf -Raw).Trim().TrimEnd('/') } } catch { }   # the public download; config\update-url.txt on this PC overrides it (empty file = never look for updates)
 function Find-Newer {
   try {
     if (-not $RelBase -or -not (Test-Path (Join-Path $Zip 'VERSION'))) { return $null }

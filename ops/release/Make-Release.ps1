@@ -1,4 +1,4 @@
-﻿# Make-Release.ps1 - builds the public release zip from ops/release/manifest.txt and REFUSES to build it if any file
+# Make-Release.ps1 - builds the public release zip from ops/release/manifest.txt and REFUSES to build it if any file
 # mentions plant details. The list of forbidden words is kept OUTSIDE the repo (it names the plant), by default in
 #   %USERPROFILE%\release-forbidden.txt      one term per line; a line starting with re: is a regular expression
 # On top of that list it always checks for: private network addresses, UNC share paths, drive-letter plant paths
@@ -17,10 +17,12 @@ $generic = @(
   @{ Name = 'credential-looking value'; Rx = [regex]::new('(password|passwd|secret|token|api[_-]?key)["'']?\s*[:=]\s*["''][A-Za-z0-9/+_\-]{8,}["'']', 'IgnoreCase') },
   @{ Name = 'key-like string'; Rx = [regex]'eyJ[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{12,}' })
 $rows = Get-Content (Join-Path $here 'manifest.txt') | Where-Object { $_.Trim() -and -not $_.StartsWith('#') } | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ Src = $p[0].Trim(); Dest = $p[1].Trim() } }
+# the public download address is the one thing the owner has approved to appear in the release (Setup uses it to look for updates); it is removed from each line before the check
+$allowed = @('https://github.com/joshbertindesign-byte/Formlauncher-release/raw/main')
 $bad = @(); $missing = @()
 foreach ($r in $rows) {
   $full = Join-Path $repo $r.Src; if (-not (Test-Path $full)) { $missing += $r.Src; continue }
-  $text = [IO.File]::ReadAllText($full); $lines = $text -split "`n"
+  $text = [IO.File]::ReadAllText($full); foreach ($ok in $allowed) { $text = $text.Replace($ok, '[approved-download-address]') }; $lines = $text -split "`n"
   foreach ($t in @($terms) + $generic) { for ($i = 0; $i -lt $lines.Count; $i++) { if ($t.Rx.IsMatch($lines[$i])) { $bad += ('{0}:{1}  [{2}]' -f $r.Src, ($i + 1), $t.Name) } } }
 }
 if ($missing) { Write-Host 'Missing from the repo:' -ForegroundColor Red; $missing | ForEach-Object { '  ' + $_ } }
