@@ -1,4 +1,4 @@
-﻿Terminal programs (code only)
+Terminal programs (code only)
 =============================
 This zip holds the pages and tools for the line terminals. It contains no plant data:
 no part lists, customers, weights, people, passwords or keys. Those come from the plant's own data after install.
@@ -9,6 +9,11 @@ Install (on the terminal):
   3. Open hub\Launch-HubTest.cmd to try the hub window, or open a page in pages\ with Edge.
      The hub looks for pages\ (and, for the data buttons, a backup-data\ folder) next to hub\ or inside it.
      This zip has no data: Pull data and the page loaders need a backup-data\ folder you add yourself.
+
+Supabase device test (tools\Test-SupabaseDevice.ps1), from PowerShell:
+  powershell -ExecutionPolicy Bypass -File tools\Test-SupabaseDevice.ps1
+It asks for this device's email and password (typed hidden), checks what the device may and may not do,
+and saves its result in your temp folder.
 
 Check the download: the file FILES.sha256 inside the zip lists a fingerprint for each file, and the release page
 shows the fingerprint of the whole zip.
