@@ -54,8 +54,15 @@ function RunCheck {
   } catch { Say "could not start the child script: $($_.Exception.Message)" }
 }
 function ControlTest {
-  Say '--- Control test: start and stop a program ---'
-  try { $p = Start-Process -FilePath 'notepad.exe' -PassThru; Start-Sleep -Seconds 2; Say ("started notepad, process {0}" -f $p.Id); Stop-Process -Id $p.Id -Force; Say 'stopped it again' } catch { Say "failed: $($_.Exception.Message)" }
+  Say '--- Control test: start and stop a program (ping, hidden; Notepad is a Store app and cannot be used for this) ---'
+  try {
+    $p = Start-Process -FilePath "$env:SystemRoot\System32\PING.EXE" -ArgumentList @('-t', '127.0.0.1') -WindowStyle Hidden -PassThru
+    Start-Sleep -Seconds 2
+    $alive = [bool](Get-Process -Id $p.Id -ErrorAction SilentlyContinue); Say ("started ping, process {0}, running: {1}" -f $p.Id, $alive)
+    Stop-Process -Id $p.Id -Force -ErrorAction Stop; Start-Sleep -Seconds 1
+    $gone = -not (Get-Process -Id $p.Id -ErrorAction SilentlyContinue); Say ("stopped it, gone: {0}" -f $gone)
+    Say $(if ($alive -and $gone) { 'control test OK: the hub can start and end a program' } else { 'control test FAILED' })
+  } catch { Say "failed: $($_.Exception.Message)" }
 }
 function Health {
   Say '--- Health check (this PC and the backup copy) ---'
@@ -80,7 +87,7 @@ Btn 'Pull data' { Log 'click pull data'; PullData }
 Btn 'Health check' { Log 'click health'; Health }
 Btn 'Write test (backup folder)' { Log 'click write test'; WriteTest }
 Btn 'Run check script (2nd PowerShell)' { Log 'click run check'; RunCheck }
-Btn 'Control test (start/stop Notepad)' { Log 'click control test'; ControlTest }
+Btn 'Control test (start/stop a program)' { Log 'click control test'; ControlTest }
 Btn 'Open backup folder' { Log 'click folder'; try { Start-Process explorer.exe $data; Say 'opened the backup folder' } catch { Say $_.Exception.Message } }
 Btn 'Close all forms' { Log 'click close forms'; CloseForms }
 Btn 'Quit hub' { Log 'click quit'; $f.Close() }
