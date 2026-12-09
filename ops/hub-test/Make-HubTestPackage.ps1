@@ -14,4 +14,5 @@ foreach ($k in $map.Keys) {
 foreach ($f in 'erp-feed.json', 'schedule.json', 'rack-ledger.json', 'profile-weights.json', 'profile-customers.json', 'profile-settings.json', 'goals.json') { if (Test-Path "$Share\$f") { Copy-Item "$Share\$f" "$Out\backup-data\$f" } }
 Get-ChildItem "$Share\shift-data" -Filter *.jsonl -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName "$Out\backup-data\shift-data\" }
 Copy-Item "$here\Hub-Test.ps1" "$Out\Hub-Test.ps1"
+Copy-Item "$here\Check-Child.ps1" "$Out\Check-Child.ps1"
 "Package written to $Out"; Get-ChildItem $Out -Recurse -File | ForEach-Object { '  ' + $_.FullName.Substring($Out.Length + 1) }

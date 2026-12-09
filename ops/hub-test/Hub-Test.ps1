@@ -36,6 +36,27 @@ function PullData {
   $sd = Join-Path $data 'shift-data'
   if (Test-Path $sd) { $n = 0; $types = @{}; Get-ChildItem $sd -Filter *.jsonl | ForEach-Object { Get-Content $_.FullName | ForEach-Object { if ($_.Trim()) { try { $e = $_ | ConvertFrom-Json; $n++; $types[$e.t] = 1 + [int]$types[$e.t] } catch { } } } }; Say ("shift entries: {0} ({1})" -f $n, (($types.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ')) }
 }
+function WriteTest {
+  Say '--- Write test (backup folder only) ---'
+  $p = Join-Path $data 'hub-write-test.txt'
+  try { Set-Content -Path $p -Value ("written by the hub at {0}" -f (Get-Date -Format 's')) -Encoding UTF8; Add-Content -Path $p -Value 'second line appended'; $back = Get-Content -Path $p; Say ("wrote and read back {0} lines from hub-write-test.txt" -f @($back).Count) } catch { Say "write failed: $($_.Exception.Message)" }
+  $sd = Join-Path $data 'shift-data\hub-test.jsonl'
+  try { Add-Content -Path $sd -Value ('{"t":"hub-test","at":"' + (Get-Date -Format 's') + '"}'); Say 'appended one line to shift-data\hub-test.jsonl (same way the shift sheet writes)' } catch { Say "append failed: $($_.Exception.Message)" }
+}
+function RunCheck {
+  Say '--- Run check script (a second PowerShell, hidden) ---'
+  $c = Join-Path $root 'Check-Child.ps1'; $o = Join-Path $root 'child-output.txt'
+  if (-not (Test-Path $c)) { Say 'missing Check-Child.ps1'; return }
+  Remove-Item $o -ErrorAction SilentlyContinue
+  try {
+    $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$c`"", '-Out', "`"$o`"") -PassThru -WindowStyle Hidden
+    if ($p.WaitForExit(20000)) { Say ("child exited with code {0}" -f $p.ExitCode); if (Test-Path $o) { Get-Content $o | ForEach-Object { Say ('   ' + $_) } } else { Say 'child wrote no output file (blocked?)' } } else { Say 'child still running after 20 s'; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  } catch { Say "could not start the child script: $($_.Exception.Message)" }
+}
+function ControlTest {
+  Say '--- Control test: start and stop a program ---'
+  try { $p = Start-Process -FilePath 'notepad.exe' -PassThru; Start-Sleep -Seconds 2; Say ("started notepad, process {0}" -f $p.Id); Stop-Process -Id $p.Id -Force; Say 'stopped it again' } catch { Say "failed: $($_.Exception.Message)" }
+}
 function Health {
   Say '--- Health check (this PC and the backup copy) ---'
   $d = Get-PSDrive -Name C -ErrorAction SilentlyContinue; if ($d) { Say ("disk C: free {0:N1} GB" -f ($d.Free / 1GB)) }
@@ -46,17 +67,20 @@ function Health {
   $sec = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'Sentinel' }).Count; Say ("SentinelOne processes visible: $sec")
 }
 
-$f = New-Object System.Windows.Forms.Form; $f.Text = 'Admin hub (TEST - backup data only)'; $f.Width = 980; $f.Height = 640; $f.StartPosition = 'CenterScreen'; $f.Font = New-Object System.Drawing.Font('Segoe UI', 12)
+$f = New-Object System.Windows.Forms.Form; $f.Text = 'Admin hub (TEST - backup data only)'; $f.Width = 980; $f.Height = 700; $f.StartPosition = 'CenterScreen'; $f.Font = New-Object System.Drawing.Font('Segoe UI', 12)
 $top = New-Object System.Windows.Forms.Label; $top.Text = 'TEST HUB - works only on the copied backup data, never the live share'; $top.Dock = 'Top'; $top.Height = 34; $top.TextAlign = 'MiddleCenter'; $top.BackColor = [System.Drawing.Color]::FromArgb(31, 78, 121); $top.ForeColor = [System.Drawing.Color]::White; $f.Controls.Add($top)
 $script:box = New-Object System.Windows.Forms.TextBox; $script:box.Multiline = $true; $script:box.ReadOnly = $true; $script:box.ScrollBars = 'Vertical'; $script:box.Dock = 'Fill'; $script:box.Font = New-Object System.Drawing.Font('Consolas', 11); $f.Controls.Add($script:box)
 $side = New-Object System.Windows.Forms.FlowLayoutPanel; $side.Dock = 'Left'; $side.Width = 300; $side.FlowDirection = 'TopDown'; $side.WrapContents = $false; $side.Padding = New-Object System.Windows.Forms.Padding(8); $f.Controls.Add($side)
 $status = New-Object System.Windows.Forms.Label; $status.Dock = 'Bottom'; $status.Height = 28; $status.TextAlign = 'MiddleLeft'; $f.Controls.Add($status)
-function Btn($text, $action) { $b = New-Object System.Windows.Forms.Button; $b.Text = $text; $b.Width = 270; $b.Height = 54; $b.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 8); $b.Add_Click($action); $side.Controls.Add($b) }
+function Btn($text, $action) { $b = New-Object System.Windows.Forms.Button; $b.Text = $text; $b.Width = 270; $b.Height = 46; $b.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 6); $b.Add_Click($action); $side.Controls.Add($b) }
 Btn 'Form 1: shift sheet (copy)' { Log 'click form 1'; OpenForm 'test-form-1.html' 'form 1' }
 Btn 'Form 2: production report (copy)' { Log 'click form 2'; OpenForm 'test-form-2.html' 'form 2' }
 Btn 'Form 3: badge cards (copy)' { Log 'click form 3'; OpenForm 'test-form-3.html' 'form 3' }
 Btn 'Pull data' { Log 'click pull data'; PullData }
 Btn 'Health check' { Log 'click health'; Health }
+Btn 'Write test (backup folder)' { Log 'click write test'; WriteTest }
+Btn 'Run check script (2nd PowerShell)' { Log 'click run check'; RunCheck }
+Btn 'Control test (start/stop Notepad)' { Log 'click control test'; ControlTest }
 Btn 'Open backup folder' { Log 'click folder'; try { Start-Process explorer.exe $data; Say 'opened the backup folder' } catch { Say $_.Exception.Message } }
 Btn 'Close all forms' { Log 'click close forms'; CloseForms }
 Btn 'Quit hub' { Log 'click quit'; $f.Close() }
