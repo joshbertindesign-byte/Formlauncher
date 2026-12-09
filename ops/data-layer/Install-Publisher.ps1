@@ -14,7 +14,7 @@ if (-not (Test-Path $cfg)) {   # this PC's sign-in for the HOST account: ask for
   & (Join-Path $tools 'Set-DeviceConfig.ps1')
   if (-not (Test-Path $cfg)) { throw 'No sign-in file was saved, so the publisher was not installed.' }
 }& icacls $cfg /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
-$arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 30'
+$arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 10'
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User "$($env:USERDOMAIN)\$($env:USERNAME)"
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)

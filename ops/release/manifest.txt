@@ -13,3 +13,4 @@ ops/supabase-draft/Test-SupabaseDevice.ps1|tools/Test-SupabaseDevice.ps1
 ops/data-layer/fp-data.js|pages/fp-data.js
 ops/data-layer/data-layer-test.html|pages/data-layer-test.html
 ops/data-layer/Set-DeviceConfig.ps1|tools/Set-DeviceConfig.ps1
+ops/data-layer/screen.html|pages/screen.html

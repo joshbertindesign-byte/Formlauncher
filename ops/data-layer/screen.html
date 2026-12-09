@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Screen</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{height:100%;margin:0}body{background:#0b223a;color:#fff;font:22px/1.4 Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}#m{max-width:80vw}.small{font-size:15px;opacity:.75;margin-top:10px}</style>
+<script src="../config/device-config.js" onerror="void 0"></script>
+<script src="fp-data.js" onerror="void 0"></script>
+</head><body><div id="m">Starting&hellip;</div>
+<script>
+/* screen.html - shows the Goal Tracker or the Weekly Schedule from the cloud service.   screen.html?page=goals   screen.html?page=schedule
+   It holds NO plant data of its own. It signs in with this PC's device file (config\device-config.js), fetches the page shell, the data and
+   a tiny "pulse" (updated time, ERP notice), writes them into this window the way the host used to bake them, and from then on:
+     - asks for the pulse about every 20 seconds (a few hundred bytes), and
+     - downloads the data again only when the pulse says its fingerprint changed.
+   The page's own refresh code (tracker-common.js) calls window.FP_SOFT for the data instead of loading a file from the share. */
+(function () {
+  const KIND = (location.search.match(/[?&]page=(goals|schedule)\b/) || [])[1] || 'goals';
+  const say = (t, s) => { const m = document.getElementById('m'); if (m) m.innerHTML = t + (s ? '<div class="small">' + s + '</div>' : ''); };
+  if (!window.FP_DEVICE || !window.FpData) { say('This PC has no sign-in file yet.', 'Run tools\\Set-DeviceConfig.ps1 on this PC, then reload.'); return; }
+  const L = FpData.create({ config: window.FP_DEVICE, version: 'screen-' + KIND });
+  let data = null, lastFetchDv = null, pulseAt = 0, pulse = null;
+  const merged = () => Object.assign({}, data, pulse && pulse[KIND] ? Object.fromEntries(Object.entries(pulse[KIND]).filter(([k]) => k !== 'dv')) : {});
+  async function readPulse() {
+    pulse = await L.getDoc('tracker-pulse', { maxAgeMs: 20000 }); const pv = pulse && pulse[KIND]; if (!pv) return null;
+    if (!data || data._dv !== pv.dv) { const d = await L.getDoc('tracker-' + KIND); if (d) data = d; }   // data only when its fingerprint changed
+    return data ? merged() : null;
+  }
+  window.FP_SOFT = () => readPulse();
+  async function start() {
+    try {
+      const shell = await L.getDoc('page-tracker-' + KIND), cust = await L.getDoc('profile-customers'); const nd = await readPulse();
+      if (!shell || !shell.html || !nd) { say('Waiting for the host to publish this screen.', 'It will start by itself. (' + KIND + ')'); setTimeout(start, 8000); return; }
+      if (cust) window.FP_CUSTOMERS = cust;
+      const json = JSON.stringify(nd).replace(/</g, '\\u003c').replace(new RegExp('\\u2028', 'g'), '\\u2028').replace(new RegExp('\\u2029', 'g'), '\\u2029');
+      const html = shell.html.replace('/*DATA*/null', () => json);
+      setInterval(() => { L.heartbeat({ page: 'screen-' + KIND }).catch(() => { }); }, 300000); L.heartbeat({ page: 'screen-' + KIND }, true).catch(() => { });
+      document.open(); document.write(html); document.close();
+    } catch (e) { say('Could not reach the data service.', String(e && e.message || e) + ' - trying again.'); setTimeout(start, 10000); }
+  }
+  start();
+})();
+</script></body></html>

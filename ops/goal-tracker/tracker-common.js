@@ -34,21 +34,27 @@ const FPT = (function () {
   const loadedDay = new Date().toDateString();
   function soft(file, getD, apply, canRun) {
     let fails = 0, sig = null; const strip = (k, v) => (k === 'generated' || k === 'generatedEpoch') ? undefined : v;
+    const take = nd => {   // one fresh copy of the data arrived, from either source below
+      const D = getD(); if (nd.tplVer !== D.tplVer || new Date().toDateString() !== loadedDay) { location.reload(); return; }
+      const ns = JSON.stringify(nd, strip); if (sig === null) sig = JSON.stringify(D, strip);
+      header(nd);   // the "Updated ..." time and the old-data warning follow every cycle
+      if (ns !== sig) { sig = ns; apply(nd); }
+    };
+    if (window.FP_SOFT) {   // cloud screen: the loader page (screen.html) supplies the data through a change-only fetch; nothing is loaded as a script file
+      setInterval(async () => {
+        if (canRun && !canRun()) return;
+        try { const nd = await window.FP_SOFT(file); fails = 0; if (nd) take(nd); } catch (_) { if (++fails >= 30) location.reload(); }
+      }, 10000);
+      return;
+    }
     setInterval(() => {
       if (canRun && !canRun()) return;
       const s = document.createElement('script'); s.src = file + '?t=' + Date.now();
-      s.onload = () => {
-        s.remove(); const nd = window.__FPT_NEXT; window.__FPT_NEXT = null; fails = 0; if (!nd) return;
-        const D = getD(); if (nd.tplVer !== D.tplVer || new Date().toDateString() !== loadedDay) { location.reload(); return; }
-        const ns = JSON.stringify(nd, strip); if (sig === null) sig = JSON.stringify(D, strip);
-        header(nd);   // the "Updated ..." time and the old-data warning follow every cycle
-        if (ns !== sig) { sig = ns; apply(nd); }
-      };
+      s.onload = () => { s.remove(); const nd = window.__FPT_NEXT; window.__FPT_NEXT = null; fails = 0; if (!nd) return; take(nd); };
       s.onerror = () => { s.remove(); if (++fails >= 6) location.reload(); };
       document.head.appendChild(s);
     }, 10000);
-  }
-  function animateBars() { setTimeout(() => document.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w + '%'), 120); }
+  }  function animateBars() { setTimeout(() => document.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w + '%'), 120); }
   return { fmt, esc, swatch, sw, cls, label, header, soft, animateBars };
 })();
 // bar code scanner (badge cards from operator-tags.html): a badge scans as FP + the ID, typed like a keyboard in a quick burst, ending in Enter.

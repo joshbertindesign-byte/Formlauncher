@@ -4,11 +4,11 @@
 #   powershell -ExecutionPolicy Bypass -File Publish-Docs.ps1 -From <GoalTracker folder>            one pass
 #   ... -Loop -Seconds 30                                                                            keep checking
 #   ... -DryRun                                                                                      show what would be sent, sign in to nothing
-param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 30, [switch]$DryRun, [string]$DataForms = '')
+param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 10, [switch]$DryRun, [string]$DataForms = '')
 $ErrorActionPreference = 'Stop'
 if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'config\device-config.js' }
 $cfgDir = Split-Path -Parent $Config; if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Force $cfgDir | Out-Null }
-$claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
+$screenFile = Join-Path $cfgDir 'publish-screens.json'; $claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
 # key in Supabase  =  file (relative to the GoalTracker folder). The rack feed and ledger are NOT documents: they go up as rows (see Racks below).
 $docs = [ordered]@{
   'schedule' = 'schedule.json'; 'goals' = 'goals.json'
@@ -117,6 +117,41 @@ function ClaimPass {
   ([ordered]@{ cursor = $max; applied = $st.applied } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $claimFile -Encoding UTF8
   if ($n) { return "claims: wrote $n rack note(s)" } else { return 'claims: nothing changed' }
 }
+# ---- Display screens (Goal Tracker, Weekly Schedule): three parts, so a screen downloads almost nothing while nothing changes ----
+#   page-tracker-<kind>  the generated page with its data cut out (changes only when the template is deployed)
+#   tracker-<kind>       the data without the clock-like fields (changes only when the numbers change); carries _dv = a short fingerprint
+#   tracker-pulse        the clock-like fields (updated time, "last booked", ERP-down notice) plus each data fingerprint; tiny, changes every cycle
+# The screens read the pulse every ~20 s and fetch the data only when its fingerprint changed. All three go up in ONE request (one transaction).
+$screens = @(@{ kind = 'goals'; html = 'tracker-goals.html'; data = 'tracker-goals-data.js' }, @{ kind = 'schedule'; html = 'tracker-schedule.html'; data = 'tracker-schedule-data.js' })
+$volatileKeys = @('generated', 'generatedEpoch', 'lastBooked', 'currentMinutes', 'erpDown')
+function ScreenPass {
+  $st = @{}; if (Test-Path $screenFile) { try { (Get-Content $screenFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $st[$_.Name] = [string]$_.Value } } catch { } }
+  $parts = @(); $pulse = [ordered]@{}; $newSt = @{}; $what = @(); $mail = (ConvertTo-Json ([string]$cfg.email) -Compress)
+  foreach ($s in $screens) {
+    $hp = Join-Path $From $s.html; $dp = Join-Path $From $s.data; if (-not (Test-Path -LiteralPath $hp) -or -not (Test-Path -LiteralPath $dp)) { continue }
+    try {
+      $html = [IO.File]::ReadAllText($hp); $a = $html.IndexOf('let D = '); $b = $html.IndexOf('FPT.header(D);'); if ($a -lt 0 -or $b -lt $a) { Log "skip screen $($s.kind) (page not in the expected shape)"; continue }
+      $semi = $html.LastIndexOf(';', $b); $shell = $html.Substring(0, $a + 8) + '/*DATA*/null' + $html.Substring($semi)
+      $raw = [IO.File]::ReadAllText($dp).Trim() -replace '^window\.__FPT_NEXT\s*=\s*', '' -replace ';\s*$', ''; $d = $js.DeserializeObject($raw)
+    } catch { Log "skip screen $($s.kind) (files not readable right now)"; continue }
+    $pv = [ordered]@{}; foreach ($k in $volatileKeys) { if ($d.ContainsKey($k)) { $pv[$k] = $d[$k]; [void]$d.Remove($k) } }
+    $dj = $js.Serialize($d); $dv = (Sha $dj).Substring(0, 12); $d['_dv'] = $dv; $dj = $js.Serialize($d); $pv['dv'] = $dv; $pulse[$s.kind] = $pv
+    $sh = Sha $shell; $newSt['shell-' + $s.kind] = $sh; $newSt['dv-' + $s.kind] = $dv
+    if ($st['shell-' + $s.kind] -ne $sh) { $parts += '{"key":"page-tracker-' + $s.kind + '","value":' + $js.Serialize(@{ html = $shell; tplVer = [string]$d['tplVer'] }) + ',"updated_by":' + $mail + '}'; $what += "page $($s.kind) ($([math]::Round($shell.Length / 1KB)) KB)" }
+    if ($st['dv-' + $s.kind] -ne $dv) { $parts += '{"key":"tracker-' + $s.kind + '","value":' + $dj + ',"updated_by":' + $mail + '}'; $what += "data $($s.kind) ($([math]::Round($dj.Length / 1KB, 1)) KB)" }
+  }
+  if (-not $pulse.Count) { return 'screens: nothing changed' }
+  $pj = $js.Serialize($pulse); $ph = Sha ($pj -replace '"generated":"[^"]*"', '' -replace '"generatedEpoch":[0-9]+', '')
+  $pulseDue = ($st['pulse'] -ne (Sha $pj))
+  if (-not $parts.Count -and -not $pulseDue) { return 'screens: nothing changed' }
+  $parts += '{"key":"tracker-pulse","value":' + $pj + ',"updated_by":' + $mail + '}'
+  if ($DryRun) { return 'screens: would send ' + ($what -join ', ') + $(if ($what) { ' + ' }) + 'pulse' }
+  if ($sess.exp -lt (Get-Date)) { SignIn }
+  $r = Api 'POST' '/rest/v1/documents' ('[' + ($parts -join ',') + ']') @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
+  if ($r.code -lt 200 -or $r.code -ge 300) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; throw "server refused the screen data (status $($r.code)) $($r.body)" }
+  $newSt['pulse'] = Sha $pj; ($newSt | ConvertTo-Json -Compress) | Set-Content -LiteralPath $screenFile -Encoding UTF8
+  if ($what.Count) { return 'screens: sent ' + ($what -join ', ') + ' + pulse' } else { return 'screens: nothing changed' }   # a pulse alone is routine and not logged
+}
 function Pass {
   $state = @{}; if (Test-Path $stateFile) { try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $state[$_.Name] = $_.Value } } catch { } }
   $send = @(); $parts = @()
@@ -149,10 +184,15 @@ function HeartbeatPass {
   $script:hbHash = $h; $script:hbLast = Get-Date; return 'heartbeat sent'
 }
 if ($DryRun -and -not (Test-Path $Config)) { $cfg = [pscustomobject]@{ url = 'https://dry.run'; key = ''; email = 'dry-run' } } else { $cfg = ReadCfg }
+$script:docsLast = [DateTime]::MinValue
 do {
-  try { $m = Quiet (Pass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
-  try { $m = Quiet (RackPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  if (((Get-Date) - $script:docsLast).TotalSeconds -ge 25) {
+    $script:docsLast = Get-Date
+    try { $m = Quiet (Pass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+    try { $m = Quiet (RackPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  }
   try { $m = Quiet (ClaimPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  try { $m = Quiet (ScreenPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = HeartbeatPass; if ($m -and -not $Loop) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   if ($Loop) { Start-Sleep -Seconds $Seconds }
 } while ($Loop)
