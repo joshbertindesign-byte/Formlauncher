@@ -25,7 +25,7 @@
 <body>
 <header><h1>Production report</h1>
   <button id="tDaily" class="on">Daily sheet</button><button id="tProf">By profile</button><button id="tLine">By line</button><button id="tCust">By customer</button><button id="tRack">Rack back trace</button>
-  <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFs">&#9974; Full screen</button><button id="btnFolder">Choose folder</button></header>
+  <span class="sp"></span><span class="small" id="stamp"></span><button id="btnFs">&#9974; Full screen</button></header>
 <div id="msg"></div>
 <div class="bar" id="bar">
   <label>From <input type="date" id="from"></label><label>To <input type="date" id="to"></label>
@@ -34,6 +34,7 @@
   <span class="sp" style="flex:1"></span><button id="btnCsv">Download CSV (Excel)</button><button id="btnPrint" class="primary">Print</button>
 </div>
 <main id="main"><div class="note">Opening&hellip;</div></main>
+<script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
 <script>
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // ==PURE== (logic with no screen in it; tested on its own)
@@ -144,16 +145,11 @@ function sheetCsv(rows) {   // same columns, same order as the old workbook, so 
 // ==END PURE==
 
 const S = { dir: null, tab: 'daily', entries: [], feed: null, ledger: null, cust: null, raw: null, cfg: null, rows: [], lines: [] };
-const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
-  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
-  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
 function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
-async function readText(dir, name) { try { const fh = await dir.getFileHandle(name); return await (await fh.getFile()).text(); } catch (e) { return null; } }
-async function readJson(dir, name) { const t = await readText(dir, name); try { return t == null ? null : JSON.parse(t); } catch (e) { return null; } }
+const L = (window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: ['shift'], racks: true, version: 'production-report' }) : null;
 async function loadAll() {
-  const d = S.dir; S.feed = await readJson(d, 'erp-feed.json'); S.ledger = await readJson(d, 'rack-ledger.json'); S.cust = await readJson(d, 'profile-customers.json'); S.raw = await readJson(d, 'profile-weights.json');
-  const sc = await readJson(d, 'schedule.json'); const out = [];
-  try { const sd = await d.getDirectoryHandle('shift-data'); for await (const [n, h] of sd.entries()) { if (h.kind !== 'file' || !/\.jsonl$/.test(n)) continue; const t = await (await h.getFile()).text(); t.split('\n').forEach(l => { if (!l.trim()) return; try { out.push(JSON.parse(l)); } catch (_) { } }); } } catch (e) { }
+  const sc = await L.getDoc('schedule', { maxAgeMs: 20000 }); S.feed = await L.getFeed(); S.ledger = null; S.cust = await L.getDoc('profile-customers', { maxAgeMs: 20000 }); S.raw = await L.getDoc('profile-weights', { maxAgeMs: 20000 });
+  const out = await L.entries('shift');
   S.entries = out; S.rows = buildRows(out, allRacks(S.feed, S.ledger), { cust: S.cust }, Date.now());
   S.lines = Array.from(new Set(S.rows.map(r => r.line).concat(((sc && sc.needs) || []).map(n => n.line)).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const cur = $('lsel').value; $('lsel').innerHTML = '<option value="">All lines</option>' + S.lines.map(l => '<option' + (l === cur ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
@@ -216,7 +212,6 @@ document.addEventListener('click', async e => {
   if (b.id === 'bWeek') { setRange('week'); draw(); } else if (b.id === 'bMonth') { setRange('month'); draw(); } else if (b.id === 'bToday') { setRange('today'); draw(); }
   else if (b.id === 'btnPrint') window.print();
   else if (b.id === 'btnFs') { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
-  else if (b.id === 'btnFolder') pickDir();
   else if (b.id === 'btnCsv') {
     const r = range();
     if (S.tab === 'rack') { const head = ['Rack', 'First scanned', 'Part', 'Length', 'Colour', 'Pieces', 'Line', 'Crew', 'Die', 'Operator', 'How sure', 'How']; rackView(); download('rack-back-trace.csv', [head.join(',')].concat(TRACE.map(x => [x.serial, x.at, x.number, x.length, x.colour, x.pieces, x.line, x.crew, x.die, x.operator, x.conf, x.how].map(csvCell).join(','))).join('\r\n') + '\r\n', 'text/csv'); }
@@ -224,14 +219,12 @@ document.addEventListener('click', async e => {
   }
 });
 ['from', 'to', 'lsel'].forEach(id => $(id).addEventListener('change', draw));
-async function pickDir() { try { S.dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'read' }); await idb.set('dir', S.dir); await boot(); } catch (e) { if (e.name !== 'AbortError') say('err', 'Could not open the folder: ' + e.message); } }
-async function boot() { say('', ''); await loadAll(); draw(); }
+async function boot() { L.start(); await Promise.race([Promise.allSettled([L.pull('shift'), L.pullRacks(), L.getDoc('schedule')]), new Promise(ok => setTimeout(ok, 6000))]); say('', ''); await loadAll(); draw(); }
 setInterval(async () => { if (!S.dir || document.hidden) return; const a = document.activeElement; if (a && /INPUT|SELECT/.test(a.tagName)) return; try { await loadAll(); draw(); } catch (_) { } }, 60000);
 (async () => {
   setRange('week');
-  if (!window.showDirectoryPicker) { say('err', 'This browser cannot read a folder. Open this page in Microsoft Edge or Chrome.'); return; }
-  try { const h = await idb.get('dir'); if (h) { S.dir = h; if ((await h.queryPermission({ mode: 'read' })) === 'granted') { await boot(); return; } $('main').innerHTML = '<div class="note"><b>Reconnect the GoalTracker folder</b><div style="margin-top:8px"><button class="primary" id="btnRe">Reconnect</button></div></div>'; $('btnRe').onclick = async () => { try { if ((await h.requestPermission({ mode: 'read' })) === 'granted') await boot(); else pickDir(); } catch (e) { pickDir(); } }; return; } } catch (e) { }
-  $('main').innerHTML = '<div class="note"><b>Choose the GoalTracker folder</b> (the same one the shift sheet uses).<div style="margin-top:8px"><button class="primary" id="btnSetup">Choose the GoalTracker folder</button></div></div>'; $('btnSetup').onclick = pickDir;
+  if (!window.FP_DEVICE || !window.FpData) { $('main').innerHTML = '<div class="note"><b>This PC is not set up yet.</b> Run Setup.ps1 (from the download), choose Hub or Line terminal, finish the steps, then reload this page.</div>'; return; }
+  S.dir = { cloud: true }; await boot();
 })();
 </script>
 </body></html>
