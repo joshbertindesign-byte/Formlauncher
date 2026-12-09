@@ -62,7 +62,7 @@ alter table public.operators  enable row level security;
 -- documents: every signed-in device reads; the host and admins write any document; a planner writes only the planning documents
 -- (needs / schedule, goals, profile settings). Add a key to the list below to widen it.
 drop policy if exists documents_read on public.documents;
-create policy documents_read on public.documents for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+create policy documents_read on public.documents for select to authenticated using (public.fp_role() in ('host', 'admin') or (public.fp_role() in ('terminal', 'planner') and key <> 'plant-config'));
 drop policy if exists documents_write on public.documents;
 create policy documents_write on public.documents for insert to authenticated with check (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings')));
 drop policy if exists documents_update on public.documents;

@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Enter needs</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="../config/device-config.js" onerror="void 0"></script>
+<script src="fp-data.js" onerror="void 0"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='8' width='48' height='48' rx='9' fill='%231f4e79'/%3E%3Cpath d='M18 34l9 9 19-21' stroke='%23fff' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   *{box-sizing:border-box} body{font:14px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1c2733}
@@ -48,17 +50,17 @@
   #ctx{position:fixed;z-index:80;background:#fff;border:1px solid #b6c1ce;border-radius:6px;box-shadow:0 4px 16px #0004;padding:3px 0;min-width:190px;display:none} #ctx button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 14px;font:inherit;cursor:pointer} #ctx button:hover{background:#e8f0fa} #ctx hr{margin:3px 0;border:0;border-top:1px solid #e0e6ee} #ctx .hd{padding:3px 14px;font-size:11px;color:#52606f} #ctx .dn2{color:#b3261e}
 </style></head>
 <body>
-<header><h1>Enter needs</h1><span class="sp"></span><span id="folderName" class="small" style="color:#cfe0f3"></span><button id="btnFolder">Choose folder</button></header>
+<header><h1>Enter needs</h1><span class="sp"></span><span id="folderName" class="small" style="color:#cfe0f3"></span><button id="btnFolder">Reload</button></header>
 <main>
   <div id="status"></div>
   <div id="setup" class="card" style="display:none">
-    <h2>Choose the GoalTracker folder once</h2>
-    <p class="small">This page saves the schedule into the shared GoalTracker folder (the one that holds schedule.json). Click the button, pick that folder, then allow editing.</p>
-    <button class="primary" id="btnSetup">Choose the GoalTracker folder</button>
+    <h2>This PC is not set up yet</h2>
+    <p class="small">This page needs this PC's sign-in. Run Setup.ps1 (from the download), choose Planner PC, and finish the steps; then reload this page.</p>
++
+
   </div>
   <div id="editor" style="display:none">
     <div class="card" id="staleBar" style="display:none;border-left:6px solid #d68a00"></div>
-    <div id="lastWeek" style="display:none;position:fixed;right:10px;bottom:10px;z-index:30;max-width:min(560px,96vw);font-size:13px"></div>
     <div class="tabs"><button id="tabThis" class="on">This week</button><button id="tabNext">Next week</button></div>
     <div class="card">
       <div class="bar" style="margin:0 0 10px"><label>Week starts (a Monday) <input type="date" id="weekStart" style="width:auto"></label>
@@ -76,7 +78,7 @@
       <div id="lineCounts" class="small"></div>
       <div class="small" id="goalNote" style="margin-top:8px"></div>
     </div>
-    <div class="bar"><button class="primary" id="btnSave">Save to the share</button><span id="saveInfo" class="small"></span></div>
+    <div class="bar"><button class="primary" id="btnSave">Save</button><span id="saveInfo" class="small"></span></div>
   </div>
 </main>
 <datalist id="partList"></datalist>
@@ -342,7 +344,7 @@ function draw() {
   const per = {}; wk.rows.forEach(r => { const k = r.line || 'No line yet'; (per[k] = per[k] || new Set()).add(String(r.priority).trim()); });
   const pk = Object.keys(per).sort(); $('lineCounts').innerHTML = pk.length ? '<b>Needs per line:</b> ' + pk.map(k => esc(k) + ' <b>' + per[k].size + '</b>').join(' &nbsp;&middot;&nbsp; ') + ' &nbsp;(a need is one run on a line: its dies and cuts count once)' : '';
   drawDraft();
-  const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0;
+  const probs = weekProblems(); $('btnSave').disabled = !L || probs.length > 0;
   $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : (state.dirty ? 'Unsaved changes.' : '');
 }
 function status(kind, text) { $('status').innerHTML = text ? '<div class="status ' + kind + '">' + esc(text) + '</div>' : ''; }
@@ -476,7 +478,7 @@ function ctxAct(a, key) {
   else if (a === 'copy' || a === 'move') { cloneRun(key, other.rows); if (a === 'move') { for (let i = wk.rows.length - 1; i >= 0; i--) if (runKey(wk.rows[i]) === key) wk.rows.splice(i, 1); }
     state.dirty = true; if (state.sel === key) state.sel = null; draw(); status('ok', (a === 'move' ? 'Moved ' : 'Copied ') + label + ' to ' + otherName + '. Check its week start before saving.'); }
   else if (a === 'clear') { run.forEach(r => { r.days = []; }); state.dirty = true; draw(); status('info', label + ' now has no day: find it under the map.'); }
-  else if (a === 'del') { if (!confirm('Delete ' + label + ' (' + run.length + (run.length === 1 ? ' die' : ' dies') + ')?')) return; for (let i = wk.rows.length - 1; i >= 0; i--) if (runKey(wk.rows[i]) === key) wk.rows.splice(i, 1); state.dirty = true; if (state.sel === key) state.sel = null; draw(); status('ok', 'Deleted ' + label + '. Save to the share when you are done.'); }
+  else if (a === 'del') { if (!confirm('Delete ' + label + ' (' + run.length + (run.length === 1 ? ' die' : ' dies') + ')?')) return; for (let i = wk.rows.length - 1; i >= 0; i--) if (runKey(wk.rows[i]) === key) wk.rows.splice(i, 1); state.dirty = true; if (state.sel === key) state.sel = null; draw(); status('ok', 'Deleted ' + label + '. Save when you are done.'); }
 }
 (function () {
   const menu = document.createElement('div'); menu.id = 'ctx'; document.body.appendChild(menu);
@@ -571,7 +573,7 @@ $('addCard').addEventListener('click', ev => {
     if (draftProblems().e.length) return;
     const rows = draftRows(), wk = state.weeks[state.cur].rows; if (d.note.trim()) rows[0].note = d.note.trim();
     rows.forEach(r => wk.push(r)); const line = d.line; state.collapsed.delete(state.cur + '|' + line); state.dirty = true; resetDraft(); draw();
-    status('ok', 'Added a need to ' + line + ' (' + rows.length + (rows.length === 1 ? ' die' : ' dies') + '). Save to the share when you are done.');
+    status('ok', 'Added a need to ' + line + ' (' + rows.length + (rows.length === 1 ? ' die' : ' dies') + '). Save when you are done.');
     const g = document.querySelector('tr.grp[data-line="' + line + '"]'); if (g) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 });
@@ -591,7 +593,7 @@ $('rows').addEventListener('input', ev => {
 });
 // when a box is left (or a list item is chosen) redraw the table: dropdowns follow the part number, messages refresh
 $('rows').addEventListener('change', ev => { const tr = ev.target.closest('tr'); if (tr && tr.dataset.i != null) { const f = ev.target.dataset.f; if (f === 'number' || f === 'weatherstrip') autoSwitchWs(state.weeks[state.cur].rows, state.weeks[state.cur].rows[+tr.dataset.i]); if (state.sel && (f === 'line' || f === 'priority')) state.sel = runKey(state.weeks[state.cur].rows[+tr.dataset.i]); draw(); } });
-function softCheck() { const probs = weekProblems(); $('btnSave').disabled = !state.dir || probs.length > 0; $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : 'Unsaved changes.'; }
+function softCheck() { const probs = weekProblems(); $('btnSave').disabled = !L || probs.length > 0; $('saveInfo').textContent = probs.length ? ('Fix first: ' + probs[0] + (probs.length > 1 ? ' (+' + (probs.length - 1) + ' more)' : '')) : 'Unsaved changes.'; }
 $('rows').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.grp !== undefined) { const gk = state.cur + '|' + b.dataset.grp; if (state.collapsed.has(gk)) state.collapsed.delete(gk); else state.collapsed.add(gk); draw(); return; }
@@ -611,71 +613,36 @@ $('btnCopy').onclick = () => { const from = state.weeks[state.cur], toK = state.
   to.rows = JSON.parse(JSON.stringify(from.rows)); state.dirty = true; status('info', 'Copied ' + from.rows.length + ' rows to ' + (toK === 'next' ? 'next week' : 'this week') + '. Open that tab to adjust them.'); draw(); };
 window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-// ---------- folder ----------
-const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
-  get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
-  set: async (k, v) => { const d = await idb.open(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; }); } };
-async function readJson(dir, name) { try { const fh = await dir.getFileHandle(name); return JSON.parse(await (await fh.getFile()).text()); } catch (e) { return null; } }
-async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
-// the feed writes week-reports\week-YYYY-MM-DD.json while a week runs; show the latest finished week's open goals and orphaned racks
-async function showLastWeek(dir) {
-  const box = $('lastWeek'); box.style.display = 'none';
-  try {
-    const t = new Date(Date.now() + 6 * 3600 * 1000); const mon = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7)); const monIso = iso(mon);
-    const rd = await dir.getDirectoryHandle('week-reports'); const names = [];
-    for await (const [name] of rd.entries()) { const m = /^week-(\d{4}-\d{2}-\d{2})\.json$/.exec(name); if (m && m[1] < monIso) names.push(name); }
-    if (!names.length) return;   // no saved week report yet: nothing to warn about, so no corner chip
-    names.sort(); const rep = await readJson(rd, names[names.length - 1]); if (!rep) return;
-    const nm = x => esc(x.alias || x.number) + (x.alias ? ' <span class="small">(ERP ' + esc(x.number) + ')</span>' : '') + ' ' + esc(x.cut || x.length) + ' ' + esc(x.colour) + (x.strip ? ' <span class="small">[' + esc(x.strip) + ']</span>' : '');
-    const un = rep.unfinished || [], orp = rep.orphaned || [];
-    const nOrp = orp.reduce((a, x) => a + (x.racks || 0), 0), warn = un.length > 0 || nOrp > 0;
-    let h = '<div class="bar" style="margin:0 0 6px"><b>Last week (week of ' + esc(rep.weekStart) + (rep.sample ? ', SAMPLE data' : '') + '): ' + un.length + ' unfinished goal' + (un.length === 1 ? '' : 's') + ', ' + nOrp + ' orphaned rack' + (nOrp === 1 ? '' : 's') + '</b><span class="sp" style="flex:1"></span><button class="xs" id="btnHideLast">Collapse</button></div>';
-    h += '<div class="small" style="margin-bottom:4px">' + (rep.final ? 'Final report' : 'Report so far (the week was not closed yet)') + ', written ' + esc(String(rep.generated || '').replace('T', ' ').slice(0, 16)) + '; the week ran to ' + esc(String(rep.end || '').replace('T', ' ').slice(0, 16)) + '. ' + (rep.warning ? '<b style="color:#b3261e">' + esc(rep.warning) + '</b> ' : '') + 'Carry anything still needed into this week\'s needs.</div>';
-    if (un.length) h += '<table><thead><tr><th>Part</th><th>Where / set-up</th><th>Made</th><th>Needed</th><th>Still to make</th></tr></thead><tbody>' + un.map(x => '<tr><td>' + nm(x) + (x.trial ? ' <span class="small">(test)</span>' : '') + '</td><td>' + esc(x.setup || x.lines) + '</td><td>' + x.made + '</td><td>' + x.target + '</td><td><b>' + x.remaining + '</b></td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">Every goal with an end count was finished.</div>';
-    h += '<div style="margin-top:8px"><b>Orphaned racks</b> <span class="small">(made, but on no need that week)</span></div>';
-    if (orp.length) h += '<table><thead><tr><th>Part</th><th>Racks</th><th>Last booked</th></tr></thead><tbody>' + orp.map(x => '<tr><td>' + esc(x.number) + ' ' + esc(x.length) + ' ' + esc(x.colour) + (x.name ? ' <span class="small">' + esc(x.name) + '</span>' : '') + '</td><td>' + x.racks + '</td><td>' + esc(x.last) + '</td></tr>').join('') + '</tbody></table>'; else h += '<div class="small">None.</div>';
-    // a small chip in the bottom-right corner; click it to open the full report, Collapse to shrink it again
-    const chip = '&#9888; Last week: ' + un.length + ' unfinished, ' + nOrp + ' orphaned';
-    box.innerHTML = '<button id="lwChip" style="border:1px solid ' + (warn ? '#d68a00' : '#b8c0c8') + ';background:' + (warn ? '#fff4d6' : '#f1f4f7') + ';color:#333;border-radius:14px;padding:3px 12px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)">' + chip + ' &#9650;</button>'
-      + '<div id="lwPanel" class="card" style="display:none;margin:0;max-height:70vh;overflow:auto;border-left:6px solid ' + (warn ? '#d68a00' : '#b8c0c8') + ';box-shadow:0 2px 10px rgba(0,0,0,.3)">' + h + '</div>';
-    box.style.display = 'block';
-    $('lwChip').onclick = () => { $('lwPanel').style.display = 'block'; $('lwChip').style.display = 'none'; };
-    $('btnHideLast').onclick = () => { $('lwPanel').style.display = 'none'; $('lwChip').style.display = 'inline-block'; };
-  } catch (e) { box.style.display = 'none'; }
-}
-async function useFolder(dir) {
-  state.dir = dir; $('folderName').textContent = 'Folder: ' + dir.name; $('setup').style.display = 'none'; $('editor').style.display = 'block';
-  const prof = await readJson(dir, 'profile-list.json'); loadProfiles(prof); loadWs(await readJson(dir, 'ws-catalogue.json')); loadPset(await readJson(dir, 'profile-settings.json'));
-  const sch = await readJson(dir, 'schedule.json'); loadSchedule(sch);
-  if (!prof) status('err', 'profile-list.json was not found in this folder, so part, length and colour are not checked against the ERP. Run Make-ProfileList.ps1 on the host, then reload.');
-  else status('info', sch ? 'Loaded the current schedule (' + state.weeks.this.rows.length + ' rows this week, ' + state.weeks.next.rows.length + ' next week).' : 'No schedule.json yet in this folder: starting empty.');
+// ---------- cloud (this page reads and saves through the data layer; there is no shared folder) ----------
+let L = null;
+const canon = v => Array.isArray(v) ? v.map(canon) : (v && typeof v === 'object') ? Object.keys(v).sort().reduce((o, k) => (o[k] = canon(v[k]), o), {}) : v;
+const sig = v => JSON.stringify(canon(v == null ? null : v));
+async function loadAll() {
+  const prof = await L.getDoc('profile-list'), ws = await L.getDoc('ws-catalogue'), ps = await L.getDoc('profile-settings'), sch = await L.getDoc('schedule');
+  loadProfiles(prof); loadWs(ws); loadPset(ps); loadSchedule(sch); state.loaded = sig(sch); state.dirty = false;
+  if (!prof) status('err', 'The profile list has not been published by the host yet, so part, length and colour are not checked against the ERP.');
+  else status('info', sch ? 'Loaded the current schedule (' + state.weeks.this.rows.length + ' rows this week, ' + state.weeks.next.rows.length + ' next week).' : 'No schedule yet: starting with an empty one.');
   if (sch && sch.sample) status('info', 'The current schedule is SAMPLE data. Delete the rows you do not want and enter the real ones; saving marks it as real.');
-  draw(); showLastWeek(dir);
+  draw();
 }
-async function pickFolder() { try { const dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', dir); await useFolder(dir); } catch (e) { if (e.name !== 'AbortError') status('err', 'Could not open the folder: ' + e.message); } }
-$('btnSetup').onclick = pickFolder; $('btnFolder').onclick = pickFolder;
+$('btnFolder').onclick = async () => { if (state.dirty && !confirm('You have unsaved changes. Reload and lose them?')) return; try { await loadAll(); } catch (e) { status('err', 'Could not reload: ' + e.message); } };
 $('btnSave').onclick = async () => {
   const probs = weekProblems(); if (probs.length) { status('err', probs[0]); return; }
   try {
-    if (state.dir.queryPermission && (await state.dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await state.dir.requestPermission({ mode: 'readwrite' })) !== 'granted') { status('err', 'Saving was not allowed. Click Save again and allow editing.'); return; } }
-    const doc = buildDoc(), stamp = new Date(); const sd = n => String(n).padStart(2, '0');
-    const tag = stamp.getFullYear() + sd(stamp.getMonth() + 1) + sd(stamp.getDate()) + '-' + sd(stamp.getHours()) + sd(stamp.getMinutes()) + sd(stamp.getSeconds());
-    const old = await readJson(state.dir, 'schedule.json');
-    if (old) { const hist = await state.dir.getDirectoryHandle('schedule-history', { create: true }); await writeText(hist, 'schedule-' + tag + '.json', JSON.stringify(old, null, 2)); }
-    await writeText(state.dir, 'schedule.json', JSON.stringify(doc, null, 2) + '\n');
-    const back = await readJson(state.dir, 'schedule.json');
-    if (!back || (back.needs || []).length !== doc.needs.length) throw new Error('The saved file did not read back correctly.');
-    state.doc = doc; state.dirty = false;
-    status('ok', 'Saved at ' + stamp.toLocaleTimeString() + ': ' + doc.needs.length + ' rows this week, ' + ((doc.nextWeek || {}).needs || []).length + ' next week. The tracker updates within about 10 seconds. The previous version is in schedule-history.');
+    const fresh = await L.getDoc('schedule', { maxAgeMs: 0 });
+    if (sig(fresh) !== state.loaded) { status('err', 'Not saved: the schedule was changed by someone else since you opened it. Press Reload (your unsaved changes on screen will be lost, so note them first).'); return; }
+    const doc = buildDoc(), stamp = new Date();
+    await L.putDoc('schedule', doc);
+    state.loaded = sig(doc); state.doc = doc; state.dirty = false;
+    status('ok', 'Saved at ' + stamp.toLocaleTimeString() + ': ' + doc.needs.length + ' rows this week, ' + ((doc.nextWeek || {}).needs || []).length + ' next week. The host applies it within about a minute, then the trackers update.');
     draw();
   } catch (e) { status('err', 'Not saved: ' + e.message); }
 };
 (async () => {
-  if (!window.showDirectoryPicker) { status('err', 'This browser cannot save to a folder. Open this page in Microsoft Edge or Chrome.'); return; }
-  try { const h = await idb.get('dir'); if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted') { await useFolder(h); return; }
-    if (h) { $('setup').style.display = 'block'; $('btnSetup').textContent = 'Reconnect the GoalTracker folder (' + h.name + ')'; $('btnSetup').onclick = async () => { try { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') await useFolder(h); else await pickFolder(); } catch (e) { await pickFolder(); } }; return; }
-  } catch (e) { /* fall through to the first-time screen */ }
-  $('setup').style.display = 'block';
+  if (!window.FP_DEVICE || !window.FpData) { $('setup').style.display = 'block'; return; }   // no sign-in on this PC yet: the card says to run Setup
+  L = FpData.create({ config: window.FP_DEVICE, version: 'needs-form' });
+  $('folderName').textContent = 'Signed in as ' + (window.FP_DEVICE.term || window.FP_DEVICE.email); $('setup').style.display = 'none'; $('editor').style.display = 'block';
+  try { await loadAll(); } catch (e) { status('err', 'Could not load the plant data: ' + e.message); }
 })();
 // a terminal set up through the Needs Suite (needs-suite.html) gets small tabs in the top corner: one per use it was set up for, and a reset
 (function () {

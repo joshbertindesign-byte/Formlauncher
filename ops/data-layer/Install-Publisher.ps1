@@ -15,7 +15,8 @@ if (-not (Test-Path $cfg)) {   # this PC's sign-in for the HOST account: ask for
   if (-not (Test-Path $cfg)) { throw 'No sign-in file was saved, so the publisher was not installed.' }
 }& icacls $cfg /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
 if (-not $Scanner) { $cand = Join-Path (Split-Path -Parent $From) 'terminal-data\Scanner'; if (Test-Path $cand) { $Scanner = $cand } }
-$arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 10' + $(if ($Scanner) { ' -Scanner "' + $Scanner + '"' } else { '' })
+$plantFile = Join-Path $To 'feed\plant.json'
+$arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 10' + $(if (Test-Path $plantFile) { ' -Plant "' + $plantFile + '"' } else { '' }) + $(if ($Scanner) { ' -Scanner "' + $Scanner + '"' } else { '' })
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User "$($env:USERDOMAIN)\$($env:USERNAME)"
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)

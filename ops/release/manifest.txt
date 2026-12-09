@@ -27,3 +27,4 @@ ops/goal-tracker/plant.example.json|feed/plant.example.json
 ops/data-layer/Publish-Docs.ps1|tools/Publish-Docs.ps1
 ops/data-layer/Install-Publisher.ps1|tools/Install-Publisher.ps1
 ops/release/Setup.ps1|Setup.ps1
+ops/goal-tracker/enter-needs.html|pages/enter-needs.html

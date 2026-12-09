@@ -18,7 +18,7 @@ $script:Root = $Root
 $Kinds = [ordered]@{
   line    = @{ name = 'Line terminal  (shift sheet)';                          role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
   screen  = @{ name = 'Display screen  (Goal Tracker / Weekly Schedule)';      role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify') }
+  planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'shortcut') }
   hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
   host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher') }
   hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'erp', 'feed', 'publisher', 'scannersync', 'shortcut') }
@@ -37,6 +37,7 @@ function SignIn($email, $pw) {
 }
 function Get-Api($path, $tok) { Invoke-RestMethod -Uri ($Url + $path) -Headers @{ apikey = $Key; Authorization = "Bearer $tok" } -TimeoutSec 30 }
 function TaskExists($n) { [bool](Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) }
+function ErpFile { Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml' }
 function PlantFile { Join-Path $script:Root 'feed\plant.json' }
 function ReadPlant { $f = PlantFile; if (Test-Path $f) { try { return (Get-Content $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
 function RunScript($file, $argList) {   # run one of the packaged scripts in its own window-less process and show what it said
@@ -101,7 +102,7 @@ $Steps['shortcut'] = @{
   fields = { $o = @(); if ($script:KindKey -eq 'screen') { $o += @{ name = 'screenpage'; label = 'Which screen (goals or schedule)'; value = 'goals' } }; $o }
   check = { $n = $script:LinkName; if (-not $n) { return $null }; Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) ($n + '.lnk')) }
   run = { param($v)
-    $map = @{ line = @('Shift sheet', 'pages\shift-sheet.html'); hub = @('Production report', 'pages\production-report.html'); hosthub = @('Production report', 'pages\production-report.html') }
+    $map = @{ planner = @('Needs form', 'pages\enter-needs.html'); line = @('Shift sheet', 'pages\shift-sheet.html'); hub = @('Production report', 'pages\production-report.html'); hosthub = @('Production report', 'pages\production-report.html') }
     if ($script:KindKey -eq 'screen') { $pg = $v.screenpage.Trim().ToLower(); if ($pg -notin 'goals', 'schedule') { throw 'Type goals or schedule.' }; $map['screen'] = @(('Screen - ' + $pg), ('pages\screen.html?page=' + $pg)) }
     $m = $map[$script:KindKey]; if (-not $m) { return 'This kind of PC needs no desktop icon.' }
     $t = Join-Path $script:Root ($m[1] -replace '\?.*$', ''); if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
@@ -126,10 +127,27 @@ $Steps['plant'] = @{
 }
 $Steps['erp'] = @{
   title = 'Save the ERP login (read-only)'
-  help = 'The feed reads the ERP with a saved read-only login, kept encrypted for this Windows user only. This part is not in the download yet: it is done once with the ERP Explorer tool. Press Re-check afterwards.'
-  fields = { @() }
-  check = { Test-Path (Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml') }
-  run = { param($v) throw 'Not automated yet: run ERP-Explorer.ps1 and choose option 1 (save connection), as the same Windows user, then press Re-check.' }
+  help = "The feed reads the ERP with a read-only login. It is tested first, then saved encrypted for this Windows user on this PC only (it cannot be read on another PC or by another user). Leave 'Login name' empty to sign in as this Windows account. Trust the certificate only if the test fails with a certificate error."
+  fields = { @(@{ name = 'server'; label = 'SQL Server name'; value = '' }, @{ name = 'database'; label = 'Database name'; value = '' }, @{ name = 'login'; label = 'Login name (empty = Windows account)'; value = '' }, @{ name = 'password'; label = 'Password'; secret = $true; value = '' }, @{ name = 'trust'; label = 'Trust the certificate? (y or n)'; value = 'n' }) }
+  confirmIf = { Test-Path (ErpFile) }
+  confirmText = 'An ERP login is already saved on this PC. Replace it?'
+  check = { Test-Path (ErpFile) }
+  run = { param($v)
+    $server = $v.server.Trim(); if (-not $server) { throw 'Type the SQL Server name.' }
+    $win = -not $v.login.Trim(); if (-not $win -and -not $v.password) { throw 'Type the password, or empty the login name to use this Windows account.' }
+    $c = [ordered]@{ Server = $server; Database = $v.database.Trim(); Windows = $win; User = $v.login.Trim(); Password = $null; TrustCert = ($v.trust.Trim() -match '^(y|yes)$') }
+    if (-not $win) { $c.Password = ConvertTo-SecureString $v.password -AsPlainText -Force }
+    if ($v.skiptest -ne '1') {   # prove it works before saving: one tiny read, nothing is written to the ERP
+      $b = New-Object System.Data.SqlClient.SqlConnectionStringBuilder; $b['Data Source'] = $server; $b['Connect Timeout'] = 10; $b['Application Name'] = 'FP-Setup'
+      if ($c.Database) { $b['Initial Catalog'] = $c.Database }; if ($c.TrustCert) { $b['TrustServerCertificate'] = $true }
+      if ($win) { $b['Integrated Security'] = $true } else { $b['User ID'] = $c.User; $b['Password'] = $v.password }
+      $cn = New-Object System.Data.SqlClient.SqlConnection($b.ConnectionString)
+      try { $cn.Open(); $cm = $cn.CreateCommand(); $cm.CommandText = 'SELECT 1'; [void]$cm.ExecuteScalar() }
+      catch { throw ('The ERP did not accept that connection: ' + (($_.Exception.Message -split "`n")[0])) }
+      finally { $cn.Dispose() }
+    }
+    $f = ErpFile; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [PSCustomObject]$c | Export-Clixml -LiteralPath $f
+    'Tested and saved for this Windows user: ' + $f }
 }
 $Steps['feed'] = @{
   title = 'Start the ERP feed (runs by itself at sign-in)'
@@ -208,6 +226,7 @@ $tree.Add_AfterSelect({ if ($tree.SelectedNode) { Show-Step $tree.SelectedNode.T
 $btnAll.Add_Click({ Refresh; if ($script:cur) { Show-Step $script:cur } })
 $btn.Add_Click({
   $id = $script:cur; if (-not $id) { return }; $st = $Steps[$id]
+  if ($st.confirmIf -and (& $st.confirmIf) -and ([Windows.Forms.MessageBox]::Show($st.confirmText, $st.title, 'YesNo', 'Question') -ne 'Yes')) { return }
   if ($st.confirm -and ([Windows.Forms.MessageBox]::Show($st.help + "`r`n`r`nGo ahead?", $st.title, 'YesNo', 'Question') -ne 'Yes')) { return }
   $v = @{}; foreach ($k in $script:inputs.Keys) { $v[$k] = $script:inputs[$k].Text }
   $form.Cursor = 'WaitCursor'; $btn.Enabled = $false; $msg.ForeColor = [Drawing.Color]::Black; $msg.Text = 'Working...'; [Windows.Forms.Application]::DoEvents()

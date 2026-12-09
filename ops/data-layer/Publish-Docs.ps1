@@ -4,15 +4,15 @@
 #   powershell -ExecutionPolicy Bypass -File Publish-Docs.ps1 -From <GoalTracker folder>            one pass
 #   ... -Loop -Seconds 30                                                                            keep checking
 #   ... -DryRun                                                                                      show what would be sent, sign in to nothing
-param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 10, [switch]$DryRun, [string]$DataForms = '', [string]$Scanner = '')
+param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 10, [switch]$DryRun, [string]$DataForms = '', [string]$Scanner = '', [string]$Plant = '')
 $ErrorActionPreference = 'Stop'
 if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'config\device-config.js' }
 $cfgDir = Split-Path -Parent $Config; if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Force $cfgDir | Out-Null }
-$scannerFile = Join-Path $cfgDir 'publish-scanner.json'; $screenFile = Join-Path $cfgDir 'publish-screens.json'; $claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
+$inboundFile = Join-Path $cfgDir 'publish-inbound.json'; $scannerFile = Join-Path $cfgDir 'publish-scanner.json'; $screenFile = Join-Path $cfgDir 'publish-screens.json'; $claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
 # key in Supabase  =  file (relative to the GoalTracker folder). The rack feed and ledger are NOT documents: they go up as rows (see Racks below).
 $docs = [ordered]@{
   'schedule' = 'schedule.json'; 'goals' = 'goals.json'
-  'profile-weights' = 'profile-weights.json'; 'profile-customers' = 'profile-customers.json'; 'profile-settings' = 'profile-settings.json'
+  'profile-list' = 'profile-list.json'; 'profile-weights' = 'profile-weights.json'; 'profile-customers' = 'profile-customers.json'; 'profile-settings' = 'profile-settings.json'
   'ws-catalogue' = 'ws-catalogue.json'; 'operators' = 'shift-data\operators.json'; 'config' = 'shift-data\config.json'
 }
 function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; Write-Host $l; if (-not $DryRun) { try { if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item $logFile ($logFile + '.old') -Force }; Add-Content -LiteralPath $logFile -Value $l } catch { } } }
@@ -183,6 +183,36 @@ function ScannerPass {
   }
   return 'scanner: sent ' + $rows.Count + ' files (' + [math]::Round($bytes / 1KB) + ' KB)'
 }
+# ---- Planner saves: a planner PC saves the schedule (or goals / profile settings) to the cloud; the feed reads these files from THIS PC's disk,
+# so the host applies what someone else saved: old file kept in <name>-history, new file written whole, then the normal publishing carries on ----
+$inboundKeys = [ordered]@{ 'schedule' = 'schedule.json'; 'goals' = 'goals.json'; 'profile-settings' = 'profile-settings.json' }
+$script:inLast = [DateTime]::MinValue
+function InboundPass {
+  if (((Get-Date) - $script:inLast).TotalSeconds -lt 25) { return 'inbound: nothing changed (checked a moment ago)' }; $script:inLast = Get-Date
+  if ($DryRun) { return 'inbound: dry run, not checked' }
+  $st = @{ cursor = '' }; if (Test-Path $inboundFile) { try { $o = Get-Content $inboundFile -Raw | ConvertFrom-Json; $st['cursor'] = [string]$o.cursor } catch { } }
+  if ($sess.exp -lt (Get-Date)) { SignIn }
+  $q = '/rest/v1/documents?key=in.(' + ($inboundKeys.Keys -join ',') + ')&order=updated_at.asc&select=key,value,updated_at,updated_by' + $(if ($st.cursor) { '&updated_at=gt.' + [Uri]::EscapeDataString($st.cursor) } else { '' })
+  $r = Api 'GET' $q $null $null
+  if ($r.code -ne 200) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; throw "could not read planner saves (status $($r.code))" }
+  $rows = @($js.DeserializeObject($r.body)); if (-not $rows.Count) { return 'inbound: nothing changed' }
+  $msgs = @()
+  foreach ($row in $rows) {
+    $key = [string]$row['key']; $by = [string]$row['updated_by']; $st['cursor'] = [string]$row['updated_at']
+    if ($by -eq [string]$cfg.email) { continue }                       # this host wrote it itself
+    $doc = $row['value']; $file = Join-Path $From $inboundKeys[$key]
+    $okShape = ($doc -is [System.Collections.IDictionary]) -and ($key -ne 'schedule' -or ($doc.ContainsKey('needs') -and ($doc['needs'] -is [System.Collections.IEnumerable]) -and -not ($doc['needs'] -is [string])))
+    $text = $js.Serialize($doc)
+    if (-not $okShape -or $text.Length -gt 2MB) { $msgs += "refused $key from $by (not a valid $key document)"; continue }
+    if (Test-Path -LiteralPath $file) { $hd = Join-Path $From ($key + '-history'); New-Item -ItemType Directory -Force $hd | Out-Null; Copy-Item -LiteralPath $file (Join-Path $hd ($key + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')) -Force }
+    $tmp = $file + '.tmp'; [IO.File]::WriteAllText($tmp, $text + "`n", (New-Object Text.UTF8Encoding($false))); Move-Item -LiteralPath $tmp -Destination $file -Force
+    $ps = @{}; if (Test-Path $stateFile) { try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $ps[$_.Name] = $_.Value } } catch { } }
+    $ps[$key] = Sha ([IO.File]::ReadAllText($file).Trim()); ($ps | ConvertTo-Json -Compress) | Set-Content -LiteralPath $stateFile -Encoding UTF8   # so the normal publishing does not send it back
+    $msgs += "applied $key saved by $by"
+  }
+  (@{ cursor = $st['cursor'] } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $inboundFile -Encoding UTF8
+  if ($msgs.Count) { return 'inbound: ' + ($msgs -join '; ') } else { return 'inbound: nothing changed' }
+}
 function Pass {
   $state = @{}; if (Test-Path $stateFile) { try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $state[$_.Name] = $_.Value } } catch { } }
   $send = @(); $parts = @()
@@ -193,6 +223,12 @@ function Pass {
     $h = Sha $forHash; if ($state[$k] -eq $h) { continue }
     $send += [pscustomobject]@{ key = $k; hash = $h; kb = [math]::Round($raw.Length / 1KB, 1) }
     $parts += '{"key":' + (ConvertTo-Json $k -Compress) + ',"value":' + $raw + ',"updated_by":' + (ConvertTo-Json ([string]$cfg.email) -Compress) + '}'
+  }
+  # plant-wide settings (not folder paths) from this host's plant.json, for new hosts to fill themselves in from; only host and admin accounts can read this document
+  if ($Plant -and (Test-Path -LiteralPath $Plant)) {
+    try { $pj = $js.DeserializeObject([IO.File]::ReadAllText($Plant)); $pc = [ordered]@{}; foreach ($k in 'location', 'finishedGoods') { if ($pj.ContainsKey($k) -and $pj[$k]) { $pc[$k] = [string]$pj[$k] } }
+      if ($pc.Count) { $raw = $js.Serialize($pc); $h = Sha $raw; if ($state['plant-config'] -ne $h) { $send += [pscustomobject]@{ key = 'plant-config'; hash = $h; kb = [math]::Round($raw.Length / 1KB, 1) }; $parts += '{"key":"plant-config","value":' + $raw + ',"updated_by":' + (ConvertTo-Json ([string]$cfg.email) -Compress) + '}' } }
+    } catch { Log 'skip plant-config (plant.json not readable right now)' }
   }
   if (-not $send.Count) { return 'nothing changed' }
   if ($DryRun) { return 'would send: ' + (($send | ForEach-Object { "$($_.key) ($($_.kb) KB)" }) -join ', ') }
@@ -219,6 +255,7 @@ $script:docsLast = [DateTime]::MinValue
 do {
   if (((Get-Date) - $script:docsLast).TotalSeconds -ge 25) {
     $script:docsLast = Get-Date
+    try { $m = Quiet (InboundPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
     try { $m = Quiet (Pass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
     try { $m = Quiet (RackPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   }
