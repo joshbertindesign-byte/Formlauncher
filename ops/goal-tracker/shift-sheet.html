@@ -36,7 +36,8 @@
   .scanbar{background:#e6eef7;border:2px dashed #1f4e79;color:#1d3f66;border-radius:10px;padding:8px 14px;font-size:17px;font-weight:600;display:flex;gap:10px;align-items:center} .scanbar .ico{letter-spacing:-1px;font-size:20px}
   .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;overflow:auto;min-height:0} .lc{background:#fff;border:2px solid #d5dce5;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px} .lc h3{margin:0;font-size:20px} .lc.run{border-color:#1f7a3d} .lc.idle{background:#f0f2f5} .miss{color:#b3261e;font-weight:600}
   @media (max-width:900px){.cols{grid-template-columns:1fr} .dies{grid-auto-flow:row}}
-</style></head>
+</style><script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
+</head>
 <body>
 <header><h1>Shift sheet</h1><span class="small" id="term"></span>
   <button id="btnLines" style="display:none">&lsaquo; All lines</button><b id="lineName"></b>
@@ -144,8 +145,10 @@ function madeSummary(racks, run, endMs) {
 }
 // ==END PURE==
 
+// CLOUD mode: when this device has a sign-in file (config\device-config.js) and fp-data.js, the data comes from the cloud service through a local queue instead of the shared folder. Without them, nothing changes.
+const CLOUD = !!(window.FP_DEVICE && window.FpData), L = CLOUD ? FpData.create({ config: window.FP_DEVICE, streams: ['shift'], racks: true, version: 'shift-sheet' }) : null;
 const state = { dir: null, tab: 'floor', screen: 'cover', from: null, lines: [], raw: null, line: '', needs: [], feed: null, ops: { operators: {} }, cfg: { shifts: DEFAULT_SHIFTS, weightLimits: {} }, entries: [], draft: {}, carry: {}, fresh: 0 };
-const TERM = (() => { let t = null; try { t = localStorage.getItem('fpt-term'); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); localStorage.setItem('fpt-term', t); } } catch (_) { } return t || 'TRK-????'; })();
+const TERM = CLOUD ? String(window.FP_DEVICE.term) : (() => { let t = null; try { t = localStorage.getItem('fpt-term'); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); localStorage.setItem('fpt-term', t); } } catch (_) { } return t || 'TRK-????'; })();
 $('term').textContent = 'This terminal: ' + TERM;
 const idb = { open: () => new Promise((ok, no) => { const q = indexedDB.open('fp-enter-needs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
   get: async k => { const d = await idb.open(); return new Promise(ok => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); },
@@ -155,21 +158,34 @@ async function readText(dir, name) { try { const fh = await dir.getFileHandle(na
 async function readJson(dir, name) { const t = await readText(dir, name); try { return t == null ? null : JSON.parse(t); } catch (e) { return null; } }
 async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
 async function sdir(create) { return state.dir.getDirectoryHandle('shift-data', { create: !!create }); }
-async function appendEntry(obj) {   // one line per entry, in this terminal's own file for the month, so terminals never overwrite each other
+async function appendEntry(obj) {
+  if (CLOUD) { obj.term = TERM; obj.at = obj.at || isoLocal(new Date()); const o = await L.addEntry(obj, 'shift'); state.entries.push(o); stampNow(); setTimeout(stampNow, 2500); return o; }   // saved on this PC first, sent in the background
+  // file mode: one line per entry, in this terminal's own file for the month, so terminals never overwrite each other
   obj.term = TERM; obj.at = obj.at || isoLocal(new Date()); const d = await sdir(true), name = TERM + '-' + obj.at.slice(0, 7) + '.jsonl';
   const fh = await d.getFileHandle(name, { create: true }), size = (await fh.getFile()).size, w = await fh.createWritable({ keepExistingData: true }); await w.seek(size); await w.write(JSON.stringify(obj) + '\n'); await w.close();
   state.entries.push(obj); return obj;
 }
 async function loadEntries() {
+  if (CLOUD) { state.entries = await L.entries('shift'); return; }
   const out = []; try { const d = await sdir(false); for await (const [n, h] of d.entries()) { if (h.kind !== 'file' || !/\.jsonl$/.test(n)) continue; const t = await (await h.getFile()).text(); t.split('\n').forEach(l => { if (!l.trim()) return; try { out.push(JSON.parse(l)); } catch (_) { } }); } } catch (e) { }
   state.entries = out;
 }
 // line limiter: with activeLines set in config, only those lines are shown and can be started (the rest are ignored here)
 function applyLines() { const al = state.cfg && state.cfg.activeLines; state.lines = Array.isArray(al) ? (state.allLines || []).filter(l => al.includes(l)) : (state.allLines || []).slice(); }
-async function loadPeople() {   // badge IDs and settings are read again from the share, so a person added on the host works on a terminal without reopening the page
+async function loadPeople() {
+  if (CLOUD) { try { const o2 = await L.getDoc('operators', { maxAgeMs: 20000 }), c2 = await L.getDoc('config', { maxAgeMs: 20000 }), r2 = await L.getDoc('profile-weights', { maxAgeMs: 20000 }), c3 = await L.getDoc('profile-customers', { maxAgeMs: 20000 }); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {}, nominals: {} }, c2); if (r2 && r2.plants) state.raw = r2; if (c3 && c3.items) state.cust = c3; applyLines(); } catch (e) { } return; }
+  // file mode: badge IDs and settings are read again from the share, so a person added on the host works on a terminal without reopening the page
   try { const sd = await sdir(false); const o2 = await readJson(sd, 'operators.json'), c2 = await readJson(sd, 'config.json'); if (o2 && o2.operators) state.ops = o2; if (c2 && c2.shifts && state.tab !== 'set') state.cfg = Object.assign({ weightLimits: {}, nominals: {} }, c2); const r2 = await readJson(state.dir, 'profile-weights.json'); if (r2 && r2.plants) state.raw = r2; const c3 = await readJson(state.dir, 'profile-customers.json'); if (c3 && c3.items) state.cust = c3; applyLines(); } catch (e) { }
 }
 async function loadAll() {
+  if (CLOUD) {
+    const sc = await L.getDoc('schedule', { maxAgeMs: 20000 }); state.needs = (sc && sc.needs) || []; state.feed = await L.getFeed(); state.ledger = null;
+    const o2 = await L.getDoc('operators'), c2 = await L.getDoc('config'); state.ops = o2 && o2.operators ? o2 : { operators: {} }; state.cfg = c2 && c2.shifts ? Object.assign({ weightLimits: {}, nominals: {} }, c2) : { shifts: DEFAULT_SHIFTS, weightLimits: {}, nominals: {} };
+    state.raw = await L.getDoc('profile-weights'); state.cust = await L.getDoc('profile-customers'); await loadEntries();
+    state.allLines = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); applyLines();
+    if (!state.lines.includes(state.line)) state.line = state.lines.includes(localStorage.getItem('fps-line')) ? localStorage.getItem('fps-line') : (state.lines[0] || '');
+    stampNow(); return;
+  }
   const dir = state.dir; const sc = await readJson(dir, 'schedule.json'); state.needs = (sc && sc.needs) || [];
   state.feed = await readJson(dir, 'erp-feed.json'); state.ledger = await readJson(dir, 'rack-ledger.json');
   const sd = await sdir(false).catch(() => null); const o2 = sd ? await readJson(sd, 'operators.json') : null, c2 = sd ? await readJson(sd, 'config.json') : null;
@@ -287,7 +303,8 @@ async function rackDir(askUser) {   // the folder holding data\rack-notes: the G
   try { await (await h.getDirectoryHandle('data')).getDirectoryHandle('rack-notes'); } catch (_) { if (askUser) throw new Error('That folder has no data\\rack-notes. Choose the DataForms folder.'); return null; }
   RN.h = h; return h;
 }
-async function loadRackNotes() {   // latest typed Operator / Line / Notes per rack, last 8 days
+async function loadRackNotes() {
+  if (CLOUD) { RN.at = Date.now(); RN.notes = {}; return false; }   // latest typed Operator / Line / Notes per rack, last 8 days
   RN.at = Date.now(); const h = await rackDir(false); if (!h) { RN.notes = {}; return false; }
   const out = {}; try { const base = await (await h.getDirectoryHandle('data')).getDirectoryHandle('rack-notes'), cut = new Date(Date.now() - 8 * 86400000).toISOString().slice(0, 10);
     for await (const [dn, dh] of base.entries()) { if (dh.kind !== 'directory' || dn < cut) continue; for await (const [fn, fh] of dh.entries()) { if (fh.kind !== 'file' || !/\.jsonl$/.test(fn)) continue; (await (await fh.getFile()).text()).split('\n').forEach(l => { if (!l.trim()) return; try { const e = JSON.parse(l); if (e.entry !== 'rack-notes.note' || !e.item) return; const p = out[e.item.id]; if (!p || e.writtenAt >= p.at) out[e.item.id] = { at: e.writtenAt, operator: (e.values || {}).operator || '', line: (e.values || {}).line || '', notes: (e.values || {}).notes || '' }; } catch (_) { } }); } } } catch (_) { }
@@ -295,7 +312,7 @@ async function loadRackNotes() {   // latest typed Operator / Line / Notes per r
 }
 function unclaimedRacks(sh, run) {
   const handled = new Set(state.entries.filter(e => e.t === 'rack-claim' || (e.t === 'rack-dismiss' && e.line === sh.line)).map(e => e.serial)), keys = run.dies.map(d => d.key);
-  return ((state.feed && state.feed.racks) || []).filter(r => r.counted && !r.doomed && !handled.has(r.serial) && !(RN.notes[r.serial] && RN.notes[r.serial].line) && ms(r.at) >= ms(run.at) && keys.includes(keyOf({ number: r.number, length: r.length, colour: r.colour })))
+  return ((state.feed && state.feed.racks) || []).filter(r => r.counted && !r.doomed && !handled.has(r.serial) && !(RN.notes[r.serial] && RN.notes[r.serial].line) && !(CLOUD && r.line) && ms(r.at) >= ms(run.at) && keys.includes(keyOf({ number: r.number, length: r.length, colour: r.colour })))
     .sort((a, b) => ms(b.at) - ms(a.at));
 }
 function claimCard(sh, run) {
@@ -316,9 +333,9 @@ async function writeRackNote(h, serial, values) {   // same entry the Goal Track
 async function doClaim(which, claim) {
   await ensureWrite(); const sh = openShift(state.entries, state.line), run = sh && currentRun(state.entries, sh.shiftId); if (!sh) return;
   const list = unclaimedRacks(sh, run).filter(r => which === '*' || r.serial === which); if (!list.length) { draw(); return; }
-  let h = null; if (claim) h = await rackDir(true);
+  let h = null; if (claim && !CLOUD) h = await rackDir(true);
   for (const r of list) {
-    if (claim) { const prior = RN.notes[r.serial] || {}; await writeRackNote(h, r.serial, { operator: sh.operatorName, line: state.line, notes: prior.notes || '' }); }
+    if (claim && !CLOUD) { const prior = RN.notes[r.serial] || {}; await writeRackNote(h, r.serial, { operator: sh.operatorName, line: state.line, notes: prior.notes || '' }); }
     await appendEntry({ t: claim ? 'rack-claim' : 'rack-dismiss', serial: r.serial, line: state.line, shiftId: sh.shiftId, runId: run.runId, operatorId: sh.operatorId, operatorName: sh.operatorName });
   }
   say('ok', claim ? list.length + ' rack' + (list.length > 1 ? 's' : '') + ' recorded on ' + state.line + ' for ' + sh.operatorName + '.' : 'Left alone.'); draw();
@@ -381,7 +398,9 @@ function settingsView() {
     '<div class="panel"><h2>Weight limits per piece (by hand)</h2><div class="small">Limits set here replace the plus or minus 10% for that part.</div><div class="row" style="margin-top:4px"><select id="wpart">' + parts.map(p => '<option>' + esc(p) + '</option>').join('') + '</select><input id="wmin" type="number" step="0.001" placeholder="min" style="width:100px"><input id="wmax" type="number" step="0.001" placeholder="max" style="width:100px"><button id="btnWl">Set</button></div>' +
     '<div class="small" style="margin-top:4px">' + (Object.keys(c.weightLimits).map(k => esc(k) + ': ' + esc(c.weightLimits[k].min) + ' to ' + esc(c.weightLimits[k].max)).join(' · ') || 'None set yet') + '</div></div><div class="panel"><h2>Reset test data</h2><div class="small">Moves every shift, hourly check, count and partial rack into a dated archive folder inside shift-data (nothing is deleted; delete the archive folder by hand later). People, PINs and settings stay. All terminals start from an empty sheet within about 15 seconds.</div><div class="row" style="margin-top:6px"><label>Supervisor ID <input id="rid" style="width:120px" autocomplete="off"></label><label>PIN <input id="rpin" type="password" style="width:100px" autocomplete="off"></label><button class="warn" id="btnReset">Reset shift and run data</button></div></div><div class="row"><button class="primary" id="btnSaveSet">Save settings</button></div>';
 }
-async function saveJson(name, obj) { const d = await sdir(true); const old = await readText(d, name); if (old) await writeText(d, name + '.bak', old); await writeText(d, name, JSON.stringify(obj, null, 1) + '\n'); }
+async function saveJson(name, obj) {
+  if (CLOUD) { await L.putDoc(name.replace(/\.json$/, ''), obj); return; }   // only the host and the hub may change these; a terminal is refused and the message says so
+  const d = await sdir(true); const old = await readText(d, name); if (old) await writeText(d, name + '.bak', old); await writeText(d, name, JSON.stringify(obj, null, 1) + '\n'); }
 
 // ---------------- wiring ----------------
 function draw() { if (state.tab !== 'floor') padShow(false); const inLine = state.tab === 'floor' && state.screen === 'line'; $('btnLines').style.display = inLine ? '' : 'none'; $('lineName').textContent = inLine ? state.line : ''; document.querySelectorAll('header button[id^=t]').forEach(b => b.classList.toggle('on', b.id === 'tFloor' && state.tab === 'floor' || b.id === 'tReport' && state.tab === 'report' || b.id === 'tPeople' && state.tab === 'people' || b.id === 'tSet' && state.tab === 'set'));
@@ -408,6 +427,7 @@ document.addEventListener('click', async ev => {
     if (b.id === 'btnChGo') return doChange();
     if (b.id === 'btnReset') {
       const o = opOf($('rid').value); if (!(o && o.role === 'supervisor' && (!o.pin || await pinOk(o, $('rpin').value)))) { say('err', 'A supervisor ID and PIN are needed to reset.'); return; }
+      if (CLOUD) { say('err', 'Reset is not available in the cloud version yet.'); return; }
       await ensureWrite(); if (!confirm('Move ALL shift and run data into an archive folder and start from empty? This affects every terminal.')) return;
       const sd = await sdir(true), arch = 'archive-' + isoLocal(new Date()).replace(/[:T]/g, '-'), ad = await sd.getDirectoryHandle(arch, { create: true }), names = [];
       for await (const [n, h] of sd.entries()) if (h.kind === 'file' && /\.jsonl$/.test(n)) names.push(n);
@@ -488,7 +508,7 @@ function handleScan(id) {
     buf += e.key; last = now;
   }, true);
 })();
-async function ensureWrite() { if (!state.dir) throw new Error('Choose the GoalTracker folder first.'); if (state.dir.queryPermission && (await state.dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await state.dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Saving was not allowed. Press the button again and allow editing.'); } }
+async function ensureWrite() { if (CLOUD) return; if (!state.dir) throw new Error('Choose the GoalTracker folder first.'); if (state.dir.queryPermission && (await state.dir.queryPermission({ mode: 'readwrite' })) !== 'granted') { if ((await state.dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Saving was not allowed. Press the button again and allow editing.'); } }
 async function doStart() {
   await ensureWrite(); await loadEntries(); if (!state.lines.includes(state.line)) { say('err', 'This line is not switched on for the shift sheet.'); return; } const D = state.draft, runs = runsOf(state.needs, state.line), run = runs.find(r => r.pri === D.pri) || runs[0], who = opOf(D.badge || '');
   if (openShift(state.entries, state.line)) { say('err', 'A shift is already open on this line. End it first.'); draw(); return; }
@@ -523,10 +543,16 @@ async function doChange() {
   state.draft = {}; state.view = null; if (state.from === 'cover') state.screen = 'cover'; say('ok', 'Changed over. Partial racks were recorded.'); draw();
 }
 async function pickDir() { try { state.dir = await window.showDirectoryPicker({ id: 'fp-goaltracker', mode: 'readwrite' }); await idb.set('dir', state.dir); await boot(); } catch (e) { if (e.name !== 'AbortError') say('err', 'Could not open the folder: ' + e.message); } }
-async function boot() { await loadAll(); draw(); }
-setInterval(async () => { if (!state.dir || state.tab !== 'floor' || state.view) return; const a = document.activeElement; if (a && /INPUT|SELECT/.test(a.tagName)) return; try { state.feed = await readJson(state.dir, 'erp-feed.json'); await loadEntries(); draw(); $('stamp').textContent = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : ''; } catch (_) { } }, 15000);
+async function stampNow() {   // header text: when the racks are from, and anything waiting to be sent (cloud mode)
+  let s = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : '';
+  if (CLOUD) { try { const st = await L.status(); if (st.pending) s += (s ? ' · ' : '') + st.pending + ' waiting to send'; if (!st.online) s += (s ? ' · ' : '') + 'offline: saving on this PC'; if (st.failed) s += (s ? ' · ' : '') + st.failed + ' not accepted'; } catch (_) { } }
+  $('stamp').textContent = s;
+}
+async function boot() { if (CLOUD) { L.start(); await Promise.race([Promise.allSettled([L.pull('shift'), L.pullRacks(), L.getDoc('schedule')]), new Promise(ok => setTimeout(ok, 6000))]); } await loadAll(); draw(); }
+setInterval(async () => { if (!state.dir || state.tab !== 'floor' || state.view) return; const a = document.activeElement; if (a && /INPUT|SELECT/.test(a.tagName)) return; try { state.feed = CLOUD ? await L.getFeed() : await readJson(state.dir, 'erp-feed.json'); await loadEntries(); draw(); stampNow(); } catch (_) { } }, 15000);
 setInterval(() => { if (state.dir && state.tab !== 'people' && state.tab !== 'set') loadPeople(); }, 20000);
 (async () => {
+  if (CLOUD) { state.dir = { cloud: true }; const bf = $('btnFolder'); if (bf) bf.style.display = 'none'; await boot(); return; }
   if (!window.showDirectoryPicker) { say('err', 'This browser cannot save to a folder. Open this page in Microsoft Edge or Chrome.'); return; }
   try { const h = await idb.get('dir'); if (h) { state.dir = h; if ((await h.queryPermission({ mode: 'readwrite' })) === 'granted') { await boot(); return; } $('main').innerHTML = '<div class="panel"><b>Reconnect the GoalTracker folder</b><div class="row" style="margin-top:8px"><button class="primary" id="btnRe">Reconnect</button></div></div>'; $('btnRe').onclick = async () => { try { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') await boot(); else pickDir(); } catch (e) { pickDir(); } }; return; } } catch (e) { }
   $('main').innerHTML = '<div class="panel"><b>Choose the GoalTracker folder</b> (the same one the needs form uses).<div class="row" style="margin-top:8px"><button class="primary" id="btnSetup">Choose the GoalTracker folder</button></div></div>'; $('btnSetup').onclick = pickDir;

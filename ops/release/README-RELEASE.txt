@@ -20,6 +20,9 @@ Data layer test (needs the device's Supabase account):
      saves config\device-config.js, readable only by this Windows user)
   2. Open pages\data-layer-test.html in Edge and press 'Run all checks'.
 
+Shift sheet in cloud mode: with config\device-config.js (from Set-DeviceConfig.ps1) and pages\fp-data.js beside it, pages\shift-sheet.html reads the plant data from the cloud service,
+keeps every entry on this PC first and sends it in the background, and shows 'N waiting to send' while offline. Without those two files it works from the shared folder as before.
+
 Check the download: the file FILES.sha256 inside the zip lists a fingerprint for each file, and the release page
 shows the fingerprint of the whole zip.
 
