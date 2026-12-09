@@ -1,4 +1,4 @@
-﻿-- DRAFT 0001: core tables for the plant terminals. NOT APPLIED. Kept in ops/supabase-draft on purpose:
+-- DRAFT 0001: core tables for the plant terminals. NOT APPLIED. Kept in ops/supabase-draft on purpose:
 -- the project is linked to GitHub, so a file under supabase/migrations on a linked branch could run on the live database.
 -- Move it there only after review. No plant data in this file.
 --
@@ -49,7 +49,7 @@ create table if not exists public.operators (
 );
 
 -- Who may do what. Each device signs in as its own user; its kind is set by an admin in app_metadata.fp_role:
---   'terminal' (floor), 'host' (the PC that reads the ERP), 'admin' (the hub)
+--   'terminal' (floor), 'planner' (office: HR / plant manager, enters the needs and schedule), 'host' (the PC that reads the ERP), 'admin' (the hub)
 create or replace function public.fp_role() returns text language sql stable as
   $$ select coalesce(auth.jwt() -> 'app_metadata' ->> 'fp_role', '') $$;
 
@@ -58,20 +58,21 @@ alter table public.entries    enable row level security;
 alter table public.heartbeats enable row level security;
 alter table public.operators  enable row level security;
 
--- documents: every signed-in device reads; only the host and admins write
-create policy documents_read   on public.documents for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
-create policy documents_write  on public.documents for insert to authenticated with check (public.fp_role() in ('host', 'admin'));
-create policy documents_update on public.documents for update to authenticated using (public.fp_role() in ('host', 'admin')) with check (public.fp_role() in ('host', 'admin'));
+-- documents: every signed-in device reads; the host and admins write any document; a planner writes only the planning documents
+-- (needs / schedule, goals, profile settings). Add a key to the list below to widen it.
+create policy documents_read   on public.documents for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+create policy documents_write  on public.documents for insert to authenticated with check (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings')));
+create policy documents_update on public.documents for update to authenticated using (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings'))) with check (public.fp_role() in ('host', 'admin') or (public.fp_role() = 'planner' and key in ('schedule', 'goals', 'profile-settings')));
 
 -- entries: append only. Terminals add, everyone signed in reads, nobody edits or deletes except admins
-create policy entries_read   on public.entries for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
-create policy entries_insert on public.entries for insert to authenticated with check (public.fp_role() in ('terminal', 'host', 'admin'));
+create policy entries_read   on public.entries for select to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+create policy entries_insert on public.entries for insert to authenticated with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
 create policy entries_delete on public.entries for delete to authenticated using (public.fp_role() = 'admin');
 
 -- heartbeats: a device reports itself; the hub reads
 create policy heartbeats_read   on public.heartbeats for select to authenticated using (public.fp_role() in ('host', 'admin'));
-create policy heartbeats_write  on public.heartbeats for insert to authenticated with check (public.fp_role() in ('terminal', 'host', 'admin'));
-create policy heartbeats_update on public.heartbeats for update to authenticated using (public.fp_role() in ('terminal', 'host', 'admin')) with check (public.fp_role() in ('terminal', 'host', 'admin'));
+create policy heartbeats_write  on public.heartbeats for insert to authenticated with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
+create policy heartbeats_update on public.heartbeats for update to authenticated using (public.fp_role() in ('terminal', 'planner', 'host', 'admin')) with check (public.fp_role() in ('terminal', 'planner', 'host', 'admin'));
 
 -- operators: terminals read (badge scan and PIN check happen on the terminal); only admins change
 create policy operators_read  on public.operators for select to authenticated using (public.fp_role() in ('terminal', 'host', 'admin'));
