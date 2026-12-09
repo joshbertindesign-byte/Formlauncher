@@ -4,11 +4,11 @@
 #   powershell -ExecutionPolicy Bypass -File Publish-Docs.ps1 -From <GoalTracker folder>            one pass
 #   ... -Loop -Seconds 30                                                                            keep checking
 #   ... -DryRun                                                                                      show what would be sent, sign in to nothing
-param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 10, [switch]$DryRun, [string]$DataForms = '')
+param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 10, [switch]$DryRun, [string]$DataForms = '', [string]$Scanner = '')
 $ErrorActionPreference = 'Stop'
 if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'config\device-config.js' }
 $cfgDir = Split-Path -Parent $Config; if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Force $cfgDir | Out-Null }
-$screenFile = Join-Path $cfgDir 'publish-screens.json'; $claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
+$scannerFile = Join-Path $cfgDir 'publish-scanner.json'; $screenFile = Join-Path $cfgDir 'publish-screens.json'; $claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'
 # key in Supabase  =  file (relative to the GoalTracker folder). The rack feed and ledger are NOT documents: they go up as rows (see Racks below).
 $docs = [ordered]@{
   'schedule' = 'schedule.json'; 'goals' = 'goals.json'
@@ -152,6 +152,37 @@ function ScreenPass {
   $newSt['pulse'] = Sha $pj; ($newSt | ConvertTo-Json -Compress) | Set-Content -LiteralPath $screenFile -Encoding UTF8
   if ($what.Count) { return 'screens: sent ' + ($what -join ', ') + ' + pulse' } else { return 'screens: nothing changed' }   # a pulse alone is routine and not logged
 }
+# ---- Scanner files for the hub: the pictures (.png) and CSVs ScanQC reads go to a private bucket; a row in scan_files says "this is new" ----
+# Only finished files (not touched for 20 s) are sent, each once (again only if its size changes). The raw .tls files and the Samples folder are never sent.
+$script:scanLast = [DateTime]::MinValue
+function ScanKey($name) { $safe = ($name -replace '[^A-Za-z0-9._-]', '_'); $safe + '__' + (Sha $name).Substring(0, 8) }
+function ScannerPass {
+  if (-not $Scanner) { return 'scanner: nothing changed (no scanner folder set)' }
+  if (-not (Test-Path -LiteralPath $Scanner)) { return 'scanner: folder not reachable right now' }
+  if (((Get-Date) - $script:scanLast).TotalSeconds -lt 55) { return 'scanner: nothing changed (checked a moment ago)' }; $script:scanLast = Get-Date
+  $st = @{}; if (Test-Path $scannerFile) { try { (Get-Content $scannerFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $st[$_.Name] = [long]$_.Value } } catch { } }
+  $cut = (Get-Date).AddSeconds(-20)
+  $new = @(Get-ChildItem -LiteralPath $Scanner -File -ErrorAction Stop | Where-Object { $_.Extension -in '.png', '.csv' -and $_.LastWriteTime -lt $cut -and $st[$_.Name] -ne $_.Length } | Sort-Object LastWriteTime | Select-Object -First 40)
+  if (-not $new.Count) { return 'scanner: nothing changed' }
+  if ($DryRun) { return 'scanner: would send ' + $new.Count + ' files (' + [math]::Round((($new | Measure-Object Length -Sum).Sum) / 1KB) + ' KB)' }
+  if ($sess.exp -lt (Get-Date)) { SignIn }
+  $rows = @(); $bytes = 0
+  foreach ($fi in $new) {
+    $key = ScanKey $fi.Name; $data = [IO.File]::ReadAllBytes($fi.FullName); if ($data.Length -ne $fi.Length) { continue }   # still being written
+    $ct = if ($fi.Extension -eq '.png') { 'image/png' } else { 'text/csv' }
+    $h = @{ apikey = $cfg.key; Authorization = "Bearer $($sess.token)"; 'x-upsert' = 'true' }
+    try { $r = Invoke-WebRequest -Uri ($cfg.url + '/storage/v1/object/scanner/' + [Uri]::EscapeDataString($key)) -Method POST -Headers $h -Body $data -ContentType $ct -UseBasicParsing -TimeoutSec 60 }
+    catch { $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch { }; if ($code -eq 401) { $sess.exp = [DateTime]::MinValue }; throw "upload of $($fi.Name) refused (status $code)" }
+    $script:sentBytes += $data.Length; $bytes += $data.Length
+    $rows += '{"name":' + (ConvertTo-Json $fi.Name -Compress) + ',"path":' + (ConvertTo-Json $key -Compress) + ',"size":' + $fi.Length + '}'; $st[$fi.Name] = $fi.Length
+  }
+  if ($rows.Count) {
+    $r = Api 'POST' '/rest/v1/scan_files' ('[' + ($rows -join ',') + ']') @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
+    if ($r.code -lt 200 -or $r.code -ge 300) { throw "server refused the scanner file list (status $($r.code)) $($r.body)" }
+    ($st | ConvertTo-Json -Compress) | Set-Content -LiteralPath $scannerFile -Encoding UTF8   # saved only after the list is accepted
+  }
+  return 'scanner: sent ' + $rows.Count + ' files (' + [math]::Round($bytes / 1KB) + ' KB)'
+}
 function Pass {
   $state = @{}; if (Test-Path $stateFile) { try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $state[$_.Name] = $_.Value } } catch { } }
   $send = @(); $parts = @()
@@ -192,6 +223,7 @@ do {
     try { $m = Quiet (RackPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   }
   try { $m = Quiet (ClaimPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  try { $m = Quiet (ScannerPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = Quiet (ScreenPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = HeartbeatPass; if ($m -and -not $Loop) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   if ($Loop) { Start-Sleep -Seconds $Seconds }

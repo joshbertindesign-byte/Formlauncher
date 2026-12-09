@@ -2,7 +2,7 @@
 # starts at sign-in, restarts itself within 5 minutes if it stops, shows no window (conhost --headless).
 #   powershell -ExecutionPolicy Bypass -File Install-Publisher.ps1 -From <GoalTracker folder>
 # Uses its own sign-in file in <To>\config (asks for the account the first time: host role, or admin when this PC is host and hub).
-param([Parameter(Mandatory)][string]$From, [string]$To = 'C:\FpHost', [string]$TaskName = 'FP Publisher')
+param([Parameter(Mandatory)][string]$From, [string]$To = 'C:\FpHost', [string]$TaskName = 'FP Publisher', [string]$Scanner = '')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $tools = Join-Path $To 'tools'; $cfgDir = Join-Path $To 'config'; New-Item -ItemType Directory -Force $tools, $cfgDir | Out-Null
@@ -14,7 +14,8 @@ if (-not (Test-Path $cfg)) {   # this PC's sign-in for the HOST account: ask for
   & (Join-Path $tools 'Set-DeviceConfig.ps1')
   if (-not (Test-Path $cfg)) { throw 'No sign-in file was saved, so the publisher was not installed.' }
 }& icacls $cfg /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
-$arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 10'
+if (-not $Scanner) { $cand = Join-Path (Split-Path -Parent $From) 'terminal-data\Scanner'; if (Test-Path $cand) { $Scanner = $cand } }
+$arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'Publish-Docs.ps1') + '" -From "' + $From + '" -Loop -Seconds 10' + $(if ($Scanner) { ' -Scanner "' + $Scanner + '"' } else { '' })
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User "$($env:USERDOMAIN)\$($env:USERNAME)"
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
