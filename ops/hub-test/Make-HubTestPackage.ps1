@@ -15,4 +15,5 @@ foreach ($f in 'erp-feed.json', 'schedule.json', 'rack-ledger.json', 'profile-we
 Get-ChildItem "$Share\shift-data" -Filter *.jsonl -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName "$Out\backup-data\shift-data\" }
 Copy-Item "$here\Hub-Test.ps1" "$Out\Hub-Test.ps1"
 Copy-Item "$here\Check-Child.ps1" "$Out\Check-Child.ps1"
+Copy-Item "$here\Launch-HubTest.cmd" "$Out\Launch-HubTest.cmd"
 "Package written to $Out"; Get-ChildItem $Out -Recurse -File | ForEach-Object { '  ' + $_.FullName.Substring($Out.Length + 1) }
