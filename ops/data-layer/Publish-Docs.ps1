@@ -15,7 +15,8 @@ $docs = [ordered]@{
   'profile-weights' = 'profile-weights.json'; 'profile-customers' = 'profile-customers.json'; 'profile-settings' = 'profile-settings.json'
   'ws-catalogue' = 'ws-catalogue.json'; 'operators' = 'shift-data\operators.json'; 'config' = 'shift-data\config.json'
 }
-function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; Write-Host $l; if (-not $DryRun) { try { Add-Content -LiteralPath $logFile -Value $l } catch { } } }
+function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; Write-Host $l; if (-not $DryRun) { try { if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item $logFile ($logFile + '.old') -Force }; Add-Content -LiteralPath $logFile -Value $l } catch { } } }
+function Quiet($s) { if ($Loop -and $s -match 'nothing changed') { return $null } return $s }
 Add-Type -AssemblyName System.Web.Extensions; $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue; $js.RecursionLimit = 100
 function Sha($s) { $b = [Text.Encoding]::UTF8.GetBytes($s); ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) -replace '-', '').ToLower() }
 function ReadCfg { $t = [IO.File]::ReadAllText($Config); $t = $t -replace '^\s*window\.FP_DEVICE\s*=\s*', '' -replace ';\s*$', ''; $t | ConvertFrom-Json }
@@ -94,11 +95,24 @@ function Pass {
   $r = Api 'POST' '/rest/v1/documents' ('[' + ($parts -join ',') + ']') @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
   if ($r.code -lt 200 -or $r.code -ge 300) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; throw "server refused the documents (status $($r.code)) $($r.body)" }
   $send | ForEach-Object { $state[$_.key] = $_.hash }; ($state | ConvertTo-Json -Compress) | Set-Content -LiteralPath $stateFile -Encoding UTF8
-  return 'sent: ' + (($send | ForEach-Object { "$($_.key) ($($_.kb) KB)" }) -join ', ') + "  [bytes sent so far this run: $sentBytes, received: $recvBytes]"
+  $script:lastOk = (Get-Date).ToString('s'); return 'sent: ' + (($send | ForEach-Object { "$($_.key) ($($_.kb) KB)" }) -join ', ') + "  [bytes sent so far this run: $sentBytes, received: $recvBytes]"
+}
+$script:hbLast = [DateTime]::MinValue; $script:hbHash = ''; $script:lastOk = ''
+function HeartbeatPass {
+  $fs = $null; $sp = Join-Path $From 'feed-status.json'; if (Test-Path -LiteralPath $sp) { try { $fs = $js.DeserializeObject([IO.File]::ReadAllText($sp)) } catch { } }
+  $st = [ordered]@{ role = 'host'; publisher = 'ok'; feedOk = $(if ($fs) { $fs['ok'] } else { $null }); feedAt = $(if ($fs) { $fs['at'] } else { $null }); feedRacks = $(if ($fs) { $fs['racks'] } else { $null }); feedSqlMs = $(if ($fs) { $fs['sqlMs'] } else { $null }); feedError = $(if ($fs) { $fs['error'] } else { $null }); lastPublish = $script:lastOk }
+  $h = Sha (($st.GetEnumerator() | Where-Object { $_.Key -notin 'feedAt', 'feedSqlMs', 'lastPublish' } | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ';')
+  if ($DryRun -or (($h -eq $script:hbHash) -and (((Get-Date) - $script:hbLast).TotalMinutes -lt 10))) { return $null }
+  if ($sess.exp -lt (Get-Date)) { SignIn }
+  $body = '{"term":' + (ConvertTo-Json ([string]$cfg.term) -Compress) + ',"at":"' + (Get-Date).ToUniversalTime().ToString('o') + '","version":"publisher-0.1","status":' + $js.Serialize($st) + '}'
+  $r = Api 'POST' '/rest/v1/heartbeats' $body @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
+  if ($r.code -lt 200 -or $r.code -ge 300) { throw "heartbeat refused (status $($r.code)) $($r.body)" }
+  $script:hbHash = $h; $script:hbLast = Get-Date; return 'heartbeat sent'
 }
 if ($DryRun -and -not (Test-Path $Config)) { $cfg = [pscustomobject]@{ url = 'https://dry.run'; key = ''; email = 'dry-run' } } else { $cfg = ReadCfg }
 do {
-  try { Log (Pass) } catch { Log ('problem: ' + $_.Exception.Message) }
-  try { Log (RackPass) } catch { Log ('problem: ' + $_.Exception.Message) }
+  try { $m = Quiet (Pass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  try { $m = Quiet (RackPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  try { $m = HeartbeatPass; if ($m -and -not $Loop) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   if ($Loop) { Start-Sleep -Seconds $Seconds }
 } while ($Loop)
