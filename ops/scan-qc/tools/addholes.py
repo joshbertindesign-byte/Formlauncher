@@ -9,8 +9,14 @@ def inside(pt, poly):
     return c
 def bb(p): xs=[a[0] for a in p]; ys=[a[1] for a in p]; return min(xs),max(xs),min(ys),max(ys)
 D8 = [lambda x,y:(x,y),lambda x,y:(-x,y),lambda x,y:(x,-y),lambda x,y:(-x,-y),lambda x,y:(y,x),lambda x,y:(-y,x),lambda x,y:(y,-x),lambda x,y:(-y,-x)]
-for part, key in MAP.items():
-    f = 'src/outlines/%s.json' % part; o = json.load(open(f)); e = L[key]; outer = e['loops'][0]['pts']; holes = [l['pts'] for l in e['loops'] if l['depth'] == 1]
+# optional: python addholes.py PART=loops.json  (loops from tools/pdfloops.py: biggest loop = outline, the others inside it = chambers)
+ONLY = dict(a.split('=', 1) for a in sys.argv[1:]) if len(sys.argv) > 1 else {}
+for part, key in ([(p, MAP.get(p)) for p in ONLY] if ONLY else MAP.items()):
+    f = 'src/outlines/%s.json' % part; o = json.load(open(f))
+    if part in ONLY:
+        LL = sorted(json.load(open(ONLY[part]))['loops'], key=lambda l: -l['area']); outer = LL[0]['pts']
+        holes = [l['pts'] for l in LL[1:] if inside((sum(p[0] for p in l['pts'])/len(l['pts']), sum(p[1] for p in l['pts'])/len(l['pts'])), outer)]
+    else: e = L[key]; outer = e['loops'][0]['pts']; holes = [l['pts'] for l in e['loops'] if l['depth'] == 1]
     ox0, ox1, oy0, oy1 = bb(o['pts']); best = None
     for d in D8:
         T = [d(*p) for p in outer]; x0, x1, y0, y1 = bb(T)
