@@ -156,7 +156,7 @@ $Steps['shortcut'] = @{
   check = { $lnk = Join-Path (DeskDir) 'Form Platform.lnk'; if (-not (Test-Path $lnk)) { return $false }; try { $a = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments; if ($a -notlike ('*--app*' + (RootUrl) + '*')) { return $false }; $c = ReadCfg; ([string]$c.profile -eq $script:KindKey) } catch { $false } }   # present, pointing into this install folder, and made for the roles ticked now
   run = { param($v)
     $lf = Join-Path $script:Root 'pages\app-layouts.js'; if (-not (Test-Path $lf)) { throw "$lf was not found. Do the first step again." }
-    $lj = ([IO.File]::ReadAllText($lf) -replace '(?s)^.*?window\.FP_LAYOUTS\s*=\s*', '' -replace ';\s*$', '')
+    $lj = ([IO.File]::ReadAllText($lf) -replace '(?s)^.*?window\.FP_LAYOUTS\s*=\s*', '' -replace '(?m)^\s*//.*$', '' -replace ';\s*$', '')
     $lay = $null; try { $lay = $lj | ConvertFrom-Json } catch { throw 'pages\app-layouts.js could not be read.' }
     $pg = @(); foreach ($rk in $script:KindInfo.Keys) { $pr = $lay.profiles.$rk; if ($pr) { foreach ($x in @($pr.pages)) { if ($pg -notcontains $x) { $pg += $x } } } }; $prof = [pscustomobject]@{ pages = $pg }; if (-not $pg.Count) { return 'This kind of PC has no pages to open, so it needs no desktop icon.' }
     $start = ''; if ($script:KindInfo.Keys -contains 'screen') { $start = ([string]$v.screenpage).Trim().ToLower(); if ($start -notin 'goals', 'schedule') { throw 'Type goals or schedule.' } }

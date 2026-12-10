@@ -4,6 +4,8 @@
 // To add a new kind of user later: add a page here and/or a profile, set "profile" in that PC's config\device-config.js
 // (the wizard does it), and ship the file. The service can also hold a document named 'app-layouts' (same shape as
 // FP_LAYOUTS below); when it exists and is reachable it replaces this default, so layouts can change without a new download.
+// The hub is the control point of the platform: it is offered EVERY page (reports first). The host runs in the background and has no forms. 'hosthub' is the older name for hub + host.
+// KEEP COMMENTS OUT OF THE OBJECT BELOW: Setup reads it with a plain JSON reader.
 // A PC with several roles (profile "line+planner") is offered every page of each of its roles, once each; the menu button lists them all.
 // NOTE: this only decides what is OFFERED. What an account may actually read or change is decided by the service's rules.
 window.FP_LAYOUTS = {
@@ -23,10 +25,9 @@ window.FP_LAYOUTS = {
     line: { pages: ['shift-sheet'] },
     screen: { pages: ['goals', 'schedule'] },
     planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards'] },
-    // the hub is the control point of the platform: it is offered EVERY page (reports first)
     hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },
-    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },   // older name for hub + host
-    host: { pages: [] },   // the host runs in the background and needs no forms
+    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },
+    host: { pages: [] },
     scanner: { pages: [] }
   }
 };
