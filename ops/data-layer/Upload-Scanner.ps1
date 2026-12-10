@@ -8,7 +8,7 @@ if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent 
 $cfgDir = Split-Path -Parent $Config; $stateFile = Join-Path $cfgDir 'upload-scanner.json'; $logFile = Join-Path $cfgDir 'upload-scanner-log.txt'
 function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; Write-Host $l; if (-not $DryRun) { try { if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item $logFile ($logFile + '.old') -Force }; Add-Content -LiteralPath $logFile -Value $l } catch { } } }
 function Sha($s) { $b = [Text.Encoding]::UTF8.GetBytes($s); ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) -replace '-', '').ToLower() }
-function ScanKey($name) { ($name -replace '[^A-Za-z0-9._-]', '_') + '__' + (Sha $name).Substring(0, 8) }   # the same rule the host uploader uses, so a file is never stored twice
+function ScanKey($name) { $p = ''; if ($cfg.site -and $cfg.site -ne 'main') { $p = $cfg.site + '__' }; $p + ($name -replace '[^A-Za-z0-9._-]', '_') + '__' + (Sha $name).Substring(0, 8) }   # the same rule the host uploader uses, so a file is never stored twice; a site other than 'main' is named in front
 $t = [IO.File]::ReadAllText($Config); $cfg = ($t -replace '^\s*window\.FP_DEVICE\s*=\s*', '' -replace ';\s*$', '') | ConvertFrom-Json
 $sess = @{ token = ''; exp = [DateTime]::MinValue }; $script:hbHash = ''; $script:hbLast = [DateTime]::MinValue; $script:sentTotal = 0
 function SignIn {

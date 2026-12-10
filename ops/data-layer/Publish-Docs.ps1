@@ -177,7 +177,7 @@ function ScreenPass {
 # ---- Scanner files for the hub: the pictures (.png) and CSVs ScanQC reads go to a private bucket; a row in scan_files says "this is new" ----
 # Only finished files (not touched for 20 s) are sent, each once (again only if its size changes). The raw .tls files and the Samples folder are never sent.
 $script:scanLast = [DateTime]::MinValue
-function ScanKey($name) { $safe = ($name -replace '[^A-Za-z0-9._-]', '_'); $safe + '__' + (Sha $name).Substring(0, 8) }
+function ScanKey($name) { $p = ''; if ($cfg.site -and $cfg.site -ne 'main') { $p = $cfg.site + '__' }; $safe = ($name -replace '[^A-Za-z0-9._-]', '_'); $p + $safe + '__' + (Sha $name).Substring(0, 8) }
 function ScannerPass {
   if (-not $Scanner) { return 'scanner: nothing changed (no scanner folder set)' }
   if (-not (Test-Path -LiteralPath $Scanner)) { return 'scanner: folder not reachable right now' }
