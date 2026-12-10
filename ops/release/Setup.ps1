@@ -18,14 +18,15 @@ function MyVersion { $f = Join-Path $Zip 'VERSION'; if (Test-Path $f) { (Get-Con
 # When started from the installed copy (the install folder) look once for a newer public release; if there is one, download it (checked against the published SHA-256),
 # unpack it to a temp folder and return the Setup.ps1 there: the caller opens that one instead, so a stale installed copy never runs.
 $RelBase = 'https://github.com/joshbertindesign-byte/Formlauncher-release/raw/main'; try { $uf = Join-Path $script:Root 'config\update-url.txt'; if (Test-Path $uf) { $RelBase = (Get-Content $uf -Raw).Trim().TrimEnd('/') } } catch { }   # the public download; config\update-url.txt on this PC overrides it (empty file = never look for updates)
-function Find-Newer {
+function InstalledVersion { $f = Join-Path $script:Root 'VERSION'; if (Test-Path $f) { (Get-Content $f -Raw).Trim() } else { '0.0.0' } }
+function Find-Newer([switch]$Force) {
   try {
-    if (-not $RelBase -or -not (Test-Path (Join-Path $Zip 'VERSION'))) { return $null }
-    if ((Resolve-Path $Zip).Path -ne (Resolve-Path $script:Root).Path) { return $null }
+    if (-not $RelBase) { return $null }
+    if (-not $Force) { if (-not (Test-Path (Join-Path $Zip 'VERSION'))) { return $null }; if ((Resolve-Path $Zip).Path -ne (Resolve-Path $script:Root).Path) { return $null } }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $txt = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 8).Content
     $ver = [regex]::Match($txt, 'version\s+(\d+\.\d+\.\d+)').Groups[1].Value; $sha = [regex]::Match($txt, 'sha256\s+([0-9a-fA-F]{64})').Groups[1].Value
-    if (-not $ver -or -not $sha -or [version]$ver -le [version](MyVersion)) { return $null }
+    if (-not $ver -or -not $sha -or [version]$ver -le [version](InstalledVersion)) { return $null }
     $tmp = Join-Path $env:TEMP ('FormPlatformUpdate-' + $ver); if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }; New-Item -ItemType Directory -Force $tmp | Out-Null
     $zf = Join-Path $tmp 'update.zip'; Invoke-WebRequest -Uri ($RelBase + '/FormlauncherApps-' + $ver + '.zip') -OutFile $zf -UseBasicParsing -TimeoutSec 180
     if ((Get-FileHash $zf -Algorithm SHA256).Hash -ne $sha.ToUpper()) { return $null }
@@ -378,6 +379,28 @@ function Stop-FpAll {   # switch the background tasks off (so watchdogs cannot r
   [pscustomobject]@{ Left = $left; Bad = $bad }
 }
 function Start-FpAll { $bad = @(); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Enable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Start-ScheduledTask -TaskName $n -ErrorAction Stop } catch { $bad += $n } } }; $bad }
+function Apply-Update($newSetup) {
+  # Installs the release that $newSetup belongs to over this PC's install folder, restarts the background programs and returns a message.
+  # Order: stop the programs (so no file is locked and no watchdog restarts anything) > copy the new files > rebuild the feed program only if its source changed > start everything.
+  $src = Split-Path -Parent $newSetup; $root = $script:Root; $from = InstalledVersion; $new = (Get-Content (Join-Path $src 'VERSION') -Raw).Trim()
+  $feedCs = Join-Path $root 'feed\csharp\FpTrackerFeed.cs'; $csBefore = $(if (Test-Path $feedCs) { (Get-FileHash $feedCs).Hash } else { '' })
+  $feedHad = Test-Path (Join-Path $root 'feed\FpTrackerFeed.exe')
+  $wasOn = @($FpTasks | Where-Object { TaskExists $_ })
+  if (-not $env:FP_TEST_NOSTOP) { [void](Stop-FpAll) }
+  $err = $null; $note = ''
+  try {
+    $vj = Join-Path $env:TEMP 'fp-update-values.json'; [IO.File]::WriteAllText($vj, (@{ root = $root } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+    $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $newSetup -Root $root -Do folder -ValuesJson $vj 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { throw ('The new files could not be copied: ' + (($o | Where-Object { $_.Trim() } | Select-Object -Last 2) -join ' ')) }
+    if ((InstalledVersion) -ne $new) { throw 'The copy did not finish (the version file was not updated).' }
+    $csAfter = $(if (Test-Path $feedCs) { (Get-FileHash $feedCs).Hash } else { '' })
+    if ($feedHad -and $csAfter -ne $csBefore) { try { RunScript (Join-Path $root 'feed\csharp\build.ps1') @(); $note = ' The feed program was rebuilt.' } catch { $note = ' The feed program could not be rebuilt (' + $_.Exception.Message + '): it keeps its old version.' } }
+  } catch { $err = $_.Exception.Message }
+  $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll) }
+  if ($err) { Log ('Update failed: ' + $err); throw $err }
+  $m = "Updated from $from to $new." + $note + $(if ($wasOn.Count) { ' Background programs restarted.' } else { '' }) + $(if ($bad.Count) { ' Could not restart: ' + ($bad -join ', ') + '.' } else { '' })
+  Log $m; $m
+}
 function Remove-FpTasks { $bad = @(); [void](Stop-FpAll); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction Stop } catch { $bad += $n } } }; $bad }
 
 # ---- the window: top bar (what is this PC), then two tabs ----
@@ -467,7 +490,7 @@ foreach ($rs in @(@('AutoSize', 0), @('AutoSize', 0), @('Percent', 55), @('AutoS
 $tpManage.Controls.Add($mt)
 $mb = New-Object Windows.Forms.FlowLayoutPanel; $mb.AutoSize = $true; $mb.AutoSizeMode = 'GrowAndShrink'; $mb.WrapContents = $true; $mb.Dock = 'Top'; $mt.Controls.Add($mb, 0, 0)
 function New-Btn($text) { $b = New-Object Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.AutoSizeMode = 'GrowAndShrink'; $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 6); $mb.Controls.Add($b); $b }
-$bRefresh = New-Btn 'Refresh'; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
+$bRefresh = New-Btn 'Refresh'; $bUpdate = New-Btn 'Update now'; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
 $mSum = New-Object Windows.Forms.Label; $mSum.AutoSize = $true; $mSum.Font = New-Object Drawing.Font('Segoe UI Semibold', 11); $mSum.Margin = New-Object Windows.Forms.Padding(0, 2, 0, 4); $mt.Controls.Add($mSum, 0, 1)
 function New-List($cols) { $l = New-Object Windows.Forms.ListView; $l.View = 'Details'; $l.FullRowSelect = $true; $l.GridLines = $true; $l.HideSelection = $false; $l.Dock = 'Fill'; $l.MultiSelect = $false; $l.ShowItemToolTips = $true; foreach ($c in $cols) { [void]$l.Columns.Add($c[0], $c[1]) }; $l }
 $lvRun = New-List @(@('What', 230), @('Kind', 80), @('State', 150), @('Details', 400)); $mt.Controls.Add($lvRun, 0, 2)
@@ -528,6 +551,22 @@ function Do-Manage($what) {
     Log ('Manage: ' + $mMsg.Text); Start-Sleep -Milliseconds 800; Fill-Running
   } catch { $mMsg.Text = $_.Exception.Message } finally { $script:busy = $false; $form.Cursor = 'Default' }
 }
+function Do-Update {   # check for a newer release, ask, install it over this PC's install folder, restart the programs, reopen this window
+  $script:busy = $true; $form.Cursor = 'WaitCursor'; $reopen = $false
+  try {
+    $mMsg.Text = 'Looking for a newer version...'; [Windows.Forms.Application]::DoEvents()
+    $inst = InstalledVersion; $newer = $null; $ver = ''; $mine = MyVersion
+    if (((Resolve-Path $Zip).Path -ne (Resolve-Path $script:Root).Path) -and $mine -ne '?' -and [version]$mine -gt [version]$inst) { $newer = Join-Path $Zip 'Setup.ps1'; $ver = $mine }   # this window already is the newer copy
+    else { $newer = Find-Newer -Force; if ($newer) { $ver = (Get-Content (Join-Path (Split-Path -Parent $newer) 'VERSION') -Raw).Trim() } }
+    if (-not $newer) { $mMsg.Text = "This PC is up to date (version $inst). If the internet is down, the check cannot tell."; return }
+    $form.Cursor = 'Default'
+    if ([Windows.Forms.MessageBox]::Show("Version $ver is ready (this PC has $inst).`r`n`r`nInstall it now? The background programs stop for a minute, the new files are copied over the old ones (your data and sign-in stay), then everything starts again and this window reopens.", 'Update now', 'YesNo', 'Question') -ne 'Yes') { $mMsg.Text = "Version $ver was not installed."; return }
+    $form.Cursor = 'WaitCursor'; $mMsg.Text = 'Installing version ' + $ver + '...'; [Windows.Forms.Application]::DoEvents()
+    $mMsg.Text = (Apply-Update $newer) + ' Reopening...'; [Windows.Forms.Application]::DoEvents(); $reopen = $true
+  } catch { $mMsg.Text = 'Update failed: ' + $_.Exception.Message } finally { $script:busy = $false; $form.Cursor = 'Default' }
+  if ($reopen) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $script:Root 'Setup.ps1') + '"'), '-Root', ('"' + $script:Root + '"'), '-NoUpdate') | Out-Null; $form.Close() }
+}
+$bUpdate.Add_Click({ Do-Update })
 $bRefresh.Add_Click({ $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; Fill-Health } finally { $script:busy = $false; $form.Cursor = 'Default' } })
 $bStop.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Stop every Form Platform program on this PC and switch its background tasks off?`r`n`r`nThe screens and the cloud stop getting fresh data until you press Start everything.", 'Stop everything', 'YesNo', 'Warning') -eq 'Yes') { Do-Manage 'stop' } })
 $bStart.Add_Click({ Do-Manage 'start' })
@@ -560,6 +599,7 @@ function Test-Clipping($ctl, $where) {
 function Save-Shot($name) { if ($env:FP_SHOTS) { try { if (-not ([System.Management.Automation.PSTypeName]'FpPrint').Type) { Add-Type -Namespace '' -Name FpPrint -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PrintWindow(System.IntPtr h, System.IntPtr dc, int flags);' }; New-Item -ItemType Directory -Force $env:FP_SHOTS | Out-Null; [Windows.Forms.Application]::DoEvents(); $bm = New-Object Drawing.Bitmap($form.Width, $form.Height); $gr = [Drawing.Graphics]::FromImage($bm); $dc = $gr.GetHdc(); [void][FpPrint]::PrintWindow($form.Handle, $dc, 2); $gr.ReleaseHdc($dc); $gr.Dispose(); $bm.Save((Join-Path $env:FP_SHOTS ($name + '.png'))); $bm.Dispose() } catch { Write-Host ('screenshot failed: ' + $_.Exception.Message) } } }
 
 if ($SelfTest) {
+  if ($env:FP_TEST_UPDATE) { try { Write-Host ('update test: ' + (Apply-Update $env:FP_TEST_UPDATE) + '  | installed now ' + (InstalledVersion)) } catch { Write-Host ('update test FAILED: ' + $_.Exception.Message) } }   # checking only: FP_TEST_NOSTOP=1 leaves the real programs alone
   Write-Host ('self-test ok: ' + $tree.Nodes.Count + ' steps for ' + $script:KindInfo.name)
   if ($env:FP_SIZE -match '^(\d+)x(\d+)$') { $form.Size = New-Object Drawing.Size([int]$matches[1], [int]$matches[2]) }; $form.Show(); [Windows.Forms.Application]::DoEvents(); Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360; $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { }; [Windows.Forms.Application]::DoEvents(); $problems = @()
   foreach ($n in @($tree.Nodes)) { $tree.SelectedNode = $n; [Windows.Forms.Application]::DoEvents(); $problems += Test-Clipping $form ('Setup / ' + $n.Tag); Save-Shot ('setup-' + $script:KindKey + '-' + $n.Tag) }
