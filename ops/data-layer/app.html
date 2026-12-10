@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Form Platform</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font: 14px/1.4 Segoe UI, Arial, sans-serif; color: #1b1f23; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #menuBtn { position: fixed; right: 6px; bottom: 6px; z-index: 10; width: 28px; height: 28px; border: 1px solid #b8c0c8; border-radius: 6px; background: rgba(255,255,255,.85); opacity: .55; cursor: pointer; font-size: 16px; line-height: 1; padding: 0; }
+  #menuBtn:hover, #menuBtn.on { opacity: 1; }
+  #menu { position: fixed; right: 6px; bottom: 40px; z-index: 11; min-width: 210px; background: #fff; border: 1px solid #b8c0c8; border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.22); padding: 6px; display: none; }
+  #menu.on { display: block; }
+  #menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 6px; font-size: 15px; cursor: pointer; }
+  #menu button:hover { background: #eef2f6; }
+  #menu button.cur { background: #dfeafb; font-weight: 600; }
+  #menu .who { padding: 6px 10px 2px; color: #6b7580; font-size: 12px; border-top: 1px solid #e3e7ec; margin-top: 4px; }
+  #note { max-width: 640px; margin: 40px auto; padding: 16px 20px; border: 1px solid #e0b4b4; background: #fff6f6; border-radius: 8px; }
+</style></head><body>
+<div id="note" style="display:none"></div>
+<iframe id="fr" title="page" style="display:none"></iframe>
+<button id="menuBtn" title="Pages" style="display:none">&#9776;</button>
+<div id="menu"></div>
+<script src="../config/device-config.js" onerror="void 0"></script>
+<script src="fp-data.js" onerror="void 0"></script>
+<script src="app-layouts.js" onerror="void 0"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function stop(html) { var n = $('note'); n.innerHTML = html; n.style.display = 'block'; }
+  var cfg = window.FP_DEVICE;
+  if (!cfg) { stop('<b>This PC is not set up yet.</b> Run Setup (from the download), finish the steps, then open this app again.'); return; }
+  var layouts = window.FP_LAYOUTS || { pages: {}, profiles: {} };
+
+  // the service may hold a newer layout (document 'app-layouts'); wait only a moment for it, then use what we have
+  function cloudLayouts() {
+    return new Promise(function (res) {
+      var done = false, t = setTimeout(function () { if (!done) { done = true; res(null); } }, 2500);
+      try {
+        if (!window.FpData) { clearTimeout(t); return res(null); }
+        var L = FpData.create({ config: cfg, streams: [], racks: false, version: 'app' });
+        Promise.resolve(L.getDoc('app-layouts', { maxAgeMs: 3600000 })).then(function (d) { if (!done) { done = true; clearTimeout(t); res(d && d.profiles && d.pages ? d : null); } }, function () { if (!done) { done = true; clearTimeout(t); res(null); } });
+      } catch (_) { if (!done) { done = true; clearTimeout(t); res(null); } }
+    });
+  }
+
+  cloudLayouts().then(function (cl) {
+    var lay = cl || layouts, prof = cfg.profile, pr = prof && lay.profiles ? lay.profiles[prof] : null;
+    if (!prof) { stop('<b>This PC has no profile saved.</b> Run Setup and do the "Put the shortcut on the desktop" step again.'); return; }
+    if (!pr) { stop('<b>No layout for the profile "' + esc(prof) + '".</b> Ask whoever manages the service to add it, or run Setup again.'); return; }
+    var ids = (pr.pages || []).filter(function (id) { return lay.pages && lay.pages[id]; });
+    if (!ids.length) { stop('<b>This kind of PC (' + esc(prof) + ') has no pages to open.</b> Its work runs in the background.'); return; }
+    var q = new URLSearchParams(location.search).get('p');
+    var cur = (q && ids.indexOf(q) >= 0) ? q : (cfg.start && ids.indexOf(cfg.start) >= 0 ? cfg.start : (pr.start && ids.indexOf(pr.start) >= 0 ? pr.start : ids[0]));
+
+    function show(id) {
+      cur = id; var p = lay.pages[id]; $('fr').src = p.file; $('fr').style.display = 'block'; document.title = p.title + ' - Form Platform'; draw(); $('menu').classList.remove('on'); $('menuBtn').classList.remove('on');
+    }
+    function draw() {
+      if (ids.length < 2) return;
+      $('menuBtn').style.display = 'block';
+      $('menu').innerHTML = ids.map(function (id) { return '<button data-id="' + esc(id) + '" class="' + (id === cur ? 'cur' : '') + '">' + esc(lay.pages[id].title) + '</button>'; }).join('') +
+        '<div class="who">' + esc(cfg.term || '') + (cfg.site ? ' &middot; site ' + esc(cfg.site) : '') + '</div>';
+    }
+    $('menu').addEventListener('click', function (e) { var b = e.target.closest('button[data-id]'); if (b) show(b.dataset.id); });
+    $('menuBtn').addEventListener('click', function () { $('menu').classList.toggle('on'); $('menuBtn').classList.toggle('on'); });
+    document.addEventListener('click', function (e) { if (!e.target.closest('#menu') && !e.target.closest('#menuBtn')) { $('menu').classList.remove('on'); $('menuBtn').classList.remove('on'); } });
+    show(cur);
+  });
+})();
+</script></body></html>

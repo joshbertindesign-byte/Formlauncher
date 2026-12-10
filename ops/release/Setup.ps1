@@ -137,21 +137,26 @@ $Steps['power'] = @{
 }
 $Steps['shortcut'] = @{
   title = 'Put the shortcut on the desktop'
-  help = 'Makes the desktop icon(s) for this kind of PC: the hub also gets ScanQC, the scanner picture checker. Display screens ask which page to show.'
-  fields = { $o = @(); if ($script:KindKey -eq 'screen') { $o += @{ name = 'screenpage'; label = 'Which screen (goals or schedule)'; value = 'goals' } }; $o }
+  help = 'Makes ONE desktop icon, "Form Platform". It opens a home page that offers only the pages this kind of PC should have (the list is in pages\app-layouts.js and can be changed without touching the PC). A PC with a single page opens straight into it. Display screens ask which page to start on. Old separate icons made by earlier versions are removed.'
+  fields = { $o = @(); if ($script:KindKey -eq 'screen') { $o += @{ name = 'screenpage'; label = 'Which screen to start on (goals or schedule)'; value = 'goals' } }; $o }
   check = { $n = @($script:LinkNames); if (-not $n.Count) { return $null }; foreach ($x in $n) { if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) ($x + '.lnk')))) { return $false } }; $true }
   run = { param($v)
-    $map = @{ planner = @(, @('Needs form', 'pages\enter-needs.html')); line = @(, @('Shift sheet', 'pages\shift-sheet.html')); hub = @(@('Production report', 'pages\production-report.html'), @('ScanQC', 'pages\ScanQC.html')); hosthub = @(@('Production report', 'pages\production-report.html'), @('ScanQC', 'pages\ScanQC.html')) }
-    if ($script:KindKey -eq 'screen') { $pg = $v.screenpage.Trim().ToLower(); if ($pg -notin 'goals', 'schedule') { throw 'Type goals or schedule.' }; $map['screen'] = @(, @(('Screen - ' + $pg), ('pages\screen.html?page=' + $pg))) }
-    $list = $map[$script:KindKey]; if (-not $list) { return 'This kind of PC needs no desktop icon.' }
-    $names = @()
-    foreach ($m in $list) {
-      $t = Join-Path $script:Root ($m[1] -replace '\?.*$', ''); if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
-      $u = 'file:///' + (($script:Root -replace '\\', '/') + '/' + ($m[1] -replace '\\', '/')).Replace(' ', '%20')
-      $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) ($m[0] + '.lnk')))
-      $s.TargetPath = EdgePath; $s.Arguments = '--new-window "' + $u + '"'; $s.Save(); $names += $m[0]
-    }
-    $script:LinkNames = $names; 'Desktop icon' + $(if ($names.Count -gt 1) { 's' } else { '' }) + ': ' + ($names -join ', ') }
+    $lf = Join-Path $script:Root 'pages\app-layouts.js'; if (-not (Test-Path $lf)) { throw "$lf was not found. Do the first step again." }
+    $lj = ([IO.File]::ReadAllText($lf) -replace '(?s)^.*?window\.FP_LAYOUTS\s*=\s*', '' -replace ';\s*$', '')
+    $lay = $null; try { $lay = $lj | ConvertFrom-Json } catch { throw 'pages\app-layouts.js could not be read.' }
+    $prof = $lay.profiles.($script:KindKey); if (-not $prof -or -not @($prof.pages).Count) { return 'This kind of PC has no pages to open, so it needs no desktop icon.' }
+    $start = ''; if ($script:KindKey -eq 'screen') { $start = $v.screenpage.Trim().ToLower(); if ($start -notin 'goals', 'schedule') { throw 'Type goals or schedule.' } }
+    # remember the profile (and the start page) in this PC's config, next to the sign-in
+    if (Test-Path (CfgPath)) { $c = ReadCfg; $o = [ordered]@{}; foreach ($p in $c.PSObject.Properties) { if ($p.Name -notin 'profile', 'start') { $o[$p.Name] = $p.Value } }; $o['profile'] = $script:KindKey; if ($start) { $o['start'] = $start }
+      [IO.File]::WriteAllText((CfgPath), 'window.FP_DEVICE = ' + ($o | ConvertTo-Json -Compress) + ';' + "`r`n", (New-Object Text.UTF8Encoding($false))) }
+    else { throw 'Sign this PC in first.' }
+    $t = Join-Path $script:Root 'pages\app.html'; if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
+    $rootUrl = 'file:///' + ($script:Root -replace '\\', '/').Replace(' ', '%20'); $desk = [Environment]::GetFolderPath('Desktop'); $sh = New-Object -ComObject WScript.Shell; $gone = @()
+    foreach ($old in 'Shift sheet', 'Needs form', 'Production report', 'ScanQC', 'Screen - goals', 'Screen - schedule') {   # only icons that point into THIS install folder
+      $lnk = Join-Path $desk ($old + '.lnk'); if (Test-Path $lnk) { try { if ($sh.CreateShortcut($lnk).Arguments -like ('*' + $rootUrl + '*')) { Remove-Item $lnk -Force; $gone += $old } } catch { } } }
+    $u = $rootUrl + '/pages/app.html'
+    $s = $sh.CreateShortcut((Join-Path $desk 'Form Platform.lnk')); $s.TargetPath = EdgePath; $s.Arguments = '--new-window "' + $u + '"'; $s.Save()
+    $script:LinkNames = @('Form Platform'); 'Desktop icon: Form Platform (' + (@($prof.pages) -join ', ') + ')' + $(if ($gone.Count) { '. Removed old icons: ' + ($gone -join ', ') } else { '' }) + '.' }
 }
 $Steps['plant'] = @{
   title = "Tell the feed about this plant (plant settings)"
