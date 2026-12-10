@@ -36,14 +36,23 @@ function Find-Newer([switch]$Force) {
 }
 
 # ---------------- what each kind of PC needs (add new kinds / steps here and nowhere else) ----------------
-$Kinds = [ordered]@{
-  line    = @{ name = 'Line terminal  (shift sheet)';                          role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  screen  = @{ name = 'Display screen  (Goal Tracker / Weekly Schedule)';      role = 'terminal'; fn = @('terminal');        steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  scanner = @{ name = 'Scanner PC  (sends scanner pictures to the cloud)';       role = 'scanner';  fn = @('scanner');         steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload') }
-  hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
-  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher') }
-  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'scannersync', 'shortcut') }
+# A PC has one or more ROLES (tick them in the window). Its steps are the roles' steps together, in this order; its account must suit every role.
+$Roles = [ordered]@{
+  line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
+  screen  = @{ short = 'Display screen';  name = 'Display screen  (Goal Tracker / Weekly Schedule)';   acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
+  planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
+  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload') }
+  hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
+  host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher') }
+}
+$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'scannercopier', 'scannerupload', 'scannersync', 'shortcut')
+function Get-Kind($spec) {   # 'hub+host', an older name such as 'hosthub', or an array of role keys  ->  what this PC is (null when nothing is ticked)
+  $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
+  $keys = @(); foreach ($k in $Roles.Keys) { if ($want -contains $k) { $keys += $k } }
+  if (-not $keys.Count) { return $null }
+  $acct = $null; $fn = @(); foreach ($k in $keys) { $a = @($Roles[$k].acct); if ($null -eq $acct) { $acct = $a } else { $acct = @($acct | Where-Object { $a -contains $_ }) }; foreach ($x in $Roles[$k].fn) { if ($fn -notcontains $x) { $fn += $x } } }
+  $steps = @(); foreach ($id in $StepOrder) { foreach ($k in $keys) { if ($Roles[$k].steps -contains $id) { $steps += $id; break } } }
+  [pscustomobject]@{ Key = ($keys -join '+'); Keys = $keys; name = (($keys | ForEach-Object { $Roles[$_].short }) -join ' + '); acct = @($acct); fn = $fn; steps = $steps }
 }
 
 # ---------------- helpers ----------------
@@ -97,16 +106,18 @@ $Steps['signin'] = @{
   title = 'Sign this PC in to the service'
   help = "Each PC has its own account (email and password the plant manager made for it). It is checked with the service first, then saved in this PC's config folder, readable only by this Windows user. Nothing else is stored."
   fields = { $c = $null; if (Test-Path (CfgPath)) { try { $c = ReadCfg } catch { } }
-    @(@{ name = 'email'; label = 'Device email'; value = $(if ($c) { $c.email } else { '' }) }, @{ name = 'password'; label = 'Device password'; secret = $true; value = '' }, @{ name = 'term'; label = 'Name of this PC (shown on pages)'; value = $(if ($c) { $c.term } else { '' }) }) }
-  check = { Test-Path (CfgPath) }
+    @(@{ name = 'email'; label = 'Device email'; value = $(if ($c) { $c.email } else { '' }) }, @{ name = 'password'; label = 'Device password (leave empty to keep the saved one)'; secret = $true; value = '' }, @{ name = 'term'; label = 'Name of this PC (shown on pages)'; value = $(if ($c) { $c.term } else { '' }) }) }
+  check = { if (-not (Test-Path (CfgPath))) { return $false }; try { $c = ReadCfg; $have = @($c.functions | ForEach-Object { [string]$_ }); $need = @($script:KindInfo.fn); (@($need | Where-Object { $have -notcontains $_ }).Count -eq 0) -and (@($have | Where-Object { $need -notcontains $_ }).Count -eq 0) } catch { $false } }
   run = { param($v)
-    if (-not $v.email -or -not $v.password) { throw 'Type the email and the password.' }
-    $tok = SignIn $v.email.Trim() $v.password; $role = JwtRole $tok; $want = $script:KindInfo.role; $site = JwtSite $tok
-    $ok = if ($want -eq 'host') { $role -in 'host', 'admin' } else { $role -eq $want }
-    if (-not $ok) { throw "That account is a '$role' account, but this kind of PC needs a '$want' account. Check you typed the right email." }
-    $siteNote = SiteCheck $tok $site ($script:KindKey -in 'host', 'hosthub')
+    $pw = $v.password; if (-not $pw -and (Test-Path (CfgPath))) { try { $c0 = ReadCfg; if ($c0.email -eq $v.email.Trim()) { $pw = $c0.password } } catch { } }   # blank password = keep the saved one (used when roles are added or removed)
+    if (-not $v.email -or -not $pw) { throw 'Type the email and the password.' }
+    $tok = SignIn $v.email.Trim() $pw; $role = JwtRole $tok; $want = @($script:KindInfo.acct); $site = JwtSite $tok
+    if (-not $want.Count) { throw 'The roles ticked for this PC need different kinds of account, and a PC signs in with only one. Untick a role (or set this PC up as two separate PCs).' }; $ok = $role -in $want
+    if (-not $ok) { throw "That account is a '$role' account, but this PC needs a '$($want -join "' or '")' account. Check you typed the right email." }
+    $siteNote = SiteCheck $tok $site ($script:KindInfo.Keys -contains 'host')
     $term = $v.term.Trim(); if (-not $term) { $term = ($v.email -split '@')[0] }
-    $o = [ordered]@{ url = $Url; key = $Key; email = $v.email.Trim(); password = $v.password; term = $term; site = $site; functions = @($script:KindInfo.fn) }
+    $o = [ordered]@{ url = $Url; key = $Key; email = $v.email.Trim(); password = $pw; term = $term; site = $site; functions = @($script:KindInfo.fn) }
+    if (Test-Path (CfgPath)) { try { $c1 = ReadCfg; foreach ($pn in 'profile', 'start') { if ($c1.PSObject.Properties[$pn]) { $o[$pn] = $c1.$pn } } } catch { } }
     $f = CfgPath; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
     [IO.File]::WriteAllText($f, 'window.FP_DEVICE = ' + ($o | ConvertTo-Json -Compress) + ';' + "`r`n", (New-Object Text.UTF8Encoding($false)))
     & icacls $f /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
@@ -136,23 +147,25 @@ $Steps['power'] = @{
     RunScript 'cmd.exe' @('/c', $f, $mode, 'nopause')
     $(if ($mode -eq 'undo') { 'Windows defaults are back.' } else { 'This PC now stays awake while in use (sleeps after 2.5 hours untouched).' }) }
 }
+function DeskDir { if ($env:FP_DESKTOP) { $env:FP_DESKTOP } else { [Environment]::GetFolderPath('Desktop') } }
+function RootUrl { 'file:///' + ($script:Root -replace '\\', '/').Replace(' ', '%20') }
 $Steps['shortcut'] = @{
   title = 'Put the shortcut on the desktop'
   help = 'Makes ONE desktop icon, "Form Platform". It opens a home page that offers only the pages this kind of PC should have (the list is in pages\app-layouts.js and can be changed without touching the PC). A PC with a single page opens straight into it. Display screens ask which page to start on. Old separate icons made by earlier versions are removed.'
-  fields = { $o = @(); if ($script:KindKey -eq 'screen') { $o += @{ name = 'screenpage'; label = 'Which screen to start on (goals or schedule)'; value = 'goals' } }; $o }
-  check = { $n = @($script:LinkNames); if (-not $n.Count) { return $null }; foreach ($x in $n) { if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) ($x + '.lnk')))) { return $false } }; $true }
+  fields = { $o = @(); if ($script:KindInfo.Keys -contains 'screen') { $sv = 'goals'; try { $sc = ReadCfg; if ($sc.start -in 'goals', 'schedule') { $sv = [string]$sc.start } } catch { }; $o += @{ name = 'screenpage'; label = 'Which screen to start on (goals or schedule)'; value = $sv } }; $o }
+  check = { $lnk = Join-Path (DeskDir) 'Form Platform.lnk'; if (-not (Test-Path $lnk)) { return $false }; try { $a = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments; if ($a -notlike ('*--app*' + (RootUrl) + '*')) { return $false }; $c = ReadCfg; ([string]$c.profile -eq $script:KindKey) } catch { $false } }   # present, pointing into this install folder, and made for the roles ticked now
   run = { param($v)
     $lf = Join-Path $script:Root 'pages\app-layouts.js'; if (-not (Test-Path $lf)) { throw "$lf was not found. Do the first step again." }
     $lj = ([IO.File]::ReadAllText($lf) -replace '(?s)^.*?window\.FP_LAYOUTS\s*=\s*', '' -replace ';\s*$', '')
     $lay = $null; try { $lay = $lj | ConvertFrom-Json } catch { throw 'pages\app-layouts.js could not be read.' }
-    $prof = $lay.profiles.($script:KindKey); if (-not $prof -or -not @($prof.pages).Count) { return 'This kind of PC has no pages to open, so it needs no desktop icon.' }
-    $start = ''; if ($script:KindKey -eq 'screen') { $start = $v.screenpage.Trim().ToLower(); if ($start -notin 'goals', 'schedule') { throw 'Type goals or schedule.' } }
+    $pg = @(); foreach ($rk in $script:KindInfo.Keys) { $pr = $lay.profiles.$rk; if ($pr) { foreach ($x in @($pr.pages)) { if ($pg -notcontains $x) { $pg += $x } } } }; $prof = [pscustomobject]@{ pages = $pg }; if (-not $pg.Count) { return 'This kind of PC has no pages to open, so it needs no desktop icon.' }
+    $start = ''; if ($script:KindInfo.Keys -contains 'screen') { $start = ([string]$v.screenpage).Trim().ToLower(); if ($start -notin 'goals', 'schedule') { throw 'Type goals or schedule.' } }
     # remember the profile (and the start page) in this PC's config, next to the sign-in
     if (Test-Path (CfgPath)) { $c = ReadCfg; $o = [ordered]@{}; foreach ($p in $c.PSObject.Properties) { if ($p.Name -notin 'profile', 'start') { $o[$p.Name] = $p.Value } }; $o['profile'] = $script:KindKey; if ($start) { $o['start'] = $start }
       [IO.File]::WriteAllText((CfgPath), 'window.FP_DEVICE = ' + ($o | ConvertTo-Json -Compress) + ';' + "`r`n", (New-Object Text.UTF8Encoding($false))) }
     else { throw 'Sign this PC in first.' }
     $t = Join-Path $script:Root 'pages\app.html'; if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
-    $rootUrl = 'file:///' + ($script:Root -replace '\\', '/').Replace(' ', '%20'); $desk = [Environment]::GetFolderPath('Desktop'); $sh = New-Object -ComObject WScript.Shell; $gone = @()
+    $rootUrl = RootUrl; $desk = DeskDir; $sh = New-Object -ComObject WScript.Shell; $gone = @()
     foreach ($old in 'Shift sheet', 'Needs form', 'Production report', 'ScanQC', 'Screen - goals', 'Screen - schedule') {   # only icons that point into THIS install folder
       $lnk = Join-Path $desk ($old + '.lnk'); if (Test-Path $lnk) { try { if ($sh.CreateShortcut($lnk).Arguments -like ('*' + $rootUrl + '*')) { Remove-Item $lnk -Force; $gone += $old } } catch { } } }
     $u = $rootUrl + '/pages/app.html'
@@ -339,13 +352,13 @@ $Steps['scannersync'] = @{
 # ---------------- plan mode (no window) ----------------
 function StateOf($id) { try { $r = & $Steps[$id].check; if ($null -eq $r) { 'n/a' } elseif ($r) { 'done' } else { 'todo' } } catch { 'todo' } }
 if ($Plan) {
-  if (-not $Kind -or -not $Kinds.Contains($Kind)) { Write-Host ('Kinds: ' + ($Kinds.Keys -join ', ')); return }
-  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkNames = @()
-  Write-Host $Kinds[$Kind].name; foreach ($id in $Kinds[$Kind].steps) { Write-Host ('  [{0}] {1}' -f (StateOf $id), $Steps[$id].title) }; return
+  $ki = $null; try { $ki = Get-Kind $Kind } catch { }; if (-not $ki) { Write-Host ('Roles (join with +, for example hub+host): ' + ($Roles.Keys -join ', ')); return }
+  $script:KindInfo = $ki; $script:KindKey = $ki.Key; $script:LinkNames = @()
+  Write-Host $ki.name; foreach ($id in $ki.steps) { Write-Host ('  [{0}] {1}' -f (StateOf $id), $Steps[$id].title) }; return
 }
 
 if ($Do) {   # run one step without the window (for checking and automation): -Kind host -Do plant -ValuesJson '{"dataDir":"..."}'
-  $script:KindKey = $Kind; $script:KindInfo = $Kinds[$Kind]; $script:LinkNames = @(); $vals = @{}; ($(if (Test-Path -LiteralPath $ValuesJson) { Get-Content -LiteralPath $ValuesJson -Raw } else { $ValuesJson }) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $vals[$_.Name] = [string]$_.Value }
+  $script:KindInfo = Get-Kind $Kind; $script:KindKey = $(if ($script:KindInfo) { $script:KindInfo.Key } else { '' }); $script:LinkNames = @(); $vals = @{}; ($(if (Test-Path -LiteralPath $ValuesJson) { Get-Content -LiteralPath $ValuesJson -Raw } else { $ValuesJson }) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $vals[$_.Name] = [string]$_.Value }
   $res = & $Steps[$Do].run $vals; Write-Host $res; Write-Host ('state now: ' + (StateOf $Do)); return}
 
 # ---------------- the window ----------------
@@ -395,6 +408,12 @@ function Apply-Update($newSetup) {
     if ((InstalledVersion) -ne $new) { throw 'The copy did not finish (the version file was not updated).' }
     $csAfter = $(if (Test-Path $feedCs) { (Get-FileHash $feedCs).Hash } else { '' })
     if ($feedHad -and $csAfter -ne $csBefore) { try { RunScript (Join-Path $root 'feed\csharp\build.ps1') @(); $note = ' The feed program was rebuilt.' } catch { $note = ' The feed program could not be rebuilt (' + $_.Exception.Message + '): it keeps its old version.' } }
+    # make the desktop icon again for the roles this PC has (new icon, new window style, new pages), using the freshly copied Setup
+    $kt = ''; try { $kt = [string]((Get-Content (Join-Path $root 'config\setup.json') -Raw | ConvertFrom-Json).kind) } catch { }
+    if ($kt) { try { $kk = Get-Kind $kt; if ($kk -and $kk.steps -contains 'shortcut') { $sv = @{}; if ($kk.Keys -contains 'screen') { $sv.screenpage = 'goals'; try { $cc = ReadCfg; if ($cc.start -in 'goals', 'schedule') { $sv.screenpage = [string]$cc.start } } catch { } }
+        $vj2 = Join-Path $env:TEMP 'fp-update-shortcut.json'; [IO.File]::WriteAllText($vj2, ($sv | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+        $o2 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do shortcut -ValuesJson $vj2 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw (($o2 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') }; $note += ' Desktop shortcut refreshed.' } } catch { $note += ' The desktop shortcut could not be refreshed (' + $_.Exception.Message + ').' } }
   } catch { $err = $_.Exception.Message }
   $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll) }
   if ($err) { Log ('Update failed: ' + $err); throw $err }
@@ -402,6 +421,35 @@ function Apply-Update($newSetup) {
   Log $m; $m
 }
 function Remove-FpTasks { $bad = @(); [void](Stop-FpAll); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction Stop } catch { $bad += $n } } }; $bad }
+# ---- roles added or removed later: what is installed here that the ticked roles no longer need ----
+$Owned = [ordered]@{
+  feed          = @{ label = 'ERP feed';         tasks = @('FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog'); progs = @('FpTrackerFeed.exe', 'Update-Trackers', 'Watch-WsParts') }
+  publisher     = @{ label = 'publisher';        tasks = @('FP Publisher');                                              progs = @('Publish-Docs') }
+  scannersync   = @{ label = 'scanner sync';     tasks = @('FP Scanner Sync');                                           progs = @('Sync-Scanner') }
+  scannerupload = @{ label = 'scanner uploader'; tasks = @('FP Scanner Upload');                                         progs = @('Upload-Scanner') }
+  scannercopier = @{ label = 'scan copier';      tasks = @('FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog');  progs = @('fp-scan-copy.exe', 'FP-Scan-Copier-Guard', 'FP-Scan-Copier-Window') }
+}
+function Get-Orphans {
+  $o = @(); if (-not $script:KindInfo -or -not $script:KindInfo.acct.Count) { return $o }
+  foreach ($id in $Owned.Keys) {
+    if ($script:KindInfo.steps -contains $id) { continue }
+    $has = $false; foreach ($tn in $Owned[$id].tasks) { if (TaskExists $tn) { $has = $true } }
+    if (-not $has) { foreach ($p in @(Get-FpProgs)) { if ($Owned[$id].progs -contains $p.Key) { $has = $true } } }
+    if ($has) { $o += $id }
+  }
+  if ($script:KindInfo.steps -notcontains 'shortcut') { $l = Join-Path (DeskDir) 'Form Platform.lnk'; if (Test-Path $l) { try { if ((New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments -like ('*' + (RootUrl) + '*')) { $o += 'shortcut' } } catch { } } }
+  $o
+}
+function Orphan-Label($id) { if ($id -eq 'shortcut') { 'desktop icon' } else { $Owned[$id].label } }
+function Remove-Orphans($ids) {   # stops and removes only those pieces; programs, data and the sign-in stay
+  $bad = @()
+  foreach ($id in $ids) {
+    if ($id -eq 'shortcut') { Remove-Item (Join-Path (DeskDir) 'Form Platform.lnk') -Force -ErrorAction SilentlyContinue; continue }
+    foreach ($tn in $Owned[$id].tasks) { if (TaskExists $tn) { try { Disable-ScheduledTask -TaskName $tn -ErrorAction Stop | Out-Null; Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop } catch { $bad += $tn } } }
+    for ($i = 0; $i -lt 3; $i++) { foreach ($p in @(Get-FpProgs)) { if ($Owned[$id].progs -contains $p.Key) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } } }; Start-Sleep -Milliseconds 300 }
+  }
+  $bad
+}
 
 # ---- the window: top bar (what is this PC), then two tabs ----
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -410,9 +458,10 @@ $form = New-Object Windows.Forms.Form; $form.Text = 'Form Platform Config  -  ve
 try { $icoFile = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $icoFile) { $form.Icon = New-Object Drawing.Icon($icoFile) } } catch { }
 $form.Size = New-Object Drawing.Size([Math]::Min(1120, $wa.Width - 20), [Math]::Min(780, $wa.Height - 20)); $form.MinimumSize = New-Object Drawing.Size([Math]::Min(900, $wa.Width - 20), [Math]::Min(560, $wa.Height - 20))
 $top = New-Object Windows.Forms.FlowLayoutPanel; $top.Dock = 'Top'; $top.AutoSize = $true; $top.AutoSizeMode = 'GrowAndShrink'; $top.Padding = New-Object Windows.Forms.Padding(8, 8, 8, 4); $top.WrapContents = $true; $form.Controls.Add($top)
-$lb = New-Object Windows.Forms.Label; $lb.Text = 'What is this PC?'; $lb.AutoSize = $true; $lb.Margin = New-Object Windows.Forms.Padding(0, 6, 8, 0); $top.Controls.Add($lb)
-$cb = New-Object Windows.Forms.ComboBox; $cb.DropDownStyle = 'DropDownList'; $cb.Width = 430; $top.Controls.Add($cb)
-foreach ($k in $Kinds.Keys) { [void]$cb.Items.Add($Kinds[$k].name) }
+$lb = New-Object Windows.Forms.Label; $lb.Text = 'What does this PC do? Tick every role:'; $lb.AutoSize = $true; $lb.Margin = New-Object Windows.Forms.Padding(0, 6, 8, 0); $top.Controls.Add($lb)
+$script:roleBoxes = [ordered]@{}; $script:loadingRoles = $true
+foreach ($rk in $Roles.Keys) { $c = New-Object Windows.Forms.CheckBox; $c.Text = $Roles[$rk].short; $c.AutoSize = $true; $c.Margin = New-Object Windows.Forms.Padding(0, 4, 14, 0); $c.Tag = $rk; $top.Controls.Add($c); $script:roleBoxes[$rk] = $c; $tip = New-Object Windows.Forms.ToolTip; $tip.SetToolTip($c, $Roles[$rk].name) }
+
 $btnAll = New-Object Windows.Forms.Button; $btnAll.Text = 'Re-check all'; $btnAll.AutoSize = $true; $btnAll.AutoSizeMode = 'GrowAndShrink'; $top.Controls.Add($btnAll)
 $tabs = New-Object Windows.Forms.TabControl; $tabs.Dock = 'Fill'; $form.Controls.Add($tabs); $tabs.BringToFront()
 $tpSetup = New-Object Windows.Forms.TabPage; $tpSetup.Text = 'Setup'; $tabs.TabPages.Add($tpSetup)
@@ -462,12 +511,16 @@ function Show-Step($id) {
   $btn.Text = if ((StateOf $id) -eq 'done') { 'Do this step again' } else { 'Do this step' }
 }
 function Rebuild {
-  $key = @($Kinds.Keys)[$cb.SelectedIndex]; $script:KindKey = $key; $script:KindInfo = $Kinds[$key]; $script:LinkNames = @()
+  $ticked = @($script:roleBoxes.Keys | Where-Object { $script:roleBoxes[$_].Checked }); $ki = Get-Kind $ticked; $script:KindInfo = $ki; $script:KindKey = $(if ($ki) { $ki.Key } else { '' }); $script:LinkNames = @()
+  $script:cur = $null; $tree.Nodes.Clear(); $fp.Controls.Clear(); $btn.Visible = [bool]$ki; $msg.Text = ''
+  if (-not $ki) { $title.Text = 'Tick what this PC does'; $help.Text = 'Tick every role this PC has (above). The steps for all of them appear here, with no step repeated. For example a PC that is the host and the hub: tick both.'; return }
+  if (-not $ki.acct.Count) { $title.Text = 'These roles cannot share a PC'; $help.Text = 'A PC signs in with ONE account, and these roles need different kinds of account (for example a line terminal and a hub). Untick one of them.'; return }
+  $key = $ki.Key
   try { New-Item -ItemType Directory -Force (Join-Path $script:Root 'config') | Out-Null; Set-Content -LiteralPath (Join-Path $script:Root 'config\setup.json') -Value (@{ kind = $key } | ConvertTo-Json -Compress) } catch { }
-  $tree.Nodes.Clear(); foreach ($id in $Kinds[$key].steps) { $n = $tree.Nodes.Add($Steps[$id].title); $n.Tag = $id }
+  foreach ($id in $ki.steps) { $n = $tree.Nodes.Add($Steps[$id].title); $n.Tag = $id }
   Refresh; if ($tree.Nodes.Count) { $tree.SelectedNode = $tree.Nodes[0] }
 }
-$cb.Add_SelectedIndexChanged({ Rebuild })
+foreach ($c in $script:roleBoxes.Values) { $c.Add_CheckedChanged({ if (-not $script:loadingRoles) { Rebuild; try { if ($tabs.SelectedTab -eq $tpManage) { Fill-Running } } catch { } } }) }
 $tree.Add_AfterSelect({ if ($tree.SelectedNode) { try { Show-Step $tree.SelectedNode.Tag } catch { $msg.ForeColor = [Drawing.Color]::Firebrick; $msg.Text = 'This step could not be shown: ' + $_.Exception.Message } } })
 $btnAll.Add_Click({ Refresh; if ($script:cur) { Show-Step $script:cur }; if ($tabs.SelectedTab -eq $tpManage) { Fill-Running } })
 $btn.Add_Click({
@@ -490,7 +543,7 @@ foreach ($rs in @(@('AutoSize', 0), @('AutoSize', 0), @('Percent', 55), @('AutoS
 $tpManage.Controls.Add($mt)
 $mb = New-Object Windows.Forms.FlowLayoutPanel; $mb.AutoSize = $true; $mb.AutoSizeMode = 'GrowAndShrink'; $mb.WrapContents = $true; $mb.Dock = 'Top'; $mt.Controls.Add($mb, 0, 0)
 function New-Btn($text) { $b = New-Object Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.AutoSizeMode = 'GrowAndShrink'; $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 6); $mb.Controls.Add($b); $b }
-$bRefresh = New-Btn 'Refresh'; $bUpdate = New-Btn 'Update now'; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
+$bRefresh = New-Btn 'Refresh'; $bUpdate = New-Btn 'Update now'; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bClean = New-Btn 'Remove unused'; $bClean.Visible = $false; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
 $mSum = New-Object Windows.Forms.Label; $mSum.AutoSize = $true; $mSum.Font = New-Object Drawing.Font('Segoe UI Semibold', 11); $mSum.Margin = New-Object Windows.Forms.Padding(0, 2, 0, 4); $mt.Controls.Add($mSum, 0, 1)
 function New-List($cols) { $l = New-Object Windows.Forms.ListView; $l.View = 'Details'; $l.FullRowSelect = $true; $l.GridLines = $true; $l.HideSelection = $false; $l.Dock = 'Fill'; $l.MultiSelect = $false; $l.ShowItemToolTips = $true; foreach ($c in $cols) { [void]$l.Columns.Add($c[0], $c[1]) }; $l }
 $lvRun = New-List @(@('What', 230), @('Kind', 80), @('State', 150), @('Details', 400)); $mt.Controls.Add($lvRun, 0, 2)
@@ -514,6 +567,8 @@ function Fill-Running {
   $lvRun.EndUpdate(); Fit-Cols
   if (-not $nTask -and -not $nRun) { $mSum.ForeColor = [Drawing.Color]::Gray; $mSum.Text = 'Nothing from Form Platform is scheduled or running on this PC.' }
   else { $mSum.ForeColor = $(if ($dups) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::Black }); $mSum.Text = "$nTask background task(s), $nRun program(s) running" + $(if ($dups) { "  -  $dups DUPLICATE(S): use Stop everything, then Start everything" } else { '' }) }
+  $script:orphans = @(Get-Orphans); $bClean.Visible = ($script:orphans.Count -gt 0)
+  if ($script:orphans.Count) { $names = ($script:orphans | ForEach-Object { Orphan-Label $_ }) -join ', '; $bClean.Text = 'Remove unused ('  + $names + ')'; $mSum.Text += '   |   not needed by the ticked roles: ' + $names }
 }
 function Age($d) { $s = [int]((Get-Date) - $d).TotalSeconds; if ($s -lt 90) { "$s s ago" } elseif ($s -lt 5400) { "$([int]($s / 60)) min ago" } elseif ($s -lt 172800) { "$([int]($s / 3600)) h ago" } else { "$([int]($s / 86400)) days ago" } }
 function LastLog($f) { if (Test-Path -LiteralPath $f) { $l = Get-Content -LiteralPath $f -Tail 1 -ErrorAction SilentlyContinue; if ($l -and $l -match '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)') { return [pscustomobject]@{ At = [datetime]$matches[1]; Text = ($l -replace '^\S+\s+', '') } } }; $null }
@@ -567,6 +622,7 @@ function Do-Update {   # check for a newer release, ask, install it over this PC
   if ($reopen) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $script:Root 'Setup.ps1') + '"'), '-Root', ('"' + $script:Root + '"'), '-NoUpdate') | Out-Null; $form.Close() }
 }
 $bUpdate.Add_Click({ Do-Update })
+$bClean.Add_Click({ $names = ($script:orphans | ForEach-Object { Orphan-Label $_ }) -join ', '; if ([Windows.Forms.MessageBox]::Show("The roles ticked at the top no longer need: $names.`r`n`r`nStop and remove them? Your data and sign-in stay, and ticking the role again lets Setup put them back.", 'Remove unused', 'YesNo', 'Question') -eq 'Yes') { $script:busy = $true; $form.Cursor = 'WaitCursor'; try { $bad = @(Remove-Orphans $script:orphans); $mMsg.Text = $(if ($bad.Count) { 'Removed, except: ' + ($bad -join ', ') + ' (made with higher rights; delete them once in Task Scheduler).' } else { 'Removed: ' + $names + '.' }); Log ('Manage: ' + $mMsg.Text); Fill-Running; Refresh } catch { $mMsg.Text = $_.Exception.Message } finally { $script:busy = $false; $form.Cursor = 'Default' } } })
 $bRefresh.Add_Click({ $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; Fill-Health } finally { $script:busy = $false; $form.Cursor = 'Default' } })
 $bStop.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Stop every Form Platform program on this PC and switch its background tasks off?`r`n`r`nThe screens and the cloud stop getting fresh data until you press Start everything.", 'Stop everything', 'YesNo', 'Warning') -eq 'Yes') { Do-Manage 'stop' } })
 $bStart.Add_Click({ Do-Manage 'start' })
@@ -581,8 +637,9 @@ $form.Add_Shown({ Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.P
 
 # start on the kind this PC was last set up as, or ask
 $start = 0; $sf = Join-Path $script:Root 'config\setup.json'
-if ($Kind -and $Kinds.Contains($Kind)) { $start = [array]::IndexOf(@($Kinds.Keys), $Kind) } elseif (Test-Path $sf) { try { $k = (Get-Content $sf -Raw | ConvertFrom-Json).kind; if ($Kinds.Contains($k)) { $start = [array]::IndexOf(@($Kinds.Keys), $k) } } catch { } }
-$cb.SelectedIndex = $start
+$startKind = $null; try { if ($Kind) { $startKind = Get-Kind $Kind } elseif (Test-Path $sf) { $startKind = Get-Kind ((Get-Content $sf -Raw | ConvertFrom-Json).kind) } } catch { }
+if ($startKind) { foreach ($rk in $startKind.Keys) { $script:roleBoxes[$rk].Checked = $true } }
+$script:loadingRoles = $false; Rebuild
 
 # ---- layout checks: finds text that does not fit its space (used by -SelfTest, and by me before every release) ----
 function Test-Clipping($ctl, $where) {
@@ -600,7 +657,10 @@ function Save-Shot($name) { if ($env:FP_SHOTS) { try { if (-not ([System.Managem
 
 if ($SelfTest) {
   if ($env:FP_TEST_UPDATE) { try { Write-Host ('update test: ' + (Apply-Update $env:FP_TEST_UPDATE) + '  | installed now ' + (InstalledVersion)) } catch { Write-Host ('update test FAILED: ' + $_.Exception.Message) } }   # checking only: FP_TEST_NOSTOP=1 leaves the real programs alone
-  Write-Host ('self-test ok: ' + $tree.Nodes.Count + ' steps for ' + $script:KindInfo.name)
+  if ($env:FP_TEST_ROLES -ne $null) {   # checking only: re-tick the roles like a person would, print what the window then shows (nothing is removed)
+    $script:loadingRoles = $true; foreach ($rk in $script:roleBoxes.Keys) { $script:roleBoxes[$rk].Checked = (@($env:FP_TEST_ROLES -split '[+,]') -contains $rk) }; $script:loadingRoles = $false; Rebuild
+    Write-Host ('roles now [' + $env:FP_TEST_ROLES + ']: steps=' + $tree.Nodes.Count + '  title="' + $title.Text + '"  orphans=' + ((@(Get-Orphans) | ForEach-Object { Orphan-Label $_ }) -join ', ') + '  saved=' + (Get-Content (Join-Path $script:Root 'config\setup.json') -Raw).Trim())
+  }  Write-Host ('self-test ok: ' + $tree.Nodes.Count + ' steps for ' + $script:KindInfo.name)
   if ($env:FP_SIZE -match '^(\d+)x(\d+)$') { $form.Size = New-Object Drawing.Size([int]$matches[1], [int]$matches[2]) }; $form.Show(); [Windows.Forms.Application]::DoEvents(); Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360; $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { }; [Windows.Forms.Application]::DoEvents(); $problems = @()
   foreach ($n in @($tree.Nodes)) { $tree.SelectedNode = $n; [Windows.Forms.Application]::DoEvents(); $problems += Test-Clipping $form ('Setup / ' + $n.Tag); Save-Shot ('setup-' + $script:KindKey + '-' + $n.Tag) }
   Write-Host 'layout: setup steps checked'; $script:healthDone = $true; $tabs.SelectedTab = $tpManage; Write-Host 'layout: manage tab opened'; [Windows.Forms.Application]::DoEvents(); $sw = [Diagnostics.Stopwatch]::StartNew(); Fill-Health; Write-Host ('layout: health checks took ' + [int]$sw.Elapsed.TotalSeconds + ' s'); $problems += Test-Clipping $form 'Manage'; Write-Host 'layout: manage checked'; Save-Shot ('manage-' + $script:KindKey); Write-Host 'layout: manage shot saved'; $tabs.SelectedTab = $tpSetup

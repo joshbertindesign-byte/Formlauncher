@@ -50,6 +50,12 @@
 
   cloudLayouts().then(function (cl) {
     var lay = cl || layouts, prof = cfg.profile, pr = prof && lay.profiles ? lay.profiles[prof] : null;
+    // a PC with several roles saves them as "hub+host": it gets every page of each role (first role's start page wins)
+    if (!pr && prof && lay.profiles && String(prof).indexOf('+') > 0) {
+      var parts = String(prof).split('+'), known = parts.filter(function (k) { return lay.profiles[k]; }), pg = [], st = null;
+      known.forEach(function (k) { (lay.profiles[k].pages || []).forEach(function (id) { if (pg.indexOf(id) < 0) pg.push(id); }); if (!st && lay.profiles[k].start) st = lay.profiles[k].start; });
+      if (known.length) pr = { pages: pg, start: st };
+    }
     if (!prof) { stop('<b>This PC has no profile saved.</b> Run Setup and do the "Put the shortcut on the desktop" step again.'); return; }
     if (!pr) { stop('<b>No layout for the profile "' + esc(prof) + '".</b> Ask whoever manages the service to add it, or run Setup again.'); return; }
     var ids = (pr.pages || []).filter(function (id) { return lay.pages && lay.pages[id]; });
