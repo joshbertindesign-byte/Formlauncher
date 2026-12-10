@@ -46,3 +46,15 @@ ops/scan-copier/Install-Autostart.ps1|scanner/Install-Autostart.ps1
 ops/scan-copier/CONTRACT.md|scanner/CONTRACT.md
 ops/scan-qc/ScanQC.html|pages/ScanQC.html
 ops/release/Get-FormPlatform.cmd|Get-FormPlatform.cmd
+ops/data-layer/fp-loading.js|pages/fp-loading.js
+ops/assets/bavarian-loader.js|pages/assets/bavarian-loader.js
+ops/assets/bavarian-loader.svg|pages/assets/bavarian-loader.svg
+ops/assets/bavarian-loading.svg|pages/assets/bavarian-loading.svg
+ops/assets/bavarian-icon.svg|pages/assets/bavarian-icon.svg
+ops/assets/bavarian-icon.ico|pages/assets/bavarian-icon.ico
+ops/assets/bavarian-icon-16.png|pages/assets/bavarian-icon-16.png
+ops/assets/bavarian-icon-32.png|pages/assets/bavarian-icon-32.png
+ops/assets/bavarian-icon-48.png|pages/assets/bavarian-icon-48.png
+ops/assets/bavarian-icon-64.png|pages/assets/bavarian-icon-64.png
+ops/assets/bavarian-icon-128.png|pages/assets/bavarian-icon-128.png
+ops/assets/bavarian-icon-256.png|pages/assets/bavarian-icon-256.png

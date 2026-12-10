@@ -47,7 +47,7 @@ $argBase = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `
 
 function Register-Mine($name, $trigger, $action) {
   try { Register-ScheduledTask -TaskName $name -Trigger $trigger -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null }
-  catch { if ($_.Exception.Message -match 'denied') { throw "The scheduled task '$name' was made earlier with higher rights (by an older install run as administrator), so this window cannot replace it. Delete that task once in Task Scheduler (or in an administrator PowerShell: Unregister-ScheduledTask -TaskName '$name' -Confirm:`$false), then run this step again." }; throw }
+  catch { if ($_.Exception.Message -match 'denied|is not valid') { throw "The scheduled task '$name' was made earlier with higher rights (by an older install run as administrator), so this window cannot replace it. Delete that task once in Task Scheduler (or in an administrator PowerShell: Unregister-ScheduledTask -TaskName '$name' -Confirm:`$false), then run this step again." }; throw }
 }
 
 # 1. At sign-in

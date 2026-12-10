@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Form Platform</title>
+<html lang="en"><head><meta charset="utf-8"><title>Form Platform</title><script src="fp-loading.js" data-manual></script><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body { margin: 0; height: 100%; background: #fff; font: 14px/1.4 Segoe UI, Arial, sans-serif; color: #1b1f23; overflow: hidden; }
@@ -25,7 +25,13 @@
 (function () {
   var $ = function (i) { return document.getElementById(i); };
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function stop(html) { var n = $('note'); n.innerHTML = html; n.style.display = 'block'; }
+  function stop(html) { var n = $('note'); n.innerHTML = html; n.style.display = 'block'; if (window.FpLoading) FpLoading.hide({ fast: true }); }
+  // loading logo: shown from the start; each page tells us when it is ready (fp-loading.js inside the page), with a failsafe for pages that do not
+  var waiting = 0, firstShow = true;
+  function beginLoad() { if (!window.FpLoading) return; if (firstShow) firstShow = false; else FpLoading.show(''); var my = ++waiting; setTimeout(function () { if (waiting === my) endLoad(); }, 15000); }
+  function endLoad() { if (waiting && window.FpLoading) { waiting = 0; FpLoading.hide(); } }
+  window.addEventListener('message', function (e) { if (e.data && e.data.fpLoading === 'loaded' && $('fr').contentWindow === e.source) endLoad(); });
+  $('fr').addEventListener('load', function () { var my = waiting; setTimeout(function () { if (waiting && waiting === my) endLoad(); }, 6000); });
   var cfg = window.FP_DEVICE;
   if (!cfg) { stop('<b>This PC is not set up yet.</b> Run Setup (from the download), finish the steps, then open this app again.'); return; }
   var layouts = window.FP_LAYOUTS || { pages: {}, profiles: {} };
@@ -52,7 +58,7 @@
     var cur = (q && ids.indexOf(q) >= 0) ? q : (cfg.start && ids.indexOf(cfg.start) >= 0 ? cfg.start : (pr.start && ids.indexOf(pr.start) >= 0 ? pr.start : ids[0]));
 
     function show(id) {
-      cur = id; var p = lay.pages[id]; $('fr').src = p.file; $('fr').style.display = 'block'; document.title = p.title + ' - Form Platform'; draw(); $('menu').classList.remove('on'); $('menuBtn').classList.remove('on');
+      cur = id; var p = lay.pages[id]; beginLoad(); $('fr').src = p.file; $('fr').style.display = 'block'; document.title = p.title + ' - Form Platform'; draw(); $('menu').classList.remove('on'); $('menuBtn').classList.remove('on');
     }
     function draw() {
       if (ids.length < 2) return;
