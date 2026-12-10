@@ -106,7 +106,7 @@ function PlantFile { Join-Path $script:Root 'feed\plant.json' }
 function ReadPlant { $f = PlantFile; if (Test-Path $f) { try { return (Get-Content $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
 function RunScript($file, $argList) {   # run one of the packaged scripts in its own window-less process and show what it said
   $al = @($argList)   # a one-item list given as $(if ...) collapses to plain text, and splatting that text garbled the options: always make it a real list
-  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file @al 2>&1 | ForEach-Object { "$_" }
+  if ($file -match '\.ps1$') { $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file @al 2>&1 | ForEach-Object { "$_" } } else { $out = & $file @al 2>&1 | ForEach-Object { "$_" } }   # a .ps1 script runs in its own PowerShell; a program such as cmd.exe runs as it is
   foreach ($o in $out) { if ($o.Trim()) { Log $o } }
   if ($LASTEXITCODE -ne 0) { throw "That step reported a problem (see the log below)." }
 }
