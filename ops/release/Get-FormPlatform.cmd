@@ -33,19 +33,25 @@ try {
   Expand-Archive -LiteralPath $zip -DestinationPath $apps -Force
   New-Item -ItemType Directory -Force $Root | Out-Null
   Write-Host ('  putting the programs in ' + $Root + ' ...')
-  $busy = @(); $n = 0
-  foreach ($f in Get-ChildItem -LiteralPath $apps -Recurse -File) {
-    $rel = $f.FullName.Substring($apps.Length + 1); $to = Join-Path $Root $rel
-    New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
-    try { Copy-Item -LiteralPath $f.FullName -Destination $to -Force; $n++ } catch { $busy += $rel }
+  $st = @{ n = 0; busy = @() }
+  function Copy-Tree($from, $to, $label) {   # walks the folders one level at a time: no text arithmetic on paths (a short 8.3 TEMP path once put the files in the wrong folder)
+    New-Item -ItemType Directory -Force $to | Out-Null
+    foreach ($i in Get-ChildItem -LiteralPath $from -Force) {
+      $name = $label + $i.Name; $dest = Join-Path $to $i.Name
+      if ($i.PSIsContainer) { Copy-Tree $i.FullName $dest ($name + '\') } else { try { Copy-Item -LiteralPath $i.FullName -Destination $dest -Force; $st.n++ } catch { $st.busy += $name } }
+    }
   }
+  Copy-Tree $apps $Root ''
+  $busy = @($st.busy); $n = $st.n
+  try { Set-Content -LiteralPath (Join-Path $env:TEMP 'fp-starter-log.txt') -Value @(('time ' + (Get-Date -Format s)), ('version ' + $ver), ('root ' + $Root), ('temp ' + $env:TEMP), ('unpacked ' + $apps), ('files ' + $n), ('in use ' + ($busy -join ', '))) -Encoding ASCII } catch { }
+  if (-not (Test-Path -LiteralPath (Join-Path $Root 'Setup.ps1'))) { throw ('The programs were copied, but Setup.ps1 is not in ' + $Root + '. Details: ' + (Join-Path $env:TEMP 'fp-starter-log.txt')) }
   if ($busy -contains 'Setup.ps1') { throw 'Setup.ps1 is in use. Close the setup window and run this again.' }
   Write-Host ('  done: ' + $n + ' files')
   if ($busy.Count) { Write-Host ('  note: ' + $busy.Count + ' file(s) are in use right now and were left as they were (' + ($busy -join ', ') + '). Run this again after stopping that program, or let the setup window restart it.') }
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host '  opening Form Platform Config (a few seconds)...'
   $err = Join-Path $env:TEMP 'fp-setup-error.txt'; Remove-Item $err -ErrorAction SilentlyContinue
-  $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Root 'Setup.ps1') + '"'), '-NoUpdate') -PassThru -RedirectStandardError $err
+  $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Root 'Setup.ps1') + '"'), '-Root', ('"' + $Root + '"'), '-NoUpdate') -PassThru -RedirectStandardError $err
   $up = $false; for ($i = 0; $i -lt 90; $i++) { Start-Sleep -Seconds 1; if (Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Form Platform Config*' }) { $up = $true; break }; $p.Refresh(); if ($p.HasExited -and $i -ge 3 -and -not (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'powershell.exe' -and $_.ProcessId -ne $PID -and $_.CommandLine -match 'Setup\.ps1' })) { break } }
   if (-not $up) { $m = ''; if (Test-Path $err) { $m = (Get-Content $err -Raw) }; throw ('Form Platform Config did not open. ' + $m) }
   exit 0
