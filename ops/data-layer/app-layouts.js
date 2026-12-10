@@ -28,6 +28,7 @@ window.FP_LAYOUTS = {
     hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },
     hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },
     host: { pages: [] },
+    backup: { pages: [] },
     scanner: { pages: [] }
   }
 };
