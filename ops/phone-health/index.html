@@ -54,6 +54,13 @@
   .axis { display:flex; justify-content:space-between; font-size:10.5px; color:var(--dim); margin-top:2px; }
   .lines { font-size:12.5px; color:var(--dim); } .lines b { color:var(--tx); }
   .empty { color:var(--dim); text-align:center; margin-top:30px; }
+  nav button { font-size:13px; padding:8px 0; }
+  .card.run { border-left-color:var(--ok); } .card.next { border-left-color:var(--acc); } .card.fin { border-left-color:var(--acc2); opacity:.7; }
+  .state.run { color:var(--ok); } .state.dim { color:var(--dim); }
+  .tiles.t3 { grid-template-columns:1fr 1fr 1fr; } .tiles.t4 { grid-template-columns:1fr 1fr 1fr 1fr; } .tiles.t4 .v, .tiles.t3 .v { font-size:20px; }
+  .rk { display:flex; gap:8px; align-items:baseline; padding:4px 2px; border-bottom:1px solid var(--line); font-size:13px; }
+  .rk .tm { color:var(--dim); width:44px; flex:none; } .rk .pt { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rk .n { color:var(--dim); white-space:nowrap; font-size:12px; }
+  .rk.doom .pt { color:var(--bad); text-decoration:line-through; }
 </style>
 </head>
 <body>
@@ -63,7 +70,7 @@
   <button id="out" class="hide" title="Sign out">Sign out</button>
 </header>
 
-<nav id="tabs"><button id="t-health" class="on">Health</button><button id="t-act">Activity</button></nav>
+<nav id="tabs"><button id="t-health" class="on">Health</button><button id="t-act">Activity</button><button id="t-lines">Lines</button><button id="t-goals">Goals</button><button id="t-racks">Racks</button><button id="t-users">Users</button></nav>
 
 <main id="main">
   <form id="login" class="hide" autocomplete="on">
@@ -82,6 +89,7 @@
   </form>
   <div id="list"></div>
   <div id="act" class="hide"></div>
+  <div id="pane" class="hide"></div>
 </main>
 
 <script>
@@ -116,7 +124,7 @@
 
   function showLogin(msg) {
     clearInterval(timer); timer = null;
-    $('login').classList.remove('hide'); $('list').innerHTML = ''; $('act').innerHTML = ''; $('out').classList.add('hide'); $('tabs').classList.add('hide');
+    $('login').classList.remove('hide'); $('list').innerHTML = ''; $('act').innerHTML = ''; $('pane').innerHTML = ''; $('out').classList.add('hide'); $('tabs').classList.add('hide');
     $('setup').classList.toggle('hide', !!(cfg.url && cfg.key));
     $('lmsg').textContent = msg || ''; setSum('signed out', '');
   }
@@ -255,16 +263,91 @@
     setSum('plant time ' + d.now.slice(11, 16), 'ok');
   }
 
+  // ---- read-only views of the plant data (0012_viewer_read.sql): only the open tab is fetched ----
+  async function rest(path, rpc) {
+    await ensureSession();
+    var h = { apikey: cfg.key, Authorization: 'Bearer ' + ses.access };
+    if (rpc) h['Content-Type'] = 'application/json';
+    var r = await fetch(cfg.url + '/rest/v1/' + path, rpc ? { method: 'POST', headers: h, body: '{}' } : { headers: h });
+    if (r.status === 401) { ses = null; localStorage.removeItem(LS.ses); throw new Error('signed out'); }
+    if (!r.ok) throw new Error(r.status === 404 ? 'not installed (run 0012_viewer_read.sql)' : ('read refused (' + r.status + ')'));
+    return r.json();
+  }
+  async function doc(key) { var a = await rest('documents?select=value&key=eq.' + key); return a.length ? a[0].value : null; }
+  function tiles(cls, arr) { var t = el('div', 'tiles ' + cls); arr.forEach(function (p) { var x = el('div', 'tile'); x.appendChild(el('div', 'v', String(p[0]))); x.appendChild(el('div', 'l', p[1])); t.appendChild(x); }); return t; }
+  function card(cls, name, state, stateCls, right, facts) {
+    var c = el('div', 'card ' + cls), top = el('div', 'row'); top.appendChild(el('span', 'name', name));
+    if (state) top.appendChild(el('span', 'state ' + (stateCls || ''), state)); if (right) top.appendChild(el('span', 'age', right)); c.appendChild(top);
+    if (facts) c.appendChild(el('div', 'facts', facts)); return c;
+  }
+  function partText(p) { return [p.number, p.length, p.colour].filter(function (v) { return v && v !== 'N/A'; }).join(' '); }
+  function empty(box, t) { box.appendChild(el('div', 'empty', t)); }
+
+  function drawLines(d) {
+    var box = $('pane'); box.innerHTML = '';
+    if (!d) { empty(box, 'No line schedule published yet.'); setSum('no data', 'warn'); return; }
+    var t = d.totals || {}, rows = d.today || [], run = rows.filter(function (x) { return x.state === 'run'; }).length;
+    box.appendChild(tiles('t4', [[run + '/' + rows.length, 'lines running'], [t.made != null ? t.made : '-', 'racks this week'], [(t.needsDone || 0) + '/' + (t.needs || 0), 'needs done'], [t.offSchedule != null ? t.offSchedule : '-', 'off schedule']]));
+    rows.forEach(function (x) {
+      var r = (x.running || [])[0], n = x.next, txt = '';
+      if (r) txt = 'Making ' + partText(r) + ' · ' + r.today + ' today' + (r.last ? ' · last ' + r.last : '');
+      else if (n) txt = 'Next: ' + partText(n) + (n.days ? ' (' + n.days + ')' : '');
+      else txt = 'nothing scheduled';
+      box.appendChild(card(x.state === 'run' ? 'run' : '', x.line, x.stateText || x.state, x.state === 'run' ? 'run' : 'dim', (x.scheduled || 0) + ' sched', txt));
+    });
+    if ((d.todayNoLine || []).length) box.appendChild(el('div', 'lines', 'Made today with no line: ' + d.todayNoLine.map(function (x) { return x.name + ' ×' + x.today; }).join(', ')));
+    setSum(run + ' of ' + rows.length + ' lines running', run ? 'ok' : 'warn');
+  }
+  function drawGoals(d) {
+    var box = $('pane'); box.innerHTML = '';
+    if (!d) { empty(box, 'No goals published yet.'); setSum('no data', 'warn'); return; }
+    var t = d.totals || {}, gs = (d.goals || []).slice().sort(function (a, b) { return (a.pri || 9) - (b.pri || 9) || (a.name < b.name ? -1 : 1); });
+    box.appendChild(tiles('t3', [[t.racks != null ? t.racks : '-', 'racks this week'], [t.pieces != null ? t.pieces.toLocaleString() : '-', 'pieces'], [t.doomed != null ? t.doomed : '-', 'doomed']]));
+    var done = 0;
+    gs.forEach(function (g) {
+      if (g.finished) done++;
+      var st = g.finished ? 'DONE' : g.setState === 'run' ? 'RUNNING' : g.setState === 'next' ? 'NEXT' : '', cls = g.finished ? 'fin' : g.setState === 'run' ? 'run' : g.setState === 'next' ? 'next' : '';
+      var made = g.made + (g.target ? ' of ' + g.target : '') + (g.made === 1 && !g.target ? ' rack' : ' racks') + (g.remaining ? ' (' + g.remaining + ' to go)' : '');
+      box.appendChild(card(cls, (g.alias ? g.alias + ' · ' : '') + g.name, st, g.setState === 'run' ? 'run' : 'dim', g.line || '', partText(g) + ' · ' + made + (g.pieces ? ' · ' + g.pieces.toLocaleString() + ' pcs' : '') + (g.note ? ' · ' + g.note : '')));
+    });
+    if (!gs.length) empty(box, 'No goals.');
+    setSum(gs.length + ' goals' + (done ? ', ' + done + ' done' : ''), 'ok');
+  }
+  function drawRacks(rows) {
+    var box = $('pane'); box.innerHTML = '';
+    if (!rows.length) { empty(box, 'No racks yet.'); setSum('no racks', 'warn'); return; }
+    var day = '';
+    rows.forEach(function (x) {
+      var d = (x.at || '').slice(5, 10);
+      if (d !== day) { day = d; box.appendChild(el('div', 'lines', (x.at || '').slice(0, 10))); }
+      var r = el('div', 'rk' + (x.doomed ? ' doom' : ''));
+      r.appendChild(el('span', 'tm', (x.at || '').slice(11, 16)));
+      r.appendChild(el('span', 'pt', partText(x)));
+      r.appendChild(el('span', 'n', (x.pieces != null ? x.pieces + ' pcs · ' : '') + (x.line && x.line !== '-' ? x.line : 'no line') + (x.tab === 'fg' ? ' · FG' : '')));
+      if (x.doomed && x.doom_reason) r.title = x.doom_reason;
+      box.appendChild(r);
+    });
+    setSum('latest ' + rows.length + ' racks', 'ok');
+  }
+  function drawUsers(rows) {
+    var box = $('pane'); box.innerHTML = '';
+    if (!rows.length) { empty(box, 'No users visible.'); setSum('no users', 'warn'); return; }
+    rows.forEach(function (u) { box.appendChild(card('', u.name || u.id, u.role || '', 'dim', '#' + u.id, u.hasPin ? 'PIN set' : 'no PIN')); });
+    setSum(rows.length + ' users', 'ok');
+  }
+  var PANES = { lines: function () { return doc('tracker-schedule').then(drawLines); }, goals: function () { return doc('tracker-goals').then(drawGoals); },
+    racks: function () { return rest('racks?select=serial,number,length,colour,pieces,at,line,tab,doomed,doom_reason&order=at.desc&limit=30').then(drawRacks); },
+    users: function () { return rest('rpc/fp_viewer_users', true).then(drawUsers); } };
+
   function setTab(t) {
-    tab = t; $('t-health').classList.toggle('on', t === 'health'); $('t-act').classList.toggle('on', t === 'act');
-    $('list').classList.toggle('hide', t !== 'health'); $('act').classList.toggle('hide', t !== 'act');
+    tab = t; ['health', 'act', 'lines', 'goals', 'racks', 'users'].forEach(function (k) { $('t-' + k).classList.toggle('on', k === t); });
+    $('list').classList.toggle('hide', t !== 'health'); $('act').classList.toggle('hide', t !== 'act'); $('pane').classList.toggle('hide', !PANES[t]);
     if (ses) refresh();
   }
-  $('t-health').addEventListener('click', function () { setTab('health'); });
-  $('t-act').addEventListener('click', function () { setTab('act'); });
+  ['health', 'act', 'lines', 'goals', 'racks', 'users'].forEach(function (k) { $('t-' + k).addEventListener('click', function () { setTab(k); }); });
 
   async function refresh() {
-    try { if (tab === 'act') drawAct(await fetchStats()); else draw(await fetchRows()); $('login').classList.add('hide'); $('out').classList.remove('hide'); $('tabs').classList.remove('hide'); }
+    try { if (PANES[tab]) await PANES[tab](); else if (tab === 'act') drawAct(await fetchStats()); else draw(await fetchRows()); $('login').classList.add('hide'); $('out').classList.remove('hide'); $('tabs').classList.remove('hide'); }
     catch (e) { if (e.message === 'signed out') showLogin('Signed out. Sign in again.'); else setSum(e.message, 'bad'); }
   }
   function start() { $('login').classList.add('hide'); refresh(); clearInterval(timer); timer = setInterval(refresh, REFRESH_MS); }
