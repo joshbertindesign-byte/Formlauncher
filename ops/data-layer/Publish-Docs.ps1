@@ -284,6 +284,14 @@ function HeartbeatPass {
   $script:hbHash = $h; $script:hbLast = Get-Date; return 'heartbeat sent'
 }
 if ($DryRun -and -not (Test-Path $Config)) { $cfg = [pscustomobject]@{ url = 'https://dry.run'; key = ''; email = 'dry-run' } } else { $cfg = ReadCfg }
+$script:leaseLast = [DateTime]::MinValue; $script:leaseSaid = ''
+function LeasePass {   # the main host reports in every 30 s ("I am alive and doing the host work"); a backup host that took over reads "not-primary" and ignores it. Needs 0009_host_lease.sql on the service.
+  if ($DryRun -or ((Get-Date) - $script:leaseLast).TotalSeconds -lt 30) { return $null }; $script:leaseLast = Get-Date
+  if ($sess.exp -lt (Get-Date)) { SignIn }
+  $r = Api 'POST' '/rest/v1/rpc/fp_host_beat' ('{"p_holder":' + (ConvertTo-Json ([string]$env:COMPUTERNAME) -Compress) + '}') $null
+  $say = $(if ($r.code -in 404, 400) { 'lease: the service has no host-lease functions yet (0009_host_lease.sql not run): skipped' } elseif ($r.code -lt 200 -or $r.code -ge 300) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; 'lease: report refused (status ' + $r.code + ')' } elseif ($r.body -match 'not-primary') { 'lease: this PC is not recorded as the main host (a backup host that took over does not report)' } else { 'lease: reported in as the main host' })
+  if ($say -ne $script:leaseSaid) { $script:leaseSaid = $say; return $say }; return $null
+}
 $script:docsLast = [DateTime]::MinValue
 do {
   if (((Get-Date) - $script:docsLast).TotalSeconds -ge 25) {
@@ -296,5 +304,6 @@ do {
   try { $m = Quiet (ScannerPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = Quiet (ScreenPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = HeartbeatPass; if ($m -and -not $Loop) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  try { $m = LeasePass; if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   if ($Loop) { Start-Sleep -Seconds $Seconds }
 } while ($Loop)

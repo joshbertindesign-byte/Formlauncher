@@ -7,8 +7,9 @@
 #   -Plan -Kind host    print the steps and their state in this window instead of opening it (for checking)
 #   -SelfTest           build the window without showing it (for checking)
 #   -NoUpdate           do not look for a newer version when started from the install folder
+#   -AutoUpdate         no window: install a newer release if there is one, then restart the background programs (the nightly task 'FP Auto Update' runs this)
 param([string]$Root = 'C:\FormPlatform', [string]$Url = 'https://zpiybfwgtxbnjwcmzpnu.supabase.co', [string]$Key = 'sb_publishable_AxAIzefgG3tzjqiGo-805g_mb4s8HbD',
-  [string]$Kind = '', [switch]$Plan, [switch]$SelfTest, [switch]$NoUpdate, [string]$Do = '', [string]$ValuesJson = '{}')
+  [string]$Kind = '', [switch]$Plan, [switch]$SelfTest, [switch]$NoUpdate, [string]$Do = '', [string]$ValuesJson = '{}', [switch]$AutoUpdate)
 $ErrorActionPreference = 'Stop'
 $Zip = Split-Path -Parent $MyInvocation.MyCommand.Path          # where this file and the downloaded folders are
 $Url = $Url.TrimEnd('/')
@@ -24,7 +25,7 @@ function Find-Newer([switch]$Force) {
     if (-not $RelBase) { return $null }
     if (-not $Force) { if (-not (Test-Path (Join-Path $Zip 'VERSION'))) { return $null }; if ((Resolve-Path $Zip).Path -ne (Resolve-Path $script:Root).Path) { return $null } }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $txt = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 8).Content
+    $txt = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 8).Content; if ($txt -is [byte[]]) { $txt = [Text.Encoding]::UTF8.GetString($txt) }
     $ver = [regex]::Match($txt, 'version\s+(\d+\.\d+\.\d+)').Groups[1].Value; $sha = [regex]::Match($txt, 'sha256\s+([0-9a-fA-F]{64})').Groups[1].Value
     if (-not $ver -or -not $sha -or [version]$ver -le [version](InstalledVersion)) { return $null }
     $tmp = Join-Path $env:TEMP ('FormPlatformUpdate-' + $ver); if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }; New-Item -ItemType Directory -Force $tmp | Out-Null
@@ -38,20 +39,22 @@ function Find-Newer([switch]$Force) {
 # ---------------- what each kind of PC needs (add new kinds / steps here and nowhere else) ----------------
 # A PC has one or more ROLES (tick them in the window). Its steps are the roles' steps together, in this order; its account must suit every role.
 $Roles = [ordered]@{
-  line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  screen  = @{ short = 'Display screen';  name = 'Display screen  (Goal Tracker / Weekly Schedule)';   acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
-  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload') }
-  hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
-  host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher') }
+  line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
+  screen  = @{ short = 'Display screen';  name = 'Display screen  (Goal Tracker / Weekly Schedule)';   acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
+  planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
+  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'autoupdate') }
+  hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut', 'autoupdate') }
+  host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'autoupdate') }
+  backup  = @{ short = 'Backup host';     name = 'Backup host  (waits; takes over if the host goes quiet)'; acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'autoupdate') }
 }
-$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'scannercopier', 'scannerupload', 'scannersync', 'shortcut')
+$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'scannersync', 'shortcut', 'autoupdate')
 function Get-Kind($spec) {   # 'hub+host', an older name such as 'hosthub', or an array of role keys  ->  what this PC is (null when nothing is ticked)
   $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
   $keys = @(); foreach ($k in $Roles.Keys) { if ($want -contains $k) { $keys += $k } }
   if (-not $keys.Count) { return $null }
   $acct = $null; $fn = @(); foreach ($k in $keys) { $a = @($Roles[$k].acct); if ($null -eq $acct) { $acct = $a } else { $acct = @($acct | Where-Object { $a -contains $_ }) }; foreach ($x in $Roles[$k].fn) { if ($fn -notcontains $x) { $fn += $x } } }
   $steps = @(); foreach ($id in $StepOrder) { foreach ($k in $keys) { if ($Roles[$k].steps -contains $id) { $steps += $id; break } } }
+  if (($keys -contains 'host') -and ($keys -contains 'backup')) { $acct = @() }   # a PC is the main host or a backup host, not both
   [pscustomobject]@{ Key = ($keys -join '+'); Keys = $keys; name = (($keys | ForEach-Object { $Roles[$_].short }) -join ' + '); acct = @($acct); fn = $fn; steps = $steps }
 }
 
@@ -79,6 +82,23 @@ function SignIn($email, $pw) {
 }
 function Get-Api($path, $tok) { Invoke-RestMethod -Uri ($Url + $path) -Headers @{ apikey = $Key; Authorization = "Bearer $tok" } -TimeoutSec 30 }
 function TaskExists($n) { [bool](Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) }
+$HostTasks = @('FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog', 'FP Publisher')   # the host work: the ERP feed and the publisher
+function BackupOnly { [bool]($script:KindInfo -and ($script:KindInfo.Keys -contains 'backup') -and ($script:KindInfo.Keys -notcontains 'host')) }   # this PC waits; the lease decides when it works
+function LeaseMine { try { [bool]((Get-Content (Join-Path $script:Root 'config\host-lease.json') -Raw | ConvertFrom-Json).mine) } catch { $false } }
+function Hold-HostTasks {   # host work OFF (a backup host keeps these installed but switched off until the lease is handed to it)
+  foreach ($n in $HostTasks) { if (TaskExists $n) { try { Disable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch { } } }
+  for ($i = 0; $i -lt 3; $i++) { foreach ($p in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -eq 'FpTrackerFeed.exe' -or (($_.Name -eq 'powershell.exe' -or $_.Name -eq 'conhost.exe') -and $_.CommandLine -match '(Update-Trackers|Publish-Docs)\.ps1')) })) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { } }; Start-Sleep -Milliseconds 300 }
+}
+function Post-Rpc($name, $json, $tok) { Invoke-RestMethod -Uri ($Url + '/rest/v1/rpc/' + $name) -Method POST -Headers @{ apikey = $Key; Authorization = "Bearer $tok" } -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json' -TimeoutSec 30 }
+function HostRegister($tok) {   # a site has ONE main host: the first PC to register is it; a newer PC is refused and must be a backup host
+  try { $r = Post-Rpc 'fp_host_register' ('{"p_holder":' + (ConvertTo-Json ([string]$env:COMPUTERNAME) -Compress) + '}') $tok }
+  catch { $c = 0; try { $c = [int]$_.Exception.Response.StatusCode } catch { }; if ($c -in 404, 400) { return ' (The service has no host-lease functions yet, so no main host was recorded.)' }; throw "Could not record this PC as the host ($($_.Exception.Message))." }
+  switch ([string]$r.result) {
+    'primary' { return ' This PC is recorded as the MAIN host.' }
+    'taken' { throw ("This site already has a main host: $($r.primary) (since $($r.since)). A site has ONE main host, and the newer PC cannot take its place. Untick Host and tick Backup host instead: this PC will wait and take over if $($r.primary) goes quiet for 5 minutes.") }
+    default { throw 'The service did not allow this account to be a host.' }
+  }
+}
 # a task counts as THIS install's only when it starts something inside this install folder (a task left over from a deleted or older folder must not make a step look done)
 function TaskHere($n) { $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; if (-not $t) { return $false }; foreach ($a in @($t.Actions)) { if (($a.Execute + ' ' + $a.Arguments) -like ('*' + $script:Root + '*')) { return $true } }; return $false }
 function ErpFile { Join-Path $script:Root 'config\erp-connection.xml' }   # everything lives under the one install folder
@@ -118,6 +138,7 @@ $Steps['signin'] = @{
     if (-not $want.Count) { throw 'The roles ticked for this PC need different kinds of account, and a PC signs in with only one. Untick a role (or set this PC up as two separate PCs).' }; $ok = $role -in $want
     if (-not $ok) { throw "That account is a '$role' account, but this PC needs a '$($want -join "' or '")' account. Check you typed the right email." }
     $siteNote = SiteCheck $tok $site ($script:KindInfo.Keys -contains 'host')
+    if ($script:KindInfo.Keys -contains 'host') { $siteNote += (HostRegister $tok) }
     $term = $v.term.Trim(); if (-not $term) { $term = ($v.email -split '@')[0] }
     $o = [ordered]@{ url = $Url; key = $Key; email = $v.email.Trim(); password = $pw; term = $term; site = $site; functions = @($script:KindInfo.fn) }
     if (Test-Path (CfgPath)) { try { $c1 = ReadCfg; foreach ($pn in 'profile', 'start') { if ($c1.PSObject.Properties[$pn]) { $o[$pn] = $c1.$pn } } } catch { } }
@@ -290,6 +311,7 @@ $Steps['feed'] = @{
     $exe = Join-Path $script:Root 'feed\FpTrackerFeed.exe'; $useExe = $false
     try { RunScript (Join-Path $script:Root 'feed\csharp\build.ps1') @(); $useExe = Test-Path $exe } catch { Log ('The feed program could not be built (' + $_.Exception.Message + '): using the PowerShell feed instead.') }
     RunScript $f $(if ($useExe) { @('-UseExe') } else { @() })
+    if (BackupOnly) { Hold-HostTasks; return 'Feed installed and left OFF: this is a backup host. It starts only if the main host goes quiet.' }
     Start-ScheduledTask -TaskName 'FP Tracker Feed - at sign-in'
     $(if ($useExe) { 'Feed program built and started.' } else { 'PowerShell feed started (the program could not be built).' }) }
 }
@@ -299,7 +321,7 @@ $Steps['publisher'] = @{
   confirm = $true
   fields = { @() }
   check = { TaskHere 'FP Publisher' }
-  run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); 'Publisher installed.' }
+  run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); if (BackupOnly) { Hold-HostTasks; return 'Publisher installed and left OFF: this is a backup host. It starts only if the main host goes quiet.' }; 'Publisher installed.' }
 }
 function OutboxDir { Join-Path $script:Root 'ScannerOutbox' }
 function ScanDir { Join-Path $script:Root 'scanner' }
@@ -352,6 +374,43 @@ $Steps['scannersync'] = @{
   run = { param($v) RunScript (Join-Path $script:Root 'tools\Install-ScannerSync.ps1') @('-To', $script:Root, '-Dest', (Join-Path $script:Root 'Scanner')); 'Scanner sync installed.' }
 }
 
+$Steps['standby'] = @{
+  title = 'Watch the host (backup)'
+  help = "Installs a quiet background watcher. Every 20 seconds it asks the service whether the main host is alive. While it is, this PC does nothing: the ERP feed and the publisher stay installed but switched off. If the main host is silent for 5 minutes, the service hands this PC the host work and the watcher switches the feed and publisher on; the second the main host reports in again, the watcher switches them off. This PC needs the same ERP and plant settings as the host (the steps above). Needs the service to have 0009_host_lease.sql; until then the watcher just waits."
+  confirm = $true
+  fields = { @() }
+  check = { TaskHere 'FP Host Lease' }
+  run = { param($v)
+    $f = Join-Path $script:Root 'tools\Host-Lease.ps1'; if (-not (Test-Path $f)) { throw 'tools\Host-Lease.ps1 was not found. Do the first step again (from the newest download).' }
+    Hold-HostTasks
+    $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Root "' + $script:Root + '"'
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
+    $t1 = New-ScheduledTaskTrigger -AtLogOn -User "$($env:USERDOMAIN)\$($env:USERNAME)"
+    $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $prin = New-ScheduledTaskPrincipal -UserId "$($env:USERDOMAIN)\$($env:USERNAME)" -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName 'FP Host Lease' -Action $action -Trigger @($t1, $t2) -Settings $set -Principal $prin -Force | Out-Null
+    Start-ScheduledTask -TaskName 'FP Host Lease'; 'Backup watcher installed and started. Its notes: ' + (Join-Path $script:Root 'config\host-lease-log.txt') }
+}
+$Steps['autoupdate'] = @{
+  title = 'Update this PC by itself at night'
+  help = "Every day at the time you choose, this PC looks for a newer release. If there is one it is downloaded, checked, installed over this PC's programs and the background programs are restarted (a few seconds). Sign-in, settings and data are never touched. If the PC is off at that time it runs the next time it is on. Choose 'Do not update by itself' to switch it off again. Needs no administrator rights."
+  confirm = $true
+  fields = { @(@{ name = 'when'; label = 'Time of day'; choices = @('03:30', '02:00', '04:30', '23:30', 'Do not update by itself'); value = '03:30' }) }
+  check = { TaskHere 'FP Auto Update' }
+  run = { param($v)
+    $c = [string]$v.when
+    if ($c -like 'Do not*') { if (TaskExists 'FP Auto Update') { Unregister-ScheduledTask -TaskName 'FP Auto Update' -Confirm:$false }; return 'Automatic update is off. Use the Manage tab (Update now) when you want a newer version.' }
+    $f = Join-Path $script:Root 'Setup.ps1'; if (-not (Test-Path $f)) { throw 'Setup.ps1 was not found in the install folder. Do the first step again.' }
+    $at = [datetime]::ParseExact($c, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Root "' + $script:Root + '" -AutoUpdate'
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
+    $trg = New-ScheduledTaskTrigger -Daily -At $at
+    $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $prin = New-ScheduledTaskPrincipal -UserId "$($env:USERDOMAIN)\$($env:USERNAME)" -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName 'FP Auto Update' -Action $action -Trigger $trg -Settings $set -Principal $prin -Force | Out-Null
+    "Every day at $c this PC checks for a newer release and installs it. What it does is written to " + (Join-Path $script:Root 'config\setup-log.txt') + '.' }
+}
 # ---------------- plan mode (no window) ----------------
 function StateOf($id) { try { $r = & $Steps[$id].check; if ($null -eq $r) { 'n/a' } elseif ($r) { 'done' } else { 'todo' } } catch { 'todo' } }
 if ($Plan) {
@@ -367,16 +426,16 @@ if ($Do) {   # run one step without the window (for checking and automation): -K
 # ---------------- the window ----------------
 # One copy of this window per Windows user: a second start says so and stops.
 $script:Once = $null
-if (-not $SelfTest) {
+if (-not $SelfTest -and -not $AutoUpdate) {
   $made = $false; $script:Once = New-Object System.Threading.Mutex($true, 'Local\FormPlatformConfig', [ref]$made)
   if (-not $made) { [void][Windows.Forms.MessageBox]::Show('The Config window is already open on this PC. Look for it in the taskbar.', 'Form Platform Config'); return }
 }
-if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $newer + '"'), '-Root', ('"' + $script:Root + '"')) | Out-Null; return } }
+if (-not $SelfTest -and -not $NoUpdate -and -not $AutoUpdate) { $newer = Find-Newer; if ($newer) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $newer + '"'), '-Root', ('"' + $script:Root + '"')) | Out-Null; return } }
 
 # ---- what Form Platform runs on a PC (used by the Manage tab) ----
-$FpTasks = @('FP Publisher', 'FP Scanner Sync', 'FP Scanner Upload', 'FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog', 'FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog')
-$ProgPat = '-File\s+"?([^"]*\\(Publish-Docs|Sync-Scanner|Upload-Scanner|Update-Trackers|Watch-WsParts|FP-Scan-Copier-Guard|FP-Scan-Copier-Window))\.ps1'
-function ProgLabel($key) { switch ($key) { 'Publish-Docs' { 'Publisher' } 'Sync-Scanner' { 'Scanner sync' } 'Upload-Scanner' { 'Scanner uploader' } 'Update-Trackers' { 'ERP feed (PowerShell version)' } 'Watch-WsParts' { 'W/S watcher' } 'FP-Scan-Copier-Guard' { 'Scan copier watchdog' } 'FP-Scan-Copier-Window' { 'Scan copier window' } 'FpTrackerFeed.exe' { 'ERP feed' } 'fp-scan-copy.exe' { 'Scan copier' } default { $key } } }
+$FpTasks = @('FP Publisher', 'FP Scanner Sync', 'FP Scanner Upload', 'FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog', 'FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog', 'FP Host Lease')
+$ProgPat = '-File\s+"?([^"]*\\(Publish-Docs|Sync-Scanner|Upload-Scanner|Update-Trackers|Watch-WsParts|Host-Lease|FP-Scan-Copier-Guard|FP-Scan-Copier-Window))\.ps1'
+function ProgLabel($key) { switch ($key) { 'Publish-Docs' { 'Publisher' } 'Sync-Scanner' { 'Scanner sync' } 'Upload-Scanner' { 'Scanner uploader' } 'Host-Lease' { 'Backup-host watcher' } 'Update-Trackers' { 'ERP feed (PowerShell version)' } 'Watch-WsParts' { 'W/S watcher' } 'FP-Scan-Copier-Guard' { 'Scan copier watchdog' } 'FP-Scan-Copier-Window' { 'Scan copier window' } 'FpTrackerFeed.exe' { 'ERP feed' } 'fp-scan-copy.exe' { 'Scan copier' } default { $key } } }
 function Get-FpProgs {   # every Form Platform program running now, from any install folder
   $out = @()
   foreach ($p in (Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
@@ -394,7 +453,7 @@ function Stop-FpAll {   # switch the background tasks off (so watchdogs cannot r
   $left = Stop-FpProgs
   [pscustomobject]@{ Left = $left; Bad = $bad }
 }
-function Start-FpAll { $bad = @(); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Enable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Start-ScheduledTask -TaskName $n -ErrorAction Stop } catch { $bad += $n } } }; $bad }
+function Start-FpAll { $bad = @(); foreach ($n in $FpTasks) { if (TaskExists $n) { if ((BackupOnly) -and ($HostTasks -contains $n) -and -not (LeaseMine)) { continue }; try { Enable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Start-ScheduledTask -TaskName $n -ErrorAction Stop } catch { $bad += $n } } }; $bad }
 function Apply-Update($newSetup) {
   # Installs the release that $newSetup belongs to over this PC's install folder, restarts the background programs and returns a message.
   # Order: stop the programs (so no file is locked and no watchdog restarts anything) > copy the new files > rebuild the feed program only if its source changed > start everything.
@@ -424,12 +483,24 @@ function Apply-Update($newSetup) {
   Log $m; $m
 }
 function Remove-FpTasks { $bad = @(); [void](Stop-FpAll); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction Stop } catch { $bad += $n } } }; $bad }
-# ---- roles added or removed later: what is installed here that the ticked roles no longer need ----
+if ($AutoUpdate) {   # started by the task 'FP Auto Update': no window; install a newer release if there is one, then restart the background programs
+  $am = New-Object System.Threading.Mutex($false, 'Local\FormPlatformAutoUpdate'); if (-not $am.WaitOne(0)) { return }
+  try {
+    $kt = ''; try { $kt = [string]((Get-Content (Join-Path $script:Root 'config\setup.json') -Raw | ConvertFrom-Json).kind) } catch { }
+    if ($kt) { try { $script:KindInfo = Get-Kind $kt; $script:KindKey = $script:KindInfo.Key } catch { } }
+    $newer = Find-Newer -Force
+    if (-not $newer) { Log ('Automatic update: version ' + (InstalledVersion) + ' is the newest (or the release site could not be reached).') }
+    else { Log 'Automatic update: a newer release was found; installing it.'; [void](Apply-Update $newer) }
+  } catch { Log ('Automatic update failed: ' + $_.Exception.Message) } finally { try { $am.ReleaseMutex() } catch { } }
+  return
+}# ---- roles added or removed later: what is installed here that the ticked roles no longer need ----
 $Owned = [ordered]@{
   feed          = @{ label = 'ERP feed';         tasks = @('FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog'); progs = @('FpTrackerFeed.exe', 'Update-Trackers', 'Watch-WsParts') }
   publisher     = @{ label = 'publisher';        tasks = @('FP Publisher');                                              progs = @('Publish-Docs') }
   scannersync   = @{ label = 'scanner sync';     tasks = @('FP Scanner Sync');                                           progs = @('Sync-Scanner') }
   scannerupload = @{ label = 'scanner uploader'; tasks = @('FP Scanner Upload');                                         progs = @('Upload-Scanner') }
+  standby       = @{ label = 'backup-host watcher'; tasks = @('FP Host Lease');                                       progs = @('Host-Lease') }
+  autoupdate    = @{ label = 'nightly update';   tasks = @('FP Auto Update');                                          progs = @() }
   scannercopier = @{ label = 'scan copier';      tasks = @('FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog');  progs = @('fp-scan-copy.exe', 'FP-Scan-Copier-Guard', 'FP-Scan-Copier-Window') }
 }
 function Get-Orphans {
@@ -517,6 +588,7 @@ function Rebuild {
   $ticked = @($script:roleBoxes.Keys | Where-Object { $script:roleBoxes[$_].Checked }); $ki = Get-Kind $ticked; $script:KindInfo = $ki; $script:KindKey = $(if ($ki) { $ki.Key } else { '' }); $script:LinkNames = @()
   $script:cur = $null; $tree.Nodes.Clear(); $fp.Controls.Clear(); $btn.Visible = [bool]$ki; $msg.Text = ''
   if (-not $ki) { $title.Text = 'Tick what this PC does'; $help.Text = 'Tick every role this PC has (above). The steps for all of them appear here, with no step repeated. For example a PC that is the host and the hub: tick both.'; return }
+  if (-not $ki.acct.Count -and ($ki.Keys -contains 'host') -and ($ki.Keys -contains 'backup')) { $title.Text = 'Host or backup host, not both'; $help.Text = 'A site has one main host. Every other PC that should be able to take over is a backup host. Untick one of the two.'; return }
   if (-not $ki.acct.Count) { $title.Text = 'These roles cannot share a PC'; $help.Text = 'A PC signs in with ONE account, and these roles need different kinds of account (for example a line terminal and a hub). Untick one of them.'; return }
   $key = $ki.Key
   try { New-Item -ItemType Directory -Force (Join-Path $script:Root 'config') | Out-Null; Set-Content -LiteralPath (Join-Path $script:Root 'config\setup.json') -Value (@{ kind = $key } | ConvertTo-Json -Compress) } catch { }
@@ -586,7 +658,12 @@ function Fill-Health {
   Trace 'health: service'
   # service
   if (Test-Path (CfgPath)) { try { $c = ReadCfg; $tok = SignIn $c.email $c.password; $role = JwtRole $tok; $site = JwtSite $tok; $r = Get-Api '/rest/v1/documents?key=eq.config&select=key' $tok; Add-Row $lvHealth @('Service connection', "connected as '$($c.term)' (account type $role, site $site)") $ok } catch { Add-Row $lvHealth @('Service connection', $_.Exception.Message) $bad } } else { Add-Row $lvHealth @('Service connection', 'this PC is not signed in yet (Setup tab, sign-in step)') $gray }
-  Trace 'health: feed'
+  if ((Test-Path (CfgPath)) -and $script:KindInfo -and (($script:KindInfo.Keys -contains 'host') -or ($script:KindInfo.Keys -contains 'backup'))) {
+    try { $c = ReadCfg; $tk = SignIn $c.email $c.password; $st = Post-Rpc 'fp_host_state' '{}' $tk
+      if ($st.result -eq 'ok') { $col = $(if ($st.active -eq $st.primary -and [int]$st.primarySilentSeconds -lt 120) { $ok } elseif ($st.active -ne $st.primary) { $warn } else { $bad }); Add-Row $lvHealth @('Host lease', "main host: $($st.primary) (reported $($st.primarySilentSeconds) s ago); doing the host work: $($st.active)") $col }
+      else { Add-Row $lvHealth @('Host lease', 'no main host recorded yet') $gray } } catch { Add-Row $lvHealth @('Host lease', 'not available (the service has no host-lease functions yet: run 0009_host_lease.sql)') $gray }
+    if ($script:KindInfo.Keys -contains 'backup') { try { $ls = Get-Content (Join-Path $cfg 'host-lease.json') -Raw | ConvertFrom-Json; Add-Row $lvHealth @('This backup host', $(if ($ls.mine) { 'DOING the host work now' } else { 'waiting' }) + ': ' + $ls.note) $(if ($ls.mine) { $warn } else { $ok }) } catch { Add-Row $lvHealth @('This backup host', 'the watcher has not reported yet') $gray } }
+  }  Trace 'health: feed'
   # feed
   $p = ReadPlant; if ($p -and $p.dataDir) { $fs = Join-Path $p.dataDir 'feed-status.json'; if (Test-Path -LiteralPath $fs) { try { $j = Get-Content -LiteralPath $fs -Raw | ConvertFrom-Json; $at = [datetime]$j.at; $age = ((Get-Date) - $at).TotalSeconds; if ($j.ok -and $age -lt 180) { Add-Row $lvHealth @('ERP feed', "updated $(Age $at), $($j.racks) racks") $ok } elseif ($j.ok) { Add-Row $lvHealth @('ERP feed', "last update $(Age $at): the feed looks stopped") $bad } else { Add-Row $lvHealth @('ERP feed', "last run failed: $($j.error)") $bad } } catch { Add-Row $lvHealth @('ERP feed', 'status file could not be read') $warn } } else { Add-Row $lvHealth @('ERP feed', 'no status yet (feed not started)') $gray } }
   foreach ($row in @(@('Publisher', 'publish-log.txt', 'FP Publisher'), @('Scanner sync', 'sync-scanner-log.txt', 'FP Scanner Sync'), @('Scanner uploader', 'upload-scanner-log.txt', 'FP Scanner Upload'))) {

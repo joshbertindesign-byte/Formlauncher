@@ -31,6 +31,7 @@ ops/goal-tracker/Watch-WsParts.ps1|feed/Watch-WsParts.ps1
 ops/goal-tracker/csharp/FpTrackerFeed.cs|feed/csharp/FpTrackerFeed.cs
 ops/goal-tracker/csharp/build.ps1|feed/csharp/build.ps1
 ops/data-layer/Publish-Docs.ps1|tools/Publish-Docs.ps1
+ops/data-layer/Host-Lease.ps1|tools/Host-Lease.ps1
 ops/data-layer/Install-Publisher.ps1|tools/Install-Publisher.ps1
 ops/release/Setup.ps1|Setup.ps1
 ops/release/Config.cmd|Config.cmd
