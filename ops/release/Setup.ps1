@@ -50,6 +50,17 @@ function CfgPath { Join-Path $script:Root 'config\device-config.js' }
 function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; try { $d = Join-Path $script:Root 'config'; if (Test-Path $d) { Add-Content -LiteralPath (Join-Path $d 'setup-log.txt') -Value $l } } catch { }; if ($script:logBox) { $script:logBox.AppendText($l + "`r`n") } elseif ($Plan) { Write-Host $l } }
 function ReadCfg { $t = [IO.File]::ReadAllText((CfgPath)); ($t -replace '^\s*window\.FP_DEVICE\s*=\s*', '' -replace ';\s*$', '') | ConvertFrom-Json }
 function JwtRole($tok) { $p = $tok.Split('.')[1].Replace('-', '+').Replace('_', '/'); switch ($p.Length % 4) { 2 { $p += '==' } 3 { $p += '=' } }; $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)) | ConvertFrom-Json; [string]$j.app_metadata.fp_role }
+function JwtSite($tok) { $p = $tok.Split('.')[1].Replace('-', '+').Replace('_', '/'); switch ($p.Length % 4) { 2 { $p += '==' } 3 { $p += '=' } }; $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)) | ConvertFrom-Json; $s = [string]$j.app_metadata.fp_site; if ($s) { $s } else { 'main' } }
+function SiteCheck($tok, $site, $isHost) {   # returns a note; throws when this PC may not be set up yet. A service without the sites table (older setup) is left alone.
+  $row = $null
+  try { $row = @(Get-Api ('/rest/v1/sites?id=eq.' + [Uri]::EscapeDataString($site) + '&select=id,name') $tok) }
+  catch { $c = 0; try { $c = [int]$_.Exception.Response.StatusCode } catch { }; if ($c -in 404, 400) { return "Site: $site (this service has no site list yet)." }; throw "Could not check the site ($($_.Exception.Message))." }
+  if (-not $row.Count) { throw "This account belongs to site '$site', which is not in the site list. Ask the person who manages the service to add the site." }
+  if ($isHost) { return "Site: $($row[0].name) ('$site') is registered. This PC will be its host." }
+  $hb = @(Get-Api '/rest/v1/heartbeats?term=like.*%2Fpublisher&select=term&limit=1' $tok)
+  if (-not $hb.Count) { throw "The host PC for site '$site' has not been set up yet. Set up the host first (it has to run once), then come back to this PC." }
+  "Site: $($row[0].name) ('$site'). Its host is set up."
+}
 function SignIn($email, $pw) {
   $body = (@{ email = $email; password = $pw } | ConvertTo-Json -Compress)
   try { $r = Invoke-RestMethod -Uri ($Url + '/auth/v1/token?grant_type=password') -Method POST -Headers @{ apikey = $Key } -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -TimeoutSec 30 }
@@ -89,15 +100,16 @@ $Steps['signin'] = @{
   check = { Test-Path (CfgPath) }
   run = { param($v)
     if (-not $v.email -or -not $v.password) { throw 'Type the email and the password.' }
-    $tok = SignIn $v.email.Trim() $v.password; $role = JwtRole $tok; $want = $script:KindInfo.role
+    $tok = SignIn $v.email.Trim() $v.password; $role = JwtRole $tok; $want = $script:KindInfo.role; $site = JwtSite $tok
     $ok = if ($want -eq 'host') { $role -in 'host', 'admin' } else { $role -eq $want }
     if (-not $ok) { throw "That account is a '$role' account, but this kind of PC needs a '$want' account. Check you typed the right email." }
+    $siteNote = SiteCheck $tok $site ($script:KindKey -in 'host', 'hosthub')
     $term = $v.term.Trim(); if (-not $term) { $term = ($v.email -split '@')[0] }
-    $o = [ordered]@{ url = $Url; key = $Key; email = $v.email.Trim(); password = $v.password; term = $term; functions = @($script:KindInfo.fn) }
+    $o = [ordered]@{ url = $Url; key = $Key; email = $v.email.Trim(); password = $v.password; term = $term; site = $site; functions = @($script:KindInfo.fn) }
     $f = CfgPath; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
     [IO.File]::WriteAllText($f, 'window.FP_DEVICE = ' + ($o | ConvertTo-Json -Compress) + ';' + "`r`n", (New-Object Text.UTF8Encoding($false)))
     & icacls $f /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(F)" 'SYSTEM:(F)' | Out-Null
-    "Signed in as $term (account type: $role). Saved."; }
+    "Signed in as $term (account type: $role). $siteNote Saved."; }
 }
 $Steps['verify'] = @{
   title = 'Check the connection'
