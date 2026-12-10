@@ -148,6 +148,9 @@ function madeSummary(racks, run, endMs) {
 // CLOUD mode: when this device has a sign-in file (config\device-config.js) and fp-data.js, the data comes from the cloud service through a local queue instead of the shared folder. Without them, nothing changes.
 const CLOUD = true, L = (window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: ['shift'], racks: true, version: 'shift-sheet' }) : null;
 const state = { dir: null, tab: 'floor', screen: 'cover', from: null, lines: [], raw: null, line: '', needs: [], feed: null, ops: { operators: {} }, cfg: { shifts: DEFAULT_SHIFTS, weightLimits: {} }, entries: [], draft: {}, carry: {}, fresh: 0 };
+// This one page serves two jobs: the floor sheet (Floor, Report) and, opened as shift-sheet.html?mode=setup, Site setup (People, Settings). Which one a PC is offered is set in app-layouts.js; what an account may SAVE is decided by the service.
+const MODE = new URLSearchParams(location.search).get('mode') === 'setup' ? 'setup' : 'floor';
+if (MODE === 'setup') { state.tab = 'people'; document.title = 'Site setup'; document.querySelector('h1').textContent = 'Site setup'; for (const id of ['tFloor', 'tReport']) document.getElementById(id).style.display = 'none'; } else { for (const id of ['tPeople', 'tSet']) document.getElementById(id).style.display = 'none'; }
 const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (() => { let t = null; try { t = localStorage.getItem('fpt-term'); if (!t) { t = 'TRK-' + Math.random().toString(16).slice(2, 6).toUpperCase(); localStorage.setItem('fpt-term', t); } } catch (_) { } return t || 'TRK-????'; })();
 $('term').textContent = 'This terminal: ' + TERM;
 function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
@@ -181,7 +184,7 @@ async function pinOk(op, pin) { return !!(op && op.pin && (await pinHash(op.pin.
 function hourCan() { const D = state.draft, rows = Object.keys(D.rows || {}).map(k => D.rows[k]); if (!rows.length || !rows.every(r => r.status)) return false; return !rows.some(r => discrepancy(r).length) || !!D.supOk; }
 async function refreshSup() {   // who is signing off: updates the text and the Save button in place, no redraw
   const D = state.draft, sup = opOf(D.sup || ''); let txt = '', ok = false;
-  if (!sup) txt = D.sup ? 'ID not found' : 'Scan the supervisor badge (or type the ID), then enter the PIN'; else if (sup.role !== 'supervisor') txt = sup.name + ' is not a supervisor'; else if (!sup.pin) { txt = sup.name + ' (no PIN set yet: set one under People)'; ok = true; } else { ok = await pinOk(sup, D.supin); txt = sup.name + (D.supin ? (ok ? ' ✓' : ': wrong PIN') : ': enter the PIN'); }
+  if (!sup) txt = D.sup ? 'ID not found' : 'Scan the supervisor badge (or type the ID), then enter the PIN'; else if (sup.role !== 'supervisor') txt = sup.name + ' is not a supervisor'; else if (!sup.pin) { txt = sup.name + ' (no PIN set yet: set one under Site setup, People)'; ok = true; } else { ok = await pinOk(sup, D.supin); txt = sup.name + (D.supin ? (ok ? ' ✓' : ': wrong PIN') : ': enter the PIN'); }
   D.supOk = ok; if ($('supstat')) $('supstat').textContent = txt; if ($('btnHour')) $('btnHour').disabled = !hourCan();
 }
 
@@ -217,7 +220,7 @@ function startView() {
   $('main').innerHTML = '<div class="panel"><h2>Start shift on ' + esc(state.line) + '</h2><div class="scanbar" style="margin-bottom:8px"><span class="ico">&#9646;&#9647;&#9646;&#9646;</span> Scan your badge now (or type your ID below).</div><div class="row">' +
     '<label>Crew <select id="crew">' + shifts.map(s => '<option' + (s.name === crew ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
     '<label>Order <select id="pri">' + runs.map(r => '<option value="' + r.pri + '"' + (r.pri === D.pri ? ' selected' : '') + '>' + r.pri + ': ' + esc(r.dies.map(d => d.number).join(' + ')) + '</option>').join('') + '</select></label>' +
-    '<label>Your ID <input id="badge" value="' + esc(D.badge || '') + '" placeholder="scan or type" autocomplete="off" style="width:130px"></label><b id="who">' + (who ? esc(who.name) + (who.role === 'trainee' ? ' (trainee)' : '') : (D.badge ? 'ID not found: ask a supervisor to add it (People)' : '')) + '</b>' +
+    '<label>Your ID <input id="badge" value="' + esc(D.badge || '') + '" placeholder="scan or type" autocomplete="off" style="width:130px"></label><b id="who">' + (who ? esc(who.name) + (who.role === 'trainee' ? ' (trainee)' : '') : (D.badge ? 'ID not found: ask a supervisor to add it (Site setup)' : '')) + '</b>' +
     '<label>Caliper is on the line <select id="cal"><option value="">choose</option><option' + (D.cal === 'Yes' ? ' selected' : '') + '>Yes</option><option' + (D.cal === 'No' ? ' selected' : '') + '>No</option></select></label></div></div>' +
     '<div class="panel"><h2>Dies</h2><div class="dies">' + (dies.length ? dies.map(d => '<div class="die"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + custChip(d) + '</h3><div class="small">' + esc(d.length) + ' ' + esc(d.colour) + (d.cuts > 1 ? ' · ' + d.cuts + ' cuts' : '') + '</div><div class="small">' + nomText(d) + '</div></div>').join('') : '<div class="small">No needs on this line.</div>') + '</div></div>' +
     (plan.length ? '<div class="panel"><h2>Parts left by the last shift</h2>' + plan.map(c => '<div class="row"><span><b>' + c.pieces + '</b> pieces of ' + esc(c.number) + ' ' + esc(c.length) + ' ' + esc(c.colour) + (c.fits ? ' (die ' + c.die + ')' : ' (not in this order)') + '</span>' +
@@ -395,7 +398,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target, D = state.draft;
-  if (t.id === 'badge') { D.badge = idOf(t.value); if (t.value && !opOf(t.value) && state.dir) loadPeople().then(() => { if (D.badge === idOf(t.value)) { const o2 = opOf(t.value); if (o2 && $('who')) { $('who').textContent = o2.name + (o2.role === 'trainee' ? ' (trainee)' : ''); setStart(); } } }); const o = opOf(t.value); $('who').textContent = o ? o.name + (o.role === 'trainee' ? ' (trainee)' : '') : (t.value ? 'ID not found: ask a supervisor to add it (People)' : ''); setStart(); }
+  if (t.id === 'badge') { D.badge = idOf(t.value); if (t.value && !opOf(t.value) && state.dir) loadPeople().then(() => { if (D.badge === idOf(t.value)) { const o2 = opOf(t.value); if (o2 && $('who')) { $('who').textContent = o2.name + (o2.role === 'trainee' ? ' (trainee)' : ''); setStart(); } } }); const o = opOf(t.value); $('who').textContent = o ? o.name + (o.role === 'trainee' ? ' (trainee)' : '') : (t.value ? 'ID not found: ask a supervisor to add it (Site setup)' : ''); setStart(); }
   else if (t.dataset.w) { const [d, i] = t.dataset.w.split('|'); D.rows[d].weights[+i] = t.value; }
   else if (t.dataset.len) D.rows[t.dataset.len].length = t.value;
   else if (t.dataset.sp) D.rows[t.dataset.sp].speed = t.value;
@@ -432,7 +435,7 @@ function handleScan(id) {
   if (state.tab === 'set' && $('rid')) { $('rid').value = id; $('rpin').focus(); return; }
   if (state.tab !== 'floor') return;
   const o = opOf(id);
-  if (!o) { loadPeople().then(() => { if (opOf(id)) handleScan(id); else say('err', 'Badge ' + id + ' is not in the People list: ask a supervisor to add it.'); }); return; }
+  if (!o) { loadPeople().then(() => { if (opOf(id)) handleScan(id); else say('err', 'Badge ' + id + ' is not in the People list: ask a supervisor to add it (Site setup).'); }); return; }
   say('', '');
   if ($('sup')) { D.sup = o.id; D.supin = ''; D.supOk = false; $('sup').value = o.id; refreshSup(); if ($('supin')) $('supin').focus(); return; }
   if (state.screen === 'cover') { const line = state.lines.find(l => { const s = openShift(state.entries, l); return s && s.operatorId === o.id; }); if (line) goLine(line, null, 'cover'); else say('info', o.name + ' has no open shift. Tap Start shift on a line, then scan again.'); return; }

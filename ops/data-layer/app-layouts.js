@@ -13,6 +13,7 @@ window.FP_LAYOUTS = {
     'schedule': { title: 'Weekly Schedule', file: 'screen.html?page=schedule' },
     'needs': { title: 'Needs form', file: 'enter-needs.html' },
     'profile-settings': { title: 'Profile settings', file: 'profile-settings.html' },
+    'site-setup': { title: 'Site setup (people, shifts, lines)', file: 'shift-sheet.html?mode=setup' },
     'badge-cards': { title: 'Badge cards', file: 'operator-tags.html' },
     'report': { title: 'Production report', file: 'production-report.html' },
     'scanqc': { title: 'ScanQC', file: 'ScanQC.html' }
@@ -20,9 +21,9 @@ window.FP_LAYOUTS = {
   profiles: {
     line: { pages: ['shift-sheet'] },
     screen: { pages: ['goals', 'schedule'] },
-    planner: { pages: ['needs', 'profile-settings', 'badge-cards'] },
-    hub: { pages: ['report', 'scanqc', 'badge-cards'] },
-    hosthub: { pages: ['report', 'scanqc', 'badge-cards'] },
+    planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards'] },
+    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards'] },
+    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards'] },
     host: { pages: [] },
     scanner: { pages: [] }
   }
