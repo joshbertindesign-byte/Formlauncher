@@ -79,11 +79,14 @@ function SignIn($email, $pw) {
 }
 function Get-Api($path, $tok) { Invoke-RestMethod -Uri ($Url + $path) -Headers @{ apikey = $Key; Authorization = "Bearer $tok" } -TimeoutSec 30 }
 function TaskExists($n) { [bool](Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) }
+# a task counts as THIS install's only when it starts something inside this install folder (a task left over from a deleted or older folder must not make a step look done)
+function TaskHere($n) { $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; if (-not $t) { return $false }; foreach ($a in @($t.Actions)) { if (($a.Execute + ' ' + $a.Arguments) -like ('*' + $script:Root + '*')) { return $true } }; return $false }
 function ErpFile { Join-Path $script:Root 'config\erp-connection.xml' }   # everything lives under the one install folder
 function PlantFile { Join-Path $script:Root 'feed\plant.json' }
 function ReadPlant { $f = PlantFile; if (Test-Path $f) { try { return (Get-Content $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
 function RunScript($file, $argList) {   # run one of the packaged scripts in its own window-less process and show what it said
-  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file @argList 2>&1 | ForEach-Object { "$_" }
+  $al = @($argList)   # a one-item list given as $(if ...) collapses to plain text, and splatting that text garbled the options: always make it a real list
+  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file @al 2>&1 | ForEach-Object { "$_" }
   foreach ($o in $out) { if ($o.Trim()) { Log $o } }
   if ($LASTEXITCODE -ne 0) { throw "That step reported a problem (see the log below)." }
 }
@@ -280,7 +283,7 @@ $Steps['feed'] = @{
   help = 'Builds the small feed program on this PC with the C# compiler that already ships with Windows (nothing is downloaded), then installs the background tasks that run it every 10 seconds and restart it if it stops. If the program cannot be built, the slower PowerShell feed is used instead. Windows-user only; no administrator rights. Replaces an existing feed task on this PC.'
   confirm = $true
   fields = { @() }
-  check = { (TaskExists 'FP Tracker Feed - at sign-in') -and (Test-Path (Join-Path $script:Root 'feed\FpTrackerFeed.exe')) }
+  check = { (TaskHere 'FP Tracker Feed - at sign-in') -and (Test-Path (Join-Path $script:Root 'feed\FpTrackerFeed.exe')) }
   run = { param($v)
     $f = Join-Path $script:Root 'feed\Install-TrackerFeed.ps1'; if (-not (Test-Path (PlantFile))) { throw 'Do the plant settings step first.' }
     Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'FpTrackerFeed.exe' -or ($_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Update-Trackers\.ps1' -and $_.CommandLine -match '-Watch') } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }   # never two feeds at once
@@ -295,7 +298,7 @@ $Steps['publisher'] = @{
   help = 'Installs the quiet background task that copies the plant data to the service (and scanner pictures if they are on this PC). Replaces an existing publisher task on this PC.'
   confirm = $true
   fields = { @() }
-  check = { TaskExists 'FP Publisher' }
+  check = { TaskHere 'FP Publisher' }
   run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); 'Publisher installed.' }
 }
 function OutboxDir { Join-Path $script:Root 'ScannerOutbox' }
@@ -327,7 +330,7 @@ $Steps['scannerupload'] = @{
   help = 'Installs the quiet background task that sends each finished picture and CSV from the local folder to the cloud (the raw .tls files stay here), and reports whether the copier is healthy. Starts at sign-in; no administrator rights.'
   confirm = $true
   fields = { @() }
-  check = { TaskExists 'FP Scanner Upload' }
+  check = { TaskHere 'FP Scanner Upload' }
   run = { param($v)
     $tools = Join-Path $script:Root 'tools'; $f = Join-Path $tools 'Upload-Scanner.ps1'; if (-not (Test-Path $f)) { throw 'tools\Upload-Scanner.ps1 was not found. Do the first step again.' }
     New-Item -ItemType Directory -Force (OutboxDir) | Out-Null
@@ -345,7 +348,7 @@ $Steps['scannersync'] = @{
   help = 'Keeps a local folder of the scanner pictures and CSVs, up to date in the background, so ScanQC can open it without the scanner PC. Open the Scanner folder inside the install folder in ScanQC.'
   confirm = $true
   fields = { @() }
-  check = { TaskExists 'FP Scanner Sync' }
+  check = { TaskHere 'FP Scanner Sync' }
   run = { param($v) RunScript (Join-Path $script:Root 'tools\Install-ScannerSync.ps1') @('-To', $script:Root, '-Dest', (Join-Path $script:Root 'Scanner')); 'Scanner sync installed.' }
 }
 
