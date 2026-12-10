@@ -18,3 +18,9 @@ Thresholds  WARN_MIN / BAD_MIN at the top of the script. Devices report on chang
             quiet > 20 min = CHECK, > 45 min = DOWN. Tap a card to see its raw status.
 Not yet     CPU / RAM / disk / process list: the heartbeats only carry what each program puts in status today.
             Adding them means extending HeartbeatPass in ops/data-layer/Publish-Docs.ps1 (a release change).
+
+One-tap setup link
+  Signed in on any device, tap "Link" (top right). It copies <page address>#u=<project URL>&k=<publishable key>.
+  Send that to another phone (note to self, message) and open it there: the URL and key fields are filled in and the
+  address bar is cleared at once. The password is never in the link; type it (or let the phone autofill it) once.
+  The URL and publishable key are public by design; anyone with the link still cannot read anything without the viewer password.

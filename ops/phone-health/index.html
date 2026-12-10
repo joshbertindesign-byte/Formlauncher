@@ -67,6 +67,7 @@
 <header>
   <h1>FP Health</h1>
   <span id="sum" class="pill">…</span>
+  <button id="lnk" class="hide" title="Copy a setup link for another phone (holds the project URL and public key, never the password)">Link</button>
   <button id="out" class="hide" title="Sign out">Sign out</button>
 </header>
 
@@ -104,6 +105,15 @@
   var cfg = load(LS.cfg) || {}, ses = load(LS.ses), timer = null, tab = 'health';
   var TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';   // what 'today' and 'last 24 h' mean; set to the plant's zone (e.g. 'America/Chicago') if the phone travels
 
+  // One-tap setup: a link ending in #u=<project URL>&k=<publishable key> fills in the two long fields. The fragment is never sent to
+  // any server, is removed from the address bar at once, and never holds the password (the e-mail and password are still typed or autofilled).
+  (function () {
+    var h = location.hash.replace(/^#/, ''); if (!h) return;
+    var p = {}; h.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) p[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    if (p.u && p.k && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(p.u.replace(/\/+$/, ''))) { cfg = { url: p.u.replace(/\/+$/, ''), key: p.k }; try { localStorage.setItem('fph.cfg', JSON.stringify(cfg)); } catch (e) {} }
+    history.replaceState(null, '', location.pathname + location.search);
+  })();
+
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
 
@@ -124,7 +134,7 @@
 
   function showLogin(msg) {
     clearInterval(timer); timer = null;
-    $('login').classList.remove('hide'); $('list').innerHTML = ''; $('act').innerHTML = ''; $('pane').innerHTML = ''; $('out').classList.add('hide'); $('tabs').classList.add('hide');
+    $('login').classList.remove('hide'); $('list').innerHTML = ''; $('act').innerHTML = ''; $('pane').innerHTML = ''; $('out').classList.add('hide'); $('lnk').classList.add('hide'); $('tabs').classList.add('hide');
     $('setup').classList.toggle('hide', !!(cfg.url && cfg.key));
     $('lmsg').textContent = msg || ''; setSum('signed out', '');
   }
@@ -139,6 +149,11 @@
       await token('password', { email: $('e').value.trim(), password: $('p').value });
       save(LS.cfg, cfg); $('p').value = ''; start();
     } catch (e) { $('lmsg').textContent = e.message; }
+  });
+  $('lnk').addEventListener('click', function () {
+    var l = location.origin + location.pathname + '#u=' + encodeURIComponent(cfg.url) + '&k=' + encodeURIComponent(cfg.key);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(function () { setSum('link copied', 'ok'); }, function () { prompt('Copy this setup link:', l); });
+    else prompt('Copy this setup link:', l);
   });
   $('out').addEventListener('click', function () { ses = null; localStorage.removeItem(LS.ses); showLogin(''); });
 
@@ -347,7 +362,7 @@
   ['health', 'act', 'lines', 'goals', 'racks', 'users'].forEach(function (k) { $('t-' + k).addEventListener('click', function () { setTab(k); }); });
 
   async function refresh() {
-    try { if (PANES[tab]) await PANES[tab](); else if (tab === 'act') drawAct(await fetchStats()); else draw(await fetchRows()); $('login').classList.add('hide'); $('out').classList.remove('hide'); $('tabs').classList.remove('hide'); }
+    try { if (PANES[tab]) await PANES[tab](); else if (tab === 'act') drawAct(await fetchStats()); else draw(await fetchRows()); $('login').classList.add('hide'); $('out').classList.remove('hide'); $('lnk').classList.remove('hide'); $('tabs').classList.remove('hide'); }
     catch (e) { if (e.message === 'signed out') showLogin('Signed out. Sign in again.'); else setSum(e.message, 'bad'); }
   }
   function start() { $('login').classList.add('hide'); refresh(); clearInterval(timer); timer = setInterval(refresh, REFRESH_MS); }
