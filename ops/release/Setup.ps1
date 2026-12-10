@@ -99,7 +99,7 @@ $Steps['folder'] = @{
   run = { param($v)
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
-    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Setup.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } } }
+    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Config.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } }; if (Test-Path (Join-Path $r 'Config.cmd')) { Remove-Item (Join-Path $r 'Setup.cmd') -Force -ErrorAction SilentlyContinue } }   # the launcher is now Config.cmd: drop the old name
     $script:Root = $r; 'Programs are in ' + $r }
 }
 $Steps['signin'] = @{
