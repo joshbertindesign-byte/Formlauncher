@@ -33,7 +33,7 @@ ops/goal-tracker/csharp/build.ps1|feed/csharp/build.ps1
 ops/data-layer/Publish-Docs.ps1|tools/Publish-Docs.ps1
 ops/data-layer/Install-Publisher.ps1|tools/Install-Publisher.ps1
 ops/release/Setup.ps1|Setup.ps1
-ops/release/Setup.cmd|Setup.cmd
+ops/release/Config.cmd|Config.cmd
 ops/release/VERSION|VERSION
 ops/goal-tracker/enter-needs.html|pages/enter-needs.html
 ops/goal-tracker/profile-settings.html|pages/profile-settings.html

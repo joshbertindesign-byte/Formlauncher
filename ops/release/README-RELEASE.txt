@@ -1,7 +1,7 @@
 Set up any PC (start here)
 ==========================
   1. Download the zip in Edge and choose Keep when it asks. Right-click it, Extract All (any folder on the LOCAL disk).
-  2. Double-click Setup.cmd. (It runs Setup.ps1 for this one run only, so PCs that block .ps1 files still work. Same thing by hand:  powershell -ExecutionPolicy Bypass -File Setup.ps1)
+  2. Double-click Config.cmd. (It runs Setup.ps1 for this one run only, so PCs that block .ps1 files still work. Same thing by hand:  powershell -ExecutionPolicy Bypass -File Setup.ps1)
   3. Choose what this PC is (line terminal, display screen, planner, hub, host, or host and hub).
   4. Work down the list on the left. Each step says what it does, asks only what it needs, checks itself, and ticks off.
   You can run it again at any time: finished steps show as done. It needs no administrator rights and the zip holds no plant data;
