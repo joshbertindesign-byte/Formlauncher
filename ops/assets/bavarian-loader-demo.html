@@ -1,0 +1,66 @@
+﻿<!doctype html><meta charset=utf-8><title>Bavarian Polymers loader demo</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;font:14px Arial,sans-serif;color:#1B2A6B;background:#fff;justify-items:center}
+.box{width:min(740px,92vw)}button{font:inherit;padding:8px 16px;border:1px solid #1B2A6B;background:#fff;color:#1B2A6B;border-radius:6px;cursor:pointer}
+button.on{background:#1B2A6B;color:#fff}.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}</style>
+<div class=box><svg class="bp-loader" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 280" role="img" aria-label="Bavarian Polymers loading">
+<style>
+.bp-loader .bar{fill:#3A6FD8;transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(.05);transition:transform .6s ease}
+.bp-loader .word{opacity:0;transform:translateY(10px);transition:opacity .8s ease-out,transform .8s ease-out}
+.bp-loader[data-state] .word{opacity:1;transform:none}
+.bp-loader[data-state=loading] .bar{animation:bp-bounce var(--d) ease-in-out calc(var(--i)*40ms) infinite alternate backwards}
+.bp-loader[data-state=ready] .bar{transform:scaleY(var(--fin));transition:transform .9s cubic-bezier(.2,.8,.2,1) calc(var(--i)*25ms)}
+@keyframes bp-bounce{from{transform:scaleY(var(--lo))}to{transform:scaleY(var(--hi))}}
+@media (prefers-reduced-motion:reduce){.bp-loader[data-state=loading] .bar{animation:none;transform:scaleY(.4)}}
+</style>
+<rect width="740" height="280" fill="#fff"/>
+<g class="word" font-family="Arial,Helvetica,sans-serif">
+<text x="40" y="132" font-size="88" font-weight="700" fill="#1B2A6B" textLength="452" lengthAdjust="spacingAndGlyphs">BAVARIAN</text>
+<text x="502" y="132" font-size="34" font-weight="600" fill="#3A6FD8" textLength="196" lengthAdjust="spacingAndGlyphs">POLYMERS</text>
+</g>
+<rect class="bar" style="--i:0;--fin:0.22;--lo:0.09;--hi:0.76;--d:1.09s" x="40" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:1;--fin:0.21;--lo:0.11;--hi:0.93;--d:1.13s" x="70.6" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:2;--fin:0.27;--lo:0.15;--hi:0.73;--d:0.58s" x="101.1" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:3;--fin:0.28;--lo:0.12;--hi:0.86;--d:1.09s" x="131.7" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:4;--fin:0.36;--lo:0.24;--hi:0.99;--d:0.89s" x="162.3" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:5;--fin:0.36;--lo:0.19;--hi:0.93;--d:1.08s" x="192.9" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:6;--fin:0.46;--lo:0.2;--hi:0.73;--d:0.85s" x="223.4" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:7;--fin:0.47;--lo:0.27;--hi:0.66;--d:0.76s" x="254" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:8;--fin:0.53;--lo:0.13;--hi:0.77;--d:0.69s" x="284.6" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:9;--fin:0.48;--lo:0.26;--hi:0.65;--d:0.67s" x="315.1" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:10;--fin:0.63;--lo:0.23;--hi:0.74;--d:0.86s" x="345.7" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:11;--fin:0.63;--lo:0.18;--hi:0.59;--d:0.93s" x="376.3" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:12;--fin:0.59;--lo:0.22;--hi:0.86;--d:0.96s" x="406.9" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:13;--fin:0.68;--lo:0.23;--hi:0.73;--d:1.11s" x="437.4" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:14;--fin:0.66;--lo:0.2;--hi:0.61;--d:0.89s" x="468" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:15;--fin:0.77;--lo:0.15;--hi:0.72;--d:0.79s" x="498.6" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:16;--fin:0.71;--lo:0.09;--hi:0.7;--d:1.11s" x="529.1" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:17;--fin:0.83;--lo:0.17;--hi:0.89;--d:0.92s" x="559.7" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:18;--fin:0.85;--lo:0.23;--hi:0.83;--d:0.85s" x="590.3" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:19;--fin:0.82;--lo:0.15;--hi:0.63;--d:0.73s" x="620.9" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:20;--fin:0.91;--lo:0.23;--hi:0.68;--d:1.1s" x="651.4" y="182" width="16" height="56" rx="2"/>
+<rect class="bar" style="--i:21;--fin:0.91;--lo:0.19;--hi:0.88;--d:1.14s" x="682" y="182" width="16" height="56" rx="2"/>
+</svg></div>
+<div class=row><button data-s=intro>1 Intro</button><button data-s=loading>2 Loading</button><button data-s=ready>3 Ready</button><button id=sim>Simulate load (3s)</button></div>
+<div>State: <b id=st>-</b></div>
+<script>
+// Usage: setLoaderState(document.querySelector('.bp-loader'), 'intro' | 'loading' | 'ready')
+function setLoaderState(svg, state) {
+  if (svg.dataset.state === state) return;
+  if (svg.dataset.state === 'loading') {            // freeze bars at current height so the next state eases from there
+    const bars = svg.querySelectorAll('.bar');
+    bars.forEach(b => { b.style.transition = 'none'; b.style.transform = getComputedStyle(b).transform; });
+    svg.dataset.state = state;
+    svg.getBoundingClientRect();                    // force reflow
+    bars.forEach(b => { b.style.transition = ''; b.style.transform = ''; });
+  } else {
+    svg.dataset.state = state;
+  }
+}
+
+const el=document.querySelector('.bp-loader'),st=document.getElementById('st'),btns=[...document.querySelectorAll('[data-s]')];
+function go(s){setLoaderState(el,s);st.textContent=s;btns.forEach(b=>b.classList.toggle('on',b.dataset.s===s));}
+btns.forEach(b=>b.onclick=()=>go(b.dataset.s));
+document.getElementById('sim').onclick=()=>{go('intro');setTimeout(()=>go('loading'),1200);setTimeout(()=>go('ready'),4200);};
+requestAnimationFrame(()=>requestAnimationFrame(()=>go('intro')));
+</script>
+

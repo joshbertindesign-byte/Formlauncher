@@ -155,7 +155,8 @@ $Steps['shortcut'] = @{
     foreach ($old in 'Shift sheet', 'Needs form', 'Production report', 'ScanQC', 'Screen - goals', 'Screen - schedule') {   # only icons that point into THIS install folder
       $lnk = Join-Path $desk ($old + '.lnk'); if (Test-Path $lnk) { try { if ($sh.CreateShortcut($lnk).Arguments -like ('*' + $rootUrl + '*')) { Remove-Item $lnk -Force; $gone += $old } } catch { } } }
     $u = $rootUrl + '/pages/app.html'
-    $s = $sh.CreateShortcut((Join-Path $desk 'Form Platform.lnk')); $s.TargetPath = EdgePath; $s.Arguments = '--new-window "' + $u + '"'; $s.Save()
+    $s = $sh.CreateShortcut((Join-Path $desk 'Form Platform.lnk')); $s.TargetPath = EdgePath; $s.Arguments = '--app="' + $u + '"'; $s.Description = 'Form Platform'   # --app: its own window with no address bar or tabs
+    $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
     $script:LinkNames = @('Form Platform'); 'Desktop icon: Form Platform (' + (@($prof.pages) -join ', ') + ')' + $(if ($gone.Count) { '. Removed old icons: ' + ($gone -join ', ') } else { '' }) + '.' }
 }
 $Steps['plant'] = @{
@@ -383,6 +384,7 @@ function Remove-FpTasks { $bad = @(); [void](Stop-FpAll); foreach ($n in $FpTask
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $form = New-Object Windows.Forms.Form; $form.Text = 'Form Platform Config  -  version ' + (MyVersion); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10)
+try { $icoFile = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $icoFile) { $form.Icon = New-Object Drawing.Icon($icoFile) } } catch { }
 $form.Size = New-Object Drawing.Size([Math]::Min(1120, $wa.Width - 20), [Math]::Min(780, $wa.Height - 20)); $form.MinimumSize = New-Object Drawing.Size([Math]::Min(900, $wa.Width - 20), [Math]::Min(560, $wa.Height - 20))
 $top = New-Object Windows.Forms.FlowLayoutPanel; $top.Dock = 'Top'; $top.AutoSize = $true; $top.AutoSizeMode = 'GrowAndShrink'; $top.Padding = New-Object Windows.Forms.Padding(8, 8, 8, 4); $top.WrapContents = $true; $form.Controls.Add($top)
 $lb = New-Object Windows.Forms.Label; $lb.Text = 'What is this PC?'; $lb.AutoSize = $true; $lb.Margin = New-Object Windows.Forms.Padding(0, 6, 8, 0); $top.Controls.Add($lb)

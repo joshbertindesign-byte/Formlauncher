@@ -1,0 +1,78 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 280" role="img" aria-label="Bavarian Polymers loading">
+<style>
+.bar{fill:#3A6FD8;transform-box:fill-box;transform-origin:50% 100%}
+.word{animation:word 7s ease-out infinite}
+@keyframes word{0%{opacity:0;transform:translateY(10px)}12%,92%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+@keyframes b0{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.89)}36%{transform:scaleY(0.17)}45%{transform:scaleY(0.72)}53%{transform:scaleY(0.96)}64%{transform:scaleY(0.87)}76%{transform:scaleY(0.2)}93%{transform:scaleY(0.2);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b0{animation:b0 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b1{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.51)}34%{transform:scaleY(0.9)}43%{transform:scaleY(0.83)}52%{transform:scaleY(0.88)}60%{transform:scaleY(0.78)}76%{transform:scaleY(0.31)}93%{transform:scaleY(0.31);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b1{animation:b1 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b2{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.54)}35%{transform:scaleY(0.15)}46%{transform:scaleY(0.14)}55%{transform:scaleY(0.75)}66%{transform:scaleY(0.38)}76%{transform:scaleY(0.24)}93%{transform:scaleY(0.24);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b2{animation:b2 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b3{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.2)}34%{transform:scaleY(0.85)}42%{transform:scaleY(0.6)}53%{transform:scaleY(0.89)}63%{transform:scaleY(0.23)}76%{transform:scaleY(0.28)}93%{transform:scaleY(0.28);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b3{animation:b3 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b4{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.96)}36%{transform:scaleY(0.62)}47%{transform:scaleY(0.25)}55%{transform:scaleY(0.89)}65%{transform:scaleY(0.92)}76%{transform:scaleY(0.37)}93%{transform:scaleY(0.37);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b4{animation:b4 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b5{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.73)}34%{transform:scaleY(0.71)}43%{transform:scaleY(0.76)}51%{transform:scaleY(0.54)}59%{transform:scaleY(0.19)}67%{transform:scaleY(0.84)}76%{transform:scaleY(0.44)}93%{transform:scaleY(0.44);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b5{animation:b5 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b6{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.84)}36%{transform:scaleY(0.69)}47%{transform:scaleY(0.94)}55%{transform:scaleY(0.2)}64%{transform:scaleY(0.22)}76%{transform:scaleY(0.36)}93%{transform:scaleY(0.36);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b6{animation:b6 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b7{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.39)}35%{transform:scaleY(0.29)}44%{transform:scaleY(0.56)}55%{transform:scaleY(0.64)}63%{transform:scaleY(0.62)}76%{transform:scaleY(0.45)}93%{transform:scaleY(0.45);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b7{animation:b7 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b8{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.69)}35%{transform:scaleY(0.3)}43%{transform:scaleY(0.88)}51%{transform:scaleY(1)}62%{transform:scaleY(0.51)}76%{transform:scaleY(0.48)}93%{transform:scaleY(0.48);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b8{animation:b8 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b9{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.6)}34%{transform:scaleY(0.62)}44%{transform:scaleY(0.19)}55%{transform:scaleY(0.8)}65%{transform:scaleY(0.45)}76%{transform:scaleY(0.52)}93%{transform:scaleY(0.52);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b9{animation:b9 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b10{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.33)}34%{transform:scaleY(0.42)}45%{transform:scaleY(0.24)}55%{transform:scaleY(0.28)}65%{transform:scaleY(0.67)}76%{transform:scaleY(0.54)}93%{transform:scaleY(0.54);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b10{animation:b10 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b11{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.51)}37%{transform:scaleY(0.27)}47%{transform:scaleY(0.76)}56%{transform:scaleY(0.91)}65%{transform:scaleY(0.23)}76%{transform:scaleY(0.63)}93%{transform:scaleY(0.63);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b11{animation:b11 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b12{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.89)}37%{transform:scaleY(0.28)}48%{transform:scaleY(0.93)}59%{transform:scaleY(0.84)}68%{transform:scaleY(0.17)}76%{transform:scaleY(0.6)}93%{transform:scaleY(0.6);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b12{animation:b12 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b13{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.42)}34%{transform:scaleY(0.27)}45%{transform:scaleY(0.15)}53%{transform:scaleY(0.45)}64%{transform:scaleY(0.9)}76%{transform:scaleY(0.71)}93%{transform:scaleY(0.71);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b13{animation:b13 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b14{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.81)}36%{transform:scaleY(0.69)}45%{transform:scaleY(0.55)}53%{transform:scaleY(0.55)}63%{transform:scaleY(0.94)}76%{transform:scaleY(0.73)}93%{transform:scaleY(0.73);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b14{animation:b14 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b15{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.96)}34%{transform:scaleY(0.56)}44%{transform:scaleY(0.45)}54%{transform:scaleY(0.44)}64%{transform:scaleY(0.29)}76%{transform:scaleY(0.79)}93%{transform:scaleY(0.79);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b15{animation:b15 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b16{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.7)}36%{transform:scaleY(0.93)}45%{transform:scaleY(0.87)}53%{transform:scaleY(0.87)}61%{transform:scaleY(0.41)}76%{transform:scaleY(0.82)}93%{transform:scaleY(0.82);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b16{animation:b16 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b17{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.25)}34%{transform:scaleY(0.66)}42%{transform:scaleY(0.58)}51%{transform:scaleY(0.8)}62%{transform:scaleY(0.51)}76%{transform:scaleY(0.84)}93%{transform:scaleY(0.84);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b17{animation:b17 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b18{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.54)}35%{transform:scaleY(0.14)}44%{transform:scaleY(0.47)}54%{transform:scaleY(0.71)}63%{transform:scaleY(0.24)}76%{transform:scaleY(0.81)}93%{transform:scaleY(0.81);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b18{animation:b18 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b19{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.93)}37%{transform:scaleY(0.17)}46%{transform:scaleY(0.19)}54%{transform:scaleY(0.33)}65%{transform:scaleY(0.88)}76%{transform:scaleY(0.81)}93%{transform:scaleY(0.81);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b19{animation:b19 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b20{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.28)}34%{transform:scaleY(0.51)}42%{transform:scaleY(0.35)}50%{transform:scaleY(0.16)}61%{transform:scaleY(0.34)}69%{transform:scaleY(0.92)}76%{transform:scaleY(0.88)}93%{transform:scaleY(0.88);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b20{animation:b20 7s cubic-bezier(.45,0,.25,1) infinite}
+@keyframes b21{0%,24%{transform:scaleY(.05)}26%{transform:scaleY(0.67)}35%{transform:scaleY(0.54)}46%{transform:scaleY(0.28)}55%{transform:scaleY(0.91)}64%{transform:scaleY(0.51)}76%{transform:scaleY(0.89)}93%{transform:scaleY(0.89);opacity:1}98%,100%{transform:scaleY(.05);opacity:.0}}
+.b21{animation:b21 7s cubic-bezier(.45,0,.25,1) infinite}
+</style>
+<rect width="740" height="280" fill="#fff"/>
+<g class="word" font-family="Arial,Helvetica,sans-serif">
+<text x="40" y="132" font-size="88" font-weight="700" fill="#1B2A6B" textLength="452" lengthAdjust="spacingAndGlyphs">BAVARIAN</text>
+<text x="502" y="132" font-size="34" font-weight="600" fill="#3A6FD8" textLength="196" lengthAdjust="spacingAndGlyphs">POLYMERS</text>
+</g>
+<rect class="bar b0" x="40" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b1" x="70.6" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b2" x="101.1" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b3" x="131.7" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b4" x="162.3" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b5" x="192.9" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b6" x="223.4" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b7" x="254" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b8" x="284.6" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b9" x="315.1" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b10" x="345.7" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b11" x="376.3" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b12" x="406.9" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b13" x="437.4" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b14" x="468" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b15" x="498.6" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b16" x="529.1" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b17" x="559.7" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b18" x="590.3" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b19" x="620.9" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b20" x="651.4" y="182" width="16" height="56" rx="2"/>
+<rect class="bar b21" x="682" y="182" width="16" height="56" rx="2"/>
+</svg>

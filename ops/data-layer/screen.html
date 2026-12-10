@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Screen</title>
+<html lang="en"><head><meta charset="utf-8"><title>Screen</title><script src="fp-loading.js" data-manual></script><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{height:100%;margin:0}body{background:#0b223a;color:#fff;font:22px/1.4 Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}#m{max-width:80vw}.small{font-size:15px;opacity:.75;margin-top:10px}</style>
 <script src="../config/device-config.js" onerror="void 0"></script>
@@ -14,8 +14,8 @@
    The page's own refresh code (tracker-common.js) calls window.FP_SOFT for the data instead of loading a file from the share. */
 (function () {
   const KIND = (location.search.match(/[?&]page=(goals|schedule)\b/) || [])[1] || 'goals';
-  const say = (t, s) => { const m = document.getElementById('m'); if (m) m.innerHTML = t + (s ? '<div class="small">' + s + '</div>' : ''); };
-  if (!window.FP_DEVICE || !window.FpData) { say('This PC has no sign-in file yet.', 'Run tools\\Set-DeviceConfig.ps1 on this PC, then reload.'); return; }
+  const say = (t, s) => { const m = document.getElementById('m'); if (m) m.innerHTML = t + (s ? '<div class="small">' + s + '</div>' : ''); if (window.FpLoading) FpLoading.label(t); };
+  if (!window.FP_DEVICE || !window.FpData) { if (window.FpLoading) FpLoading.hide({ fast: true }); say('This PC has no sign-in file yet.', 'Run tools\\Set-DeviceConfig.ps1 on this PC, then reload.'); return; }
   const L = FpData.create({ config: window.FP_DEVICE, version: 'screen-' + KIND });
   let data = null, lastFetchDv = null, pulseAt = 0, pulse = null;
   const merged = () => Object.assign({}, data, pulse && pulse[KIND] ? Object.fromEntries(Object.entries(pulse[KIND]).filter(([k]) => k !== 'dv')) : {});
@@ -33,7 +33,8 @@
       const json = JSON.stringify(nd).replace(/</g, '\\u003c').replace(new RegExp('\\u2028', 'g'), '\\u2028').replace(new RegExp('\\u2029', 'g'), '\\u2029');
       const html = shell.html.replace('/*DATA*/null', () => json);
       setInterval(() => { L.heartbeat({ page: 'screen-' + KIND }).catch(() => { }); }, 300000); L.heartbeat({ page: 'screen-' + KIND }, true).catch(() => { });
-      document.open(); document.write(html); document.close();
+      const go = () => { document.open(); document.write(html); document.close(); };
+      if (window.FpLoading) { FpLoading.ready().then(go, go); } else go();
     } catch (e) { say('Could not reach the data service.', String(e && e.message || e) + ' - trying again.'); setTimeout(start, 10000); }
   }
   start();
