@@ -46,7 +46,7 @@ try {
   Write-Host '  opening Form Platform Config (a few seconds)...'
   $err = Join-Path $env:TEMP 'fp-setup-error.txt'; Remove-Item $err -ErrorAction SilentlyContinue
   $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Root 'Setup.ps1') + '"'), '-NoUpdate') -PassThru -RedirectStandardError $err
-  $up = $false; for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Seconds 1; $p.Refresh(); if ($p.HasExited) { if ($p.ExitCode -eq 0) { $up = $true }; break }; if ($p.MainWindowTitle -like 'Form Platform Config*') { $up = $true; break } }
+  $up = $false; for ($i = 0; $i -lt 90; $i++) { Start-Sleep -Seconds 1; if (Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Form Platform Config*' }) { $up = $true; break }; $p.Refresh(); if ($p.HasExited -and $i -ge 3 -and -not (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'powershell.exe' -and $_.ProcessId -ne $PID -and $_.CommandLine -match 'Setup\.ps1' })) { break } }
   if (-not $up) { $m = ''; if (Test-Path $err) { $m = (Get-Content $err -Raw) }; throw ('Form Platform Config did not open. ' + $m) }
   exit 0
 } catch {
