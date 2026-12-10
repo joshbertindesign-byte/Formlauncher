@@ -6,6 +6,8 @@
 #   ... -DryRun                                                                                      show what would be sent, sign in to nothing
 param([Parameter(Mandatory)][string]$From, [string]$Config = '', [switch]$Loop, [int]$Seconds = 10, [switch]$DryRun, [string]$DataForms = '', [string]$Scanner = '', [string]$Plant = '')
 $ErrorActionPreference = 'Stop'
+# Only one copy of the publisher may run per Windows user (a second start, by hand or from an old install folder, stops here instead of doubling the work).
+if ($Loop -and -not $DryRun) { $created = $false; $script:OneCopy = New-Object System.Threading.Mutex($true, 'Local\FormPlatform-Publish-Docs', [ref]$created); if (-not $created) { Write-Host 'The publisher is already running for this Windows user.'; exit 3 } }
 if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'config\device-config.js' }
 $cfgDir = Split-Path -Parent $Config; if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Force $cfgDir | Out-Null }
 $inboundFile = Join-Path $cfgDir 'publish-inbound.json'; $scannerFile = Join-Path $cfgDir 'publish-scanner.json'; $screenFile = Join-Path $cfgDir 'publish-screens.json'; $claimFile = Join-Path $cfgDir 'publish-claims.json'; $stateFile = Join-Path $cfgDir 'publish-state.json'; $rackFile = Join-Path $cfgDir 'publish-racks.json'; $logFile = Join-Path $cfgDir 'publish-log.txt'

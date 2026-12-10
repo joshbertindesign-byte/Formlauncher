@@ -159,7 +159,7 @@ $Steps['shortcut'] = @{
     $script:LinkNames = @('Form Platform'); 'Desktop icon: Form Platform (' + (@($prof.pages) -join ', ') + ')' + $(if ($gone.Count) { '. Removed old icons: ' + ($gone -join ', ') } else { '' }) + '.' }
 }
 $Steps['plant'] = @{
-  title = "Tell the feed about this plant (plant settings)"
+  title = "Plant settings"
   help = "The host's ERP feed needs the plant's folders and warehouse names. They are kept only on this PC (feed\plant.json), never in the download. The folders are created inside the install folder, so everything stays together. If the service holds the settings, they are filled in for you."
   fields = { $p = ReadPlant; $cloud = $null
     if (-not $p -and (Test-Path (CfgPath))) { try { $c = ReadCfg; $r = Get-Api '/rest/v1/documents?key=eq.plant-config&select=value' (SignIn $c.email $c.password); if ($r) { $cloud = $r[0].value } } catch { } }
@@ -175,7 +175,7 @@ $Steps['plant'] = @{
     $f = PlantFile; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($o | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))); 'Saved ' + $f }
 }
 $Steps['restore'] = @{
-  title = 'Restore the plant data (from the service, and any old folder on this PC)'
+  title = 'Restore the plant data'
   help = "Fills the plant data folder: first from the service (schedule, goals, settings, people, W/S list), then, only if you name one, from an old install folder ON THIS PC (rack-note history, ledger, profile snapshot, saved ERP login). Files that already exist are never overwritten. Nothing is read over the network."
   fields = { $old = ''; foreach ($c in (Get-ChildItem -LiteralPath ([IO.Path]::GetPathRoot($script:Root)) -Directory -ErrorAction SilentlyContinue)) { if ($c.FullName -ne $script:Root -and (Test-Path (Join-Path $c.FullName 'GoalTracker'))) { $old = $c.FullName; break } }; @(@{ name = 'old'; label = 'Old install folder on this PC to copy leftovers from (empty = skip)'; value = $old }) }
   check = { $p = ReadPlant; if (-not $p) { return $null }; [bool](Test-Path (Join-Path $p.dataDir 'schedule.json')) }
@@ -201,7 +201,7 @@ function OpsFile { $p = ReadPlant; if (-not $p) { return $null }; Join-Path $p.d
 function ReadOps { $f = OpsFile; if ($f -and (Test-Path -LiteralPath $f)) { try { return (Get-Content -LiteralPath $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
 function HasAdmin { $o = ReadOps; if (-not $o -or -not $o.operators) { return $false }; foreach ($k in $o.operators.PSObject.Properties.Name) { $x = $o.operators.$k; if ($x.role -eq 'supervisor' -and $x.pin) { return $true } }; $false }
 $Steps['siteadmin'] = @{
-  title = 'Add the first site administrator (supervisor)'
+  title = 'Add the first site administrator'
   help = "Every site starts with nobody on its people list. This adds the first supervisor: a badge number, a name and a PIN (4 to 8 digits). With a supervisor and PIN in place, the shift sheet's People tab asks for that PIN, and this person adds everyone else there. The PIN is saved only as a scrambled value, never as typed. Safe to repeat: it adds or replaces this one person and keeps everyone else."
   fields = { @(@{ name = 'id'; label = 'Badge number (digits you will scan or type)'; value = '' }, @{ name = 'name'; label = 'Name'; value = '' }, @{ name = 'pin'; label = 'PIN (4 to 8 digits)'; secret = $true; value = '' }) }
   confirmIf = { HasAdmin }
@@ -247,7 +247,7 @@ $Steps['erp'] = @{
     'Tested and saved for this Windows user: ' + $f }
 }
 $Steps['snapshot'] = @{
-  title = 'Read the profile list from the ERP (one time)'
+  title = 'Read the profile list from the ERP'
   help = "The feed needs the ERP's profile list (profile numbers, lengths, colours, pieces per rack). This reads it once with the saved read-only ERP login and keeps it in the plant data folder. It only reads; nothing is written to the ERP. If the list is already here (restored from an old folder), this step is done."
   confirmIf = { $p = ReadPlant; $p -and (Test-Path -LiteralPath $p.snapshot) }
   confirmText = 'A profile list is already saved on this PC. Read it again from the ERP and replace it? (The old one is kept as .bak.)'
@@ -261,7 +261,7 @@ $Steps['snapshot'] = @{
     RunScript (Join-Path $script:Root 'tools\Export-Profiles.ps1') $a; 'Profile list saved: ' + $p.snapshot }
 }
 $Steps['feed'] = @{
-  title = 'Start the ERP feed (runs by itself at sign-in)'
+  title = 'Start the ERP feed'
   help = 'Builds the small feed program on this PC with the C# compiler that already ships with Windows (nothing is downloaded), then installs the background tasks that run it every 10 seconds and restart it if it stops. If the program cannot be built, the slower PowerShell feed is used instead. Windows-user only; no administrator rights. Replaces an existing feed task on this PC.'
   confirm = $true
   fields = { @() }
@@ -276,7 +276,7 @@ $Steps['feed'] = @{
     $(if ($useExe) { 'Feed program built and started.' } else { 'PowerShell feed started (the program could not be built).' }) }
 }
 $Steps['publisher'] = @{
-  title = 'Start the publisher (sends data to the service)'
+  title = 'Start the publisher'
   help = 'Installs the quiet background task that copies the plant data to the service (and scanner pictures if they are on this PC). Replaces an existing publisher task on this PC.'
   confirm = $true
   fields = { @() }
@@ -308,7 +308,7 @@ $Steps['scannercopier'] = @{
     'Scan copier installed and started. Files already in ' + $src + ' are ignored; new ones are copied to ' + $out + '. Its notes are in ' + $state + '.' }
 }
 $Steps['scannerupload'] = @{
-  title = 'Start sending the scanner files to the cloud'
+  title = 'Send scanner files to the cloud'
   help = 'Installs the quiet background task that sends each finished picture and CSV from the local folder to the cloud (the raw .tls files stay here), and reports whether the copier is healthy. Starts at sign-in; no administrator rights.'
   confirm = $true
   fields = { @() }
@@ -326,7 +326,7 @@ $Steps['scannerupload'] = @{
     Start-ScheduledTask -TaskName 'FP Scanner Upload'; 'Uploader installed and started. Log: ' + (Join-Path $script:Root 'config\upload-scanner-log.txt') }
 }
 $Steps['scannersync'] = @{
-  title = 'Copy the scanner pictures here (for ScanQC)'
+  title = 'Copy the scanner pictures here'
   help = 'Keeps a local folder of the scanner pictures and CSVs, up to date in the background, so ScanQC can open it without the scanner PC. Open the Scanner folder inside the install folder in ScanQC.'
   confirm = $true
   fields = { @() }
@@ -347,41 +347,93 @@ if ($Do) {   # run one step without the window (for checking and automation): -K
   $res = & $Steps[$Do].run $vals; Write-Host $res; Write-Host ('state now: ' + (StateOf $Do)); return}
 
 # ---------------- the window ----------------
-if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', '"' + $newer + '"', '-Root', '"' + $script:Root + '"') | Out-Null; return } }
-$form = New-Object Windows.Forms.Form; $form.Text = 'Set up this PC  -  version ' + (MyVersion); $form.Size = New-Object Drawing.Size(1000, 680); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10); $form.MinimumSize = New-Object Drawing.Size(860, 560)
-$top = New-Object Windows.Forms.Panel; $top.Dock = 'Top'; $top.Height = 52; $form.Controls.Add($top)
-$lb = New-Object Windows.Forms.Label; $lb.Text = 'What is this PC?'; $lb.Location = New-Object Drawing.Point(12, 16); $lb.AutoSize = $true; $top.Controls.Add($lb)
-$cb = New-Object Windows.Forms.ComboBox; $cb.DropDownStyle = 'DropDownList'; $cb.Location = New-Object Drawing.Point(140, 12); $cb.Width = 420; $top.Controls.Add($cb)
+# One copy of this window per Windows user: a second start says so and stops.
+$script:Once = $null
+if (-not $SelfTest) {
+  $made = $false; $script:Once = New-Object System.Threading.Mutex($true, 'Local\FormPlatformConfig', [ref]$made)
+  if (-not $made) { [void][Windows.Forms.MessageBox]::Show('The Config window is already open on this PC. Look for it in the taskbar.', 'Form Platform Config'); return }
+}
+if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', '"' + $newer + '"', '-Root', '"' + $script:Root + '"') | Out-Null; return } }
+
+# ---- what Form Platform runs on a PC (used by the Manage tab) ----
+$FpTasks = @('FP Publisher', 'FP Scanner Sync', 'FP Scanner Upload', 'FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog', 'FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog')
+$ProgPat = '-File\s+"?([^"]*\\(Publish-Docs|Sync-Scanner|Upload-Scanner|Update-Trackers|Watch-WsParts|FP-Scan-Copier-Guard|FP-Scan-Copier-Window))\.ps1'
+function ProgLabel($key) { switch ($key) { 'Publish-Docs' { 'Publisher' } 'Sync-Scanner' { 'Scanner sync' } 'Upload-Scanner' { 'Scanner uploader' } 'Update-Trackers' { 'ERP feed (PowerShell version)' } 'Watch-WsParts' { 'W/S watcher' } 'FP-Scan-Copier-Guard' { 'Scan copier watchdog' } 'FP-Scan-Copier-Window' { 'Scan copier window' } 'FpTrackerFeed.exe' { 'ERP feed' } 'fp-scan-copy.exe' { 'Scan copier' } default { $key } } }
+function Get-FpProgs {   # every Form Platform program running now, from any install folder
+  $out = @()
+  foreach ($p in (Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
+    if ($p.ProcessId -eq $PID) { continue }; $cl = [string]$p.CommandLine; $nm = [string]$p.Name; $key = $null; $path = ''
+    if ($nm -eq 'FpTrackerFeed.exe' -or $nm -eq 'fp-scan-copy.exe') { $key = $nm; $path = [string]$p.ExecutablePath }
+    elseif (($nm -eq 'powershell.exe' -or $nm -eq 'conhost.exe') -and $cl) { $m = [regex]::Match($cl, $ProgPat); if ($m.Success) { $key = $m.Groups[2].Value; $path = $m.Groups[1].Value + '.ps1' } }
+    if ($key) { $out += [pscustomobject]@{ Key = $key; Label = (ProgLabel $key); Id = $p.ProcessId; Name = $nm; Path = $path } }
+  }
+  $out
+}
+function Stop-FpProgs { for ($i = 0; $i -lt 3; $i++) { foreach ($p in (Get-FpProgs)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } }; Start-Sleep -Milliseconds 300 }; @(Get-FpProgs).Count }
+function Stop-FpAll {   # switch the background tasks off (so watchdogs cannot restart anything), then stop every program
+  $bad = @()
+  foreach ($n in $FpTasks) { if (TaskExists $n) { try { Disable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch { $bad += $n } } }
+  $left = Stop-FpProgs
+  [pscustomobject]@{ Left = $left; Bad = $bad }
+}
+function Start-FpAll { $bad = @(); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Enable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Start-ScheduledTask -TaskName $n -ErrorAction Stop } catch { $bad += $n } } }; $bad }
+function Remove-FpTasks { $bad = @(); [void](Stop-FpAll); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction Stop } catch { $bad += $n } } }; $bad }
+
+# ---- the window: top bar (what is this PC), then two tabs ----
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$form = New-Object Windows.Forms.Form; $form.Text = 'Form Platform Config  -  version ' + (MyVersion); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10)
+$form.Size = New-Object Drawing.Size([Math]::Min(1120, $wa.Width - 20), [Math]::Min(780, $wa.Height - 20)); $form.MinimumSize = New-Object Drawing.Size([Math]::Min(900, $wa.Width - 20), [Math]::Min(560, $wa.Height - 20))
+$top = New-Object Windows.Forms.FlowLayoutPanel; $top.Dock = 'Top'; $top.AutoSize = $true; $top.AutoSizeMode = 'GrowAndShrink'; $top.Padding = New-Object Windows.Forms.Padding(8, 8, 8, 4); $top.WrapContents = $true; $form.Controls.Add($top)
+$lb = New-Object Windows.Forms.Label; $lb.Text = 'What is this PC?'; $lb.AutoSize = $true; $lb.Margin = New-Object Windows.Forms.Padding(0, 6, 8, 0); $top.Controls.Add($lb)
+$cb = New-Object Windows.Forms.ComboBox; $cb.DropDownStyle = 'DropDownList'; $cb.Width = 430; $top.Controls.Add($cb)
 foreach ($k in $Kinds.Keys) { [void]$cb.Items.Add($Kinds[$k].name) }
-$btnAll = New-Object Windows.Forms.Button; $btnAll.Text = 'Re-check all'; $btnAll.Location = New-Object Drawing.Point(580, 10); $btnAll.Size = New-Object Drawing.Size(110, 30); $top.Controls.Add($btnAll)
-$split = New-Object Windows.Forms.SplitContainer; $split.Dock = 'Fill'; $split.SplitterDistance = 330; $split.FixedPanel = 'Panel1'; $form.Controls.Add($split); $split.BringToFront()
-$tree = New-Object Windows.Forms.TreeView; $tree.Dock = 'Fill'; $tree.HideSelection = $false; $tree.FullRowSelect = $true; $tree.ItemHeight = 28; $tree.ShowLines = $true; $split.Panel1.Controls.Add($tree)
-$log = New-Object Windows.Forms.TextBox; $log.Multiline = $true; $log.ReadOnly = $true; $log.ScrollBars = 'Vertical'; $log.Dock = 'Bottom'; $log.Height = 130; $log.BackColor = [Drawing.Color]::White; $split.Panel2.Controls.Add($log); $script:logBox = $log
-$title = New-Object Windows.Forms.Label; $title.Font = New-Object Drawing.Font('Segoe UI Semibold', 14); $title.Location = New-Object Drawing.Point(14, 10); $title.AutoSize = $true; $split.Panel2.Controls.Add($title)
-$help = New-Object Windows.Forms.Label; $help.Location = New-Object Drawing.Point(16, 46); $help.Size = New-Object Drawing.Size(560, 70); $help.Anchor = 'Top,Left,Right'; $split.Panel2.Controls.Add($help)
-$fp = New-Object Windows.Forms.Panel; $fp.Location = New-Object Drawing.Point(16, 120); $fp.Size = New-Object Drawing.Size(560, 220); $fp.Anchor = 'Top,Left,Right'; $fp.AutoScroll = $true; $split.Panel2.Controls.Add($fp)
-$btn = New-Object Windows.Forms.Button; $btn.Text = 'Do this step'; $btn.Size = New-Object Drawing.Size(150, 36); $btn.Location = New-Object Drawing.Point(16, 350); $split.Panel2.Controls.Add($btn)
-$msg = New-Object Windows.Forms.Label; $msg.Location = New-Object Drawing.Point(180, 356); $msg.Size = New-Object Drawing.Size(420, 40); $msg.Anchor = 'Top,Left,Right'; $split.Panel2.Controls.Add($msg)
+$btnAll = New-Object Windows.Forms.Button; $btnAll.Text = 'Re-check all'; $btnAll.AutoSize = $true; $btnAll.AutoSizeMode = 'GrowAndShrink'; $top.Controls.Add($btnAll)
+$tabs = New-Object Windows.Forms.TabControl; $tabs.Dock = 'Fill'; $form.Controls.Add($tabs); $tabs.BringToFront()
+$tpSetup = New-Object Windows.Forms.TabPage; $tpSetup.Text = 'Setup'; $tabs.TabPages.Add($tpSetup)
+$tpManage = New-Object Windows.Forms.TabPage; $tpManage.Text = 'Manage'; $tabs.TabPages.Add($tpManage)
+
+# ---- Setup tab: the steps on the left, the chosen step on the right ----
+$split = New-Object Windows.Forms.SplitContainer; $split.Dock = 'Fill'; $tpSetup.Controls.Add($split)
+$tree = New-Object Windows.Forms.TreeView; $tree.Dock = 'Fill'; $tree.HideSelection = $false; $tree.FullRowSelect = $true; $tree.ItemHeight = 28; $tree.ShowLines = $true; $tree.ShowNodeToolTips = $true; $split.Panel1.Controls.Add($tree)
+$tlp = New-Object Windows.Forms.TableLayoutPanel; $tlp.Dock = 'Fill'; $tlp.ColumnCount = 1; $tlp.RowCount = 6; $tlp.Padding = New-Object Windows.Forms.Padding(12, 8, 12, 8); [void]$tlp.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 100)))
+foreach ($rs in @(@('AutoSize', 0), @('AutoSize', 0), @('Percent', 100), @('AutoSize', 0), @('AutoSize', 0), @('Absolute', 130))) { [void]$tlp.RowStyles.Add((New-Object Windows.Forms.RowStyle($rs[0], $rs[1]))) }
+$split.Panel2.Controls.Add($tlp)
+$title = New-Object Windows.Forms.Label; $title.Font = New-Object Drawing.Font('Segoe UI Semibold', 14); $title.AutoSize = $true; $title.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 6); $tlp.Controls.Add($title, 0, 0)
+$help = New-Object Windows.Forms.Label; $help.AutoSize = $true; $help.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 8); $tlp.Controls.Add($help, 0, 1)
+$fp = New-Object Windows.Forms.Panel; $fp.Dock = 'Fill'; $fp.AutoScroll = $true; $tlp.Controls.Add($fp, 0, 2)
+$btn = New-Object Windows.Forms.Button; $btn.Text = 'Do this step'; $btn.AutoSize = $true; $btn.AutoSizeMode = 'GrowAndShrink'; $btn.Padding = New-Object Windows.Forms.Padding(14, 4, 14, 4); $btn.Margin = New-Object Windows.Forms.Padding(0, 6, 0, 6); $tlp.Controls.Add($btn, 0, 3)
+$msg = New-Object Windows.Forms.Label; $msg.AutoSize = $true; $msg.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 6); $tlp.Controls.Add($msg, 0, 4)
+$log = New-Object Windows.Forms.TextBox; $log.Multiline = $true; $log.ReadOnly = $true; $log.ScrollBars = 'Vertical'; $log.Dock = 'Fill'; $log.BackColor = [Drawing.Color]::White; $tlp.Controls.Add($log, 0, 5); $script:logBox = $log
 $script:inputs = @{}; $script:cur = $null; $script:ids = @()
+function Fit-Text { $w = [Math]::Max(240, $tlp.ClientSize.Width - $tlp.Padding.Horizontal - 8); foreach ($l in $title, $help, $msg) { $l.MaximumSize = New-Object Drawing.Size($w, 0) } }
+$tlp.Add_Resize({ Fit-Text })
+$split.Add_SizeChanged({ try { $want = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))); if ($split.SplitterDistance -ne $want -and $split.Width -gt ($want + $split.Panel2MinSize + 10)) { $split.SplitterDistance = $want } } catch { } })
 
 function Mark($id) { switch (StateOf $id) { 'done' { '[x] ' } 'todo' { '[ ] ' } default { '[-] ' } } }
 function Refresh {
-  foreach ($n in $tree.Nodes) { $n.Text = (Mark $n.Tag) + $Steps[$n.Tag].title; $s = StateOf $n.Tag; $n.ForeColor = switch ($s) { 'done' { [Drawing.Color]::SeaGreen } 'todo' { [Drawing.Color]::Black } default { [Drawing.Color]::Gray } } }
+  foreach ($n in $tree.Nodes) { $n.Text = (Mark $n.Tag) + $Steps[$n.Tag].title; $n.ToolTipText = $Steps[$n.Tag].title; $s = StateOf $n.Tag; $n.ForeColor = switch ($s) { 'done' { [Drawing.Color]::SeaGreen } 'todo' { [Drawing.Color]::Black } default { [Drawing.Color]::Gray } } }
 }
 function Show-Step($id) {
-  $script:cur = $id; $st = $Steps[$id]; $title.Text = $st.title; $help.Text = $st.help; $msg.Text = ''; $fp.Controls.Clear(); $script:inputs = @{}; $y = 0
+  $script:cur = $id; $st = $Steps[$id]; $title.Text = $st.title; $help.Text = $st.help; $msg.Text = ''; $fp.Controls.Clear(); $script:inputs = @{}; Fit-Text
+  $g = New-Object Windows.Forms.TableLayoutPanel; $g.Dock = 'Top'; $g.AutoSize = $true; $g.AutoSizeMode = 'GrowAndShrink'; $g.ColumnCount = 3
+  [void]$g.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('AutoSize'))); [void]$g.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 100))); [void]$g.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('AutoSize')))
+  $r = 0
   foreach ($f in @(& $st.fields)) {
-    $l = New-Object Windows.Forms.Label; $l.Text = $f.label; $l.Location = New-Object Drawing.Point(0, ($y + 4)); $l.Size = New-Object Drawing.Size(200, 24); $fp.Controls.Add($l)
-    if ($f.choices) { $t = New-Object Windows.Forms.ComboBox; $t.DropDownStyle = 'DropDownList'; foreach ($ch in $f.choices) { [void]$t.Items.Add($ch) }; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.SelectedItem = [string]$f.value } else { $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(205, $y); $t.Width = 330; $t.Text = [string]$f.value }; if ($f.secret) { $t.UseSystemPasswordChar = $true }; if ($f.browse) {   # a Browse... button next to the box: pick a folder or a file instead of typing the path
-      $t.Width = 270; $b = New-Object Windows.Forms.Button; $b.Text = 'Browse...'; $b.Location = New-Object Drawing.Point(480, $y); $b.Size = New-Object Drawing.Size(75, 24)
+    $l = New-Object Windows.Forms.Label; $l.Text = $f.label; $l.AutoSize = $true; $l.MaximumSize = New-Object Drawing.Size(300, 0); $l.Anchor = 'Left'; $l.Margin = New-Object Windows.Forms.Padding(0, 6, 12, 6); $g.Controls.Add($l, 0, $r)
+    if ($f.choices) { $t = New-Object Windows.Forms.ComboBox; $t.DropDownStyle = 'DropDownList'; foreach ($ch in $f.choices) { [void]$t.Items.Add($ch) }; $t.SelectedItem = [string]$f.value } else { $t = New-Object Windows.Forms.TextBox; $t.Text = [string]$f.value }
+    if ($f.secret) { $t.UseSystemPasswordChar = $true }; $t.Anchor = 'Left,Right'; $t.Margin = New-Object Windows.Forms.Padding(0, 4, 0, 4); $g.Controls.Add($t, 1, $r)
+    if ($f.browse) {   # a Browse... button next to the box: pick a folder or a file instead of typing the path
+      $b = New-Object Windows.Forms.Button; $b.Text = 'Browse...'; $b.AutoSize = $true; $b.AutoSizeMode = 'GrowAndShrink'; $b.Margin = New-Object Windows.Forms.Padding(6, 2, 0, 2)
       $kind = $f.browse; $filter = $(if ($f.filter) { $f.filter } else { 'All files|*.*' }); $tb = $t
       $b.Add_Click({
         if ($kind -eq 'folder') { $dlg = New-Object Windows.Forms.FolderBrowserDialog; if ($tb.Text -and (Test-Path -LiteralPath $tb.Text)) { $dlg.SelectedPath = $tb.Text }; if ($dlg.ShowDialog() -eq 'OK') { $tb.Text = $dlg.SelectedPath } }
         else { $dlg = New-Object Windows.Forms.OpenFileDialog; $dlg.Filter = $filter; if ($tb.Text -and (Test-Path -LiteralPath $tb.Text)) { $dlg.FileName = $tb.Text }; if ($dlg.ShowDialog() -eq 'OK') { $tb.Text = $dlg.FileName } }
-      }.GetNewClosure()); $fp.Controls.Add($b)
+      }.GetNewClosure()); $g.Controls.Add($b, 2, $r)
     }
-    $fp.Controls.Add($t); $script:inputs[$f.name] = $t; $y += 34
+    $script:inputs[$f.name] = $t; $r++
   }
+  $fp.Controls.Add($g)
   $btn.Text = if ((StateOf $id) -eq 'done') { 'Do this step again' } else { 'Do this step' }
 }
 function Rebuild {
@@ -392,29 +444,128 @@ function Rebuild {
 }
 $cb.Add_SelectedIndexChanged({ Rebuild })
 $tree.Add_AfterSelect({ if ($tree.SelectedNode) { try { Show-Step $tree.SelectedNode.Tag } catch { $msg.ForeColor = [Drawing.Color]::Firebrick; $msg.Text = 'This step could not be shown: ' + $_.Exception.Message } } })
-$btnAll.Add_Click({ Refresh; if ($script:cur) { Show-Step $script:cur } })
+$btnAll.Add_Click({ Refresh; if ($script:cur) { Show-Step $script:cur }; if ($tabs.SelectedTab -eq $tpManage) { Fill-Running } })
 $btn.Add_Click({
   $id = $script:cur; if (-not $id) { return }; $st = $Steps[$id]
   if ($st.confirmIf -and (& $st.confirmIf) -and ([Windows.Forms.MessageBox]::Show($st.confirmText, $st.title, 'YesNo', 'Question') -ne 'Yes')) { return }
   if ($st.confirm -and ([Windows.Forms.MessageBox]::Show($st.help + "`r`n`r`nGo ahead?", $st.title, 'YesNo', 'Question') -ne 'Yes')) { return }
   $v = @{}; foreach ($k in $script:inputs.Keys) { $v[$k] = $script:inputs[$k].Text }
-  $form.Cursor = 'WaitCursor'; $btn.Enabled = $false; $msg.ForeColor = [Drawing.Color]::Black; $msg.Text = 'Working...'; [Windows.Forms.Application]::DoEvents()
+  $script:busy = $true; $form.Cursor = 'WaitCursor'; $btn.Enabled = $false; $msg.ForeColor = [Drawing.Color]::Black; $msg.Text = 'Working...'; [Windows.Forms.Application]::DoEvents()
   try {
     $res = & $st.run $v; $msg.ForeColor = [Drawing.Color]::SeaGreen; $msg.Text = [string]$res; Log ($st.title + ': ' + $res)
     Refresh
     $next = $tree.Nodes | Where-Object { (StateOf $_.Tag) -eq 'todo' } | Select-Object -First 1; if ($next) { $tree.SelectedNode = $next } else { Show-Step $id }; $msg.ForeColor = [Drawing.Color]::SeaGreen; $msg.Text = [string]$res
   } catch { $msg.ForeColor = [Drawing.Color]::Firebrick; $msg.Text = $_.Exception.Message; Log ($st.title + ' - problem: ' + $_.Exception.Message) }
-  finally { $form.Cursor = 'Default'; $btn.Enabled = $true }
+  finally { $script:busy = $false; $form.Cursor = 'Default'; $btn.Enabled = $true }
 })
+
+# ---- Manage tab: what is running, what is healthy, and the stop / start / remove controls ----
+$mt = New-Object Windows.Forms.TableLayoutPanel; $mt.Dock = 'Fill'; $mt.ColumnCount = 1; $mt.RowCount = 6; $mt.Padding = New-Object Windows.Forms.Padding(10, 8, 10, 8); [void]$mt.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 100)))
+foreach ($rs in @(@('AutoSize', 0), @('AutoSize', 0), @('Percent', 55), @('AutoSize', 0), @('Percent', 45), @('AutoSize', 0))) { [void]$mt.RowStyles.Add((New-Object Windows.Forms.RowStyle($rs[0], $rs[1]))) }
+$tpManage.Controls.Add($mt)
+$mb = New-Object Windows.Forms.FlowLayoutPanel; $mb.AutoSize = $true; $mb.AutoSizeMode = 'GrowAndShrink'; $mb.WrapContents = $true; $mb.Dock = 'Top'; $mt.Controls.Add($mb, 0, 0)
+function New-Btn($text) { $b = New-Object Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.AutoSizeMode = 'GrowAndShrink'; $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 6); $mb.Controls.Add($b); $b }
+$bRefresh = New-Btn 'Refresh'; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
+$mSum = New-Object Windows.Forms.Label; $mSum.AutoSize = $true; $mSum.Font = New-Object Drawing.Font('Segoe UI Semibold', 11); $mSum.Margin = New-Object Windows.Forms.Padding(0, 2, 0, 4); $mt.Controls.Add($mSum, 0, 1)
+function New-List($cols) { $l = New-Object Windows.Forms.ListView; $l.View = 'Details'; $l.FullRowSelect = $true; $l.GridLines = $true; $l.HideSelection = $false; $l.Dock = 'Fill'; $l.MultiSelect = $false; $l.ShowItemToolTips = $true; foreach ($c in $cols) { [void]$l.Columns.Add($c[0], $c[1]) }; $l }
+$lvRun = New-List @(@('What', 230), @('Kind', 80), @('State', 150), @('Details', 400)); $mt.Controls.Add($lvRun, 0, 2)
+$hCap = New-Object Windows.Forms.Label; $hCap.Text = 'Health'; $hCap.AutoSize = $true; $hCap.Font = New-Object Drawing.Font('Segoe UI Semibold', 11); $hCap.Margin = New-Object Windows.Forms.Padding(0, 8, 0, 4); $mt.Controls.Add($hCap, 0, 3)
+$lvHealth = New-List @(@('Check', 230), @('Result', 560)); $mt.Controls.Add($lvHealth, 0, 4)
+$mMsg = New-Object Windows.Forms.Label; $mMsg.AutoSize = $true; $mMsg.Margin = New-Object Windows.Forms.Padding(0, 6, 0, 0); $mt.Controls.Add($mMsg, 0, 5)
+function Fit-Cols { foreach ($lv in $lvRun, $lvHealth) { $sum = 0; for ($i = 0; $i -lt $lv.Columns.Count - 1; $i++) { $sum += $lv.Columns[$i].Width }; $lv.Columns[$lv.Columns.Count - 1].Width = [Math]::Max(160, $lv.ClientSize.Width - $sum - 4) } }
+$mt.Add_Resize({ Fit-Cols; $mMsg.MaximumSize = New-Object Drawing.Size([Math]::Max(240, $mt.ClientSize.Width - 30), 0) })
+function Short($s, $n) { $s = [string]$s; if ($s.Length -gt $n) { $s.Substring(0, $n - 3) + '...' } else { $s } }
+function Add-Row($lv, $cells, $color) { $it = New-Object Windows.Forms.ListViewItem((Short $cells[0] 40)); for ($i = 1; $i -lt $cells.Count; $i++) { [void]$it.SubItems.Add((Short $cells[$i] 78)) }; $it.ToolTipText = (($cells | ForEach-Object { [string]$_ }) -join "  |  "); if ($color) { $it.ForeColor = $color }; [void]$lv.Items.Add($it) }
+function Fill-Running {
+  $lvRun.BeginUpdate(); $lvRun.Items.Clear(); $nTask = 0; $nRun = 0; $dups = 0
+  foreach ($n in $FpTasks) { $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; if (-not $t) { continue }; $nTask++
+    $i = Get-ScheduledTaskInfo -TaskName $n -ErrorAction SilentlyContinue; $det = ''; if ($i -and $i.LastRunTime -and $i.LastRunTime.Year -gt 2000) { $det = 'last started ' + $i.LastRunTime.ToString('g') + $(if ($i.LastTaskResult -notin 0, 267009, 267011, 2147946720) { ' (result ' + $i.LastTaskResult + ')' } else { '' }) }
+    $col = switch ([string]$t.State) { 'Disabled' { [Drawing.Color]::Gray } 'Running' { [Drawing.Color]::SeaGreen } default { [Drawing.Color]::Black } }
+    Add-Row $lvRun @($n, 'Task', [string]$t.State, $det) $col }
+  $progs = @(Get-FpProgs | Where-Object { $_.Name -ne 'conhost.exe' }); $groups = $progs | Group-Object Label
+  foreach ($gr in $groups) { foreach ($p in $gr.Group) { $nRun++; $dup = $gr.Count -gt 1; if ($dup) { $dups++ }; $old = ($p.Path -and -not $p.Path.StartsWith($script:Root, 'OrdinalIgnoreCase'))
+    $state = 'Running (pid ' + $p.Id + ')' + $(if ($dup) { '  - DUPLICATE' } else { '' }); $det = $p.Path + $(if ($old) { '   (from an OLD install folder)' } else { '' })
+    Add-Row $lvRun @($p.Label, 'Program', $state, $det) $(if ($dup) { [Drawing.Color]::Firebrick } elseif ($old) { [Drawing.Color]::DarkOrange } else { [Drawing.Color]::SeaGreen }) } }
+  $lvRun.EndUpdate(); Fit-Cols
+  if (-not $nTask -and -not $nRun) { $mSum.ForeColor = [Drawing.Color]::Gray; $mSum.Text = 'Nothing from Form Platform is scheduled or running on this PC.' }
+  else { $mSum.ForeColor = $(if ($dups) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::Black }); $mSum.Text = "$nTask background task(s), $nRun program(s) running" + $(if ($dups) { "  -  $dups DUPLICATE(S): use Stop everything, then Start everything" } else { '' }) }
+}
+function Age($d) { $s = [int]((Get-Date) - $d).TotalSeconds; if ($s -lt 90) { "$s s ago" } elseif ($s -lt 5400) { "$([int]($s / 60)) min ago" } elseif ($s -lt 172800) { "$([int]($s / 3600)) h ago" } else { "$([int]($s / 86400)) days ago" } }
+function LastLog($f) { if (Test-Path -LiteralPath $f) { $l = Get-Content -LiteralPath $f -Tail 1 -ErrorAction SilentlyContinue; if ($l -and $l -match '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)') { return [pscustomobject]@{ At = [datetime]$matches[1]; Text = ($l -replace '^\S+\s+', '') } } }; $null }
+function Trace($m) { if ($env:FP_TRACE) { Add-Content -LiteralPath $env:FP_TRACE -Value ((Get-Date -Format 'HH:mm:ss.fff') + '  ' + $m) } }
+function Fill-Health {
+  $lvHealth.BeginUpdate(); $lvHealth.Items.Clear(); $ok = [Drawing.Color]::SeaGreen; $bad = [Drawing.Color]::Firebrick; $warn = [Drawing.Color]::DarkOrange; $gray = [Drawing.Color]::Gray
+  $cfg = Join-Path $script:Root 'config'
+  Trace 'health: version'
+  # version
+  try { $mine = MyVersion; $latest = ''; try { $txt = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 6).Content; if ($txt -is [byte[]]) { $txt = [Text.Encoding]::UTF8.GetString($txt) }; $latest = [regex]::Match($txt, 'version\s+(\d+\.\d+\.\d+)').Groups[1].Value } catch { }
+    if ($latest -and [version]$latest -gt [version]$mine) { Add-Row $lvHealth @('Programs', "version $mine installed; $latest is available (run the starter to update)") $warn } elseif ($latest) { Add-Row $lvHealth @('Programs', "version $mine (up to date)") $ok } else { Add-Row $lvHealth @('Programs', "version $mine (could not check for a newer one)") $gray } } catch { }
+  Trace 'health: service'
+  # service
+  if (Test-Path (CfgPath)) { try { $c = ReadCfg; $tok = SignIn $c.email $c.password; $role = JwtRole $tok; $site = JwtSite $tok; $r = Get-Api '/rest/v1/documents?key=eq.config&select=key' $tok; Add-Row $lvHealth @('Service connection', "connected as '$($c.term)' (account type $role, site $site)") $ok } catch { Add-Row $lvHealth @('Service connection', $_.Exception.Message) $bad } } else { Add-Row $lvHealth @('Service connection', 'this PC is not signed in yet (Setup tab, sign-in step)') $gray }
+  Trace 'health: feed'
+  # feed
+  $p = ReadPlant; if ($p -and $p.dataDir) { $fs = Join-Path $p.dataDir 'feed-status.json'; if (Test-Path -LiteralPath $fs) { try { $j = Get-Content -LiteralPath $fs -Raw | ConvertFrom-Json; $at = [datetime]$j.at; $age = ((Get-Date) - $at).TotalSeconds; if ($j.ok -and $age -lt 180) { Add-Row $lvHealth @('ERP feed', "updated $(Age $at), $($j.racks) racks") $ok } elseif ($j.ok) { Add-Row $lvHealth @('ERP feed', "last update $(Age $at): the feed looks stopped") $bad } else { Add-Row $lvHealth @('ERP feed', "last run failed: $($j.error)") $bad } } catch { Add-Row $lvHealth @('ERP feed', 'status file could not be read') $warn } } else { Add-Row $lvHealth @('ERP feed', 'no status yet (feed not started)') $gray } }
+  foreach ($row in @(@('Publisher', 'publish-log.txt', 'FP Publisher'), @('Scanner sync', 'sync-scanner-log.txt', 'FP Scanner Sync'), @('Scanner uploader', 'upload-scanner-log.txt', 'FP Scanner Upload'))) {
+    if (-not (TaskExists $row[2])) { continue }; $ll = LastLog (Join-Path $cfg $row[1])
+    if ($ll) { $col = $(if (((Get-Date) - $ll.At).TotalMinutes -lt 10) { $ok } else { $bad }); Add-Row $lvHealth @($row[0], ("last activity " + (Age $ll.At) + ': ' + $ll.Text)) $col } else { Add-Row $lvHealth @($row[0], 'no log yet') $gray } }
+  Trace 'health: logs done'
+  # disk, data, windows
+  try { $dr = (Get-PSDrive -Name ($script:Root.Substring(0, 1)) -ErrorAction Stop); $gb = [Math]::Round($dr.Free / 1GB, 1); Add-Row $lvHealth @('Disk space', "$gb GB free on drive $($script:Root.Substring(0, 1)):") $(if ($gb -lt 5) { $bad } elseif ($gb -lt 15) { $warn } else { $ok }) } catch { }
+  try { $up = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime; Add-Row $lvHealth @('Windows', "started $(Age $up). Background programs run only while a user is signed in.") $gray } catch { }
+  Trace 'health: end'; $lvHealth.EndUpdate(); Fit-Cols
+}
+function Do-Manage($what) {
+  $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents()
+  try {
+    switch ($what) {
+      'stop' { $r = Stop-FpAll; $t = 'Everything is stopped and switched off.'; if ($r.Left) { $t = "$($r.Left) program(s) would not stop." }; if ($r.Bad.Count) { $t += ' Could not switch off (made with higher rights): ' + ($r.Bad -join ', ') + '.' }; $mMsg.Text = $t }
+      'start' { $bad = Start-FpAll; $mMsg.Text = $(if ($bad.Count) { 'Started, except: ' + ($bad -join ', ') + ' (made with higher rights).' } else { 'Everything was switched on and started.' }) }
+      'remove' { $bad = Remove-FpTasks; $mMsg.Text = $(if ($bad.Count) { 'Removed, except: ' + ($bad -join ', ') + ' (made with higher rights; delete them once in Task Scheduler).' } else { 'The background tasks were removed. The programs and data stay; the Setup tab puts the tasks back.' }) }
+    }
+    Log ('Manage: ' + $mMsg.Text); Start-Sleep -Milliseconds 800; Fill-Running
+  } catch { $mMsg.Text = $_.Exception.Message } finally { $script:busy = $false; $form.Cursor = 'Default' }
+}
+$bRefresh.Add_Click({ $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; Fill-Health } finally { $script:busy = $false; $form.Cursor = 'Default' } })
+$bStop.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Stop every Form Platform program on this PC and switch its background tasks off?`r`n`r`nThe screens and the cloud stop getting fresh data until you press Start everything.", 'Stop everything', 'YesNo', 'Warning') -eq 'Yes') { Do-Manage 'stop' } })
+$bStart.Add_Click({ Do-Manage 'start' })
+$bRemove.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Delete the background tasks (publisher, feed, scanner sync, uploader, scan copier)?`r`n`r`nThe programs and your data stay. The Setup tab puts the tasks back.", 'Remove background tasks', 'YesNo', 'Warning') -eq 'Yes') { Do-Manage 'remove' } })
+$bFolder.Add_Click({ Start-Process explorer.exe -ArgumentList ('"' + $script:Root + '"') })
+$bLogs.Add_Click({ $d = Join-Path $script:Root 'config'; New-Item -ItemType Directory -Force $d | Out-Null; Start-Process explorer.exe -ArgumentList ('"' + $d + '"') })
+$script:healthDone = $false; $script:busy = $false
+$tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $tpManage) { $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; if (-not $script:healthDone) { Fill-Health; $script:healthDone = $true } } finally { $script:busy = $false; $form.Cursor = 'Default' } } })
+# (no automatic refresh on purpose: a timer inside this window can freeze it; use Refresh)
+$form.Add_FormClosed({ if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } } })
+$form.Add_Shown({ Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360 } catch { }; try { $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { } })
+
 # start on the kind this PC was last set up as, or ask
 $start = 0; $sf = Join-Path $script:Root 'config\setup.json'
 if ($Kind -and $Kinds.Contains($Kind)) { $start = [array]::IndexOf(@($Kinds.Keys), $Kind) } elseif (Test-Path $sf) { try { $k = (Get-Content $sf -Raw | ConvertFrom-Json).kind; if ($Kinds.Contains($k)) { $start = [array]::IndexOf(@($Kinds.Keys), $k) } } catch { } }
 $cb.SelectedIndex = $start
+
+# ---- layout checks: finds text that does not fit its space (used by -SelfTest, and by me before every release) ----
+function Test-Clipping($ctl, $where) {
+  $found = @()
+  foreach ($c in $ctl.Controls) {
+    if (-not $c.Visible) { continue }
+    if ($c -is [Windows.Forms.Label] -or $c -is [Windows.Forms.Button]) { if ($c.Text) { $m = [Windows.Forms.TextRenderer]::MeasureText($c.Text, $c.Font, (New-Object Drawing.Size([Math]::Max(10, $c.ClientSize.Width + 12), 0)), ([Windows.Forms.TextFormatFlags]::WordBreak -bor [Windows.Forms.TextFormatFlags]::NoPadding)); if ($m.Height -gt $c.ClientSize.Height + 4) { $found += "$where : '$($c.Text.Substring(0, [Math]::Min(40, $c.Text.Length)))' is cut off (needs $($m.Height) px, has $($c.ClientSize.Height))" } } }
+    if ($c -is [Windows.Forms.TreeView]) { foreach ($n in $c.Nodes) { if ($n.Bounds.Right -gt $c.ClientSize.Width - 2) { $found += "$where : step name '$($n.Text.Substring(0, [Math]::Min(40, $n.Text.Length)))' is wider than the list" } } }
+    if ($c -is [Windows.Forms.ListView]) { for ($ci = 0; $ci -lt $c.Columns.Count; $ci++) { $w = $c.Columns[$ci].Width; foreach ($it in $c.Items) { $txt = $(if ($ci -eq 0) { $it.Text } else { $it.SubItems[$ci].Text }); $mw = [Windows.Forms.TextRenderer]::MeasureText($txt, $c.Font).Width + 14; if ($mw -gt $w) { $found += "$where : '$($txt.Substring(0, [Math]::Min(40, $txt.Length)))' does not fit its column"; break } } } }
+    if ($c.HasChildren) { $found += Test-Clipping $c $where }
+  }
+  $found
+}
+function Save-Shot($name) { if ($env:FP_SHOTS) { try { if (-not ([System.Management.Automation.PSTypeName]'FpPrint').Type) { Add-Type -Namespace '' -Name FpPrint -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PrintWindow(System.IntPtr h, System.IntPtr dc, int flags);' }; New-Item -ItemType Directory -Force $env:FP_SHOTS | Out-Null; [Windows.Forms.Application]::DoEvents(); $bm = New-Object Drawing.Bitmap($form.Width, $form.Height); $gr = [Drawing.Graphics]::FromImage($bm); $dc = $gr.GetHdc(); [void][FpPrint]::PrintWindow($form.Handle, $dc, 2); $gr.ReleaseHdc($dc); $gr.Dispose(); $bm.Save((Join-Path $env:FP_SHOTS ($name + '.png'))); $bm.Dispose() } catch { Write-Host ('screenshot failed: ' + $_.Exception.Message) } } }
+
 if ($SelfTest) {
   Write-Host ('self-test ok: ' + $tree.Nodes.Count + ' steps for ' + $script:KindInfo.name)
-  if (Test-Path (CfgPath)) {   # briefly show the window and press the real button on the connection check, to prove the click handler works
-    $form.Add_Shown({ $script:tm = New-Object Windows.Forms.Timer; $script:tm.Interval = 400; $script:tm.Add_Tick({ $script:tm.Stop(); try { $vn = $tree.Nodes | Where-Object { $_.Tag -eq 'verify' } | Select-Object -First 1; $tree.SelectedNode = $vn; $btn.PerformClick(); Write-Host ('button result: ' + $msg.Text) } catch { Write-Host ('button test failed: ' + $_.Exception.Message) }; $form.Close() }); $script:tm.Start() })
-    [void]$form.ShowDialog()
+  if ($env:FP_SIZE -match '^(\d+)x(\d+)$') { $form.Size = New-Object Drawing.Size([int]$matches[1], [int]$matches[2]) }; $form.Show(); [Windows.Forms.Application]::DoEvents(); Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360; $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { }; [Windows.Forms.Application]::DoEvents(); $problems = @()
+  foreach ($n in @($tree.Nodes)) { $tree.SelectedNode = $n; [Windows.Forms.Application]::DoEvents(); $problems += Test-Clipping $form ('Setup / ' + $n.Tag); Save-Shot ('setup-' + $script:KindKey + '-' + $n.Tag) }
+  Write-Host 'layout: setup steps checked'; $script:healthDone = $true; $tabs.SelectedTab = $tpManage; Write-Host 'layout: manage tab opened'; [Windows.Forms.Application]::DoEvents(); $sw = [Diagnostics.Stopwatch]::StartNew(); Fill-Health; Write-Host ('layout: health checks took ' + [int]$sw.Elapsed.TotalSeconds + ' s'); $problems += Test-Clipping $form 'Manage'; Write-Host 'layout: manage checked'; Save-Shot ('manage-' + $script:KindKey); Write-Host 'layout: manage shot saved'; $tabs.SelectedTab = $tpSetup
+  $problems = @($problems | Select-Object -Unique); Write-Host ('layout check: ' + $problems.Count + ' problem(s) at ' + $form.Width + 'x' + $form.Height); $problems | ForEach-Object { Write-Host ('  ' + $_) }
+  if (Test-Path (CfgPath)) {   # press the real button on the connection check, to prove the click handler works
+    $vn = $tree.Nodes | Where-Object { $_.Tag -eq 'verify' } | Select-Object -First 1; if ($vn) { try { $tree.SelectedNode = $vn; [Windows.Forms.Application]::DoEvents(); $btn.PerformClick(); Write-Host ('button result: ' + $msg.Text) } catch { Write-Host ('button test failed: ' + $_.Exception.Message) } }
   }
-  $form.Dispose(); return
-}[void]$form.ShowDialog()
+  $form.Close(); $form.Dispose(); return
+}
+[void]$form.ShowDialog()
