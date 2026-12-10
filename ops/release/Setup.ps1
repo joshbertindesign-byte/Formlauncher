@@ -368,7 +368,7 @@ if (-not $SelfTest) {
   $made = $false; $script:Once = New-Object System.Threading.Mutex($true, 'Local\FormPlatformConfig', [ref]$made)
   if (-not $made) { [void][Windows.Forms.MessageBox]::Show('The Config window is already open on this PC. Look for it in the taskbar.', 'Form Platform Config'); return }
 }
-if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', '"' + $newer + '"', '-Root', '"' + $script:Root + '"') | Out-Null; return } }
+if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $newer + '"'), '-Root', ('"' + $script:Root + '"')) | Out-Null; return } }
 
 # ---- what Form Platform runs on a PC (used by the Manage tab) ----
 $FpTasks = @('FP Publisher', 'FP Scanner Sync', 'FP Scanner Upload', 'FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog', 'FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog')
