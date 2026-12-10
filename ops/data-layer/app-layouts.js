@@ -23,6 +23,8 @@ window.FP_LAYOUTS = {
   },
   profiles: {
     line: { pages: ['shift-sheet'] },
+    goals: { pages: ['goals'] },
+    schedule: { pages: ['schedule'] },
     screen: { pages: ['goals', 'schedule'] },
     planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards'] },
     hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },

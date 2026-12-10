@@ -40,7 +40,8 @@ function Find-Newer([switch]$Force) {
 # A PC has one or more ROLES (tick them in the window). Its steps are the roles' steps together, in this order; its account must suit every role.
 $Roles = [ordered]@{
   line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
-  screen  = @{ short = 'Display screen';  name = 'Display screen  (Goal Tracker / Weekly Schedule)';   acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
+  goals   = @{ short = 'Goal Tracker display'; name = 'Goal Tracker display  (view only: supervisors)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
+  schedule = @{ short = 'Schedule display'; name = 'Schedule display  (Weekly Schedule, view only)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'autoupdate') }
   hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut', 'autoupdate') }
@@ -49,7 +50,7 @@ $Roles = [ordered]@{
 }
 $StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'scannersync', 'shortcut', 'autoupdate')
 function Get-Kind($spec) {   # 'hub+host', an older name such as 'hosthub', or an array of role keys  ->  what this PC is (null when nothing is ticked)
-  $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
+  $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($p -eq 'screen') { $want += 'goals', 'schedule' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
   $keys = @(); foreach ($k in $Roles.Keys) { if ($want -contains $k) { $keys += $k } }
   if (-not $keys.Count) { return $null }
   $acct = $null; $fn = @(); foreach ($k in $keys) { $a = @($Roles[$k].acct); if ($null -eq $acct) { $acct = $a } else { $acct = @($acct | Where-Object { $a -contains $_ }) }; foreach ($x in $Roles[$k].fn) { if ($fn -notcontains $x) { $fn += $x } } }
@@ -175,15 +176,15 @@ function DeskDir { if ($env:FP_DESKTOP) { $env:FP_DESKTOP } else { [Environment]
 function RootUrl { 'file:///' + ($script:Root -replace '\\', '/').Replace(' ', '%20') }
 $Steps['shortcut'] = @{
   title = 'Put the shortcut on the desktop'
-  help = 'Makes ONE desktop icon, "Form Platform". It opens a home page that offers only the pages this kind of PC should have (the list is in pages\app-layouts.js and can be changed without touching the PC). A PC with a single page opens straight into it. Display screens ask which page to start on. Old separate icons made by earlier versions are removed.'
-  fields = { $o = @(); if ($script:KindInfo.Keys -contains 'screen') { $sv = 'goals'; try { $sc = ReadCfg; if ($sc.start -in 'goals', 'schedule') { $sv = [string]$sc.start } } catch { }; $o += @{ name = 'screenpage'; label = 'Which screen to start on (goals or schedule)'; value = $sv } }; $o }
+  help = 'Makes ONE desktop icon, "Form Platform". It opens a home page that offers only the pages this kind of PC should have (the list is in pages\app-layouts.js and can be changed without touching the PC). A PC with a single page opens straight into it. A PC that is both a Goal Tracker display and a Schedule display asks which page to start on. Old separate icons made by earlier versions are removed.'
+  fields = { $o = @(); if (($script:KindInfo.Keys -contains 'goals') -and ($script:KindInfo.Keys -contains 'schedule')) { $sv = 'goals'; try { $sc = ReadCfg; if ($sc.start -in 'goals', 'schedule') { $sv = [string]$sc.start } } catch { }; $o += @{ name = 'screenpage'; label = 'Which screen to start on (goals or schedule)'; value = $sv } }; $o }
   check = { $lnk = Join-Path (DeskDir) 'Form Platform.lnk'; if (-not (Test-Path $lnk)) { return $false }; try { $a = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments; if ($a -notlike ('*--app*' + (RootUrl) + '*')) { return $false }; $c = ReadCfg; ([string]$c.profile -eq $script:KindKey) } catch { $false } }   # present, pointing into this install folder, and made for the roles ticked now
   run = { param($v)
     $lf = Join-Path $script:Root 'pages\app-layouts.js'; if (-not (Test-Path $lf)) { throw "$lf was not found. Do the first step again." }
     $lj = ([IO.File]::ReadAllText($lf) -replace '(?s)^.*?window\.FP_LAYOUTS\s*=\s*', '' -replace '(?m)^\s*//.*$', '' -replace ';\s*$', '')
     $lay = $null; try { $lay = $lj | ConvertFrom-Json } catch { throw 'pages\app-layouts.js could not be read.' }
     $pg = @(); foreach ($rk in $script:KindInfo.Keys) { $pr = $lay.profiles.$rk; if ($pr) { foreach ($x in @($pr.pages)) { if ($pg -notcontains $x) { $pg += $x } } } }; $prof = [pscustomobject]@{ pages = $pg }; if (-not $pg.Count) { return 'This kind of PC has no pages to open, so it needs no desktop icon.' }
-    $start = ''; if ($script:KindInfo.Keys -contains 'screen') { $start = ([string]$v.screenpage).Trim().ToLower(); if ($start -notin 'goals', 'schedule') { throw 'Type goals or schedule.' } }
+    $start = ''; if (($script:KindInfo.Keys -contains 'goals') -and ($script:KindInfo.Keys -contains 'schedule')) { $start = ([string]$v.screenpage).Trim().ToLower(); if ($start -notin 'goals', 'schedule') { throw 'Type goals or schedule.' } }
     # remember the profile (and the start page) in this PC's config, next to the sign-in
     if (Test-Path (CfgPath)) { $c = ReadCfg; $o = [ordered]@{}; foreach ($p in $c.PSObject.Properties) { if ($p.Name -notin 'profile', 'start') { $o[$p.Name] = $p.Value } }; $o['profile'] = $script:KindKey; if ($start) { $o['start'] = $start }
       [IO.File]::WriteAllText((CfgPath), 'window.FP_DEVICE = ' + ($o | ConvertTo-Json -Compress) + ';' + "`r`n", (New-Object Text.UTF8Encoding($false))) }
@@ -472,7 +473,7 @@ function Apply-Update($newSetup) {
     if ($feedHad -and $csAfter -ne $csBefore) { try { RunScript (Join-Path $root 'feed\csharp\build.ps1') @(); $note = ' The feed program was rebuilt.' } catch { $note = ' The feed program could not be rebuilt (' + $_.Exception.Message + '): it keeps its old version.' } }
     # make the desktop icon again for the roles this PC has (new icon, new window style, new pages), using the freshly copied Setup
     $kt = ''; try { $kt = [string]((Get-Content (Join-Path $root 'config\setup.json') -Raw | ConvertFrom-Json).kind) } catch { }
-    if ($kt) { try { $kk = Get-Kind $kt; if ($kk -and $kk.steps -contains 'shortcut') { $sv = @{}; if ($kk.Keys -contains 'screen') { $sv.screenpage = 'goals'; try { $cc = ReadCfg; if ($cc.start -in 'goals', 'schedule') { $sv.screenpage = [string]$cc.start } } catch { } }
+    if ($kt) { try { $kk = Get-Kind $kt; if ($kk -and $kk.steps -contains 'shortcut') { $sv = @{}; if (($kk.Keys -contains 'goals') -and ($kk.Keys -contains 'schedule')) { $sv.screenpage = 'goals'; try { $cc = ReadCfg; if ($cc.start -in 'goals', 'schedule') { $sv.screenpage = [string]$cc.start } } catch { } }
         $vj2 = Join-Path $env:TEMP 'fp-update-shortcut.json'; [IO.File]::WriteAllText($vj2, ($sv | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
         $o2 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do shortcut -ValuesJson $vj2 2>&1 | ForEach-Object { "$_" }
         if ($LASTEXITCODE -ne 0) { throw (($o2 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') }; $note += ' Desktop shortcut refreshed.' } } catch { $note += ' The desktop shortcut could not be refreshed (' + $_.Exception.Message + ').' } }
