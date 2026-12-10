@@ -41,8 +41,8 @@ $Kinds = [ordered]@{
   planner = @{ name = 'Planner PC';                                            role = 'planner';  fn = @('planner');         steps = @('folder', 'signin', 'verify', 'power', 'shortcut') }
   scanner = @{ name = 'Scanner PC  (sends scanner pictures to the cloud)';       role = 'scanner';  fn = @('scanner');         steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload') }
   hub     = @{ name = 'Hub  (reports, scanner pictures for ScanQC)';           role = 'admin';    fn = @('hub');             steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut') }
-  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'snapshot', 'feed', 'publisher') }
-  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'erp', 'snapshot', 'feed', 'publisher', 'scannersync', 'shortcut') }
+  host    = @{ name = 'Host  (ERP feed + publisher)';                          role = 'host';     fn = @('host');            steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher') }
+  hosthub = @{ name = 'Host and hub on the same PC';                           role = 'admin';    fn = @('host', 'hub');     steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'scannersync', 'shortcut') }
 }
 
 # ---------------- helpers ----------------
@@ -191,6 +191,31 @@ $Steps['restore'] = @{
       $erp = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'; if ((Test-Path $erp) -and -not (Test-Path (ErpFile))) { New-Item -ItemType Directory -Force (Split-Path (ErpFile)) | Out-Null; Copy-Item $erp (ErpFile); $copied++ }
     }
     "Restored $got file(s) from the service, kept $kept that were already here" + $(if ($o) { ", copied from $o ($copied part(s))" } else { '' }) + '.' }
+}
+function OpsFile { $p = ReadPlant; if (-not $p) { return $null }; Join-Path $p.dataDir 'shift-data\operators.json' }
+function ReadOps { $f = OpsFile; if ($f -and (Test-Path -LiteralPath $f)) { try { return (Get-Content -LiteralPath $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
+function HasAdmin { $o = ReadOps; if (-not $o -or -not $o.operators) { return $false }; foreach ($k in $o.operators.PSObject.Properties.Name) { $x = $o.operators.$k; if ($x.role -eq 'supervisor' -and $x.pin) { return $true } }; $false }
+$Steps['siteadmin'] = @{
+  title = 'Add the first site administrator (supervisor)'
+  help = "Every site starts with nobody on its people list. This adds the first supervisor: a badge number, a name and a PIN (4 to 8 digits). With a supervisor and PIN in place, the shift sheet's People tab asks for that PIN, and this person adds everyone else there. The PIN is saved only as a scrambled value, never as typed. Safe to repeat: it adds or replaces this one person and keeps everyone else."
+  fields = { @(@{ name = 'id'; label = 'Badge number (digits you will scan or type)'; value = '' }, @{ name = 'name'; label = 'Name'; value = '' }, @{ name = 'pin'; label = 'PIN (4 to 8 digits)'; secret = $true; value = '' }) }
+  confirmIf = { HasAdmin }
+  confirmText = 'This site already has a supervisor with a PIN. Add another one?'
+  check = { if (-not (ReadPlant)) { return $null }; HasAdmin }
+  run = { param($v)
+    if (-not (ReadPlant)) { throw 'Do the plant settings step first.' }
+    $id = ([string]$v.id).Trim() -replace '^FP', ''; $nm = ([string]$v.name).Trim(); $pin = ([string]$v.pin).Trim()
+    if (-not $id -or $id -notmatch '^[A-Za-z0-9._-]+$') { throw 'Type a badge number (letters, digits, dot, dash only).' }
+    if (-not $nm) { throw 'Type the name.' }
+    if ($pin -notmatch '^\d{4,8}$') { throw 'The PIN must be 4 to 8 digits.' }
+    $salt = -join ((1..8) | ForEach-Object { 'abcdefghijklmnopqrstuvwxyz0123456789'[(Get-Random -Maximum 36)] })
+    $hash = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($salt + ':' + $pin))) -replace '-', '').ToLower()
+    $ops = [ordered]@{}; $cur = ReadOps; if ($cur -and $cur.operators) { foreach ($k in $cur.operators.PSObject.Properties.Name) { $ops[$k] = $cur.operators.$k } }
+    $ops[$id] = [ordered]@{ name = $nm; role = 'supervisor'; pin = [ordered]@{ s = $salt; h = $hash } }
+    $f = OpsFile; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
+    $doc = [ordered]@{ version = 1; saved = (Get-Date -Format 's'); operators = $ops }
+    [IO.File]::WriteAllText($f, ($doc | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
+    "Saved $nm (badge $id) as supervisor. The people list now has $($ops.Count) person(s); the publisher sends it to the service." }
 }
 $Steps['erp'] = @{
   title = 'Save the ERP login (read-only)'
