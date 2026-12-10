@@ -5,6 +5,8 @@
 # Uses this PC's device sign-in (config\device-config.js; the account needs the hub (admin) or host role).
 param([string]$Dest = 'C:\FpHub\Scanner', [string]$Config = '', [switch]$Loop, [int]$Seconds = 60)
 $ErrorActionPreference = 'Stop'
+# Only one copy of the scanner sync may run per Windows user (a second start, by hand or from an old install folder, stops here instead of doubling the work).
+if ($Loop) { $created = $false; $script:OneCopy = New-Object System.Threading.Mutex($true, 'Local\FormPlatform-Sync-Scanner', [ref]$created); if (-not $created) { Write-Host 'The scanner sync is already running for this Windows user.'; exit 3 } }
 if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'config\device-config.js' }
 $cfgDir = Split-Path -Parent $Config; $stateFile = Join-Path $cfgDir 'sync-scanner.json'; $logFile = Join-Path $cfgDir 'sync-scanner-log.txt'
 New-Item -ItemType Directory -Force $Dest | Out-Null

@@ -4,6 +4,8 @@
 # Uses this PC's sign-in (config\device-config.js next to the tools folder; a 'scanner' account). Only finished files (untouched for 20 s) are sent.
 param([Parameter(Mandatory)][string]$Source, [string]$Config = '', [switch]$Loop, [int]$Seconds = 30, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
+# Only one copy of the scanner uploader may run per Windows user (a second start, by hand or from an old install folder, stops here instead of doubling the work).
+if ($Loop -and -not $DryRun) { $created = $false; $script:OneCopy = New-Object System.Threading.Mutex($true, 'Local\FormPlatform-Upload-Scanner', [ref]$created); if (-not $created) { Write-Host 'The scanner uploader is already running for this Windows user.'; exit 3 } }
 if (-not $Config) { $Config = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'config\device-config.js' }
 $cfgDir = Split-Path -Parent $Config; $stateFile = Join-Path $cfgDir 'upload-scanner.json'; $logFile = Join-Path $cfgDir 'upload-scanner-log.txt'
 function Log($t) { $l = '{0}  {1}' -f (Get-Date -Format 's'), $t; Write-Host $l; if (-not $DryRun) { try { if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item $logFile ($logFile + '.old') -Force }; Add-Content -LiteralPath $logFile -Value $l } catch { } } }

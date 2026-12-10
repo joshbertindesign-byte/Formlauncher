@@ -43,11 +43,11 @@ try {
   Write-Host ('  done: ' + $n + ' files')
   if ($busy.Count) { Write-Host ('  note: ' + $busy.Count + ' file(s) are in use right now and were left as they were (' + ($busy -join ', ') + '). Run this again after stopping that program, or let the setup window restart it.') }
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
-  Write-Host '  opening the setup window (a few seconds)...'
+  Write-Host '  opening Form Platform Config (a few seconds)...'
   $err = Join-Path $env:TEMP 'fp-setup-error.txt'; Remove-Item $err -ErrorAction SilentlyContinue
   $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Root 'Setup.ps1') + '"'), '-NoUpdate') -PassThru -RedirectStandardError $err
-  $up = $false; for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Seconds 1; $p.Refresh(); if ($p.HasExited) { break }; if ($p.MainWindowTitle -like 'Set up this PC*') { $up = $true; break } }
-  if (-not $up) { $m = ''; if (Test-Path $err) { $m = (Get-Content $err -Raw) }; throw ('The setup window did not open. ' + $m) }
+  $up = $false; for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Seconds 1; $p.Refresh(); if ($p.HasExited) { if ($p.ExitCode -eq 0) { $up = $true }; break }; if ($p.MainWindowTitle -like 'Form Platform Config*') { $up = $true; break } }
+  if (-not $up) { $m = ''; if (Test-Path $err) { $m = (Get-Content $err -Raw) }; throw ('Form Platform Config did not open. ' + $m) }
   exit 0
 } catch {
   Write-Host ''
