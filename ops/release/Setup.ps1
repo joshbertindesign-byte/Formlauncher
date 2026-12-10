@@ -89,7 +89,7 @@ $Steps['folder'] = @{
   run = { param($v)
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
-    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } } }
+    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Setup.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } } }
     $script:Root = $r; 'Programs are in ' + $r }
 }
 $Steps['signin'] = @{
@@ -347,7 +347,7 @@ if ($Do) {   # run one step without the window (for checking and automation): -K
   $res = & $Steps[$Do].run $vals; Write-Host $res; Write-Host ('state now: ' + (StateOf $Do)); return}
 
 # ---------------- the window ----------------
-if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '"' + $newer + '"', '-Root', '"' + $script:Root + '"') | Out-Null; return } }
+if (-not $SelfTest -and -not $NoUpdate) { $newer = Find-Newer; if ($newer) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', '"' + $newer + '"', '-Root', '"' + $script:Root + '"') | Out-Null; return } }
 $form = New-Object Windows.Forms.Form; $form.Text = 'Set up this PC  -  version ' + (MyVersion); $form.Size = New-Object Drawing.Size(1000, 680); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10); $form.MinimumSize = New-Object Drawing.Size(860, 560)
 $top = New-Object Windows.Forms.Panel; $top.Dock = 'Top'; $top.Height = 52; $form.Controls.Add($top)
 $lb = New-Object Windows.Forms.Label; $lb.Text = 'What is this PC?'; $lb.Location = New-Object Drawing.Point(12, 16); $lb.AutoSize = $true; $top.Controls.Add($lb)

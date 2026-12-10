@@ -43,7 +43,7 @@ if ($Here.StartsWith('\\')) { throw "This folder is on the network ($Here). Copy
 $user = "$($env:USERDOMAIN)\$($env:USERNAME)"
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-$argBase = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Guard`""
+$argBase = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$Guard`""   # conhost --headless: no window at all, not even a flash every 5 minutes
 
 function Register-Mine($name, $trigger, $action) {
   try { Register-ScheduledTask -TaskName $name -Trigger $trigger -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null }
@@ -53,7 +53,7 @@ function Register-Mine($name, $trigger, $action) {
 # 1. At sign-in
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
 $logon.Delay = 'PT45S'
-$a1 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ($argBase + ' -AtLogon')
+$a1 = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ($argBase + ' -AtLogon')
 Register-Mine $T1 $logon $a1
 
 # 2. Watchdog: at sign-in too, then every 5 minutes for as long as the user stays signed in
@@ -61,7 +61,7 @@ $wd = New-ScheduledTaskTrigger -AtLogOn -User $user
 $rep = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
 $wd.Repetition = $rep
 $wd.Delay = 'PT2M'
-$a2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argBase
+$a2 = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $argBase
 Register-Mine $T2 $wd $a2
 
 Write-Output "Installed for $user, using $Guard."
