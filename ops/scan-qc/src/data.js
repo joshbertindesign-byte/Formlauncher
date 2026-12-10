@@ -219,7 +219,7 @@ function pending() {
   var list = [];
   Object.keys(PARTS).forEach(function (p) {
     var P = DB.parts[p]; if (!P) return;
-    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && DB.images && DB.images[s.image] && (!AN[s.image] || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
+    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && DB.images && DB.images[s.image] && (!AN[s.image] || (AN[s.image].ok && AN[s.image].cov && AN[s.image].cv !== 2) || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
   });
   return list;
 }

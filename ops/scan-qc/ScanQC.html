@@ -417,7 +417,7 @@ var QC = (function () {
 
   // ---- coverage grid in the part's frame (0..255), sampled from the scan mask
   function coverage(blob, T, G) {
-    G = G || GRID; var nx = G.nx, ny = G.ny, out = new Uint8Array(nx * ny), c = Math.cos(T.th), s = Math.sin(T.th), bw = blob.bw, bh = blob.bh, m = blob.m, gx, gy;
+    G = G || GRID; var nx = G.nx, ny = G.ny, out = new Uint8Array(nx * ny), c = Math.cos(T.th), s = Math.sin(T.th), bw = blob.bw, bh = blob.bh, m = blob.raw || blob.m, gx, gy;   // the unfilled scan, so the chambers of hollow profiles stay empty in the average picture
     function at(x, y) { return (x < 0 || y < 0 || x >= bw || y >= bh) ? 0 : m[y * bw + x]; }
     for (gy = 0; gy < ny; gy++) {
       var y = G.y0 + (gy + .5) * G.cell;
@@ -473,7 +473,7 @@ var QC = (function () {
     var V = part.outline, T = fit(V, blob, warmTh == null ? part.th0 : warmTh, part.scale);
     var rec = { ok: T.iou >= .85, iou: T.iou, th: T.th, tx: T.tx, ty: T.ty, area: blob.area };
     if (rec.iou >= .6) {
-      var P = localPoints(blob, T); rec.cov = coverage(blob, T, part.grid || GRID);
+      var P = localPoints(blob, T); rec.cov = coverage(blob, T, part.grid || GRID); rec.cv = 2;
       if (part.features) { var fw = features(P); rec.F = fw.F; rec.W = fw.W; }
       if (part.dimDefs) { rec.D = measureDims(blob, T, part.dimDefs, part.scale); rec.dv = part.dimVer; }
     }
@@ -712,7 +712,7 @@ function pending() {
   var list = [];
   Object.keys(PARTS).forEach(function (p) {
     var P = DB.parts[p]; if (!P) return;
-    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && DB.images && DB.images[s.image] && (!AN[s.image] || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
+    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && DB.images && DB.images[s.image] && (!AN[s.image] || (AN[s.image].ok && AN[s.image].cov && AN[s.image].cv !== 2) || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
   });
   return list;
 }
