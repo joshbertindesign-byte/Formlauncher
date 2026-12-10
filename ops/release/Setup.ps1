@@ -263,8 +263,8 @@ $Steps['siteadmin'] = @{
 }
 $Steps['erp'] = @{
   title = 'Save the ERP login (read-only)'
-  help = "The feed reads the ERP with a read-only login. It is tested first, then saved encrypted for this Windows user on this PC only (it cannot be read on another PC or by another user). Leave 'Login name' empty to sign in as this Windows account. Trust the certificate only if the test fails with a certificate error."
-  fields = { @(@{ name = 'server'; label = 'SQL Server name'; value = '' }, @{ name = 'database'; label = 'Database name'; value = '' }, @{ name = 'login'; label = 'Login name (empty = Windows account)'; value = '' }, @{ name = 'password'; label = 'Password'; secret = $true; value = '' }, @{ name = 'trust'; label = 'Trust the certificate? (y or n)'; value = 'n' }) }
+  help = "Type the SQL Server address EXACTLY as the host PC uses it, including a comma and port number if there is one (on the host PC: Import-Clixml the saved file, or ask whoever manages the ERP). A short name may only work on the PC it was typed on. The feed reads the ERP with a read-only login. It is tested first, then saved encrypted for this Windows user on this PC only (it cannot be read on another PC or by another user). Leave 'Login name' empty to sign in as this Windows account. Trust the certificate only if the test fails with a certificate error."
+  fields = { @(@{ name = 'server'; label = 'SQL Server address (name or IP; add ,port if it has one)'; value = '' }, @{ name = 'database'; label = 'Database name'; value = '' }, @{ name = 'login'; label = 'Login name (empty = Windows account)'; value = '' }, @{ name = 'password'; label = 'Password'; secret = $true; value = '' }, @{ name = 'trust'; label = 'Trust the certificate? (y or n)'; value = 'n' }) }
   confirmIf = { Test-Path (ErpFile) }
   confirmText = 'An ERP login is already saved on this PC. Replace it?'
   check = { Test-Path (ErpFile) }
