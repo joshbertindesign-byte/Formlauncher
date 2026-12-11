@@ -120,4 +120,17 @@ t('several screens + table of rows: checks per screen and row, one entry per row
   assert.deepStrictEqual(out[0].x, { lineno: '3', serial: '501', wt: 4 }); assert.deepStrictEqual(out[1].x, { lineno: '3', serial: '502', wt: 6, why: 'Heavy' });
   const solo = S.buildRecord(d, inp({ lineno: '3' }, [])); assert.strictEqual(solo.length, 1); assert.deepStrictEqual(solo[0].x, { lineno: '3' }); assert.strictEqual(solo[0].row, undefined);
 });
+t('table calculation: per row, uses the screen answers, limits apply, saved as a number', () => {
+  const O = require('./fp-form-ops.js'); let d = O.newRecordForm('rc', 'Row calc'); d = O.addStage(d, 'Rows').def; d = O.addTable(d, 's1').def; const mk = (stg, g, ty, p) => { const r = O.addField(d, stg, g, ty); d = O.updateField(r.def, stg, g, r.name, p).def; return r.name; };
+  mk('main', 'fields', 'number', { name: 'len', label: 'Length' }); mk('s1', 'rows', 'number', { name: 'w', label: 'Weight' }); mk('s1', 'rows', 'calc', { name: 'wpf', label: 'lb/ft', formula: 'w / len', decimals: 3, min: 0.027, max: 0.033 });
+  const inp = (rows) => ({ values: { who: { id: '1', name: 'A', raw: '1' }, len: 120 }, rows, ctx: { now: '2026-12-11T08:00:00', term: 'T', subId: 'S' } });
+  assert.strictEqual(S.rowCalcs(d.stages[1].rows, { len: 120 }, { w: 3.6 }).wpf, 0.03); assert.strictEqual(S.rowCalcs(d.stages[1].rows, {}, { w: 3.6 }).wpf, null);
+  assert.ok(S.checkRecord(d, inp([{ w: 3.6 }, { w: 3.7 }])).ok); const bad = S.checkRecord(d, inp([{ w: 3.6 }, { w: 5 }])); assert.ok(!bad.ok); assert.strictEqual(bad.errors[0].row, 2);
+  const out = S.buildRecord(d, inp([{ w: 3.6 }, { w: 3.7 }])); assert.deepStrictEqual(out.map(e => e.x.wpf), [0.03, 0.031]); assert.strictEqual(out[0].x.w, 3.6);
+});
+t('scan field: the whole answer must match the expected format', () => {
+  const O = require('./fp-form-ops.js'); let d = O.newRecordForm('sc', 'Scan'); const r = O.addField(d, 'main', 'fields', 'scan'); d = O.updateField(r.def, 'main', 'fields', r.name, { name: 'code', pattern: 'RK[0-9]{4}', patternHint: 'Scan a rack label (RK and four digits)', required: true }).def;
+  const inp = v => ({ values: { who: { id: '1', name: 'A', raw: '1' }, code: v }, rows: [], ctx: { now: '2026-12-11T08:00:00', term: 'T' } });
+  assert.ok(S.checkRecord(d, inp('RK1234')).ok); assert.ok(S.checkRecord(d, inp(' RK1234 ')).ok); const bad = S.checkRecord(d, inp('RK12345')); assert.ok(!bad.ok); assert.ok(/Scan a rack label/.test(bad.errors[0].msg)); assert.ok(!S.checkRecord(d, inp('xRK1234')).ok); assert.ok(!S.checkRecord(d, inp('')).ok);
+});
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));

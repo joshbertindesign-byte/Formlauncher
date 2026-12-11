@@ -122,7 +122,14 @@ Forms must not record twice what already exists. A form now **reads** existing d
 
 - **Show on.** A form made in the editor can be offered only to some kinds of PC: Line terminals, Planner PCs, the hub (Form panel in the editor; saved as `showOn` on the form and in `form:index`). Nothing ticked (or all three) = every PC. The hub and host always see every form. This only decides what the Forms list OFFERS; it is not a security setting (a direct link still opens, the database rules decide who may read or write). The shipped People and Settings forms are unchanged (offered to every PC that has the Forms page).
 - **All entries** (button on a form made in the editor; `ops/forms/fp-entries-view.js`, 5 tests): newest first, a search box (every word, across names, terminal and answers), a From / To day range, "newest per <answer>" (the latest entry for each rack, line, ...), 8 per page, and a CSV of exactly the list on screen. Works on this PC's copy of the form's entries.
-- The Forms list also carries a "Shift sheet (trial)" tile that opens the editor's runner (the trial of the Shift sheet as a form), so it IS reachable from the line terminal's Forms menu; it is not a separate menu entry.
+- The Forms list also carries a "Shift sheet (trial)" tile. The trial Shift sheet (`shift-form`) now also has its own entry on the line, hub and host-hub menus (`app-layouts.js`).
+
+## Table calculations, scan and photo fields, charts (11 Dec 2026)
+
+- **Inside the table:** a Calculated field may now sit in the table of rows. Its formula can use the row's own numbers and the numbers on the other screens (for example weight / length); limits apply per row and an error names the row. A Look-up field in a row can fill other fields in the same row (for example the rack's colour). Each saved row entry holds the calculated number.
+- **Scan a code** (new field type): a box a barcode scanner types into (Enter moves on). Optional "Expected format": a pattern the whole answer must match (for example `RK[0-9]{3}`) with your own message; Short text can use the same pattern.
+- **Photo** (new field type, forms made in the editor only, not in repeating parts): the operator takes a picture (or picks a file); `fp-photo.js` shrinks it on the PC (default 40 KB, editor limit 10 to 150 KB). Each photo is saved as its own entry in the stream `form:<id>:photo`; the form's entry holds only that entry's id, so terminals filling forms in never download photos. The All entries list shows a View button that loads the photo. NOT tested on a real camera or a real database: only a picture picked as a file in the preview.
+- **Charts** in All entries (List / Chart): any number or calculated field over time (lowest, average, highest, latest, how many outside the limits, limit lines, red dots outside), a count per answer (choice, rack, colour, yes/no, several choices ...), or entries per day. It follows the same search and date filters as the list.
 
 ## Next steps (in order)
 

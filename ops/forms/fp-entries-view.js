@@ -1,6 +1,7 @@
 /* fp-entries-view.js - the rules of the "All entries" view of a form made in the editor: newest first, a search box, a date range, and
  * "latest per <answer>" (the newest entry for each rack, each line ... , because entries are never changed, only added). No screen code.
  *   EV.select(entries, { q, from, to, latest })   the entries to show, newest first
+ *   EV.summarize(entries, field)                  numbers over time (min / average / max, how many outside the limits), counts per answer, or entries per day
  *   EV.csv(entries, columns)                      the same list as CSV text (one line per entry; a table row is its own line)
  */
 (function (root) {
@@ -24,6 +25,21 @@
     var head = ['When', 'By ID', 'By', 'Terminal', 'Row'].concat(cols.map(function (f) { return f.label || f.name; }));
     return [head.map(q).join(',')].concat((entries || []).map(function (e) { return [e.at, e.operatorId, e.operatorName, e.term, e.row || ''].concat(cols.map(function (f) { return txt((e.x || {})[f.name]); })).map(q).join(','); })).join('\r\n');
   }
-  var api = { select: select, csv: csv };
+  // field: a form field ({name, type, min, max, options}) or null for "entries per day"
+  function summarize(entries, field) {
+    var list = (entries || []).slice().sort(function (a, b) { return String(a.at || '') < String(b.at || '') ? -1 : String(a.at || '') > String(b.at || '') ? 1 : 0; });
+    if (!field) { var days = {}; list.forEach(function (e) { var d = String(e.at || '').slice(0, 10); if (d) days[d] = (days[d] || 0) + 1; }); var keys = Object.keys(days).sort().slice(-14); return { kind: 'days', total: list.length, bars: keys.map(function (k) { return { label: k.slice(5), value: days[k] }; }) }; }
+    if (field.type === 'number' || field.type === 'calc') {
+      var pts = list.map(function (e) { var v = (e.x || {})[field.name]; return blank(v) || isNaN(+v) ? null : { at: e.at, v: +v }; }).filter(Boolean);
+      if (!pts.length) return { kind: 'numbers', count: 0, points: [] };
+      var vs = pts.map(function (p) { return p.v; }), sum = vs.reduce(function (a, b) { return a + b; }, 0), out = pts.filter(function (p) { return (field.min != null && p.v < +field.min) || (field.max != null && p.v > +field.max); }).length;
+      return { kind: 'numbers', count: pts.length, points: pts, min: Math.min.apply(null, vs), max: Math.max.apply(null, vs), mean: sum / pts.length, last: pts[pts.length - 1].v, outside: out, lowLimit: field.min == null ? null : +field.min, highLimit: field.max == null ? null : +field.max };
+    }
+    var counts = {}, total = 0; list.forEach(function (e) { var v = (e.x || {})[field.name]; if (blank(v)) return; (Array.isArray(v) ? v : [v]).forEach(function (x) { var k = txt(x); if (k === '') return; counts[k] = (counts[k] || 0) + 1; total++; }); });
+    var bars = Object.keys(counts).map(function (k) { return { label: k, value: counts[k] }; }).sort(function (a, b) { return b.value - a.value || (a.label < b.label ? -1 : 1); });
+    if (bars.length > 10) { var rest = bars.slice(9).reduce(function (a, b) { return a + b.value; }, 0); bars = bars.slice(0, 9).concat([{ label: 'others', value: rest }]); }
+    return { kind: 'counts', total: total, bars: bars };
+  }
+  var api = { select: select, csv: csv, summarize: summarize };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpEntriesView = api;
 })(typeof window !== 'undefined' ? window : globalThis);

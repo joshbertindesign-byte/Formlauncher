@@ -112,6 +112,7 @@
       if (f.max != null && +v > f.max) errors.push({ field: f.name, row: where, msg: label + ' cannot be above ' + f.max + '.' });
     }
     if (f.type === 'multi' && Array.isArray(v) && f.options && v.some(function (x) { return f.options.indexOf(x) < 0; })) errors.push({ field: f.name, row: where, msg: label + ' has an answer that is not one of the choices.' });
+    if ((f.type === 'text' || f.type === 'scan') && f.pattern) { var re = null; try { re = new RegExp('^(?:' + f.pattern + ')$'); } catch (e) { } if (re && !re.test(String(v).trim())) { errors.push({ field: f.name, row: where, msg: f.patternHint ? label + ': ' + f.patternHint : label + ' is not in the expected format.' }); return; } }
     if (f.type === 'choice' && f.options && f.options.indexOf(v) < 0) errors.push({ field: f.name, row: where, msg: label + ' is not one of the choices.' });
     if (f.type === 'person' && f.role && v && v.role !== f.role) errors.push({ field: f.name, row: where, msg: (v.name || v.raw) + ' is not a ' + f.role + '.' });
   }
@@ -188,13 +189,19 @@
   function liveRows(stage, rows) { return (rows || []).filter(function (r) { return (stage.rows.fields || []).some(function (f) { return f.type !== 'note' && !isBlank(r && r[f.name]); }); }); }
   function rowStageOf(def) { return (def.stages || []).filter(function (s) { return s.rows; })[0] || null; }
   function valuesWithCalcs(def, values) { var v = Object.assign({}, values || {}); (def.stages || []).forEach(function (st) { Object.assign(v, calcsOf(st, v)); }); return v; }
+  // a row's calculated fields: the formula may use the row's own numbers and the screens' answers
+  function rowCalcs(rowsDef, vals, row) {
+    var out = Object.assign({}, row), all = Object.assign({}, vals, out);
+    (rowsDef.fields || []).forEach(function (f) { if (f.type !== 'calc') return; var r = evalFormula(f.formula, all); if (r != null) { var d = f.decimals == null ? 3 : +f.decimals, k = Math.pow(10, d); r = Math.round(r * k) / k; } out[f.name] = r; all[f.name] = r; });
+    return out;
+  }
   function checkRecord(def, input) {
     var errors = [], vals = valuesWithCalcs(def, input.values), ctx = input.ctx || {}, scope = { values: vals, ctx: ctx };
     (def.stages || []).forEach(function (st) {
       var add = function (errs) { errs.forEach(function (e) { e.stage = st.id; errors.push(e); }); };
       var errs = []; (st.fields || []).forEach(function (f) { checkField(f, scope, null, errs); }); add(errs);
       if (st.rows) {
-        var rows = liveRows(st, input.rows), min = +st.rows.minRows || 0, max = +st.rows.maxRows || 0, nm = st.rows.title || 'The table';
+        var rows = liveRows(st, input.rows).map(function (r) { return rowCalcs(st.rows, vals, r); }), min = +st.rows.minRows || 0, max = +st.rows.maxRows || 0, nm = st.rows.title || 'The table';
         if (rows.length < min) add([{ field: null, row: null, msg: nm + ' needs at least ' + min + (min === 1 ? ' row.' : ' rows.') }]);
         if (max && rows.length > max) add([{ field: null, row: null, msg: nm + ' can have at most ' + max + (max === 1 ? ' row.' : ' rows.') }]);
         rows.forEach(function (r, i) { var e2 = []; (st.rows.fields || []).forEach(function (f) { checkField(f, { values: vals, row: r, ctx: ctx }, i + 1, e2); }); add(e2); });
@@ -203,7 +210,7 @@
     return { errors: errors, ok: errors.length === 0 };
   }
   function buildRecord(def, input) {
-    var ctx = input.ctx || {}, vals = valuesWithCalcs(def, input.values), st0 = def.stages[0], save = (st0.saves || [])[0], rs = rowStageOf(def), rows = rs ? liveRows(rs, input.rows) : [];
+    var ctx = input.ctx || {}, vals = valuesWithCalcs(def, input.values), st0 = def.stages[0], save = (st0.saves || [])[0], rs = rowStageOf(def), rows = rs ? liveRows(rs, input.rows).map(function (r) { return rowCalcs(rs.rows, vals, r); }) : [];
     function one(row, i) {
       var e = buildMap(save.map || {}, { values: vals, case: null, ctx: ctx, rowsByColl: {} }); e.t = save.t; if (!e.at) e.at = ctx.now;
       var x = {}, sc = { values: vals, ctx: ctx };
@@ -239,6 +246,6 @@
     return out;
   }
 
-  var api = { valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
+  var api = { rowCalcs: rowCalcs, valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpStaged = api;
 })(typeof window !== 'undefined' ? window : globalThis);

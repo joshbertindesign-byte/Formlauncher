@@ -20,10 +20,12 @@
     { type: 'time', label: 'Time', hint: 'A time of day' },
     { type: 'person', label: 'Who (badge or ID)', hint: 'Scan or type an ID; the name shows' },
     { type: 'lookup', label: 'Look up existing data', hint: 'Pick a rack, part, person or earlier entry; only its key is saved' },
+    { type: 'scan', label: 'Scan a code', hint: 'A barcode scanner types it in; the format can be checked' },
+    { type: 'photo', label: 'Photo', hint: 'Take a picture (kept small; one entry per photo)' },
     { type: 'note', label: 'Fixed text', hint: 'An instruction shown on the form; nothing is saved' }
   ];
   var KNOWN = FIELD_TYPES.filter(function (t) { return !t.preset; }).map(function (t) { return t.type; }).concat(['status', 'hour', 'pin']);
-  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free', 'fill', 'formula', 'decimals', 'when', 'requiredWhen'] };
+  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free', 'fill', 'formula', 'decimals', 'when', 'requiredWhen', 'pattern', 'patternHint', 'maxKB'] };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function groupOf(stage, g) { return g === 'repeat' ? (stage.repeat && stage.repeat.fields) : g === 'rows' ? (stage.rows && stage.rows.fields) : stage.fields; }
   // every field of a one-submission form (all screens, and the table's), so names stay unique and rules can look across screens
@@ -44,7 +46,7 @@
     var arr = ensureArr(st, g); if (!arr) return { error: 'This stage has no repeating part.' };
     if (st.effect === 'close' && false) return { error: '' };
     var used = {}; allFields(d).forEach(function (f) { used[f.name] = 1; });
-    var n = 1; while (used['x_' + type + '_' + n]) n++; var name = 'x_' + type + '_' + n, label = { text: 'New text', longtext: 'New notes', number: 'New number', choice: preset ? 'Result' : 'New choice', yesno: 'New yes/no', multi: 'New choices', calc: 'Calculated', date: 'New date', time: 'New time', person: 'Who', lookup: 'Rack', note: 'Note' }[type];
+    var n = 1; while (used['x_' + type + '_' + n]) n++; var name = 'x_' + type + '_' + n, label = { text: 'New text', longtext: 'New notes', number: 'New number', choice: preset ? 'Result' : 'New choice', yesno: 'New yes/no', multi: 'New choices', calc: 'Calculated', date: 'New date', time: 'New time', person: 'Who', lookup: 'Rack', scan: 'Scanned code', photo: 'Photo', note: 'Note' }[type];
     var f = { name: name, type: type, label: label, custom: true };
     if (type === 'choice') f.options = preset ? ['Pass', 'Fail'] : ['Option 1', 'Option 2'];
     if (type === 'multi') f.options = ['Option 1', 'Option 2', 'Option 3'];
@@ -89,11 +91,11 @@
     var used = false; (def.stages || []).forEach(function (s) { (s.fields || []).concat(s.repeat && s.repeat.fields || []).forEach(function (f) { if (f.type === 'lookup' && f.source === name) used = true; }); });
     if (used) return { error: 'A field still looks up this source.' }; var d = clone(def); if (d.sources) { delete d.sources[name]; if (!Object.keys(d.sources).length) delete d.sources; } return { def: d };
   }
-  function lintCalc(def, st, f, fw, err) {
+  function lintCalc(def, st, f, fw, err, pool) {
     var src = String(f.formula || '').trim(); if (!src) { err(fw, 'The calculation is empty.'); return; }
     var refs = ST && ST.formulaFields(src); if (!refs) { err(fw, 'The calculation cannot be read. Use numbers, field keys, + - * / ( ) and round, min, max, abs.'); return; }
     if (ST && ST.evalFormula(src, refs.reduce(function (o, k) { o[k] = 1.5; return o; }, {})) == null && !/\/\s*[a-z(]/.test(src)) err(fw, 'The calculation cannot be read.');
-    refs.forEach(function (k) { var t = headFields(def, st).filter(function (x) { return x.name === k; })[0]; if (!t) err(fw, 'The calculation uses "' + k + '", which is not a field on this screen.'); else if (t.name === f.name) err(fw, 'A calculation cannot use itself.'); else if (t.type !== 'number' && t.type !== 'calc') err(fw, 'The calculation uses "' + (t.label || k) + '", which is not a number.'); });
+    refs.forEach(function (k) { var t = (pool || headFields(def, st)).filter(function (x) { return x.name === k; })[0]; if (!t) err(fw, 'The calculation uses "' + k + '", which is not a field on this screen.'); else if (t.name === f.name) err(fw, 'A calculation cannot use itself.'); else if (t.type !== 'number' && t.type !== 'calc') err(fw, 'The calculation uses "' + (t.label || k) + '", which is not a number.'); });
   }
   function lintRule(pool, f, what, conds, fw, err) {
     conds.forEach(function (c) {
@@ -104,7 +106,7 @@
       ['in', 'notIn'].forEach(function (k) { if (k in c && !(c[k] || []).length) err(fw, what + ' "' + (t.label || t.name) + '" has no values.'); });
     });
   }
-  function lintLookup(def, st, f, fw, err, warn) {
+  function lintLookup(def, st, f, fw, err, warn, group) {
     var ds = describeSource(def, f.source); if (!ds) { err(fw, 'The data source "' + f.source + '" does not exist.'); return; }
     var has = function (n) { return ds.fields.some(function (x) { return x.name === n; }); }, here = headFields(def, st).map(function (x) { return x.name; });
     if (!ds.key.length) warn(fw, 'This source has no key, so only its fields can be shown, not a record chosen.');
@@ -114,7 +116,7 @@
       if (['empty', 'notempty', 'yes', 'no'].indexOf(c.op) < 0 && String(c.v == null ? '' : c.v).trim() === '') err(fw, 'The filter on "' + c.f + '" has no value.');
       if (typeof c.v === 'string' && c.v.charAt(0) === '$') { var ref = c.v.slice(1).split('.'); if (ref[0] !== 'values' || here.indexOf(ref[1]) < 0 || ref[1] === f.name) err(fw, 'The filter on "' + c.f + '" refers to a field that is not on this screen.'); }
     });
-    (f.fill || []).forEach(function (m) { var tg = headFields(def, st).filter(function (x) { return x.name === m.to; })[0]; if (!has(m.from)) err(fw, 'Pre-fill takes "' + m.from + '", which the source does not have.'); if (!tg || tg.name === f.name || !tg.custom || ['note', 'calc', 'lookup', 'person'].indexOf(tg.type) >= 0) err(fw, 'Pre-fill cannot write into "' + m.to + '".'); });
+    (f.fill || []).forEach(function (m) { var tg = (group === 'rows' ? (st.rows.fields || []) : headFields(def, st)).filter(function (x) { return x.name === m.to; })[0]; if (!has(m.from)) err(fw, 'Pre-fill takes "' + m.from + '", which the source does not have.'); if (!tg || tg.name === f.name || !tg.custom || ['note', 'calc', 'lookup', 'person'].indexOf(tg.type) >= 0) err(fw, 'Pre-fill cannot write into "' + m.to + '".'); });
     (f.show || []).concat(f.keep || []).forEach(function (n) { if (!has(n)) err(fw, 'The column "' + n + '" is not in the source.'); });
   }
   // ---- screens and the table of rows (forms made in the editor, kind 'record') ----
@@ -184,9 +186,11 @@
         if (f.type !== 'note' && !String(f.label || '').trim()) err(fw, 'The field needs a label.');
         if (f.type === 'note' && !String(f.text || '').trim()) err(fw, 'The fixed text is empty.');
         if (p[0] === 'rows' && !f.custom) err(fw, 'Table fields must be your own fields.');
-        if (f.type === 'lookup') lintLookup(def, st, f, fw, err, warn);
+        if (f.type === 'lookup') lintLookup(def, st, f, fw, err, warn, p[0]);
         if (f.type === 'multi') { var mo = f.options || []; if (mo.length < 2) err(fw, 'A list of choices needs at least two options.'); if (mo.some(function (x) { return !String(x).trim(); })) err(fw, 'An option is empty.'); if (new Set(mo).size !== mo.length) err(fw, 'Two options are the same.'); }
-        if (f.type === 'calc') { if (p[0] !== 'fields') err(fw, 'A calculated field cannot be in a table or repeating part.'); else lintCalc(def, st, f, fw, err); }
+        if ((f.type === 'text' || f.type === 'scan') && f.pattern) { try { new RegExp('^(?:' + f.pattern + ')$'); } catch (e) { err(fw, 'The format is not a valid pattern.'); } }
+        if (f.type === 'photo') { if (def.kind !== 'record') err(fw, 'Photos are only available in forms made in the editor.'); if (f.maxKB != null && !(+f.maxKB >= 10 && +f.maxKB <= 150)) err(fw, 'The photo size limit is 10 to 150 KB.'); }
+        if (f.type === 'calc') { if (p[0] === 'repeat') err(fw, 'A calculated field cannot be in a repeating part.'); else lintCalc(def, st, f, fw, err, p[0] === 'rows' ? (st.rows.fields || []).concat(headFields(def, st)) : headFields(def, st)); }
         [['when', 'Show only when'], ['requiredWhen', 'Required when']].forEach(function (rk) { var c = f[rk[0]]; if (c) lintRule(p[0] === 'repeat' ? (st.repeat && st.repeat.fields || []) : p[0] === 'rows' ? (st.rows.fields || []).concat(headFields(def, st)) : headFields(def, st), f, rk[1], [].concat(c), fw, err); });
         if (f.type === 'number' && f.min != null && f.max != null && +f.min > +f.max) err(fw, 'The lowest value is above the highest.');
         if (f.type === 'number' && f.min != null && isNaN(+f.min)) err(fw, 'The lowest value must be a number.');
