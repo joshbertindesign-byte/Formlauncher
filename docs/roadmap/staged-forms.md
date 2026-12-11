@@ -77,12 +77,12 @@ Not covered yet: the "start with the parts left by the last shift" (adopt) path,
 - **Field kinds a form author can add:** short text, long text, number (limits, unit), choice (typed list), yes/no, date, time, who (badge/ID), fixed text.
 - **Checks before Publish** (button stays grey while any fails): unique ids, labels present, limits sane, choices have 2+ different options, and compared with the shipped definition: no fixed field or stage removed, none retyped, none made optional.
 - **Preview** is the real runner in an inner window with sample data, fed the working definition, at 1366x768 or 1920x1080, any stage. Nothing is saved to the cloud.
-- **Publish** writes the document `form:<id>` (revision number added); the runner already prefers a cloud copy over the shipped one. **Needs SQL `0015_form_publishing.sql` (draft, owner runs it):** planner and admin may write `form:` documents. Until then Publish says it is refused. The editor is in the page list (`form-editor`) but on no PC profile yet.
+- **Publish** writes the document `form:<id>` (revision number added); the runner already prefers a cloud copy over the shipped one. **Needs SQL `0016_form_publishing.sql` (draft, owner runs it):** planner and admin may write `form:` documents. Until then Publish says it is refused. The editor is in the page list (`form-editor`) but on no PC profile yet.
 - **Not built:** adding or removing stages, editing sign-off rules, blocks and maps (by design: that is engine work, not form editing); a new form from scratch (needs a starting template); history of old revisions (only the latest is kept; "go back" = Export file); checked only in the browser pane with sample data, not on a real planner PC against the real database.
 
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.
 2. Number pad (the old page has one: `PAD` in `shift-sheet.html`) and the on-screen keyboard rules (`docs/KEYBOARD-AND-FOCUS.md`); test on a real touch terminal.
-3. Editor: open a definition, change labels, order, required, limits, stage text; preview at 1920x1080 and 1366x768; Publish (needs SQL `0015`: planner and admin write `form:*` documents, terminals insert `form:*` streams).
+3. Editor: open a definition, change labels, order, required, limits, stage text; preview at 1920x1080 and 1366x768; Publish (needs SQL `0016`: planner and admin write `form:*` documents, terminals insert `form:*` streams).
 4. Then the other forms (People, Settings, then new ones).
