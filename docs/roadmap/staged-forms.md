@@ -68,6 +68,18 @@ Not covered yet: the "start with the parts left by the last shift" (adopt) path,
 
 `ops/forms/fp-numpad.js` (+ `fp-numpad.test.js`, 6 tests on the key rules) is the old page's pad, same keys (`7 8 9 back Clear / 4 5 6 . Next / 1 2 3 0 Done`), as a shared module. A box asks for it with `data-pad="1"` (+ `inputmode="none"`); number, ID, supervisor ID and PIN boxes do. It sits along the bottom, scrolls the box into the free area, `Next` goes to the next pad box (it reached the supervisor box that appears when a weight is out of range), `Done` closes it, tapping a normal button closes it, a real key (keyboard or bar code scanner) tucks it away and tapping the box brings it back. Number boxes are now text boxes with no Windows keyboard (as on the old page), so range checks are done by the engine, not the browser. Checked in the browser pane at 1366x768 with real taps; the full-shift replay still gives 13 of 13 identical entries. **Not checked: a real touch screen, 1920x1080 by eye, night mode.** The text keyboard for plain text boxes is not built (the shift form has none).
 
+## Form editor (11 Dec 2026)
+
+`ops/forms/form-editor.html` (+ `fp-form-ops.js`, 13 tests) edits a staged definition. Three columns: stages, fields of the picked stage, settings of the picked field; a problems strip at the bottom; Undo / Redo; Preview; Export file; Back to published; Publish.
+
+- **Three kinds of field.** *fixed* (reports depend on it): label and hint only. *adjustable*: also required, limits, unit. *yours* (added in the editor): anything, can be removed. Locks are marked `lock` in the definition; added fields carry `custom:true`.
+- **Where a custom field's answer goes:** inside the entry, as `x: { fieldName: value }` on the stage's main entry (`primary:true` save; per die for "for each die" fields). No reader changes, no SQL table: the owner's rule that forms never create tables holds. Numbers are stored as numbers.
+- **Field kinds a form author can add:** short text, long text, number (limits, unit), choice (typed list), yes/no, date, time, who (badge/ID), fixed text.
+- **Checks before Publish** (button stays grey while any fails): unique ids, labels present, limits sane, choices have 2+ different options, and compared with the shipped definition: no fixed field or stage removed, none retyped, none made optional.
+- **Preview** is the real runner in an inner window with sample data, fed the working definition, at 1366x768 or 1920x1080, any stage. Nothing is saved to the cloud.
+- **Publish** writes the document `form:<id>` (revision number added); the runner already prefers a cloud copy over the shipped one. **Needs SQL `0015_form_publishing.sql` (draft, owner runs it):** planner and admin may write `form:` documents. Until then Publish says it is refused. The editor is in the page list (`form-editor`) but on no PC profile yet.
+- **Not built:** adding or removing stages, editing sign-off rules, blocks and maps (by design: that is engine work, not form editing); a new form from scratch (needs a starting template); history of old revisions (only the latest is kept; "go back" = Export file); checked only in the browser pane with sample data, not on a real planner PC against the real database.
+
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.

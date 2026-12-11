@@ -1,0 +1,106 @@
+/* fp-form-ops.js - what the form editor does to a definition, and the checks that run before Publish. No screen, no network.
+ * Every operation returns a NEW definition (the editor keeps the old ones for Undo) or { error }.
+ * Field locks: a field the platform's reports depend on has lock 'core' (only label and hint may change) or 'tunable' (label, hint, required, limits, unit).
+ * A field the author adds has custom:true: it can be edited, moved and removed freely, and is saved inside the entry's "x" part, so no
+ * reader and no database table has to change. */
+(function (root) {
+  'use strict';
+  var FIELD_TYPES = [
+    { type: 'text', label: 'Short text', hint: 'A name, a serial, a short answer' },
+    { type: 'longtext', label: 'Long text', hint: 'A comment or note' },
+    { type: 'number', label: 'Number', hint: 'A measurement or count, with limits' },
+    { type: 'choice', label: 'Choice', hint: 'One answer from a list you type' },
+    { type: 'yesno', label: 'Yes / No', hint: 'A check' },
+    { type: 'date', label: 'Date', hint: 'A day' },
+    { type: 'time', label: 'Time', hint: 'A time of day' },
+    { type: 'person', label: 'Who (badge or ID)', hint: 'Scan or type an ID; the name shows' },
+    { type: 'note', label: 'Fixed text', hint: 'An instruction shown on the form; nothing is saved' }
+  ];
+  var KNOWN = FIELD_TYPES.map(function (t) { return t.type; }).concat(['status', 'hour']);
+  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text'] };
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function groupOf(stage, g) { return g === 'repeat' ? (stage.repeat && stage.repeat.fields) : stage.fields; }
+  function locate(def, stageId, g, name) {
+    var st = def.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
+    var arr = groupOf(st, g); if (!arr) return { error: 'This stage has no such group of fields.' };
+    var i = arr.map(function (f) { return f.name; }).indexOf(name); return { st: st, arr: arr, i: i, f: i >= 0 ? arr[i] : null };
+  }
+  function lockOf(f) { return f.custom ? 'custom' : (f.lock || 'core'); }
+  function ensureArr(st, g) { if (g === 'repeat') { return st.repeat ? (st.repeat.fields = st.repeat.fields || []) : null; } return (st.fields = st.fields || []); }
+
+  function addField(def, stageId, g, type) {
+    if (KNOWN.indexOf(type) < 0 || type === 'status' || type === 'hour') return { error: 'That kind of field cannot be added.' };
+    var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
+    var arr = ensureArr(st, g); if (!arr) return { error: 'This stage has no repeating part.' };
+    if (st.effect === 'close' && false) return { error: '' };
+    var used = {}; (st.fields || []).concat(st.repeat && st.repeat.fields || []).forEach(function (f) { used[f.name] = 1; });
+    var n = 1; while (used['x_' + type + '_' + n]) n++; var name = 'x_' + type + '_' + n, label = { text: 'New text', longtext: 'New notes', number: 'New number', choice: 'New choice', yesno: 'New yes/no', date: 'New date', time: 'New time', person: 'Who', note: 'Note' }[type];
+    var f = { name: name, type: type, label: label, custom: true };
+    if (type === 'choice') f.options = ['Option 1', 'Option 2'];
+    if (type === 'note') f.text = 'Type the instruction here.';
+    arr.push(f); return { def: d, name: name };
+  }
+  function removeField(def, stageId, g, name) {
+    var d = clone(def), L = locate(d, stageId, g, name); if (L.error) return L; if (!L.f) return { error: 'No such field.' };
+    if (!L.f.custom) return { error: 'This field is used by the reports and cannot be removed. You can change its label and hint.' };
+    L.arr.splice(L.i, 1); return { def: d };
+  }
+  function moveField(def, stageId, g, name, dir) {
+    var d = clone(def), L = locate(d, stageId, g, name); if (L.error) return L; if (!L.f) return { error: 'No such field.' };
+    var j = L.i + (dir < 0 ? -1 : 1); if (j < 0 || j >= L.arr.length) return { def: d }; var t = L.arr[L.i]; L.arr[L.i] = L.arr[j]; L.arr[j] = t; return { def: d };
+  }
+  function updateField(def, stageId, g, name, patch) {
+    var d = clone(def), L = locate(d, stageId, g, name); if (L.error) return L; if (!L.f) return { error: 'No such field.' };
+    var allowed = KEYS[lockOf(L.f)], bad = Object.keys(patch).filter(function (k) { return allowed.indexOf(k) < 0; });
+    if (bad.length) return { error: 'This field is used by the reports: ' + bad.join(', ') + ' cannot be changed here.' };
+    if ('type' in patch && (KNOWN.indexOf(patch.type) < 0 || patch.type === 'status' || patch.type === 'hour')) return { error: 'That kind of field is not available.' };
+    Object.keys(patch).forEach(function (k) { var v = patch[k]; if (v === '' || v === null || v === undefined || v === false) delete L.f[k]; else L.f[k] = v; });
+    if (L.f.type === 'choice' && !L.f.options) L.f.options = ['Option 1', 'Option 2'];
+    return { def: d };
+  }
+  function updateStage(def, stageId, patch) {
+    var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
+    ['title', 'saveLabel'].forEach(function (k) { if (k in patch) { if (patch[k] === '' && k === 'title') return; if (patch[k] === '') delete st[k]; else st[k] = patch[k]; } }); return { def: d };
+  }
+  function updateForm(def, patch) { var d = clone(def); if ('title' in patch && patch.title) d.title = patch.title; return { def: d }; }
+
+  // ---- checks before Publish ----
+  function lint(def, base) {
+    var out = [], err = function (where, msg) { out.push({ level: 'error', where: where, msg: msg }); }, warn = function (where, msg) { out.push({ level: 'warn', where: where, msg: msg }); };
+    if (!def || def.fp !== 'staged' || def.v !== 1) { err('Form', 'This is not a staged form definition (version 1).'); return out; }
+    if (!def.id || !/^[a-z0-9][a-z0-9-]*$/.test(def.id)) err('Form', 'The form needs an id of lower-case letters, numbers and dashes.');
+    if (!String(def.title || '').trim()) err('Form', 'The form needs a title.');
+    if (!def.stream) err('Form', 'The form needs a data stream.');
+    var ids = {}; (def.stages || []).forEach(function (st) {
+      var w = 'Stage "' + (st.title || st.id) + '"';
+      if (!st.id || ids[st.id]) err(w, 'Stage ids must be unique.'); ids[st.id] = 1;
+      if (!String(st.title || '').trim()) err(w, 'The stage needs a title.');
+      if (st.saveLabel === undefined && (st.saves || []).length && st.id !== 'claim') warn(w, 'No label for the Save button.');
+      var names = {}, all = (st.fields || []).map(function (f) { return ['fields', f]; }).concat((st.repeat && st.repeat.fields || []).map(function (f) { return ['repeat', f]; }));
+      all.forEach(function (p) {
+        var f = p[1], fw = w + ', field "' + (f.label || f.name) + '"';
+        if (!f.name || names[f.name]) err(fw, 'Field names must be unique within a stage.'); names[f.name] = 1;
+        if (KNOWN.indexOf(f.type) < 0) err(fw, 'Unknown kind of field: ' + f.type + '.');
+        if (f.type !== 'note' && !String(f.label || '').trim()) err(fw, 'The field needs a label.');
+        if (f.type === 'note' && !String(f.text || '').trim()) err(fw, 'The fixed text is empty.');
+        if (f.type === 'number' && f.min != null && f.max != null && +f.min > +f.max) err(fw, 'The lowest value is above the highest.');
+        if (f.type === 'number' && f.min != null && isNaN(+f.min)) err(fw, 'The lowest value must be a number.');
+        if (f.type === 'number' && f.max != null && isNaN(+f.max)) err(fw, 'The highest value must be a number.');
+        if (f.type === 'choice' && !f.optionsFrom) { var o = f.options || []; if (o.length < 2) err(fw, 'A choice needs at least two options.'); if (o.some(function (x) { return !String(x).trim(); })) err(fw, 'An option is empty.'); if (new Set(o).size !== o.length) err(fw, 'Two options are the same.'); }
+      });
+      if (st.saves) st.saves.forEach(function (s) { JSON.stringify(s.map || {}, function (k, v) { if (typeof v === 'string' && v.indexOf('values.') === 0) { var n = v.split('.')[1]; if (!(st.fields || []).some(function (f) { return f.name === n; }) && !(def.case && n === 'x')) err(w, 'A save uses the field "' + n + '" which is not on this stage.'); } return v; }); });
+    });
+    if (base) (base.stages || []).forEach(function (bs) {
+      var st = (def.stages || []).filter(function (s) { return s.id === bs.id; })[0]; if (!st) { err('Stage "' + bs.title + '"', 'This stage is used by the reports and cannot be removed.'); return; }
+      [['fields', bs.fields], ['repeat', bs.repeat && bs.repeat.fields]].forEach(function (p) { (p[1] || []).forEach(function (bf) {
+        var f = (groupOf(st, p[0]) || []).filter(function (x) { return x.name === bf.name; })[0], w = 'Stage "' + (st.title || st.id) + '", field "' + (bf.label || bf.name) + '"';
+        if (!f) { err(w, 'This field is used by the reports and cannot be removed.'); return; }
+        if (f.type !== bf.type) err(w, 'The kind of this field cannot be changed.');
+        if (bf.lock === 'core' && !!f.required !== !!bf.required) err(w, 'This field must stay ' + (bf.required ? 'required' : 'optional') + '.');
+      }); });
+    });
+    return out;
+  }
+  var api = { FIELD_TYPES: FIELD_TYPES, addField: addField, removeField: removeField, moveField: moveField, updateField: updateField, updateStage: updateStage, updateForm: updateForm, lint: lint, lockOf: lockOf, clone: clone };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpFormOps = api;
+})(typeof window !== 'undefined' ? window : globalThis);

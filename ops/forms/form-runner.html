@@ -98,8 +98,14 @@ function fieldHtml(f, scope, where, st, dieKey) {
   } else if (f.type === 'hour') {
     const c = A.contextFor(st.id, state, D), hours = c.hours || 13, hr = Math.max(0, Math.min(hours - 1, v == null ? c.nowHour : +v)), sd = c.shiftDef || { start: '06:00' }, sh = P.hm(sd.start) / 60, label = h => { const x = (Math.floor(sh) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
     ctl = '<span class="row"><button data-hour="-1">&lsaquo;</button><b style="min-width:110px;text-align:center;font-size:19px">Hour ' + label(hr) + (hr === c.nowHour ? ' (now)' : '') + '</b><button data-hour="1">&rsaquo;</button></span>';
+  } else if (f.type === 'note') {
+    return '<span class="small" style="grid-column:1/-1;font-size:15px;color:var(--ink)">' + esc(f.text || '') + '</span>';
+  } else if (f.type === 'longtext') {
+    ctl = '<textarea data-in="' + esc(id) + '" rows="2" style="width:min(560px,100%);font:inherit;padding:6px 10px;border:1px solid #b6c1ce;border-radius:8px">' + esc(v == null ? '' : v) + '</textarea>';
+  } else if (f.type === 'date' || f.type === 'time') {
+    ctl = '<input type="' + f.type + '" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
   } else ctl = '<input data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
-  return '<span class="fld">' + esc(f.label || f.name) + (f.required ? ' *' : '') + '</span><span class="fld">' + ctl + (f.hint ? '<div class="small">' + esc(f.hint) + '</div>' : '') + '</span>';
+  return '<span class="fld">' + esc(f.label || f.name) + (f.required ? ' *' : '') + '</span><span class="fld">' + ctl + (f.unit ? ' <span class="small">' + esc(f.unit) + '</span>' : '') + (f.hint ? '<div class="small">' + esc(f.hint) + '</div>' : '') + '</span>';
 }
 
 // ---------- blocks (ready-made live panels; the form author places them by name) ----------
@@ -232,6 +238,18 @@ function scanned(id) {
   if (f && f.dataset && f.dataset.person) { f.value = p.id; f.dispatchEvent(new Event('input', { bubbles: true })); return; }
   if (state.screen === 'cover') { const line = state.lines.find(l => { const s = openCase(l); return s && s.operatorId === p.id; }); if (line) go(line, 'hourly'); else say('info', p.name + ' has no open shift. Tap Start shift on a line, then scan again.'); return; }
   const first = document.querySelector('[data-person]'); if (first) { first.value = p.id; first.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+// the form editor shows a live preview by posting its working definition here (demo data only; never the cloud)
+if (DEMO && new URLSearchParams(location.search).get('preview') === '1') window.addEventListener('message', async ev => {
+  const m = ev.data; if (!m || m.type !== 'fp-form-preview' || !m.def || !m.def.stages) return;
+  DEF = m.def; $('title').textContent = DEF.title;
+  if (!state.entries.some(e => e.t === 'shift-start' && e.line === 'Line 3')) { await seedPreview(); }
+  const sid = m.stage && DEF.stages.some(s => s.id === m.stage) ? m.stage : DEF.stages[0].id; const wasDraft = state.draft; go(sid === 'start' ? 'Line 1' : 'Line 3', sid); if (m.keepDraft) state.draft = wasDraft, draw();
+});
+async function seedPreview() {   // an open shift on Line 3 so every stage after Start can be shown
+  const d = { values: { crew: 'Day', pri: 1, badge: A.personOf('1001', state), cal: 'Yes' } }, st = DEF.stages.find(x => x.effect === 'open'); if (!st) return;
+  const ctx = A.contextFor('start', Object.assign({}, state, { line: 'Line 3' }), d), out = S.build(DEF, st, { values: d.values, ctx }, helpers());
+  for (const e of out) { e.term = TERM; e.at = e.at || P.isoLocal(new Date()); await L.addEntry(e, DEF.stream); } state.entries = await L.entries(DEF.stream);
 }
 setInterval(async () => { if (state.screen !== 'cover' || !L) return; try { state.feed = await L.getFeed(); state.entries = await L.entries(DEF.stream); draw(); stamp(); } catch (_) { } }, 15000);
 (async () => {
