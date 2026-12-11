@@ -472,7 +472,7 @@ function Report-Update($dev, [string]$state, [string]$note, [string]$approved) {
     if ($prev -and $prev.sig -eq $sig -and ((Get-Date) - [datetime]$prev.at).TotalMinutes -lt 30) { return }
     $term = ([string]$dev.cfg.term).ToLower(); if (-not $term) { $term = ([string]$env:COMPUTERNAME).ToLower() }
     $st = [ordered]@{ program = 'config'; version = $inst; approved = $approved; state = $state; note = $note; roles = [string]$script:KindKey; pc = [string]$env:COMPUTERNAME }
-    $body = @{ term = ($term + '/config'); at = (Get-Date).ToUniversalTime().ToString('o'); version = $inst; status = $st } | ConvertTo-Json -Depth 5 -Compress
+    $body = @{ term = ($term + '/config'); at = (ServerNowUtc $dev.tok).ToString('o'); version = $inst; status = $st } | ConvertTo-Json -Depth 5 -Compress
     [void](Invoke-RestMethod -Uri ($Url + '/rest/v1/heartbeats') -Method POST -Headers @{ apikey = $Key; Authorization = "Bearer $($dev.tok)"; Prefer = 'resolution=merge-duplicates,return=minimal' } -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -TimeoutSec 30)
     (@{ sig = $sig; at = (Get-Date).ToString('s') } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $sf -Encoding ASCII
   } catch { }
@@ -746,6 +746,7 @@ function Fill-Running {
   $script:orphans = @(Get-Orphans); $bClean.Visible = ($script:orphans.Count -gt 0)
   if ($script:orphans.Count) { $names = ($script:orphans | ForEach-Object { Orphan-Label $_ }) -join ', '; $bClean.Text = 'Remove unused ('  + $names + ')'; $mSum.Text += '   |   not needed by the ticked roles: ' + $names }
 }
+function AgeAt($d, $now) { $s = [int]($now - $d).TotalSeconds; if ($s -lt 90) { $s = [Math]::Max(0, $s); "$s s ago" } elseif ($s -lt 5400) { "$([int]($s / 60)) min ago" } elseif ($s -lt 172800) { "$([int]($s / 3600)) h ago" } else { "$([int]($s / 86400)) days ago" } }
 function Age($d) { $s = [int]((Get-Date) - $d).TotalSeconds; if ($s -lt 90) { "$s s ago" } elseif ($s -lt 5400) { "$([int]($s / 60)) min ago" } elseif ($s -lt 172800) { "$([int]($s / 3600)) h ago" } else { "$([int]($s / 86400)) days ago" } }
 function LastLog($f) { if (Test-Path -LiteralPath $f) { $l = Get-Content -LiteralPath $f -Tail 1 -ErrorAction SilentlyContinue; if ($l -and $l -match '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)') { return [pscustomobject]@{ At = [datetime]$matches[1]; Text = ($l -replace '^\S+\s+', '') } } }; $null }
 function Trace($m) { if ($env:FP_TRACE) { Add-Content -LiteralPath $env:FP_TRACE -Value ((Get-Date -Format 'HH:mm:ss.fff') + '  ' + $m) } }
@@ -833,7 +834,7 @@ function Show-Rollout {
   $lMsg = New-Object Windows.Forms.Label; $lMsg.AutoSize = $true; $lMsg.MaximumSize = New-Object Drawing.Size(780, 0); $lMsg.Margin = New-Object Windows.Forms.Padding(0, 8, 0, 0); $tl.Controls.Add($lMsg, 0, 4)
   $state = @{ pol = $null; latest = $null }
   $load = {
-    $lv.Items.Clear(); $lMsg.ForeColor = [Drawing.Color]::Black
+    $lv.Items.Clear(); $lMsg.ForeColor = [Drawing.Color]::Black; $srvNow = ServerNowUtc $dev.tok   # every age below is measured on the SERVICE's clock, never this PC's
     try { $state.pol = Get-ReleasePolicy $dev.tok } catch { $state.pol = $null; $lMsg.Text = 'Could not read the rollout setting: ' + $_.Exception.Message }
     $state.latest = Get-PublishedLatest; $p = $state.pol
     $ap = $(if ($p -and $p.version) { [string]$p.version } else { 'nothing approved yet' }); $lt = $(if ($state.latest) { $state.latest.ver } else { 'unknown (could not reach the download site)' })
@@ -843,10 +844,10 @@ function Show-Rollout {
     try {
       $rows = @(Get-Api '/rest/v1/heartbeats?term=like.*%2Fconfig&select=term,at,version,status&order=term.asc' $dev.tok | ForEach-Object { $_ })
       foreach ($r in $rows) {
-        $pc = ([string]$r.term) -replace '/config$', ''; $seen = $null; try { $seen = [datetime]$r.at } catch { }; $ver = [string]$r.version; $stt = [string]$r.status.state; $note = [string]$r.status.note
-        $stale = ($seen -and ((Get-Date) - $seen).TotalHours -gt 36)
+        $pc = ([string]$r.term) -replace '/config$', ''; $seen = $null; try { $seen = [DateTimeOffset]::Parse([string]$r.at).UtcDateTime } catch { }; $ver = [string]$r.version; $stt = [string]$r.status.state; $note = [string]$r.status.note
+        $stale = ($seen -and ($srvNow - $seen).TotalHours -gt 36)
         $col = if ($stale) { [Drawing.Color]::Gray } elseif ($stt -eq 'failed') { [Drawing.Color]::Firebrick } elseif ($p -and $p.version -and $ver -and ([version]$ver -ge [version]$p.version)) { [Drawing.Color]::SeaGreen } elseif ($stt -in 'waiting', 'held') { [Drawing.Color]::DarkOrange } else { [Drawing.Color]::Black }
-        $it = New-Object Windows.Forms.ListViewItem($pc); [void]$it.SubItems.Add($ver); [void]$it.SubItems.Add($(if ($stale) { 'not seen' } else { $stt })); [void]$it.SubItems.Add($(if ($seen) { Age $seen } else { '' })); [void]$it.SubItems.Add($note); $it.ForeColor = $col; $it.ToolTipText = $note; [void]$lv.Items.Add($it)
+        $it = New-Object Windows.Forms.ListViewItem($pc); [void]$it.SubItems.Add($ver); [void]$it.SubItems.Add($(if ($stale) { 'not seen' } else { $stt })); [void]$it.SubItems.Add($(if ($seen) { AgeAt $seen $srvNow } else { '' })); [void]$it.SubItems.Add($note); $it.ForeColor = $col; $it.ToolTipText = $note; [void]$lv.Items.Add($it)
       }
       if (-not $rows.Count) { $lMsg.Text = 'No PC has reported its version yet. A PC reports after it has been updated to this release and its update task has run once.' } elseif (-not $lMsg.Text) { $lMsg.Text = '' }
     } catch { $lMsg.Text = 'Could not read the PC list: ' + $_.Exception.Message }
