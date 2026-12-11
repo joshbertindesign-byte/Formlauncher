@@ -628,7 +628,7 @@ function Remove-Orphans($ids) {   # stops and removes only those pieces; program
 # ---- the window: top bar (what is this PC), then two tabs ----
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$form = New-Object Windows.Forms.Form; $form.Text = 'Form Platform Config  -  version ' + (MyVersion); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10)
+$form = New-Object Windows.Forms.Form; $form.Text = $($iv = InstalledVersion; $mv = MyVersion; if ($iv -eq '0.0.0') { 'Form Platform Config  -  version ' + $mv + ' (not installed on this PC yet)' } elseif ($mv -ne '?' -and [version]$mv -gt [version]$iv) { 'Form Platform Config  -  installed version ' + $iv + ' (version ' + $mv + ' is ready: Manage > Update now)' } else { 'Form Platform Config  -  version ' + $iv }); $form.StartPosition = 'CenterScreen'; $form.Font = New-Object Drawing.Font('Segoe UI', 10)
 try { $icoFile = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $icoFile) { $form.Icon = New-Object Drawing.Icon($icoFile) } } catch { }
 $form.Size = New-Object Drawing.Size([Math]::Min(1120, $wa.Width - 20), [Math]::Min(780, $wa.Height - 20)); $form.MinimumSize = New-Object Drawing.Size([Math]::Min(900, $wa.Width - 20), [Math]::Min(560, $wa.Height - 20))
 $top = New-Object Windows.Forms.FlowLayoutPanel; $top.Dock = 'Top'; $top.AutoSize = $true; $top.AutoSizeMode = 'GrowAndShrink'; $top.Padding = New-Object Windows.Forms.Padding(8, 8, 8, 4); $top.WrapContents = $true; $form.Controls.Add($top)
