@@ -86,4 +86,23 @@ t('lookup field: saves the KEY (and only the kept columns), checks not-found and
   const ok = input({ raw: '501', key: '501', keep: { number: 'V816', colour: 'White' } }); assert.ok(S.check(d, st, ok, {}).ok);
   const e = S.build(d, st, ok, {})[0]; assert.strictEqual(e.x[r.name], '501'); assert.strictEqual(e.x[r.name + '_number'], 'V816'); assert.ok(!(r.name + '_colour' in e.x));
 });
+t('rules: show only when, required when, several conditions, hidden answers are not saved', () => {
+  const O = require('./fp-form-ops.js'); let d = O.newRecordForm('rl', 'Rules'); const st0 = () => d.stages[0];
+  st0().fields.push({ name: 'res', type: 'choice', label: 'Result', options: ['Pass', 'Fail'], custom: true }, { name: 'why', type: 'text', label: 'Why', custom: true, when: { field: 'res', eq: 'Fail' }, requiredWhen: { field: 'res', eq: 'Fail' } }, { name: 'sz', type: 'number', label: 'Size', custom: true, when: [{ field: 'res', eq: 'Fail' }, { field: 'why', filled: true }] });
+  const inp = v => ({ values: Object.assign({ who: { id: '1', name: 'A', raw: '1' } }, v), rows: {}, ctx: { now: '2026-12-11T08:00:00', term: 'T', key: '', collections: {} }, case: null }), st = st0();
+  assert.ok(S.check(d, st, inp({ res: 'Pass' }), {}).ok);                       // why is hidden, so not required
+  assert.ok(!S.check(d, st, inp({ res: 'Fail' }), {}).ok);                       // shown and required
+  assert.ok(S.check(d, st, inp({ res: 'Fail', why: 'Dented' }), {}).ok);
+  const e = S.build(d, st, inp({ res: 'Pass', why: 'stale', sz: 5 }), {})[0]; assert.deepStrictEqual(e.x, { res: 'Pass' });      // hidden answers are dropped
+  const e2 = S.build(d, st, inp({ res: 'Fail', why: 'Dented', sz: 5 }), {})[0]; assert.deepStrictEqual(e2.x, { res: 'Fail', why: 'Dented', sz: 5 });
+  assert.ok(S.holds({ field: 'p', eq: '501' }, { values: { p: { key: '501' } } })); assert.ok(S.holds({ field: 'm', in: ['a'] }, { values: { m: ['a', 'b'] } })); assert.ok(S.holds({ field: 'n', gte: 5 }, { values: { n: '5' } })); assert.ok(!S.holds({ field: 'n', lt: 5 }, { values: { n: '' } }));
+});
+t('calculated field: formula, blanks, division by zero, limits, saved as number', () => {
+  const E = S.evalFormula; assert.strictEqual(E('a * b + 2', { a: '3', b: 4 }), 14); assert.strictEqual(E('(a + b) / 2', { a: 1, b: 2 }), 1.5); assert.strictEqual(E('round(a / 3, 2)', { a: 1 }), 0.33); assert.strictEqual(E('max(a, b) - min(a, b)', { a: 9, b: 4 }), 5); assert.strictEqual(E('-a + abs(-2)', { a: 1 }), 1);
+  assert.strictEqual(E('a + b', { a: 1 }), null); assert.strictEqual(E('a / b', { a: 1, b: 0 }), null); assert.strictEqual(E('a +', { a: 1 }), null); assert.strictEqual(E('a b', { a: 1, b: 1 }), null); assert.strictEqual(E('evil(1)', {}), null); assert.deepStrictEqual(S.formulaFields('round(a * b, 1) + c'), ['a', 'b', 'c']);
+  const O = require('./fp-form-ops.js'); let d = O.newRecordForm('cl', 'Calc'); d.stages[0].fields.push({ name: 'w', type: 'number', label: 'Weight', custom: true }, { name: 'l', type: 'number', label: 'Length', custom: true }, { name: 'wpf', type: 'calc', label: 'lb/ft', formula: 'w / l', decimals: 3, min: 0.027, max: 0.033, custom: true });
+  const st = d.stages[0], inp = v => ({ values: Object.assign({ who: { id: '1', name: 'A', raw: '1' } }, v), rows: {}, ctx: { now: '2026-12-11T08:00:00', term: 'T', key: '', collections: {} }, case: null });
+  assert.strictEqual(S.calcsOf(st, { w: 3.6, l: 120 }).wpf, 0.03); assert.ok(S.check(d, st, inp({ w: 3.6, l: 120 }), {}).ok); assert.ok(!S.check(d, st, inp({ w: 5, l: 120 }), {}).ok); assert.ok(S.check(d, st, inp({}), {}).ok);
+  assert.strictEqual(S.build(d, st, inp({ w: 3.6, l: 120 }), {})[0].x.wpf, 0.03);
+});
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));
