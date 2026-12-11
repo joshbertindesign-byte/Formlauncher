@@ -14,6 +14,7 @@ window.FP_LAYOUTS = {
     'shift-sheet': { title: 'Shift sheet', file: 'shift-sheet.html' },
     'shift-form': { title: 'Shift sheet (form engine, trial)', file: 'form-runner.html' },
     'form-editor': { title: 'Form editor', file: 'form-editor.html' },
+    'forms': { title: 'Forms', file: 'form-page.html' },
     'goals': { title: 'Goal Tracker', file: 'screen.html?page=goals' },
     'schedule': { title: 'Weekly Schedule', file: 'screen.html?page=schedule' },
     'needs': { title: 'Needs form', file: 'enter-needs.html' },
@@ -24,13 +25,13 @@ window.FP_LAYOUTS = {
     'scanqc': { title: 'ScanQC', file: 'ScanQC.html' }
   },
   profiles: {
-    line: { pages: ['shift-sheet'] },
+    line: { pages: ['shift-sheet', 'forms'] },
     goals: { pages: ['goals'] },
     schedule: { pages: ['schedule'] },
     screen: { pages: ['goals', 'schedule'] },
-    planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards', 'form-editor'] },
-    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'form-editor'] },
-    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'form-editor'] },
+    planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards', 'forms', 'form-editor'] },
+    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
+    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
     host: { pages: [] },
     backup: { pages: [] },
     scanner: { pages: [] }
