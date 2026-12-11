@@ -19,7 +19,7 @@
   #pub{position:fixed;inset:0;background:#0009;display:none;z-index:45;align-items:center;justify-content:center} #pub.on{display:flex} #pub .box{background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px}
 </style></head>
 <body>
-<header><h1>Form editor</h1><input id="ftitle" style="width:240px" aria-label="Form title"><span class="small" id="stat" style="color:#d6e3f2"></span><span class="sp"></span>
+<header><h1>Form editor</h1><select id="fopen" aria-label="Open a form" style="min-height:36px"></select><button id="bNew">New form&hellip;</button><input id="ftitle" style="width:240px" aria-label="Form title"><span class="small" id="stat" style="color:#d6e3f2"></span><span class="sp"></span>
   <button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bPreview">Preview</button><button id="bExport">Export file</button><button id="bRevert">Back to published</button><button id="bPublish" class="primary">Publish&hellip;</button></header>
 <div id="msg"></div>
 <main>
@@ -29,15 +29,16 @@
 </main>
 <div id="probs"></div>
 <div id="pv"><div id="pvbar"><b>Preview</b> <span class="small">(sample data; nothing is saved)</span><span id="pvstages" class="row"></span><span class="sp" style="flex:1"></span><button id="pv1" class="small">1366 &times; 768</button><button id="pv2" class="small">1920 &times; 1080</button><button id="pvClose">Close</button></div><div id="pvbox"><iframe id="pvf" title="Preview"></iframe></div></div>
+<div id="newf" style="position:fixed;inset:0;background:#0009;display:none;z-index:46;align-items:center;justify-content:center"><div class="box" style="background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px"><h2 style="margin-top:0">New form</h2><p class="small">A one-screen form. People fill it in on a terminal, and each Save is stored as one entry. You choose the questions next.</p><div class="row"><input id="nfTitle" placeholder="Name of the form, for example Pre-start check" style="width:360px"></div><div class="small" id="nfMsg" style="color:#8c1d18;min-height:18px"></div><div class="row"><button id="nfGo" class="primary">Create</button><button id="nfNo">Cancel</button></div></div></div>
 <div id="pub"><div class="box"><h2 style="margin-top:0">Publish this form?</h2><p id="pubText"></p><div class="row"><button id="pubGo" class="primary">Publish</button><button id="pubNo">Cancel</button></div></div></div>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-editor.html - the planner's and admin's editor for staged forms (see docs/roadmap/staged-forms.md).
 // It edits a definition, never code: fields the reports depend on are locked (label and hint only); fields the author adds are free.
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const O = window.FpFormOps, Q = new URLSearchParams(location.search), FORM_ID = Q.get('form') || 'shift-sheet', DEMO = Q.get('demo') === '1';
-const BASE = (window.FP_FORMS || {})[FORM_ID];
+let BASE = (window.FP_FORMS || {})[FORM_ID] || null;   // the shipped definition: fixed fields are protected against it. A form made in the editor has none.
 const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : '');
 const L = DEMO && window.FpDemoLayer ? window.FpDemoLayer() : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-editor' }) : null);
 const S = { def: null, published: null, undo: [], redo: [], sel: null, lastKey: '', lastAt: 0, pvSize: [1366, 768], pvStage: null };
@@ -58,7 +59,7 @@ function afterChange(full) { try { localStorage.setItem(DRAFT_KEY, JSON.stringif
 
 // ---------- drawing ----------
 function selStage() { return S.sel && stageOf(S.sel.stage) || S.def.stages[0]; }
-function chrome() { $('ftitle').value = S.def.title; $('bUndo').disabled = !S.undo.length; $('bRedo').disabled = !S.redo.length; const same = JSON.stringify(S.def) === JSON.stringify(S.published || BASE); $('bRevert').disabled = same; const errs = O.lint(S.def, BASE).filter(x => x.level === 'error').length; $('bPublish').disabled = !!errs || same; $('stat').textContent = (S.published ? 'Published revision ' + (S.published.rev || 1) : 'Not published yet') + (same ? '' : ' · changes not published'); }
+function chrome() { $('ftitle').value = S.def.title; $('bUndo').disabled = !S.undo.length; $('bRedo').disabled = !S.redo.length; const same = JSON.stringify(S.def) === JSON.stringify(S.published || BASE); $('bRevert').disabled = same || !(S.published || BASE); const errs = O.lint(S.def, BASE).filter(x => x.level === 'error').length; $('bPublish').disabled = !!errs || same; $('stat').textContent = (S.published ? 'Published revision ' + (S.published.rev || 1) : 'Not published yet') + (same ? '' : ' · changes not published'); }
 function drawStages() {
   $('cStages').innerHTML = '<h2>Stages</h2><div class="small" style="margin-bottom:6px">One form, several screens. Pick one to edit it.</div>' + S.def.stages.map(s => '<button class="stg ' + (selStage().id === s.id ? 'on' : '') + '" data-stage="' + esc(s.id) + '">' + esc(s.title) + '<div class="small">' + ((s.fields || []).length + ((s.repeat && s.repeat.fields) || []).length) + ' fields</div></button>').join('');
 }
@@ -68,7 +69,7 @@ function fieldRow(g, f) {
     '<button class="small" data-mv="' + g + '|' + esc(f.name) + '|-1" title="Move up">&uarr;</button><button class="small" data-mv="' + g + '|' + esc(f.name) + '|1" title="Move down">&darr;</button>' + (f.custom ? '<button class="small" data-del="' + g + '|' + esc(f.name) + '" title="Remove">&times;</button>' : '') + '</div>';
 }
 const typeName = t => (O.FIELD_TYPES.find(x => x.type === t) || { label: t === 'status' ? 'Buttons' : t === 'hour' ? 'Hour' : t }).label;
-function addBar(g) { return '<div class="row" style="margin:4px 0 8px"><select id="add-' + g + '">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '">' + esc(t.label) + '</option>').join('') + '</select><button data-add="' + g + '">+ Add a field</button></div>'; }
+function addBar(g) { if (selStage().kind === 'list') return ''; return '<div class="row" style="margin:4px 0 8px"><select id="add-' + g + '">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '">' + esc(t.label) + '</option>').join('') + '</select><button data-add="' + g + '">+ Add a field</button></div>'; }
 function drawFields() {
   const st = selStage();
   $('cFields').innerHTML = '<h2>' + esc(st.title) + '</h2><div class="grid" style="margin-bottom:8px"><label for="stTitle">Screen title</label><input id="stTitle" value="' + esc(st.title) + '">' + (st.saveLabel !== undefined || (st.saves || []).length && st.id !== 'claim' ? '<label for="stSave">Save button</label><input id="stSave" value="' + esc(st.saveLabel || '') + '">' : '') + '</div>' +
@@ -90,6 +91,7 @@ function drawProps() {
       '<label for="pReq">Required</label><span><input type="checkbox" id="pReq" data-p="required"' + (f.required ? ' checked' : '') + dis('required') + ' style="min-height:20px"> <span class="small">' + (lock === 'core' ? 'always as set by the platform' : 'Save stays grey until it is filled') + '</span></span>';
     if (f.type === 'number') h += '<label for="pMin">Lowest</label><input id="pMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '"' + dis('min') + '><label for="pMax">Highest</label><input id="pMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '"' + dis('max') + '><label for="pUnit">Unit</label><input id="pUnit" data-p="unit" value="' + esc(f.unit || '') + '"' + dis('unit') + '>';
     if (f.type === 'choice' && !f.optionsFrom && lock === 'custom') h += '<label for="pOpts">Options</label><textarea id="pOpts" data-p="options" rows="5" placeholder="One per line">' + esc((f.options || []).join('\n')) + '</textarea>';
+    if (lock === 'custom') h += '<label for="pKey">Key</label><span><input id="pKey" data-p="name" value="' + esc(f.name) + '"' + (S.published ? ' disabled' : '') + ' style="width:150px"><div class="small">' + (S.published ? 'The name of this answer in the saved data. It cannot change once the form is published.' : 'The name of this answer in the saved data. Choose it before you publish.') + '</div></span>';
     if (lock === 'custom') h += '<label for="pType">Kind</label><select id="pType" data-p="type">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '"' + (f.type === t.type ? ' selected' : '') + '>' + esc(t.label) + '</option>').join('') + '</select>';
   }
   c.innerHTML = h + '</div>';
@@ -105,7 +107,7 @@ document.addEventListener('click', ev => {
   if (b.id === 'bUndo') return undo(); if (b.id === 'bRedo') return redo(); if (b.id === 'bPreview') return openPreview(); if (b.id === 'pvClose') return $('pv').classList.remove('on');
   if (b.id === 'pv1') { S.pvSize = [1366, 768]; return fitPreview(); } if (b.id === 'pv2') { S.pvSize = [1920, 1080]; return fitPreview(); }
   if (b.id === 'bExport') return exportFile(); if (b.id === 'bPublish') return askPublish(); if (b.id === 'pubNo') return $('pub').classList.remove('on'); if (b.id === 'pubGo') return publish();
-  if (b.id === 'bRevert') { const to = S.published || BASE; if (commit({ def: JSON.parse(JSON.stringify(to)) })) { S.sel = null; afterChange(true); say('info', 'Back to the ' + (S.published ? 'published' : 'original') + ' version. Undo brings your changes back.'); } return; }
+  if (b.id === 'bRevert') { const to = S.published || BASE; if (to && commit({ def: JSON.parse(JSON.stringify(to)) })) { S.sel = null; afterChange(true); say('info', 'Back to the ' + (S.published ? 'published' : 'original') + ' version. Undo brings your changes back.'); } return; }
   if (d.pvStage) { S.pvStage = d.pvStage; return postPreview(); }
   if (d.stage) { S.sel = { stage: d.stage }; S.pvStage = d.stage; return afterChange(true); }
   if (d.mv) { const [g, n, dir] = d.mv.split('|'); if (commit(O.moveField(S.def, selStage().id, g, n, +dir))) afterChange(false); ev.stopPropagation(); return; }
@@ -120,12 +122,13 @@ document.addEventListener('input', ev => {
   const p = e.dataset.p; if (!p || !S.sel || !S.sel.name) return; let v = e.type === 'checkbox' ? e.checked : e.value;
   if (p === 'options') v = e.value.split('\n').map(x => x.trim()).filter(x => x !== '' || false); if (e.dataset.num) v = v.trim() === '' ? '' : (isNaN(+v) ? v : +v);
   if (p === 'type') { if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { type: v }), 'type')) afterChange(true); return; }
+  if (p === 'name') { if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { name: v }))) { S.sel.name = String(v).trim(); afterChange(false); } return; }
   if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { [p]: v }), 'f:' + S.sel.name + ':' + p)) { drawStages(); drawFields(); drawProbs(); chrome(); if ($('pv').classList.contains('on')) postPreview(); }
 });
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) { e.preventDefault(); undo(); } });
 
 // ---------- preview: the real runner, with sample data, fed the working definition ----------
-function openPreview() { $('pv').classList.add('on'); S.pvStage = S.pvStage || selStage().id; $('pvstages').innerHTML = S.def.stages.map(s => '<button class="small" data-pv-stage="' + esc(s.id) + '">' + esc(s.title) + '</button>').join(''); if (!$('pvf').src) $('pvf').src = 'form-runner.html?demo=1&preview=1'; fitPreview(); [300, 1200, 2500].forEach(t => setTimeout(postPreview, t)); }
+function openPreview() { $('pv').classList.add('on'); S.pvStage = S.pvStage || selStage().id; $('pvstages').innerHTML = S.def.stages.map(s => '<button class="small" data-pv-stage="' + esc(s.id) + '">' + esc(s.title) + '</button>').join(''); if (!$('pvf').src) $('pvf').src = (S.def.kind === 'record' || S.def.kind === 'docs' ? 'form-page.html' : 'form-runner.html') + '?demo=1&preview=1'; fitPreview(); [300, 1200, 2500].forEach(t => setTimeout(postPreview, t)); }
 function fitPreview() { const f = $('pvf'), b = $('pvbox'), [w, h] = S.pvSize, k = Math.min((b.clientWidth - 16) / w, (b.clientHeight - 16) / h, 1); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')'; f.style.marginRight = (w * k - w) + 'px'; f.style.marginBottom = (h * k - h) + 'px'; }
 function postPreview() { try { $('pvf').contentWindow.postMessage({ type: 'fp-form-preview', def: S.def, stage: S.pvStage || selStage().id }, '*'); } catch (_) { } }
 window.addEventListener('resize', () => { if ($('pv').classList.contains('on')) fitPreview(); });
@@ -140,18 +143,43 @@ function askPublish() {
 }
 async function publish() {
   $('pub').classList.remove('on'); const out = JSON.parse(JSON.stringify(S.def)); out.rev = ((S.published && S.published.rev) || 0) + 1; out.publishedAt = new Date().toISOString();
-  try { await L.putDoc('form:' + out.id, out); S.published = out; S.def = JSON.parse(JSON.stringify(out)); say('ok', 'Published as revision ' + out.rev + '.'); afterChange(true); }
+  try { await L.putDoc('form:' + out.id, out); await updateIndex(out); S.published = out; S.def = JSON.parse(JSON.stringify(out)); say('ok', 'Published as revision ' + out.rev + '.'); afterChange(true); }
   catch (e) { say('err', 'Not published: ' + (e && e.message || e) + '. (Only planner and admin PCs may publish, and the publishing rule must be in place.)'); }
 }
 
+async function updateIndex(def) {   // the list of published forms that terminals show (document 'form:index'); the shipped forms need no entry
+  if (!(def.kind === 'record' || def.kind === 'docs') || (window.FP_FORMS || {})[def.id]) return;
+  let ix = null; try { ix = await L.getDoc('form:index', { maxAgeMs: 1 }); } catch (_) { }
+  const forms = ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat([{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }]).sort((a, b) => a.title.localeCompare(b.title));
+  await L.putDoc('form:index', { version: 1, forms: forms });
+}
+// ---------- opening and creating forms ----------
+async function fillOpen() {
+  let ix = null; try { ix = L && await L.getDoc('form:index'); } catch (_) { }
+  const list = Object.keys(window.FP_FORMS || {}).map(id => ({ id, title: window.FP_FORMS[id].title }));
+  ((ix && ix.forms) || []).forEach(f => { if (!list.some(x => x.id === f.id)) list.push({ id: f.id, title: f.title }); });
+  $('fopen').innerHTML = list.map(f => '<option value="' + esc(f.id) + '"' + (f.id === FORM_ID ? ' selected' : '') + '>' + esc(f.title) + '</option>').join('') + (list.some(f => f.id === FORM_ID) ? '' : '<option selected>' + esc(FORM_ID) + '</option>');
+  S.known = list;
+}
+$('fopen').addEventListener('change', e => { location.search = '?form=' + encodeURIComponent(e.target.value) + (DEMO ? '&demo=1' : ''); });
+$('bNew').addEventListener('click', () => { $('nfTitle').value = ''; $('nfMsg').textContent = ''; $('newf').style.display = 'flex'; $('nfTitle').focus(); });
+$('nfNo').addEventListener('click', () => { $('newf').style.display = 'none'; });
+$('nfGo').addEventListener('click', () => {
+  const title = $('nfTitle').value.trim(), id = O.slug(title); if (!title || !id) { $('nfMsg').textContent = 'Type a name first.'; return; }
+  if ((S.known || []).some(f => f.id === id)) { $('nfMsg').textContent = 'A form with that name already exists. Choose another name.'; return; }
+  try { localStorage.setItem('fp-form-draft:' + id, JSON.stringify(O.newRecordForm(id, title))); } catch (_) { }
+  location.search = '?form=' + encodeURIComponent(id) + '&new=1' + (DEMO ? '&demo=1' : '');
+});
 // ---------- start ----------
 (async () => {
-  if (!BASE) { document.querySelector('main').innerHTML = '<div class="col">No form named "' + esc(FORM_ID) + '".</div>'; return; }
   let pub = null; if (L) { try { if (L.start) L.start(); pub = await L.getDoc('form:' + FORM_ID); } catch (_) { } }
   if (pub && pub.fp === 'staged') S.published = pub;
   let draft = null; try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (_) { }
-  S.def = JSON.parse(JSON.stringify(S.published || BASE)); S.sel = { stage: S.def.stages[0].id };
-  if (draft && draft.fp === 'staged' && JSON.stringify(draft) !== JSON.stringify(S.def)) { S.def = draft; say('info', 'Your unpublished changes from last time were kept. "Back to published" drops them.'); }
+  await fillOpen();
+  if (!BASE && !S.published && !(draft && draft.fp === 'staged')) { document.querySelector('main').innerHTML = '<div class="col">No form named "' + esc(FORM_ID) + '". Pick one from the list at the top, or make a new one.</div>'; return; }
+  S.def = JSON.parse(JSON.stringify(S.published || BASE || draft)); S.sel = { stage: S.def.stages[0].id };
+  if (draft && draft.fp === 'staged' && JSON.stringify(draft) !== JSON.stringify(S.def)) { S.def = draft; say('info', Q.get('new') === '1' ? 'New form. Change the questions, then Preview and Publish.' : 'Your unpublished changes from last time were kept. "Back to published" drops them.'); }
+  else if (Q.get('new') === '1') say('info', 'New form. Change the questions, then Preview and Publish.');
   afterChange(true);
 })();
 </script></body></html>

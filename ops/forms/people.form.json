@@ -1,0 +1,66 @@
+{
+  "fp": "staged",
+  "v": 1,
+  "id": "people",
+  "kind": "docs",
+  "title": "People",
+  "stream": "form:people",
+  "note": "Site setup, People: the badge IDs, names, roles and supervisor PINs. Edits the shared document 'operators'.",
+  "stages": [
+    {
+      "id": "people",
+      "kind": "list",
+      "title": "People (badge ID numbers)",
+      "doc": "operators",
+      "path": "operators",
+      "shape": "map",
+      "keyField": "id",
+      "gate": {
+        "role": "supervisor"
+      },
+      "help": "An ID is what an operator types or scans. Trainees are marked by their ID: their shifts show as trainee shifts. Only supervisors can sign off an out-of-range check, with their ID and PIN. Until a supervisor has a PIN, their ID alone signs off.",
+      "saveLabel": "Save people",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text",
+          "label": "ID number",
+          "required": true,
+          "lock": "core",
+          "width": 120
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Name",
+          "required": true,
+          "lock": "core"
+        },
+        {
+          "name": "role",
+          "type": "choice",
+          "label": "Role",
+          "options": [
+            "operator",
+            "trainee",
+            "supervisor"
+          ],
+          "required": true,
+          "lock": "core",
+          "default": "operator"
+        },
+        {
+          "name": "pin",
+          "type": "pin",
+          "label": "PIN",
+          "lock": "core",
+          "hint": "Supervisors only. 4 to 8 digits. Leave empty to keep the current PIN. Stored scrambled, never as typed.",
+          "onlyWhen": {
+            "field": "role",
+            "eq": "supervisor"
+          }
+        }
+      ]
+    }
+  ]
+}
