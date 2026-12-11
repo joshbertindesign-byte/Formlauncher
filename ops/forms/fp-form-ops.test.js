@@ -1,0 +1,51 @@
+// node ops/forms/fp-form-ops.test.js
+const assert = require('assert'), O = require('./fp-form-ops.js'), S = require('./fp-staged.js'), base = require('./shift-sheet.form.json');
+let n = 0; const t = (name, fn) => { try { fn(); n++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n     ' + e.stack.split('\n').slice(0, 3).join('\n     ')); process.exitCode = 1; } };
+const errs = d => O.lint(d, base).filter(x => x.level === 'error');
+t('the shipped definition passes the checks', () => assert.deepStrictEqual(errs(base), [], JSON.stringify(errs(base))));
+t('core fields: only label and hint change', () => {
+  const ok = O.updateField(base, 'start', 'fields', 'badge', { label: 'Badge number', hint: 'Scan it' }); assert.strictEqual(ok.def.stages[0].fields.find(f => f.name === 'badge').label, 'Badge number');
+  assert.ok(O.updateField(base, 'start', 'fields', 'badge', { required: false }).error); assert.ok(O.updateField(base, 'start', 'fields', 'badge', { type: 'text' }).error);
+});
+t('tunable fields: required and limits may change', () => {
+  const r = O.updateField(base, 'hourly', 'repeat', 'length', { required: true, min: 100, max: 200, unit: 'in' }); assert.ok(!r.error); const f = r.def.stages[1].repeat.fields.find(f => f.name === 'length'); assert.deepStrictEqual([f.required, f.min, f.max, f.unit], [true, 100, 200, 'in']);
+  const back = O.updateField(r.def, 'hourly', 'repeat', 'length', { required: false }); assert.ok(!('required' in back.def.stages[1].repeat.fields.find(f => f.name === 'length')));
+});
+t('core and tunable fields cannot be removed', () => { assert.ok(O.removeField(base, 'start', 'fields', 'badge').error); assert.ok(O.removeField(base, 'hourly', 'repeat', 'speed').error); });
+t('adding a field: unique name, custom, passes the checks; the original is untouched', () => {
+  const a = O.addField(base, 'end', 'fields', 'text'), b = O.addField(a.def, 'end', 'fields', 'text'); assert.notStrictEqual(a.name, b.name); assert.strictEqual(base.stages[4].fields.length, 3);
+  assert.deepStrictEqual(errs(b.def), []);
+});
+t('a repeat field can only be added where a stage repeats', () => { assert.ok(O.addField(base, 'start', 'repeat', 'text').error); assert.ok(!O.addField(base, 'hourly', 'repeat', 'text').error); });
+t('custom fields can be edited, moved, removed', () => {
+  let a = O.addField(base, 'end', 'fields', 'choice'), d = a.def; d = O.updateField(d, 'end', 'fields', a.name, { label: 'Reason', options: ['Done', 'Waiting'], required: true }).def; d = O.moveField(d, 'end', 'fields', a.name, -1).def;
+  assert.strictEqual(d.stages[4].fields[2].name, a.name); assert.deepStrictEqual(d.stages[4].fields[2].options, ['Done', 'Waiting']); d = O.removeField(d, 'end', 'fields', a.name).def; assert.strictEqual(d.stages[4].fields.length, 3);
+});
+t('moving a core field only changes the order', () => { const m = O.moveField(base, 'start', 'fields', 'cal', -1).def; assert.deepStrictEqual(m.stages[0].fields.map(f => f.name), ['crew', 'pri', 'cal', 'badge']); assert.deepStrictEqual(errs(m), []); });
+t('checks: empty label, bad limits, one-option choice, duplicate options', () => {
+  let a = O.addField(base, 'end', 'fields', 'number'), d = O.updateField(a.def, 'end', 'fields', a.name, { label: ' ', min: 5, max: 1 }).def;
+  const msg = errs(d).map(x => x.msg).join('|'); assert.ok(/needs a label/.test(msg) && /lowest value is above/.test(msg));
+  let c = O.addField(base, 'end', 'fields', 'choice'); c = O.updateField(c.def, 'end', 'fields', c.name, { options: ['A'] }).def; assert.ok(errs(c).some(x => /at least two/.test(x.msg)));
+  c = O.updateField(c, 'end', 'fields', 'x_choice_1', { options: ['A', 'A'] }).def; assert.ok(errs(c).some(x => /Two options/.test(x.msg)));
+});
+t('checks: a removed or retyped core field, or one made optional, is refused', () => {
+  const d = O.clone(base); d.stages[0].fields = d.stages[0].fields.filter(f => f.name !== 'badge'); assert.ok(errs(d).some(x => /cannot be removed/.test(x.msg)));
+  const e = O.clone(base); e.stages[0].fields[2].required = false; assert.ok(errs(e).some(x => /must stay required/.test(x.msg)));
+  const g = O.clone(base); g.stages = g.stages.filter(s => s.id !== 'end'); assert.ok(errs(g).some(x => /stage is used by the reports/.test(x.msg)));
+});
+t('stage and form text', () => { const d = O.updateStage(O.updateForm(base, { title: 'Line shift sheet' }).def, 'end', { title: 'Close the shift', saveLabel: 'Finish' }).def; assert.strictEqual(d.title, 'Line shift sheet'); assert.strictEqual(d.stages[4].saveLabel, 'Finish'); assert.strictEqual(O.updateStage(base, 'end', { title: '' }).def.stages[4].title, 'End shift'); });
+t('custom fields are saved inside "x" of the main entry and nowhere else', () => {
+  let a = O.addField(base, 'end', 'fields', 'text'), d = O.updateField(a.def, 'end', 'fields', a.name, { label: 'Remarks' }).def;
+  const dies = [{ letter: 'A', key: 'k', number: 'V1', length: '1', colour: 'W' }], st = d.stages[4], input = { values: { cale: 'Yes', [a.name]: 'all good' }, rows: { dies: { A: { pieces: '3' } } }, ctx: { now: '2026-12-11T10:00:00', term: 'T', key: 'L', collections: { dies }, made: [] }, case: { shiftId: 's' } };
+  assert.ok(S.check(d, st, input, {}).ok); const out = S.build(d, st, input, {});
+  assert.deepStrictEqual(out.map(e => e.x || null), [null, { [a.name]: 'all good' }]); assert.strictEqual(out[1].t, 'shift-end');
+});
+t('a custom number per die is saved inside "x" of each hourly entry', () => {
+  let a = O.addField(base, 'hourly', 'repeat', 'number'), d = O.updateField(a.def, 'hourly', 'repeat', a.name, { label: 'Barrel temp', min: 100, max: 300, unit: 'C' }).def;
+  const dies = [{ letter: 'A', cuts: 1 }, { letter: 'B', cuts: 1 }], st = d.stages[1], rows = { A: { status: 'Running', [a.name]: '250' }, B: { status: 'Idle / down', [a.name]: '120' } };
+  const input = { values: { hour: 1 }, rows: { dies: rows }, ctx: { now: 'n', term: 'T', key: 'L', runId: 'r', collections: { dies } }, case: { shiftId: 's' } };
+  assert.ok(S.check(d, st, input, { weightIssues: () => [] }).ok); const out = S.build(d, st, input, { weightIssues: () => [] });
+  assert.deepStrictEqual(out.map(e => e.x || null), [{ [a.name]: 250 }, { [a.name]: 120 }]);
+  rows.A[a.name] = '900'; assert.ok(S.check(d, st, input, { weightIssues: () => [] }).errors.some(e => /above 300/.test(e.msg)));
+});
+console.log(n + ' passed');

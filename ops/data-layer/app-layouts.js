@@ -13,6 +13,7 @@ window.FP_LAYOUTS = {
   pages: {
     'shift-sheet': { title: 'Shift sheet', file: 'shift-sheet.html' },
     'shift-form': { title: 'Shift sheet (form engine, trial)', file: 'form-runner.html' },
+    'form-editor': { title: 'Form editor', file: 'form-editor.html' },
     'goals': { title: 'Goal Tracker', file: 'screen.html?page=goals' },
     'schedule': { title: 'Weekly Schedule', file: 'screen.html?page=schedule' },
     'needs': { title: 'Needs form', file: 'enter-needs.html' },

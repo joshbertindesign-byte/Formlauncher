@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><script src="fp-clock.js"></script><script src="fp-loading.js" onerror="void 0"></script><title>Form editor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--ink:#1c2733;--mute:#52606f;--bg:#f3f5f8;--card:#fff;--line:#d5dce5;--brand:#1f4e79;--brandInk:#fff;--ok:#1f7a3d;--bad:#b3261e;--badBg:#fde7e4;--okBg:#e3f4e8;--info:#e6eef7;--warnBg:#fff8e1;--warnLine:#f0d58a;--sel:#e6eef7}
+  *{box-sizing:border-box} html,body{height:100%} body{font:15px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
+  header{background:var(--brand);color:var(--brandInk);padding:4px 14px;display:flex;gap:8px;align-items:center;flex:none;flex-wrap:wrap;min-height:46px} header h1{font-size:18px;margin:0;font-weight:600} .sp{flex:1}
+  button{font:inherit;padding:5px 14px;border-radius:8px;border:1px solid #9fb0c3;background:var(--card);color:var(--ink);cursor:pointer;min-height:36px} header button{background:#ffffff14;color:var(--brandInk);border-color:#fff4}
+  button.primary{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600} button:disabled{opacity:.45;cursor:default} button.small{min-height:28px;padding:1px 8px;font-size:13px}
+  input,select,textarea{font:inherit;padding:5px 8px;border:1px solid #b6c1ce;border-radius:6px;background:#fff;max-width:100%;min-height:34px} textarea{width:100%;resize:vertical}
+  .small{font-size:12px;color:var(--mute)} #msg{flex:none} .st{padding:5px 14px;font-size:14px} .st.err{background:var(--badBg);color:#8c1d18} .st.ok{background:var(--okBg);color:#1e5c2e} .st.info{background:var(--info);color:#1d3f66}
+  main{flex:1;min-height:0;display:grid;grid-template-columns:210px minmax(0,1fr) 340px;gap:8px;padding:8px 12px} .col{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:0;overflow:auto}
+  .stg{display:block;width:100%;text-align:left;margin-bottom:4px} .stg.on,.frow.on{background:var(--sel);border-color:var(--brand)}
+  .frow{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 6px;margin-bottom:4px;cursor:pointer;min-height:40px} .frow .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{font-size:11px;border-radius:10px;padding:1px 7px;background:#eef2f7;color:var(--mute);white-space:nowrap} .chip.core{background:#fde7e4;color:#8c1d18} .chip.tunable{background:var(--warnBg);color:#7a5b00} .chip.custom{background:var(--okBg);color:#1e5c2e}
+  h2{font-size:15px;margin:6px 0 4px} .grid{display:grid;grid-template-columns:96px 1fr;gap:6px 8px;align-items:center} .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #probs{flex:none;max-height:92px;overflow:auto;padding:4px 14px;border-top:1px solid var(--line);background:var(--card);font-size:13px} #probs .e{color:#8c1d18} #probs .w{color:#7a5b00} #probs .g{color:#1e5c2e}
+  #pv{position:fixed;inset:0;background:#0009;display:none;z-index:40;flex-direction:column} #pv.on{display:flex} #pvbar{background:var(--card);padding:6px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap} #pvbox{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;padding:8px} #pvf{border:0;background:#fff;transform-origin:top left;box-shadow:0 2px 12px #0008}
+  #pub{position:fixed;inset:0;background:#0009;display:none;z-index:45;align-items:center;justify-content:center} #pub.on{display:flex} #pub .box{background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px}
+</style></head>
+<body>
+<header><h1>Form editor</h1><input id="ftitle" style="width:240px" aria-label="Form title"><span class="small" id="stat" style="color:#d6e3f2"></span><span class="sp"></span>
+  <button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bPreview">Preview</button><button id="bExport">Export file</button><button id="bRevert">Back to published</button><button id="bPublish" class="primary">Publish&hellip;</button></header>
+<div id="msg"></div>
+<main>
+  <div class="col" id="cStages"></div>
+  <div class="col" id="cFields"></div>
+  <div class="col" id="cProps"></div>
+</main>
+<div id="probs"></div>
+<div id="pv"><div id="pvbar"><b>Preview</b> <span class="small">(sample data; nothing is saved)</span><span id="pvstages" class="row"></span><span class="sp" style="flex:1"></span><button id="pv1" class="small">1366 &times; 768</button><button id="pv2" class="small">1920 &times; 1080</button><button id="pvClose">Close</button></div><div id="pvbox"><iframe id="pvf" title="Preview"></iframe></div></div>
+<div id="pub"><div class="box"><h2 style="margin-top:0">Publish this form?</h2><p id="pubText"></p><div class="row"><button id="pubGo" class="primary">Publish</button><button id="pubNo">Cancel</button></div></div></div>
+<script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
+<script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script>
+// form-editor.html - the planner's and admin's editor for staged forms (see docs/roadmap/staged-forms.md).
+// It edits a definition, never code: fields the reports depend on are locked (label and hint only); fields the author adds are free.
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const O = window.FpFormOps, Q = new URLSearchParams(location.search), FORM_ID = Q.get('form') || 'shift-sheet', DEMO = Q.get('demo') === '1';
+const BASE = (window.FP_FORMS || {})[FORM_ID];
+const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : '');
+const L = DEMO && window.FpDemoLayer ? window.FpDemoLayer() : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-editor' }) : null);
+const S = { def: null, published: null, undo: [], redo: [], sel: null, lastKey: '', lastAt: 0, pvSize: [1366, 768], pvStage: null };
+const DRAFT_KEY = 'fp-form-draft:' + FORM_ID;
+function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
+const stageOf = id => S.def.stages.find(s => s.id === id);
+
+// ---------- changing the definition (every change goes through here, so Undo and the checks always apply) ----------
+function commit(res, key) {
+  if (res.error) { say('err', res.error); return false; } say('', '');
+  const now = Date.now(); if (key && key === S.lastKey && now - S.lastAt < 1500) { /* same box, quick typing: one Undo step */ } else { S.undo.push(S.def); if (S.undo.length > 60) S.undo.shift(); }
+  S.lastKey = key || ''; S.lastAt = now; S.redo = []; S.def = res.def; try { localStorage.setItem(DRAFT_KEY, JSON.stringify(S.def)); } catch (_) { }
+  return true;
+}
+function undo() { if (!S.undo.length) return; S.redo.push(S.def); S.def = S.undo.pop(); S.lastKey = ''; afterChange(true); }
+function redo() { if (!S.redo.length) return; S.undo.push(S.def); S.def = S.redo.pop(); S.lastKey = ''; afterChange(true); }
+function afterChange(full) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(S.def)); } catch (_) { } drawStages(); drawFields(); if (full) drawProps(); drawProbs(); chrome(); if ($('pv').classList.contains('on')) postPreview(); }
+
+// ---------- drawing ----------
+function selStage() { return S.sel && stageOf(S.sel.stage) || S.def.stages[0]; }
+function chrome() { $('ftitle').value = S.def.title; $('bUndo').disabled = !S.undo.length; $('bRedo').disabled = !S.redo.length; const same = JSON.stringify(S.def) === JSON.stringify(S.published || BASE); $('bRevert').disabled = same; const errs = O.lint(S.def, BASE).filter(x => x.level === 'error').length; $('bPublish').disabled = !!errs || same; $('stat').textContent = (S.published ? 'Published revision ' + (S.published.rev || 1) : 'Not published yet') + (same ? '' : ' · changes not published'); }
+function drawStages() {
+  $('cStages').innerHTML = '<h2>Stages</h2><div class="small" style="margin-bottom:6px">One form, several screens. Pick one to edit it.</div>' + S.def.stages.map(s => '<button class="stg ' + (selStage().id === s.id ? 'on' : '') + '" data-stage="' + esc(s.id) + '">' + esc(s.title) + '<div class="small">' + ((s.fields || []).length + ((s.repeat && s.repeat.fields) || []).length) + ' fields</div></button>').join('');
+}
+function fieldRow(g, f) {
+  const lock = O.lockOf(f), on = S.sel && S.sel.group === g && S.sel.name === f.name && S.sel.stage === selStage().id;
+  return '<div class="frow ' + (on ? 'on' : '') + '" data-pick="' + g + '|' + esc(f.name) + '"><span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span><span class="lbl">' + esc(f.label || (f.type === 'note' ? f.text : f.name)) + (f.required ? ' *' : '') + '</span><span class="chip">' + esc(typeName(f.type)) + '</span>' +
+    '<button class="small" data-mv="' + g + '|' + esc(f.name) + '|-1" title="Move up">&uarr;</button><button class="small" data-mv="' + g + '|' + esc(f.name) + '|1" title="Move down">&darr;</button>' + (f.custom ? '<button class="small" data-del="' + g + '|' + esc(f.name) + '" title="Remove">&times;</button>' : '') + '</div>';
+}
+const typeName = t => (O.FIELD_TYPES.find(x => x.type === t) || { label: t === 'status' ? 'Buttons' : t === 'hour' ? 'Hour' : t }).label;
+function addBar(g) { return '<div class="row" style="margin:4px 0 8px"><select id="add-' + g + '">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '">' + esc(t.label) + '</option>').join('') + '</select><button data-add="' + g + '">+ Add a field</button></div>'; }
+function drawFields() {
+  const st = selStage();
+  $('cFields').innerHTML = '<h2>' + esc(st.title) + '</h2><div class="grid" style="margin-bottom:8px"><label for="stTitle">Screen title</label><input id="stTitle" value="' + esc(st.title) + '">' + (st.saveLabel !== undefined || (st.saves || []).length && st.id !== 'claim' ? '<label for="stSave">Save button</label><input id="stSave" value="' + esc(st.saveLabel || '') + '">' : '') + '</div>' +
+    '<h2>' + (st.repeat ? 'Once for the screen' : 'Fields') + '</h2>' + ((st.fields || []).map(f => fieldRow('fields', f)).join('') || '<div class="small">No fields.</div>') + addBar('fields') +
+    (st.repeat ? '<h2>For each die</h2><div class="small" style="margin-bottom:4px">Asked again for every die on the run.</div>' + (st.repeat.fields || []).map(f => fieldRow('repeat', f)).join('') + addBar('repeat') : '') +
+    ((st.blocks || []).length ? '<div class="small" style="margin-top:8px">Also on this screen (built in, not editable): ' + esc((st.blocks || []).map(b => ({ 'dies-of-run': 'the dies', 'carry-over': 'parts left by the last shift', 'racks-feed': 'racks made', 'hour-grid': 'the hour grid', 'hour-picker': 'hour picker', 'unclaimed-racks': 'rack claims' }[b] || b)).join(', ')) + '.</div>' : '');
+}
+function drawProps() {
+  const st = selStage(), c = $('cProps');
+  if (!S.sel || !S.sel.name) { c.innerHTML = '<h2>Settings</h2><div class="small">Pick a field in the middle to change its label, hint and limits.</div><h2>Form</h2><div class="small">Id: ' + esc(S.def.id) + '<br>Saves into the stream: ' + esc(S.def.stream) + '</div><h2>Who can change what</h2><div class="small"><span class="chip core">fixed</span> feeds the reports: only the label and hint change.<br><span class="chip tunable">adjustable</span> also required and limits.<br><span class="chip custom">yours</span> fields you add: anything, and they can be removed. They are saved inside the entry, so nothing else has to change.</div>'; return; }
+  const arr = S.sel.group === 'repeat' ? (st.repeat && st.repeat.fields) : st.fields, f = (arr || []).find(x => x.name === S.sel.name); if (!f) { c.innerHTML = ''; return; }
+  const lock = O.lockOf(f), can = k => ({ core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text'] }[lock].includes(k)), dis = k => can(k) ? '' : ' disabled';
+  let h = '<h2>' + esc(f.label || f.name) + ' <span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span></h2>';
+  if (lock === 'core') h += '<div class="small" style="margin-bottom:6px">The reports depend on this field, so only its label and hint can change.</div>'; else if (lock === 'tunable') h += '<div class="small" style="margin-bottom:6px">The reports read this field. You can change how it is asked, not what it is.</div>';
+  h += '<div class="grid">';
+  if (f.type === 'note') h += '<label for="pText">Text</label><textarea id="pText" data-p="text" rows="4"' + dis('text') + '>' + esc(f.text || '') + '</textarea>';
+  else {
+    h += '<label for="pLabel">Label</label><input id="pLabel" data-p="label" value="' + esc(f.label || '') + '">' + '<label for="pHint">Hint</label><input id="pHint" data-p="hint" value="' + esc(f.hint || '') + '" placeholder="Shown under the box">' +
+      '<label for="pReq">Required</label><span><input type="checkbox" id="pReq" data-p="required"' + (f.required ? ' checked' : '') + dis('required') + ' style="min-height:20px"> <span class="small">' + (lock === 'core' ? 'always as set by the platform' : 'Save stays grey until it is filled') + '</span></span>';
+    if (f.type === 'number') h += '<label for="pMin">Lowest</label><input id="pMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '"' + dis('min') + '><label for="pMax">Highest</label><input id="pMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '"' + dis('max') + '><label for="pUnit">Unit</label><input id="pUnit" data-p="unit" value="' + esc(f.unit || '') + '"' + dis('unit') + '>';
+    if (f.type === 'choice' && !f.optionsFrom && lock === 'custom') h += '<label for="pOpts">Options</label><textarea id="pOpts" data-p="options" rows="5" placeholder="One per line">' + esc((f.options || []).join('\n')) + '</textarea>';
+    if (lock === 'custom') h += '<label for="pType">Kind</label><select id="pType" data-p="type">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '"' + (f.type === t.type ? ' selected' : '') + '>' + esc(t.label) + '</option>').join('') + '</select>';
+  }
+  c.innerHTML = h + '</div>';
+}
+function drawProbs() {
+  const p = O.lint(S.def, BASE), e = p.filter(x => x.level === 'error'), w = p.filter(x => x.level === 'warn');
+  $('probs').innerHTML = !p.length ? '<span class="g">&#10003; No problems. This form can be published.</span>' : e.map(x => '<div class="e">&#10007; ' + esc(x.where) + ': ' + esc(x.msg) + '</div>').concat(w.map(x => '<div class="w">&#9888; ' + esc(x.where) + ': ' + esc(x.msg) + '</div>')).join('');
+}
+
+// ---------- events ----------
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button, .frow'); if (!b) return; const d = b.dataset;
+  if (b.id === 'bUndo') return undo(); if (b.id === 'bRedo') return redo(); if (b.id === 'bPreview') return openPreview(); if (b.id === 'pvClose') return $('pv').classList.remove('on');
+  if (b.id === 'pv1') { S.pvSize = [1366, 768]; return fitPreview(); } if (b.id === 'pv2') { S.pvSize = [1920, 1080]; return fitPreview(); }
+  if (b.id === 'bExport') return exportFile(); if (b.id === 'bPublish') return askPublish(); if (b.id === 'pubNo') return $('pub').classList.remove('on'); if (b.id === 'pubGo') return publish();
+  if (b.id === 'bRevert') { const to = S.published || BASE; if (commit({ def: JSON.parse(JSON.stringify(to)) })) { S.sel = null; afterChange(true); say('info', 'Back to the ' + (S.published ? 'published' : 'original') + ' version. Undo brings your changes back.'); } return; }
+  if (d.pvStage) { S.pvStage = d.pvStage; return postPreview(); }
+  if (d.stage) { S.sel = { stage: d.stage }; S.pvStage = d.stage; return afterChange(true); }
+  if (d.mv) { const [g, n, dir] = d.mv.split('|'); if (commit(O.moveField(S.def, selStage().id, g, n, +dir))) afterChange(false); ev.stopPropagation(); return; }
+  if (d.del) { const [g, n] = d.del.split('|'); if (commit(O.removeField(S.def, selStage().id, g, n))) { S.sel = { stage: selStage().id }; afterChange(true); } ev.stopPropagation(); return; }
+  if (d.add) { const g = d.add, type = $('add-' + g).value, r = O.addField(S.def, selStage().id, g, type); if (commit(r)) { S.sel = { stage: selStage().id, group: g, name: r.name }; afterChange(true); } return; }
+  if (d.pick) { const [g, n] = d.pick.split('|'); S.sel = { stage: selStage().id, group: g, name: n }; drawFields(); drawProps(); }
+});
+document.addEventListener('input', ev => {
+  const e = ev.target, st = selStage();
+  if (e.id === 'ftitle') { if (commit(O.updateForm(S.def, { title: e.value }), 'ftitle')) { chrome(); drawProbs(); } return; }
+  if (e.id === 'stTitle' || e.id === 'stSave') { const k = e.id === 'stTitle' ? 'title' : 'saveLabel'; if (commit(O.updateStage(S.def, st.id, { [k]: e.value }), e.id)) { drawStages(); $('cFields').querySelector('h2').textContent = selStage().title; drawProbs(); chrome(); if ($('pv').classList.contains('on')) postPreview(); } return; }
+  const p = e.dataset.p; if (!p || !S.sel || !S.sel.name) return; let v = e.type === 'checkbox' ? e.checked : e.value;
+  if (p === 'options') v = e.value.split('\n').map(x => x.trim()).filter(x => x !== '' || false); if (e.dataset.num) v = v.trim() === '' ? '' : (isNaN(+v) ? v : +v);
+  if (p === 'type') { if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { type: v }), 'type')) afterChange(true); return; }
+  if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { [p]: v }), 'f:' + S.sel.name + ':' + p)) { drawStages(); drawFields(); drawProbs(); chrome(); if ($('pv').classList.contains('on')) postPreview(); }
+});
+document.addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) { e.preventDefault(); undo(); } });
+
+// ---------- preview: the real runner, with sample data, fed the working definition ----------
+function openPreview() { $('pv').classList.add('on'); S.pvStage = S.pvStage || selStage().id; $('pvstages').innerHTML = S.def.stages.map(s => '<button class="small" data-pv-stage="' + esc(s.id) + '">' + esc(s.title) + '</button>').join(''); if (!$('pvf').src) $('pvf').src = 'form-runner.html?demo=1&preview=1'; fitPreview(); [300, 1200, 2500].forEach(t => setTimeout(postPreview, t)); }
+function fitPreview() { const f = $('pvf'), b = $('pvbox'), [w, h] = S.pvSize, k = Math.min((b.clientWidth - 16) / w, (b.clientHeight - 16) / h, 1); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')'; f.style.marginRight = (w * k - w) + 'px'; f.style.marginBottom = (h * k - h) + 'px'; }
+function postPreview() { try { $('pvf').contentWindow.postMessage({ type: 'fp-form-preview', def: S.def, stage: S.pvStage || selStage().id }, '*'); } catch (_) { } }
+window.addEventListener('resize', () => { if ($('pv').classList.contains('on')) fitPreview(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-pv-stage]'); if (b) { S.pvStage = b.dataset.pvStage; postPreview(); } });
+
+// ---------- publish and export ----------
+function exportFile() { const blob = new Blob([JSON.stringify(S.def, null, 2) + '\n'], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = S.def.id + '.form.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function askPublish() {
+  const errs = O.lint(S.def, BASE).filter(x => x.level === 'error'); if (errs.length) { say('err', 'Fix the problems first: ' + errs[0].msg); return; }
+  if (!L) { say('err', 'This PC is not set up yet, so it cannot publish.'); return; }
+  $('pubText').textContent = 'Terminals pick up the new version within about a minute. A shift already open keeps working. You can go back to an older version at any time.' + (DEMO ? ' (Demo: nothing real is published.)' : ''); $('pub').classList.add('on');
+}
+async function publish() {
+  $('pub').classList.remove('on'); const out = JSON.parse(JSON.stringify(S.def)); out.rev = ((S.published && S.published.rev) || 0) + 1; out.publishedAt = new Date().toISOString();
+  try { await L.putDoc('form:' + out.id, out); S.published = out; S.def = JSON.parse(JSON.stringify(out)); say('ok', 'Published as revision ' + out.rev + '.'); afterChange(true); }
+  catch (e) { say('err', 'Not published: ' + (e && e.message || e) + '. (Only planner and admin PCs may publish, and the publishing rule must be in place.)'); }
+}
+
+// ---------- start ----------
+(async () => {
+  if (!BASE) { document.querySelector('main').innerHTML = '<div class="col">No form named "' + esc(FORM_ID) + '".</div>'; return; }
+  let pub = null; if (L) { try { if (L.start) L.start(); pub = await L.getDoc('form:' + FORM_ID); } catch (_) { } }
+  if (pub && pub.fp === 'staged') S.published = pub;
+  let draft = null; try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (_) { }
+  S.def = JSON.parse(JSON.stringify(S.published || BASE)); S.sel = { stage: S.def.stages[0].id };
+  if (draft && draft.fp === 'staged' && JSON.stringify(draft) !== JSON.stringify(S.def)) { S.def = draft; say('info', 'Your unpublished changes from last time were kept. "Back to published" drops them.'); }
+  afterChange(true);
+})();
+</script></body></html>

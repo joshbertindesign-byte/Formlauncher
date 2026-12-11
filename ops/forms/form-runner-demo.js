@@ -10,7 +10,7 @@ window.FpDemoLayer = function () {
   };
   var feed = { generated: iso(new Date()), racks: [{ serial: '501', number: 'V816', length: '12 ft', colour: 'White', counted: true, pieces: 50, at: iso(new Date(now + 3600000)) }] };
   return {
-    start: function () { }, pull: async function () { }, pullRacks: async function () { }, getDoc: async function (k) { return docs[k] || null; }, getFeed: async function () { return feed; },
+    start: function () { }, pull: async function () { }, pullRacks: async function () { }, getDoc: async function (k) { return docs[k] || null; }, putDoc: async function (k, v) { docs[k] = JSON.parse(JSON.stringify(v)); return { skipped: false }; }, getFeed: async function () { return feed; },
     entries: async function () { return entries.map(function (e) { return e; }); },
     addEntry: async function (e) { var o = Object.assign({ id: 'd' + (++seq) }, e); entries.push(o); return o; },
     status: async function () { return { pending: 0, online: true, failed: 0 }; }
