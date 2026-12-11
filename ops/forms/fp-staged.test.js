@@ -25,7 +25,7 @@ t('start: no dies means it cannot start', () => {
   const r = S.check(def, stage('start'), { values: { crew: 'Day', pri: 1, badge: { id: '1', name: 'A' }, cal: 'Yes' }, ctx: ctx({ collections: { dies: [] } }) }, helpers); assert.ok(r.errors.some(e => /No needs/.test(e.msg)));
 });
 t('start: writes the old shift-start shape and one partial per orphaned carry', () => {
-  const c = ctx({ trainee: false, carryFrom: 'prev', carry: [{ key: 'k1', die: 'A', pieces: 40, use: 'adopt' }, { key: 'x', die: '', pieces: 5, use: 'orphan' }], diesWithNominal: dies.map(d => Object.assign({ nom: 0.03 }, d)),
+  const c = ctx({ trainee: false, pri: 2, carryFrom: 'prev', carry: [{ key: 'k1', die: 'A', pieces: 40, use: 'adopt' }, { key: 'x', die: '', pieces: 5, use: 'orphan' }], diesWithNominal: dies.map(d => Object.assign({ nom: 0.03 }, d)),
     collections: { dies, orphans: [{ key: 'x', number: 'V900', length: '10 ft', colour: 'Black', pieces: 5, why: 'the order changed' }] } });
   const out = S.build(def, stage('start'), { values: { crew: 'Day', pri: 2, badge: { id: '1001', name: 'Ann' }, cal: 'Yes' }, ctx: c }, helpers);
   assert.deepStrictEqual(out.map(e => e.t), ['partial', 'shift-start']);
@@ -62,7 +62,7 @@ t('hourly: a die that is down saves blank readings, like the old page', () => {
   assert.deepStrictEqual([out[0].color, out[0].weights, out[1].weights, out[1].sup], ['', [''], ['', ''], null]);
 });
 t('changeover: partial racks only for dies with pieces left, then a summary and the new run', () => {
-  const c = ctx({ made: [{ die: 'A', racks: 3 }], newRunId: 'T1-abc-2', newDies: [{ letter: 'A' }], noCarry: [] });
+  const c = ctx({ made: [{ die: 'A', racks: 3 }], newRunId: 'T1-abc-2', newRunPri: 2, newDies: [{ letter: 'A' }], noCarry: [] });
   const input = { values: { npri: 2 }, rows: { dies: { A: { pieces: '12' }, B: { pieces: '0' } } }, ctx: c, case: open };
   assert.strictEqual(S.check(def, stage('changeover'), input, helpers).ok, true);
   const out = S.build(def, stage('changeover'), input, helpers);

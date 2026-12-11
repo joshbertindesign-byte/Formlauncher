@@ -27,7 +27,7 @@
         { "t": "shift-start", "map": {
             "shiftId": "ctx.caseId", "runId": "{ctx.caseId}-1", "line": "ctx.key", "crew": "values.crew",
             "operatorId": "values.badge.id", "operatorName": "values.badge.name", "trainee": "ctx.trainee", "caliperOn": "values.cal",
-            "pri": "values.pri", "dies": "ctx.diesWithNominal", "carryFrom": "ctx.carryFrom", "carry": "ctx.carry" } }
+            "pri": "ctx.pri", "dies": "ctx.diesWithNominal", "carryFrom": "ctx.carryFrom", "carry": "ctx.carry" } }
       ]
     },
     {
@@ -46,7 +46,7 @@
       },
       "blocks": ["hour-picker", "racks-feed", "hour-grid"],
       "signoffWhen": [
-        { "if": { "field": "color", "eq": "Fail" }, "when": { "field": "status", "in": ["Running"] }, "text": "colour check failed" },
+        { "if": { "field": "color", "eq": "Fail" }, "when": { "field": "status", "in": ["Running"] }, "text": "color check failed" },
         { "if": { "field": "gauge", "eq": "Fail" }, "when": { "field": "status", "in": ["Running"] }, "text": "gauge check failed" },
         { "helper": "weightIssues" }
       ],
@@ -80,7 +80,7 @@
             "id": "{ctx.runId}-p-{item.letter}", "line": "ctx.key", "number": "item.number", "length": "item.length", "colour": "item.colour",
             "pieces": "row.pieces", "why": "const:changeover", "shiftId": "case.shiftId" } },
         { "t": "run-summary", "map": { "shiftId": "case.shiftId", "runId": "ctx.runId", "line": "ctx.key", "made": "ctx.made" } },
-        { "t": "run", "map": { "shiftId": "case.shiftId", "runId": "ctx.newRunId", "pri": "values.npri", "dies": "ctx.newDies", "carry": "ctx.noCarry" } }
+        { "t": "run", "map": { "shiftId": "case.shiftId", "runId": "ctx.newRunId", "pri": "ctx.newRunPri", "dies": "ctx.newDies", "carry": "ctx.noCarry" } }
       ]
     },
     {
@@ -88,7 +88,7 @@
       "fields": [
         { "name": "mhe", "type": "number", "label": "Machine hours at end (optional)", "step": 0.1 },
         { "name": "cale", "type": "yesno", "label": "Caliper still on the line", "required": true },
-        { "name": "hand", "type": "person", "label": "Handed over to (ID)", "scan": true }
+        { "name": "hand", "type": "person", "label": "Handed over to (ID)", "scan": true, "free": true }
       ],
       "repeat": {
         "over": "dies", "id": "letter", "emptyText": "No dies on this run.",

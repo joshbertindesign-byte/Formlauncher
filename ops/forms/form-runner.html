@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><script src="fp-clock.js"></script><script src="fp-loading.js" onerror="void 0"></script><title>Form</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--ink:#1c2733;--mute:#52606f;--bg:#f3f5f8;--card:#fff;--line:#d5dce5;--brand:#1f4e79;--brandInk:#fff;--ok:#1f7a3d;--bad:#b3261e;--badBg:#fde7e4;--okBg:#e3f4e8;--info:#e6eef7;--warnBg:#fff8e1;--warnLine:#f0d58a}
+  *{box-sizing:border-box} html,body{height:100%} body{font:16px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
+  header{background:var(--brand);color:var(--brandInk);padding:4px 14px;display:flex;gap:10px;align-items:center;flex:none;flex-wrap:wrap;min-height:44px} header h1{font-size:18px;margin:0;font-weight:600} .sp{flex:1}
+  button{font:inherit;padding:6px 16px;border-radius:8px;border:1px solid #9fb0c3;background:var(--card);color:var(--ink);cursor:pointer;min-height:48px} header button{min-height:36px;padding:2px 12px;background:#ffffff14;color:var(--brandInk);border-color:#fff4}
+  button.primary{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600} button.warn{background:var(--bad);border-color:var(--bad);color:#fff} button:disabled{opacity:.45;cursor:default}
+  input,select{font:inherit;padding:6px 10px;border:1px solid #b6c1ce;border-radius:8px;background:#fff;min-height:48px;max-width:100%} input[type=number]{width:120px}
+  .small{font-size:13px;color:var(--mute)} #msg{flex:none} .st{padding:6px 14px;font-size:15px} .st.err{background:var(--badBg);color:#8c1d18} .st.ok{background:var(--okBg);color:#1e5c2e} .st.info{background:var(--info);color:#1d3f66}
+  main{flex:1;min-height:0;padding:8px 14px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:8px;grid-auto-rows:min-content;align-content:start;overflow:hidden} main.one{grid-template-columns:minmax(0,1fr)}
+  .col{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0} .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .row>label{display:flex;gap:6px;align-items:center} h2{margin:0 0 4px;font-size:17px}
+  .seg{display:flex;gap:4px;flex-wrap:wrap} .seg button{padding:4px 14px} .seg button.on{background:var(--brand);color:var(--brandInk);border-color:var(--brand)} .seg button.bad.on{background:var(--bad);border-color:var(--bad)}
+  .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;grid-column:1/-1} .lc{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:4px} .lc h3{margin:0;font-size:19px} .lc.run{border-color:var(--ok)} .miss{color:var(--bad);font-weight:600}
+  .grid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center} .fld.bad input,.fld.bad select{border-color:var(--bad);background:var(--badBg)}
+  .card{padding:6px 10px;border-radius:8px;background:var(--warnBg);border:1px solid var(--warnLine);font-size:14px} .errs{color:#8c1d18;font-size:14px}
+  .dtabs{display:flex;gap:4px;flex-wrap:wrap} .dtab.on{background:var(--brand);color:var(--brandInk)} .dtab.flag{border-color:var(--bad)}
+  table.g{border-collapse:collapse;font-size:11px;width:100%;table-layout:fixed} .panel.scrollx{overflow-x:auto} table.g th,table.g td{border:1px solid #c9d2dd;padding:2px 1px;text-align:center;overflow:hidden} table.g th{background:#eef2f7}
+  .die{border:2px solid var(--line);border-radius:10px;padding:6px 10px} .die h3{margin:0;font-size:15px} .die h3 .l{display:inline-block;background:var(--brand);color:var(--brandInk);border-radius:6px;padding:0 8px;margin-right:6px}
+  .scanbar{background:var(--info);border:2px dashed var(--brand);color:#1d3f66;border-radius:10px;padding:6px 12px;font-weight:600}
+  @media (max-width:1100px){main{grid-template-columns:minmax(0,1fr)}}
+</style></head>
+<body>
+<header><h1 id="title">Form</h1><span class="small" id="term" style="color:#d6e3f2"></span><button id="btnLines" style="display:none">&lsaquo; All lines</button><b id="lineName"></b><span id="nav" class="row"></span><span class="sp"></span><span class="small" id="stamp" style="color:#d6e3f2"></span></header>
+<div id="msg"></div>
+<main id="main"><div class="panel">Opening&hellip;</div></main>
+<script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script>
+// form-runner.html - draws a staged form definition (see docs/roadmap/staged-forms.md). All rules are in the engine and the adapter; this page only draws and saves.
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const S = window.FpStaged, A = window.FpShiftAdapter, P = window.FpShiftPure;
+const FORM_ID = new URLSearchParams(location.search).get('form') || 'shift-sheet', DEMO = new URLSearchParams(location.search).get('demo') === '1';
+let DEF = (window.FP_FORMS || {})[FORM_ID];
+const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : 'TRK-????');
+const L = DEMO && window.FpDemoLayer ? window.FpDemoLayer() : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [DEF ? DEF.stream : 'shift'], racks: true, version: 'form-runner' }) : null);
+const state = { term: TERM, line: '', lines: [], needs: [], feed: null, ledger: null, raw: null, cust: null, cfg: { shifts: P.DEFAULT_SHIFTS, weightLimits: {}, nominals: {} }, ops: { operators: {} }, entries: [], screen: 'cover', stageId: null, draft: newDraft(), busy: false };
+function newDraft() { return { values: {}, rows: {}, carry: {}, claims: {}, signoff: null, sup: '', supin: '', supText: '', die: null, caseId: null }; }
+function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
+const stageOf = id => DEF.stages.find(s => s.id === id);
+const helpers = () => A.makeHelpers(state);
+const openCase = line => S.openCase(DEF, state.entries, line);
+
+// ---------- data ----------
+async function loadAll() {
+  const sc = await L.getDoc('schedule', { maxAgeMs: 20000 }); state.needs = (sc && sc.needs) || []; state.feed = await L.getFeed();
+  const o = await L.getDoc('operators'), c = await L.getDoc('config'); state.ops = o && o.operators ? o : { operators: {} };
+  state.cfg = c && c.shifts ? Object.assign({ weightLimits: {}, nominals: {} }, c) : { shifts: P.DEFAULT_SHIFTS, weightLimits: {}, nominals: {} };
+  state.raw = await L.getDoc('profile-weights'); state.cust = await L.getDoc('profile-customers'); state.entries = await L.entries(DEF.stream);
+  const al = state.cfg.activeLines, all = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  state.lines = Array.isArray(al) ? all.filter(l => al.includes(l)) : all;
+  if (!state.lines.includes(state.line)) state.line = state.lines[0] || '';
+  stamp();
+}
+async function stamp() { let s = state.feed && state.feed.generated ? 'racks as of ' + String(state.feed.generated).slice(11, 16) : ''; try { const st = await L.status(); if (st.pending) s += (s ? ' · ' : '') + st.pending + ' waiting to send'; if (!st.online) s += (s ? ' · ' : '') + 'offline: saving on this PC'; if (st.failed) s += (s ? ' · ' : '') + st.failed + ' not accepted'; } catch (_) { } $('stamp').textContent = s; }
+
+// ---------- field helpers ----------
+function optionsOf(f) {
+  if (f.options) return f.options.map(o => ({ v: o, t: o }));
+  if (f.optionsFrom === 'settings.shifts.name') return (state.cfg.shifts || []).map(s => ({ v: s.name, t: s.name }));
+  if (f.optionsFrom === 'orders') return A.ordersOf(state).map(o => ({ v: o.pri, t: o.label }));
+  if (f.type === 'yesno') return [{ v: 'Yes', t: 'Yes' }, { v: 'No', t: 'No' }];
+  return [];
+}
+function defaultFor(f, stageId) {
+  if (f.default === 'helper:crewNow') return P.crewFor(state.cfg.shifts || P.DEFAULT_SHIFTS, new Date()).name;
+  if (f.default === 'first') { const o = optionsOf(f)[0]; return o ? o.v : ''; }
+  if (f.default === 'ctx.nowHour') return A.contextFor(stageId, state, state.draft).nowHour;
+  return undefined;
+}
+function ensureDefaults(st) {
+  const D = state.draft; (st.fields || []).forEach(f => { if (D.values[f.name] == null || D.values[f.name] === '') { const d = defaultFor(f, st.id); if (d != null) D.values[f.name] = d; } });
+  if (!D.caseId && st.id === 'start') D.caseId = state.term + '-' + Date.now().toString(36);
+}
+function currentInput(st) {
+  const D = state.draft, ctx = A.contextFor(st.id, state, D); if (D.caseId && st.id === 'start') ctx.caseId = D.caseId;
+  return { values: D.values, rows: D.rows, ctx, case: openCase(state.line) };
+}
+function rowsFor(st, input) { return st.repeat ? (input.ctx.collections[st.repeat.over] || []) : []; }
+const isHidden = (f, scope) => f.when && !S.holds(f.when, scope);
+
+// ---------- drawing a field ----------
+function fieldHtml(f, scope, where, st, dieKey) {
+  const D = state.draft, rowMode = !!scope.row, v = rowMode ? scope.row[f.name] : D.values[f.name], id = (rowMode ? 'r|' + dieKey + '|' : 'v|') + f.name;
+  if (rowMode ? isHidden(f, scope) : (f.when && !S.holds(f.when, scope))) return '';
+  const errCls = ''; let ctl = '';
+  if (f.type === 'status' || f.type === 'yesno' || (f.type === 'choice' && optionsOf(f).length <= 4 && !f.optionsFrom)) {
+    ctl = '<span class="seg">' + optionsOf(f).map(o => '<button data-set="' + esc(id) + '" data-v="' + esc(o.v) + '" class="' + (v === o.v ? 'on ' : '') + (o.v === 'Fail' ? 'bad' : '') + '">' + esc(o.t) + '</button>').join('') + '</span>';
+  } else if (f.type === 'choice') {
+    ctl = '<select data-in="' + esc(id) + '">' + optionsOf(f).map(o => '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.t) + '</option>').join('') + '</select>';
+  } else if (f.type === 'number') {
+    const n = f.count ? (+S.resolve(f.count, scope) || 1) : 1, arr = f.count ? (Array.isArray(v) ? v : []) : [v];
+    ctl = '<span class="row">' + Array.from({ length: n }, (_, i) => '<input type="number" inputmode="decimal" step="' + (f.step || 'any') + '"' + (f.min != null ? ' min="' + f.min + '"' : '') + ' data-in="' + esc(id) + '"' + (f.count ? ' data-i="' + i + '"' : '') + ' value="' + esc(arr[i] == null ? '' : arr[i]) + '">').join('') + '</span>';
+  } else if (f.type === 'person') {
+    const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" autocomplete="off" placeholder="scan or type" style="width:140px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name + (p.role === 'trainee' ? ' (trainee)' : '') : 'ID not found') : '') + '</b></span>';
+  } else if (f.type === 'hour') {
+    const c = A.contextFor(st.id, state, D), hours = c.hours || 13, hr = Math.max(0, Math.min(hours - 1, v == null ? c.nowHour : +v)), sd = c.shiftDef || { start: '06:00' }, sh = P.hm(sd.start) / 60, label = h => { const x = (Math.floor(sh) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
+    ctl = '<span class="row"><button data-hour="-1">&lsaquo;</button><b style="min-width:110px;text-align:center;font-size:19px">Hour ' + label(hr) + (hr === c.nowHour ? ' (now)' : '') + '</b><button data-hour="1">&rsaquo;</button></span>';
+  } else ctl = '<input data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
+  return '<span class="fld">' + esc(f.label || f.name) + (f.required ? ' *' : '') + '</span><span class="fld">' + ctl + (f.hint ? '<div class="small">' + esc(f.hint) + '</div>' : '') + '</span>';
+}
+
+// ---------- blocks (ready-made live panels; the form author places them by name) ----------
+const nomText = d => { const l = P.weightLimitsFor(d, state.raw, state.cfg); return l ? (l.nom != null ? 'Nominal ' + l.nom + ' lb/ft · ' : '') + 'allowed ' + (l.min != null ? l.min : '?') + ' to ' + (l.max != null ? l.max : '?') : '<b style="color:#8c1d18">No nominal weight on file: weights are not checked.</b>'; };
+const custChip = d => { const c = P.customerFor(d, state.cust); return c ? ' <span class="small">[' + esc(c) + ']</span>' : ''; };
+const BLOCKS = {
+  'dies-of-run'(st, input) { const dies = input.ctx.collections.dies; return '<div class="panel"><h2>Dies</h2>' + (dies.length ? dies.map(d => '<div class="die" style="margin-bottom:4px"><h3><span class="l">' + d.letter + '</span>' + esc(d.number) + custChip(d) + '</h3><div class="small">' + esc(d.length) + ' ' + esc(d.colour) + (d.cuts > 1 ? ' · ' + d.cuts + ' cuts' : '') + '</div><div class="small">' + nomText(d) + '</div></div>').join('') : '<div class="small">No needs on this line.</div>') + '</div>'; },
+  'carry-over'(st, input) {
+    const plan = input.ctx.plan || []; if (!plan.length) return '';
+    return '<div class="panel"><h2>Parts left by the last shift</h2>' + plan.map(c => { const cur = state.draft.carry[c.key] || (c.fits ? 'adopt' : 'orphan'); return '<div style="margin-bottom:4px"><span><b>' + c.pieces + '</b> pieces of ' + esc(c.number) + ' ' + esc(c.length) + ' ' + esc(c.colour) + (c.fits ? ' (die ' + c.die + ')' : ' (not in this order)') + '</span>' +
+      (c.fits ? '<div class="seg"><button data-carry="' + esc(c.key) + '" data-v="adopt" class="' + (cur === 'adopt' ? 'on' : '') + '">Start with them</button><button data-carry="' + esc(c.key) + '" data-v="orphan" class="' + (cur === 'orphan' ? 'on' : '') + '">Do not use them</button></div>' : '<div class="small">They will be kept as a partial rack.</div>') + '</div>'; }).join('') + '</div>';
+  },
+  'racks-feed'(st, input) {
+    const sh = A.openOf(state), dies = input.ctx.collections.dies; if (!sh) return '';
+    const racks = P.racksByDie(state.feed && state.feed.racks, dies, sh.at, null, input.ctx.hours || 13), recent = [].concat.apply([], dies.map(x => racks[x.letter].list.map(q => ({ d: x.letter, r: q })))).sort((a, b) => P.ms(b.r.at) - P.ms(a.r.at)).slice(0, 3).map(x => x.d + ' #' + x.r.serial + ' ' + String(x.r.at).slice(11, 16)).join(' · ') || 'none yet';
+    return '<div class="panel"><h2>Racks made</h2><div class="small">' + esc(recent) + '</div>' + dies.map(x => '<div class="small">' + x.letter + ': ' + racks[x.letter].total + ' racks</div>').join('') + '</div>';
+  },
+  'hour-grid'(st, input) {
+    const sh = A.openOf(state), c = input.ctx; if (!sh) return ''; const dies = c.collections.dies, hours = c.hours || 13, sd = c.shiftDef || { start: '06:00' }, s0 = P.hm(sd.start) / 60, label = h => { const x = (Math.floor(s0) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
+    const racks = P.racksByDie(state.feed && state.feed.racks, dies, sh.at, null, hours), last = P.lastHourly(state.entries, c.runId);
+    return '<div class="panel"><table class="g"><tr><th></th>' + Array.from({ length: hours }, (_, i) => '<th>' + label(i) + '</th>').join('') + '</tr>' + dies.map(x => '<tr><td>' + x.letter + '</td>' + Array.from({ length: hours }, (_, i) => { const e = last[i + '|' + x.letter]; return '<td>' + (e ? esc((e.status || '').slice(0, 1)) + (e.sup ? '*' : '') : '') + (racks[x.letter].hours[i] ? ' <b>' + racks[x.letter].hours[i] + '</b>' : '') + '</td>'; }).join('') + '</tr>').join('') + '</table></div>';
+  },
+  'hour-picker'() { return ''; },
+  'unclaimed-racks'(st, input) {
+    const un = input.ctx.collections.unclaimed || []; if (!un.length) return '<div class="panel">No racks are waiting for a line.</div>';
+    return '<div class="card"><b>' + un.length + ' rack' + (un.length > 1 ? 's look' : ' looks') + ' like ' + esc(state.line) + ' and ' + (un.length > 1 ? 'have' : 'has') + ' no line recorded. Yours?</b>' + un.slice(0, 4).map(r => '<div class="row" style="margin-top:4px"><span>#' + esc(r.serial) + ' ' + esc(r.number) + ' ' + esc(r.length) + ' · ' + esc(String(r.at).slice(11, 16)) + '</span><button class="primary" data-claim="' + esc(r.serial) + '" data-v="1">Mine</button><button data-claim="' + esc(r.serial) + '" data-v="0">Not mine</button></div>').join('') + (un.length > 4 ? '<div class="small">+ ' + (un.length - 4) + ' more</div>' : '') + '</div>';
+  }
+};
+
+// ---------- drawing ----------
+function nav() {
+  const open = state.screen === 'stage' ? openCase(state.line) : null, host = $('nav'); $('btnLines').style.display = state.screen === 'stage' ? '' : 'none'; $('lineName').textContent = state.screen === 'stage' ? state.line : '';
+  host.innerHTML = state.screen !== 'stage' ? '' : DEF.stages.filter(s => !S.stageAllowed(DEF, s, openCase(state.line))).map(s => '<button data-stage="' + s.id + '" class="' + (s.id === state.stageId ? 'on' : '') + '">' + esc(s.title) + '</button>').join('');
+  host.querySelectorAll('button.on').forEach(b => { b.style.background = '#fff'; b.style.color = 'var(--brand)'; });
+}
+function coverHtml() {
+  if (!state.lines.length) return '<div class="panel" style="grid-column:1/-1">No lines in the needs yet. Enter needs first.</div>';
+  return '<div class="scanbar" style="grid-column:1/-1">Scan your badge to open the line you are running, or tap a line below.</div><div class="lines">' + state.lines.map(line => {
+    const sh = openCase(line), L2 = esc(line);
+    if (!sh) return '<div class="lc"><h3>' + L2 + '</h3><div class="small">Not running</div><div class="row"><button class="primary" data-go="' + L2 + '" data-stage="start">Start shift</button></div></div>';
+    const run = P.currentRun(state.entries, sh.shiftId), hl = state.entries.filter(e => e.t === 'hourly' && e.shiftId === sh.shiftId).sort((a, b) => P.ms(b.at) - P.ms(a.at))[0], since = Math.floor((Date.now() - P.ms(hl ? hl.at : sh.at)) / 3600000), miss = since >= 1;
+    return '<div class="lc run"><h3>' + L2 + ' <span class="small">' + esc(sh.crew) + '</span></h3><div><b>' + run.dies.map(d => d.letter + ' ' + esc(d.number)).join(' · ') + '</b></div><div class="small">' + esc(sh.operatorName) + (sh.trainee ? ' (trainee)' : '') + ' since ' + esc(sh.at.slice(11, 16)) + '</div><div class="small' + (miss ? ' miss' : '') + '">' + (hl ? 'Last hourly check ' + esc(hl.at.slice(11, 16)) : 'No hourly check yet') + (miss ? ' (' + since + ' h ago)' : '') + '</div><div class="row"><button class="primary" data-go="' + L2 + '" data-stage="hourly">Open sheet</button><button data-go="' + L2 + '" data-stage="changeover">Changeover</button><button class="warn" data-go="' + L2 + '" data-stage="end">End shift</button></div></div>';
+  }).join('') + '</div>';
+}
+function stageHtml(st) {
+  ensureDefaults(st); const input = currentInput(st), D = state.draft, why = S.stageAllowed(DEF, st, input.case);
+  if (why) return '<div class="panel">' + esc(why) + '</div>';
+  const scope = { values: D.values, ctx: input.ctx }, blocks = st.blocks || [];
+  let left = '<div class="panel"><h2>' + esc(st.title) + '</h2><div class="grid">' + (st.fields || []).map(f => fieldHtml(f, scope, null, st)).join('') + '</div></div>';
+  if (st.repeat) {
+    const items = rowsFor(st, input), die = items.some(d => d.letter === D.die) ? D.die : (items[0] && items[0].letter); D.die = die;
+    items.forEach(it => { D.rows[st.repeat.over] = D.rows[st.repeat.over] || {}; D.rows[st.repeat.over][it.letter] = D.rows[st.repeat.over][it.letter] || {}; });
+    const cur = items.find(d => d.letter === die), row = cur ? D.rows[st.repeat.over][cur.letter] : null;
+    const tabs = items.length > 1 ? '<div class="dtabs">' + items.map(d => { const r = D.rows[st.repeat.over][d.letter] || {}, bad = S.check(DEF, st, input, helpers()).errors.some(e => e.row === d.letter); return '<button data-die="' + d.letter + '" class="dtab ' + (d.letter === die ? 'on' : '') + '"><b>' + d.letter + '</b> ' + esc(d.number) + '</button>'; }).join('') + '</div>' : '';
+    left += '<div class="panel">' + tabs + (cur ? '<div class="grid" style="margin-top:6px">' + st.repeat.fields.map(f => fieldHtml(f, { values: D.values, row: row, item: cur, ctx: input.ctx }, cur.letter, st, cur.letter)).join('') + '</div>' : '<div class="small">' + esc(st.repeat.emptyText || '') + '</div>') + '</div>';
+  }
+  left += '<div id="signoff"></div><div id="errs" class="errs"></div>' + (st.saves && st.saves.length && st.saveLabel ? '<div class="row"><button class="' + (st.effect === 'close' ? 'warn' : 'primary') + '" id="btnSave">' + esc(st.saveLabel) + '</button></div>' : '');
+  const right = blocks.map(b => (BLOCKS[b] ? BLOCKS[b](st, input) : '<div class="panel small">Block "' + esc(b) + '" is not available on this terminal.</div>')).join('');
+  return '<div class="col">' + left + '</div><div class="col">' + right + '</div>';
+}
+function draw() {
+  nav(); const m = $('main'), st = state.stageId ? stageOf(state.stageId) : null;
+  if (state.screen === 'cover') { m.className = 'one'; m.innerHTML = coverHtml(); return; }
+  m.className = ''; m.innerHTML = stageHtml(st); refresh();
+}
+function refresh() {   // updates the Save button, the problems list and the sign-off card in place (no redraw, so typing keeps its focus)
+  const st = stageOf(state.stageId), btn = $('btnSave'); if (!st) return; const input = currentInput(st), r = S.check(DEF, st, input, helpers());
+  if (btn) btn.disabled = !r.ok;
+  const own = r.errors.filter(e => e.field !== 'signoff'); $('errs') && ($('errs').textContent = own.length && state.draft.touched ? (own[0].row ? 'Die ' + own[0].row + ': ' : '') + own[0].msg + (own.length > 1 ? ' (+' + (own.length - 1) + ' more)' : '') : '');
+  const so = $('signoff'); if (!so) return;
+  if (r.signoff.length) { if (!so.firstChild) so.innerHTML = '<div class="card"><b>Out of range:</b> <span id="soWhy"></span><div class="row" style="margin-top:4px">Supervisor ID <input id="sup" style="width:130px" autocomplete="off"> PIN <input id="supin" type="password" style="width:100px" autocomplete="off"> <b id="supstat"></b></div></div>'; $('soWhy').textContent = r.signoff.join(', '); $('sup').value = state.draft.sup; $('supin').value = state.draft.supin; $('supstat').textContent = state.draft.supText; }
+  else { so.innerHTML = ''; state.draft.signoff = null; }
+}
+async function checkSignoff() { const D = state.draft, v = await A.verifySignoff(state, D.sup, D.supin); D.signoff = v.ok ? v.who : null; D.supText = v.text; if ($('supstat')) $('supstat').textContent = v.text; refresh(); }
+
+// ---------- doing things ----------
+function go(line, stageId) { state.line = line; state.screen = 'stage'; state.stageId = stageId; state.draft = newDraft(); say('', ''); draw(); }
+function cover() { state.screen = 'cover'; state.stageId = null; state.draft = newDraft(); draw(); }
+async function save(extra) {
+  if (state.busy) return; const st = stageOf(state.stageId); state.draft.touched = true; if (extra) Object.assign(state.draft.claims, extra);
+  const input = currentInput(st), r = S.check(DEF, st, input, helpers()); if (!r.ok) { refresh(); say('err', (r.errors[0].row ? 'Die ' + r.errors[0].row + ': ' : '') + r.errors[0].msg); return; }
+  state.busy = true;
+  try {
+    const was = openCase(state.line); if (st.effect === 'open' && was) { say('err', 'A shift is already open on this line. End it first.'); return; }
+    const out = S.build(DEF, st, input, helpers());
+    for (const e of out) { e.term = TERM; e.at = e.at || P.isoLocal(new Date()); const o = await L.addEntry(e, DEF.stream); state.entries.push(o); }
+    state.entries = await L.entries(DEF.stream); stamp();
+    const msg = { start: 'Shift started.', hourly: 'Hour saved.', changeover: 'Changed over. Partial racks were recorded.', end: 'Shift ended. The parts you counted are offered to the next shift.', claim: 'Recorded.' }[st.id] || 'Saved.';
+    say('ok', msg); state.draft = newDraft(); if (st.effect === 'close') { cover(); say('ok', msg); } else if (st.effect === 'open') { state.stageId = 'hourly'; draw(); } else draw();
+  } catch (e) { say('err', 'Not saved: ' + e.message); } finally { state.busy = false; }
+}
+function setPath(id, val, idx) {   // id: 'v|field' or 'r|die|field'
+  const D = state.draft, p = id.split('|'), st = stageOf(state.stageId); let f;
+  if (p[0] === 'v') { f = (st.fields || []).find(x => x.name === p[1]); D.values[p[1]] = val; }
+  else { f = st.repeat.fields.find(x => x.name === p[2]); const rows = D.rows[st.repeat.over] = D.rows[st.repeat.over] || {}, r = rows[p[1]] = rows[p[1]] || {};
+    if (f && f.count && idx != null) { r[p[2]] = Array.isArray(r[p[2]]) ? r[p[2]].slice() : []; r[p[2]][idx] = val; } else r[p[2]] = val; }
+  return f;
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'btnLines') return cover(); if (b.id === 'btnSave') return save();
+  if (b.dataset.go) return go(b.dataset.go, b.dataset.stage);
+  if (b.dataset.stage && state.screen === 'stage') { state.stageId = b.dataset.stage; state.draft = newDraft(); return draw(); }
+  if (b.dataset.set) { const f = setPath(b.dataset.set, b.dataset.v); state.draft.touched = true; return draw(); }
+  if (b.dataset.die) { state.draft.die = b.dataset.die; return draw(); }
+  if (b.dataset.hour) { const c = A.contextFor(state.stageId, state, state.draft), cur = state.draft.values.hour == null ? c.nowHour : +state.draft.values.hour; state.draft.values.hour = Math.max(0, Math.min((c.hours || 13) - 1, cur + (+b.dataset.hour))); return draw(); }
+  if (b.dataset.carry) { state.draft.carry[b.dataset.carry] = b.dataset.v; return draw(); }
+  if (b.dataset.claim) { const c = {}; c[b.dataset.claim] = b.dataset.v === '1'; return save(c); }
+});
+document.addEventListener('input', ev => {
+  const e = ev.target; if (e.id === 'sup' || e.id === 'supin') { state.draft[e.id === 'sup' ? 'sup' : 'supin'] = e.value; return checkSignoff(); }
+  if (!e.dataset.in) return; state.draft.touched = true;
+  if (e.dataset.person) { const v = A.personOf(e.value, state), w = document.querySelector('[data-who="' + e.dataset.in + '"]'); if (w) w.textContent = v.raw ? (v.id ? v.name + (v.role === 'trainee' ? ' (trainee)' : '') : 'ID not found') : ''; setPath(e.dataset.in, v.raw ? v : null); return refresh(); }
+  setPath(e.dataset.in, e.value, e.dataset.i != null ? +e.dataset.i : null); refresh();
+});
+document.addEventListener('change', ev => { const e = ev.target; if (e.tagName === 'SELECT' && e.dataset.in) { setPath(e.dataset.in, /^\d+$/.test(e.value) ? +e.value : e.value); state.draft.touched = true; draw(); } });
+// badge scanners type FP + the ID quickly, then Enter
+(function () {
+  let buf = '', last = 0, el = null, val = '';
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return; const now = Date.now();
+    if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4 && /^FP./.test(code) && now - last < 120) { e.preventDefault(); e.stopPropagation(); if (el && 'value' in el) el.value = val; scanned(code.slice(2)); } return; }
+    if (e.key.length !== 1) return; if (now - last > 120) { buf = ''; el = document.activeElement; val = el && 'value' in el ? el.value : ''; } buf += e.key; last = now;
+  }, true);
+})();
+function scanned(id) {
+  const p = A.personOf(id, state); if (!p.id) { say('err', 'ID ' + id + ' not found: ask a supervisor to add it.'); return; }
+  const f = document.activeElement;
+  if (f && f.id === 'sup') { f.value = p.id; state.draft.sup = p.id; state.draft.supin = ''; checkSignoff(); const pin = $('supin'); pin && pin.focus(); return; }
+  if (f && f.dataset && f.dataset.person) { f.value = p.id; f.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  if (state.screen === 'cover') { const line = state.lines.find(l => { const s = openCase(l); return s && s.operatorId === p.id; }); if (line) go(line, 'hourly'); else say('info', p.name + ' has no open shift. Tap Start shift on a line, then scan again.'); return; }
+  const first = document.querySelector('[data-person]'); if (first) { first.value = p.id; first.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+setInterval(async () => { if (state.screen !== 'cover' || !L) return; try { state.feed = await L.getFeed(); state.entries = await L.entries(DEF.stream); draw(); stamp(); } catch (_) { } }, 15000);
+(async () => {
+  if (!DEF) { $('main').innerHTML = '<div class="panel"><b>This form is not available.</b> No definition named "' + esc(FORM_ID) + '".</div>'; return; }
+  if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, choose Line terminal, finish the steps, then reload this page.</div>'; return; }
+  $('title').textContent = DEF.title; document.title = DEF.title; $('term').textContent = 'This terminal: ' + TERM;
+  L.start && L.start();
+  try { const cd = await L.getDoc('form:' + DEF.id); if (cd && cd.fp === 'staged' && cd.stages) DEF = cd; } catch (_) { }   // a published definition in the cloud replaces the shipped one
+  await Promise.race([Promise.allSettled([L.pull(DEF.stream), L.pullRacks(), L.getDoc('schedule')]), new Promise(ok => setTimeout(ok, 6000))]);
+  await loadAll(); draw();
+})();
+</script></body></html>

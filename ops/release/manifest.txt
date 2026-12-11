@@ -60,3 +60,8 @@ ops/assets/bavarian-icon-48.png|pages/assets/bavarian-icon-48.png
 ops/assets/bavarian-icon-64.png|pages/assets/bavarian-icon-64.png
 ops/assets/bavarian-icon-128.png|pages/assets/bavarian-icon-128.png
 ops/assets/bavarian-icon-256.png|pages/assets/bavarian-icon-256.png
+ops/forms/form-runner.html|pages/form-runner.html
+ops/forms/fp-staged.js|pages/fp-staged.js
+ops/forms/fp-shift-pure.js|pages/fp-shift-pure.js
+ops/forms/fp-shift-adapter.js|pages/fp-shift-adapter.js
+ops/forms/shift-sheet.form.js|pages/shift-sheet.form.js

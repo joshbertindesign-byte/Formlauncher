@@ -43,18 +43,20 @@ The database is never changed by a form. Definitions go in `documents`; everythi
 
 The Shift sheet's definition writes the **same entry shapes the current page writes** (`shift-start`, `hourly`, `run`, `run-summary`, `shift-end`, `partial`, `rack-claim`, `rack-dismiss`), so the Production report, Goal Tracker and any other reader keep working. Old and new pages can run side by side on the same data; this is how the switch will look seamless.
 
-## What this first step contains
+## What exists now (11 Dec 2026)
 
-- `ops/forms/fp-staged.js`: the engine (no screen): find the open case, check a stage, list what needs a sign-off, build the entries a Save would write.
-- `ops/forms/fp-staged.test.js`: tests (`node ops/forms/fp-staged.test.js`).
-- `ops/forms/shift-sheet.form.json`: the Shift sheet written in this format.
+- `ops/forms/fp-staged.js` (+ `fp-staged.test.js`, 12 tests): the engine.
+- `ops/forms/fp-shift-pure.js`: the Shift sheet's screen-free logic, GENERATED from the `==PURE==` block of `shift-sheet.html` by `make-shift-pure.js` (`--check` fails if they differ), so there is one implementation.
+- `ops/forms/fp-shift-adapter.js` (+ `fp-shift-adapter.test.js`, 9 tests): the Shift-sheet rules that are code on purpose (dies of a run, carry-over, weight limits, supervisor PIN) and the context the engine needs. The tests play a whole shift: start, hourly with sign-off, changeover, end, next-shift carry-over, rack claims.
+- `ops/forms/shift-sheet.form.json` (+ generated `.form.js` from `make-form-js.js --check`): the definition.
+- `ops/forms/form-runner.html`: draws any staged definition (cover, stages, repeats, blocks, sign-off, badge scan). `form-runner-demo.js` gives it made-up data for `?demo=1` and is NOT in the release zip.
+- Registered as page `shift-form` in `app-layouts.js` and listed in `ops/release/manifest.txt`, but **no PC profile offers it yet**: the old Shift sheet stays the floor page until the owner says otherwise.
 
-Not in this step: the runner page that draws a definition on a terminal, the blocks, the editor screens, the SQL `0015` policy (planner and admin write `form:*` documents, terminals insert `form:*` streams), and the pre-built helper library moved out of `shift-sheet.html`.
+Checked in the browser pane (demo data, 1366x768): the cover, start, hourly (with a failed check and an out-of-range weight blocking Save until a supervisor signs), changeover and end all work and write the same entry types as the old page. Not checked: a real cloud sign-in, a real terminal, a touch screen, 1920x1080 by eye.
 
 ## Next steps (in order)
 
-1. Runner page (`ops/forms/form-runner.html`) that loads a definition from the cloud document or a local file and draws the stage, using the engine.
-2. Blocks and helpers extracted from `shift-sheet.html` (dies, racks feed, claims, carry-over, weight limits), with their own tests.
-3. Side-by-side check: replay real shift entries through both pages and compare what they would write.
-4. Editor: open a definition, change field labels, order, required, limits, stage text; preview at 1920x1080 and 1366x768; Publish (needs `0015`).
-5. Then the other forms (People, Settings, then new ones).
+1. Side-by-side replay: feed real shift entries (exported from the cloud, no plant names committed) through both pages and compare what each would write.
+2. Number pad and the on-screen keyboard rules (`docs/KEYBOARD-AND-FOCUS.md`); test on a real touch terminal.
+3. Editor: open a definition, change labels, order, required, limits, stage text; preview at 1920x1080 and 1366x768; Publish (needs SQL `0015`: planner and admin write `form:*` documents, terminals insert `form:*` streams).
+4. Then the other forms (People, Settings, then new ones).
