@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><script src="fp-clock.js"></script><script src="fp-loading.js" onerror="void 0"></script><title>Forms</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--ink:#1c2733;--mute:#52606f;--bg:#f3f5f8;--card:#fff;--line:#d5dce5;--brand:#1f4e79;--brandInk:#fff;--ok:#1f7a3d;--bad:#b3261e;--badBg:#fde7e4;--okBg:#e3f4e8;--info:#e6eef7;--sel:#e6eef7}
+  *{box-sizing:border-box} html,body{height:100%} body{font:16px/1.35 Segoe UI,Arial,sans-serif;margin:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
+  header{background:var(--brand);color:var(--brandInk);padding:4px 14px;display:flex;gap:8px;align-items:center;flex:none;flex-wrap:wrap;min-height:46px} header h1{font-size:19px;margin:0;font-weight:600} .sp{flex:1} header .small{color:#d6e3f2}
+  button{font:inherit;padding:6px 16px;border-radius:8px;border:1px solid #9fb0c3;background:var(--card);color:var(--ink);cursor:pointer;min-height:48px} header button{background:#ffffff14;color:var(--brandInk);border-color:#fff4;min-height:40px}
+  button.primary{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600} button:disabled{opacity:.45;cursor:default} button.on{background:var(--brand);color:#fff;border-color:var(--brand)} button.sm{min-height:36px;padding:2px 10px;font-size:14px}
+  input,select,textarea{font:inherit;padding:6px 10px;border:1px solid #b6c1ce;border-radius:8px;background:#fff;max-width:100%;min-height:48px} textarea{width:min(640px,100%);resize:vertical}
+  .small{font-size:13px;color:var(--mute)} #msg{flex:none} .st{padding:6px 14px;font-size:15px} .st.err{background:var(--badBg);color:#8c1d18} .st.ok{background:var(--okBg);color:#1e5c2e} .st.info{background:var(--info);color:#1d3f66}
+  main{flex:1;min-height:0;overflow:auto;padding:10px 14px} .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px;max-width:1100px}
+  h2{font-size:17px;margin:0 0 6px} .grid{display:grid;grid-template-columns:minmax(120px,220px) 1fr;gap:8px 12px;align-items:center} .fld{font-weight:500} .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .seg{display:inline-flex;gap:6px;flex-wrap:wrap} .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-width:1100px} .tile{text-align:left;padding:14px 16px;min-height:78px} .tile b{display:block;font-size:18px}
+  table.g{border-collapse:collapse;width:100%} table.g th,table.g td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:middle} table.g th{background:#eef2f7;font-size:13px}
+  table.g input,table.g select{min-height:42px;width:100%} .errs{color:#8c1d18;font-size:15px;min-height:20px;margin:6px 0} .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;max-width:1100px}
+</style></head>
+<body>
+<header><h1 id="title">Forms</h1><span class="small" id="term"></span><span class="sp"></span><span class="small" id="stat"></span><button id="bHome" style="display:none">&lsaquo; All forms</button></header>
+<div id="msg"></div>
+<main id="main"><div class="panel">Loading&hellip;</div></main>
+<script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script>
+<script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script>
+// form-page.html - the page that opens every form that is not the Shift sheet:
+//   no ?form=  -> the list of forms (the shipped ones + the ones published from the editor, document 'form:index')
+//   one-screen forms (kind "record") -> fill in, Save writes one entry in the form's own stream; the last entries are listed and can be downloaded
+//   document forms (kind "docs", People and Settings) -> edit rows of one shared document and Save it (the service decides who may)
+// All rules live in fp-staged.js (record forms) and fp-doclist.js (document forms); this page draws and saves.
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const S = window.FpStaged, A = window.FpShiftAdapter, P = window.FpShiftPure, DL = window.FpDocList, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1', PREVIEW = DEMO && Q.get('preview') === '1';
+const FORM_ID = Q.get('form') || '', SHIPPED = window.FP_FORMS || {};
+let DEF = FORM_ID ? SHIPPED[FORM_ID] || null : null;
+const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : 'TRK-????');
+const L = DEMO && window.FpDemoLayer ? window.FpDemoLayer() : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-page' }) : null);
+const state = { ops: { operators: {} }, needs: [], docs: {}, tab: null, rows: {}, unlocked: 0, draft: { values: {} }, busy: false, entries: [], index: [] };
+const say = (kind, t) => { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; };
+const now = () => P.isoLocal(new Date());
+const keep = () => (DEMO ? '&demo=1' : '');
+
+// ---------- data ----------
+async function loadShared() {
+  const sc = await L.getDoc('schedule', { maxAgeMs: 20000 }); state.needs = (sc && sc.needs) || [];
+  const o = await L.getDoc('operators', { maxAgeMs: 20000 }); state.ops = o && o.operators ? o : { operators: {} };
+}
+const linesList = () => Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+const partsList = () => Array.from(new Set(state.needs.map(n => n.number).filter(Boolean))).sort();
+async function loadDoc(key) { const d = await L.getDoc(key, { maxAgeMs: 1 }); state.docs[key] = d || null; return d; }
+function optionsOf(f) {
+  if (f.options) return f.options.map(o => ({ v: o, t: o }));
+  if (f.optionsFrom === 'parts') return partsList().map(p => ({ v: p, t: p }));
+  if (f.type === 'yesno') return [{ v: 'Yes', t: 'Yes' }, { v: 'No', t: 'No' }];
+  return [];
+}
+
+// ---------- the list of forms ----------
+function homeHtml() {
+  const seen = {}, tiles = [];
+  Object.keys(SHIPPED).filter(id => SHIPPED[id].kind === 'docs').forEach(id => { seen[id] = 1; tiles.push(SHIPPED[id]); });
+  (state.index || []).forEach(f => { if (!seen[f.id] && !SHIPPED[f.id]) { seen[f.id] = 1; tiles.push(f); } });
+  const kindText = f => f.kind === 'docs' ? 'Site setup' : 'Form';
+  return '<div class="tiles">' + tiles.map(f => '<button class="tile" data-open="' + esc(f.id) + '"><b>' + esc(f.title) + '</b><span class="small">' + kindText(f) + '</span></button>').join('') + '<button class="tile" data-href="form-runner.html"><b>Shift sheet (trial)</b><span class="small">The shift sheet as a form</span></button></div>' + (tiles.length ? '' : '<div class="panel">No forms have been published yet.</div>');
+}
+
+// ---------- one-screen forms ----------
+function fieldHtml(f) {
+  const D = state.draft, v = D.values[f.name], id = 'v|' + f.name; let ctl = '';
+  if (f.type === 'note') return '<span style="grid-column:1/-1;font-size:16px">' + esc(f.text || '') + '</span>';
+  if (f.type === 'yesno' || (f.type === 'choice' && optionsOf(f).length <= 4 && !f.optionsFrom)) ctl = '<span class="seg">' + optionsOf(f).map(o => '<button data-set="' + esc(id) + '" data-v="' + esc(o.v) + '" class="' + (v === o.v ? 'on' : '') + '">' + esc(o.t) + '</button>').join('') + '</span>';
+  else if (f.type === 'choice') ctl = '<select data-in="' + esc(id) + '"><option value=""></option>' + optionsOf(f).map(o => '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.t) + '</option>').join('') + '</select>';
+  else if (f.type === 'number') ctl = '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:150px">';
+  else if (f.type === 'person') { const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" data-pad="1" inputmode="none" autocomplete="off" placeholder="scan or type" style="width:150px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name : 'ID not found') : '') + '</b></span>'; }
+  else if (f.type === 'longtext') ctl = '<textarea data-in="' + esc(id) + '" rows="3">' + esc(v == null ? '' : v) + '</textarea>';
+  else if (f.type === 'date' || f.type === 'time') ctl = '<input type="' + f.type + '" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
+  else ctl = '<input data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:min(420px,100%)">';
+  return '<span class="fld">' + esc(f.label || f.name) + (f.required ? ' *' : '') + '</span><span>' + ctl + (f.unit ? ' <span class="small">' + esc(f.unit) + '</span>' : '') + (f.hint ? '<div class="small">' + esc(f.hint) + '</div>' : '') + '</span>';
+}
+const recInput = () => ({ values: state.draft.values, rows: {}, ctx: { now: now(), term: TERM, key: '', collections: {} }, case: null });
+function recordHtml() {
+  const st = DEF.stages[0];
+  const cols = (st.fields || []).filter(f => f.type !== 'note' && f.name !== 'who'), rows = state.entries.slice(-10).reverse();
+  return '<div class="panel"><h2>' + esc(st.title) + '</h2><div class="grid">' + (st.fields || []).map(fieldHtml).join('') + '</div><div class="errs" id="errs"></div><div class="row"><button class="primary" id="btnSave">' + esc(st.saveLabel || 'Save') + '</button></div></div>' +
+    '<div class="panel"><div class="row"><h2 style="margin:0">Recent entries</h2><span class="sp"></span><button class="sm" id="btnCsv"' + (state.entries.length ? '' : ' disabled') + '>Download all as CSV</button></div>' + (rows.length ? '<table class="g" style="margin-top:6px"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => '<td>' + esc(((e.x || {})[f.name]) == null ? '' : (e.x || {})[f.name]) + '</td>').join('') + '</tr>').join('') + '</table>' : '<div class="small">Nothing saved yet.</div>') + '</div>';
+}
+function refreshRecord() { const st = DEF.stages[0], r = S.check(DEF, st, recInput(), {}), b = $('btnSave'); if (b) b.disabled = !r.ok; const own = r.errors; $('errs') && ($('errs').textContent = own.length && state.draft.touched ? own[0].msg + (own.length > 1 ? ' (+' + (own.length - 1) + ' more)' : '') : ''); }
+async function saveRecord() {
+  if (state.busy) return; state.draft.touched = true; const st = DEF.stages[0], input = recInput(), r = S.check(DEF, st, input, {}); if (!r.ok) { refreshRecord(); say('err', r.errors[0].msg); return; }
+  state.busy = true;
+  try { for (const e of S.build(DEF, st, input, {})) { e.term = TERM; e.at = e.at || now(); if (DEF.rev) e.rev = DEF.rev; await L.addEntry(e, DEF.stream); } state.entries = await L.entries(DEF.stream); state.draft = { values: {} }; draw(); say('ok', 'Saved.'); }
+  catch (e) { say('err', 'Not saved: ' + (e && e.message || e)); } finally { state.busy = false; }
+}
+function csv() {
+  const st = DEF.stages[0], cols = (st.fields || []).filter(f => f.type !== 'note' && f.name !== 'who'), q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['When', 'By ID', 'By', 'Terminal'].concat(cols.map(f => f.label || f.name)).map(q).join(',')].concat(state.entries.map(e => [e.at, e.operatorId, e.operatorName, e.term].concat(cols.map(f => (e.x || {})[f.name])).map(q).join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })); a.download = DEF.id + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// ---------- document forms (People, Settings) ----------
+const stage = () => DEF.stages.find(s => s.id === state.tab) || DEF.stages[0];
+const ctxOf = st => ({ options: { [st.id]: st.optionsFrom === 'lines' ? linesList() : (st.options || []) }, now: now() });
+function gateOpen(st) { if (!st.gate) return true; const ops = state.ops.operators || {}, gated = Object.keys(ops).some(k => ops[k].role === st.gate.role && ops[k].pin); return !gated || state.unlocked > Date.now(); }
+function openStage(id) { state.tab = id; const st = stage(); state.rows[id] = DL.rows(st, state.docs[st.doc], ctxOf(st)); state.errs = []; }
+function listHtml() {
+  const st = stage(), tabs = DEF.stages.length > 1 ? '<div class="tabs">' + DEF.stages.map(s => '<button data-tab="' + esc(s.id) + '" class="' + (s.id === st.id ? 'on' : '') + '">' + esc(s.title) + '</button>').join('') + '</div>' : '';
+  if (!gateOpen(st)) return tabs + '<div class="panel"><h2>' + esc(st.title) + '</h2><div class="small">Supervisors only. Scan or type your supervisor ID, then your PIN.</div><div class="row" style="margin-top:8px"><label>Supervisor ID <input id="uid" data-pad="1" inputmode="none" style="width:150px" autocomplete="off"></label><label>PIN <input id="upin" type="password" data-pad="1" inputmode="none" style="width:120px" autocomplete="off"></label><button class="primary" id="btnUnlock">Open</button></div></div>';
+  const rows = state.rows[st.id] || []; let body;
+  if (st.shape === 'set') body = '<div class="row">' + rows.map((r, i) => '<label class="row" style="margin-right:14px"><input type="checkbox" data-chk="' + i + '"' + (r.on ? ' checked' : '') + ' style="min-height:28px;width:28px"> ' + esc(r.value) + '</label>').join('') + '</div>' + (rows.length ? '' : '<div class="small">No lines in the needs yet. Enter needs first.</div>');
+  else body = '<table class="g"><tr>' + (st.fields || []).map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '<th></th></tr>' + rows.map((r, i) => '<tr>' + (st.fields || []).map(f => '<td>' + cellHtml(st, f, r, i) + '</td>').join('') + '<td><button class="sm" data-del="' + i + '">Remove</button></td></tr>').join('') + '</table><div class="row" style="margin-top:8px"><button data-add="1">Add a row</button></div>';
+  return tabs + '<div class="panel"><h2>' + esc(st.title) + '</h2>' + (st.help ? '<div class="small" style="margin-bottom:8px">' + esc(st.help) + '</div>' : '') + body + '<div class="errs" id="errs">' + esc((state.errs || []).slice(0, 3).join(' ')) + '</div><div class="row"><button class="primary" id="btnSave">' + esc(st.saveLabel || 'Save') + '</button></div></div>';
+}
+function cellHtml(st, f, r, i) {
+  const v = r[f.name], d = 'data-row="' + i + '" data-col="' + esc(f.name) + '"';
+  if (f.onlyWhen && r[f.onlyWhen.field] !== f.onlyWhen.eq) return '<span class="small">&ndash;</span>';
+  if (f.type === 'pin') return '<input type="password" data-pad="1" inputmode="none" autocomplete="off" ' + d + ' placeholder="' + (r.pin ? 'set (type to change)' : 'not set') + '" value="' + esc(r.pinNew || '') + '">';
+  if (f.type === 'choice') { let o = optionsOf(f); if (v && !o.some(x => String(x.v) === String(v))) o = o.concat([{ v: v, t: v }]); return '<select ' + d + '>' + (f.required && v ? '' : '<option value=""></option>') + o.map(x => '<option value="' + esc(x.v) + '"' + (String(v) === String(x.v) ? ' selected' : '') + '>' + esc(x.t) + '</option>').join('') + '</select>'; }
+  if (f.type === 'number') return '<input type="text" inputmode="none" data-pad="1" autocomplete="off" ' + d + ' value="' + esc(v == null ? '' : v) + '">';
+  if (f.type === 'time') return '<input type="time" ' + d + ' value="' + esc(v == null ? '' : v) + '">';
+  return '<input ' + d + ' value="' + esc(v == null ? '' : v) + '"' + (f.width ? ' style="width:' + f.width + 'px"' : '') + '>';
+}
+const hooks = { hashPin: async pin => { const s = Math.random().toString(36).slice(2, 10); return { s: s, h: await A.pinHash(s, pin) }; } };
+async function saveList() {
+  if (state.busy) return; const st = stage(), rows = state.rows[st.id] || [], errs = DL.check(st, rows, ctxOf(st));
+  if (errs.length) { state.errs = errs; draw(); say('err', errs[0]); return; }
+  state.busy = true;
+  try {
+    const cur = await loadDoc(st.doc), next = await DL.apply(st, cur, rows, ctxOf(st), hooks);
+    await L.putDoc(st.doc, next); state.docs[st.doc] = next; if (st.doc === 'operators') state.ops = next; if (st.gate) state.unlocked = Date.now() + 5 * 60000; openStage(st.id); draw(); say('ok', (st.title || 'Settings') + ' saved.');
+  } catch (e) { say('err', 'Not saved: ' + (e && e.message || e) + '. (Only the planner, hub and host PCs may change this.)'); } finally { state.busy = false; }
+}
+
+// ---------- drawing ----------
+function draw() {
+  $('bHome').style.display = DEF ? '' : 'none'; $('title').textContent = DEF ? DEF.title : 'Forms'; document.title = DEF ? DEF.title : 'Forms'; const m = $('main');
+  if (!DEF) { m.innerHTML = FORM_ID ? '<div class="panel"><b>This form is not available.</b> No published form named "' + esc(FORM_ID) + '".</div>' : homeHtml(); return; }
+  m.innerHTML = DEF.kind === 'docs' ? listHtml() : recordHtml(); if (DEF.kind !== 'docs') refreshRecord();
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (b.id === 'bHome') { location.href = 'form-page.html' + (DEMO ? '?demo=1' : ''); return; }
+  if (d.open) { location.href = 'form-page.html?form=' + encodeURIComponent(d.open) + keep(); return; } if (d.href) { location.href = d.href + (DEMO ? '?demo=1' : ''); return; }
+  if (b.id === 'btnSave') return DEF.kind === 'docs' ? saveList() : saveRecord(); if (b.id === 'btnCsv') return csv();
+  if (d.set) { state.draft.values[d.set.split('|')[1]] = d.v; state.draft.touched = true; return draw(); }
+  if (d.tab) { openStage(d.tab); say('', ''); return draw(); }
+  if (d.add) { const st = stage(), r = {}; (st.fields || []).forEach(f => { if (f.default != null) r[f.name] = f.default; }); (state.rows[st.id] = state.rows[st.id] || []).push(r); return draw(); }
+  if (d.del != null) { state.rows[stage().id].splice(+d.del, 1); return draw(); }
+  if (b.id === 'btnUnlock') return unlock();
+});
+async function unlock() { const v = await A.verifySignoff(state, $('uid').value, $('upin').value); if (v.ok && v.who) { state.unlocked = Date.now() + 5 * 60000; say('', ''); draw(); } else say('err', 'Not a supervisor ID with that PIN.'); }
+document.addEventListener('input', ev => {
+  const e = ev.target; if (e.dataset.row != null) { const r = state.rows[stage().id][+e.dataset.row], col = e.dataset.col, f = (stage().fields || []).find(x => x.name === col); if (f && f.type === 'pin') r.pinNew = e.value; else r[col] = e.value; return; }
+  if (e.dataset.chk != null) { state.rows[stage().id][+e.dataset.chk].on = e.checked; return; }
+  if (!e.dataset.in) return; state.draft.touched = true; const name = e.dataset.in.split('|')[1];
+  if (e.dataset.person) { const v = A.personOf(e.value, state), w = document.querySelector('[data-who="' + e.dataset.in + '"]'); if (w) w.textContent = v.raw ? (v.id ? v.name : 'ID not found') : ''; state.draft.values[name] = v.raw ? v : null; } else state.draft.values[name] = e.value;
+  refreshRecord();
+});
+document.addEventListener('change', ev => {
+  const e = ev.target; if (e.tagName === 'SELECT' && e.dataset.row != null) { const st = stage(), r = state.rows[st.id][+e.dataset.row]; r[e.dataset.col] = e.value; if (st.fields.some(f => f.onlyWhen && f.onlyWhen.field === e.dataset.col)) draw(); return; }
+  if (e.tagName === 'SELECT' && e.dataset.in) { state.draft.values[e.dataset.in.split('|')[1]] = e.value; state.draft.touched = true; refreshRecord(); }
+});
+// badge scanners type FP + the ID quickly, then Enter: fill the box that has focus (ID box, supervisor box) or the first person box
+(function () {
+  let buf = '', last = 0, el = null, val = '';
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return; const t = Date.now();
+    if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4 && /^FP./.test(code) && t - last < 120) { e.preventDefault(); e.stopPropagation(); if (el && 'value' in el) el.value = val; const id = code.slice(2), f = document.activeElement, box = f && (f.dataset.person || f.id === 'uid') ? f : document.querySelector('[data-person]'); if (box) { box.value = id; box.dispatchEvent(new Event('input', { bubbles: true })); if (box.id === 'uid') { const p = $('upin'); p && p.focus(); } } } return; }
+    if (e.key.length !== 1) return; if (t - last > 120) { buf = ''; el = document.activeElement; val = el && 'value' in el ? el.value : ''; } buf += e.key; last = t;
+  }, true);
+})();
+// the form editor's preview: it posts its working definition here (demo data only)
+if (PREVIEW) window.addEventListener('message', async ev => {
+  const m = ev.data; if (!m || m.type !== 'fp-form-preview' || !m.def || !m.def.stages) return; DEF = m.def; state.draft = { values: {} };
+  await loadShared();
+  if (DEF.kind === 'docs') { for (const s of DEF.stages) if (s.doc) await loadDoc(s.doc); openStage(m.stage && DEF.stages.some(s => s.id === m.stage) ? m.stage : DEF.stages[0].id); state.unlocked = Date.now() + 3600000; }
+  state.entries = []; draw();
+});
+(async () => {
+  if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, finish the steps, then reload this page.</div>'; return; }
+  $('term').textContent = 'This terminal: ' + TERM; window.FpNumpad && FpNumpad.attach({ main: $('main') }); L.start && L.start();
+  try { const ix = await L.getDoc('form:index'); state.index = (ix && ix.forms) || []; } catch (_) { }
+  if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) DEF = cd; } catch (_) { } }
+  if (PREVIEW) { draw(); return; }
+  try { await loadShared(); } catch (_) { }
+  if (DEF && DEF.kind === 'docs') { for (const s of DEF.stages) if (s.doc) await loadDoc(s.doc); openStage(DEF.stages[0].id); }
+  else if (DEF) { await Promise.race([L.pull(DEF.stream), new Promise(ok => setTimeout(ok, 5000))]).catch(() => { }); state.entries = await L.entries(DEF.stream); }
+  draw();
+  if (DEF && DEF.kind !== 'docs') setInterval(async () => { try { await L.pull(DEF.stream); state.entries = await L.entries(DEF.stream); const a = document.activeElement; if (!(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) draw(); } catch (_) { } }, 30000);
+})();
+</script></body></html>

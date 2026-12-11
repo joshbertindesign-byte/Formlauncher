@@ -1,0 +1,128 @@
+{
+  "fp": "staged",
+  "v": 1,
+  "id": "site-settings",
+  "kind": "docs",
+  "title": "Settings",
+  "stream": "form:site-settings",
+  "note": "Site setup, Settings: lines in use, shifts, nominal weights and weight limits. Edits the shared document 'config'.",
+  "stages": [
+    {
+      "id": "lines",
+      "kind": "list",
+      "title": "Lines being tested",
+      "doc": "config",
+      "path": "activeLines",
+      "shape": "set",
+      "optionsFrom": "lines",
+      "saveLabel": "Save lines",
+      "help": "Only ticked lines appear on the cover page and can be started. Lines left unticked are ignored by the shift sheet."
+    },
+    {
+      "id": "shifts",
+      "kind": "list",
+      "title": "Shifts",
+      "doc": "config",
+      "path": "shifts",
+      "shape": "array",
+      "minRows": 1,
+      "saveLabel": "Save shifts",
+      "help": "Shifts are data: change a name or time here and the sheets follow.",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Name",
+          "required": true,
+          "lock": "core"
+        },
+        {
+          "name": "start",
+          "type": "time",
+          "label": "Starts",
+          "required": true,
+          "lock": "core"
+        },
+        {
+          "name": "end",
+          "type": "time",
+          "label": "Ends",
+          "required": true,
+          "lock": "core"
+        }
+      ]
+    },
+    {
+      "id": "nominals",
+      "kind": "list",
+      "title": "Nominal weight per foot",
+      "doc": "config",
+      "path": "nominals",
+      "shape": "map",
+      "keyField": "part",
+      "keyNorm": true,
+      "scalar": "lbft",
+      "saveLabel": "Save nominals",
+      "help": "Nominals and limits come from the weights sheet. A value set here wins. Where the sheet has no limits, the allowed range is the nominal plus or minus 10%.",
+      "fields": [
+        {
+          "name": "part",
+          "type": "choice",
+          "optionsFrom": "parts",
+          "label": "Part",
+          "required": true,
+          "lock": "core"
+        },
+        {
+          "name": "lbft",
+          "type": "number",
+          "label": "lb/ft",
+          "required": true,
+          "lock": "tunable",
+          "unit": "lb/ft"
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "kind": "list",
+      "title": "Weight limits per piece",
+      "doc": "config",
+      "path": "weightLimits",
+      "shape": "map",
+      "keyField": "part",
+      "keyNorm": true,
+      "storeKey": true,
+      "pairMinMax": [
+        "min",
+        "max"
+      ],
+      "saveLabel": "Save limits",
+      "help": "Limits set here replace the plus or minus 10% for that part.",
+      "fields": [
+        {
+          "name": "part",
+          "type": "choice",
+          "optionsFrom": "parts",
+          "label": "Part",
+          "required": true,
+          "lock": "core"
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "store": "string",
+          "label": "Lowest",
+          "lock": "tunable"
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "store": "string",
+          "label": "Highest",
+          "lock": "tunable"
+        }
+      ]
+    }
+  ]
+}

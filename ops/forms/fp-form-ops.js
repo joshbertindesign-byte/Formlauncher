@@ -16,8 +16,8 @@
     { type: 'person', label: 'Who (badge or ID)', hint: 'Scan or type an ID; the name shows' },
     { type: 'note', label: 'Fixed text', hint: 'An instruction shown on the form; nothing is saved' }
   ];
-  var KNOWN = FIELD_TYPES.map(function (t) { return t.type; }).concat(['status', 'hour']);
-  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text'] };
+  var KNOWN = FIELD_TYPES.map(function (t) { return t.type; }).concat(['status', 'hour', 'pin']);
+  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text', 'name'] };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function groupOf(stage, g) { return g === 'repeat' ? (stage.repeat && stage.repeat.fields) : stage.fields; }
   function locate(def, stageId, g, name) {
@@ -29,7 +29,7 @@
   function ensureArr(st, g) { if (g === 'repeat') { return st.repeat ? (st.repeat.fields = st.repeat.fields || []) : null; } return (st.fields = st.fields || []); }
 
   function addField(def, stageId, g, type) {
-    if (KNOWN.indexOf(type) < 0 || type === 'status' || type === 'hour') return { error: 'That kind of field cannot be added.' };
+    if (KNOWN.indexOf(type) < 0 || type === 'status' || type === 'hour' || type === 'pin') return { error: 'That kind of field cannot be added.' };
     var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
     var arr = ensureArr(st, g); if (!arr) return { error: 'This stage has no repeating part.' };
     if (st.effect === 'close' && false) return { error: '' };
@@ -53,7 +53,13 @@
     var d = clone(def), L = locate(d, stageId, g, name); if (L.error) return L; if (!L.f) return { error: 'No such field.' };
     var allowed = KEYS[lockOf(L.f)], bad = Object.keys(patch).filter(function (k) { return allowed.indexOf(k) < 0; });
     if (bad.length) return { error: 'This field is used by the reports: ' + bad.join(', ') + ' cannot be changed here.' };
-    if ('type' in patch && (KNOWN.indexOf(patch.type) < 0 || patch.type === 'status' || patch.type === 'hour')) return { error: 'That kind of field is not available.' };
+    if ('name' in patch) {
+      var nm = String(patch.name || '').trim();
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(nm)) return { error: 'A field key is lower-case letters, numbers and underscores, starting with a letter.' };
+      var taken = (L.st.fields || []).concat((L.st.repeat && L.st.repeat.fields) || []).some(function (f) { return f !== L.f && f.name === nm; });
+      if (taken) return { error: 'Another field already uses that key.' };
+    }
+    if ('type' in patch && (KNOWN.indexOf(patch.type) < 0 || patch.type === 'status' || patch.type === 'hour' || patch.type === 'pin')) return { error: 'That kind of field is not available.' };
     Object.keys(patch).forEach(function (k) { var v = patch[k]; if (v === '' || v === null || v === undefined || v === false) delete L.f[k]; else L.f[k] = v; });
     if (L.f.type === 'choice' && !L.f.options) L.f.options = ['Option 1', 'Option 2'];
     return { def: d };
@@ -64,6 +70,16 @@
   }
   function updateForm(def, patch) { var d = clone(def); if ('title' in patch && patch.title) d.title = patch.title; return { def: d }; }
 
+  // ---- a new form from the starting template: ONE screen, saved as one entry per submission in the stream 'form:<id>' ----
+  function slug(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); }
+  function newRecordForm(id, title) {
+    return { fp: 'staged', v: 1, id: id, kind: 'record', title: title, stream: 'form:' + id, stages: [{
+      id: 'main', title: title, needs: 'any', effect: 'keep', saveLabel: 'Save',
+      fields: [
+        { name: 'who', type: 'person', label: 'Your ID', required: true, lock: 'tunable', hint: 'Scan your badge or type your ID' },
+        { name: 'notes', type: 'longtext', label: 'Notes', custom: true }],
+      saves: [{ t: id, primary: true, map: { operatorId: 'values.who.id', operatorName: 'values.who.name' } }] }] };
+  }
   // ---- checks before Publish ----
   function lint(def, base) {
     var out = [], err = function (where, msg) { out.push({ level: 'error', where: where, msg: msg }); }, warn = function (where, msg) { out.push({ level: 'warn', where: where, msg: msg }); };
@@ -71,11 +87,13 @@
     if (!def.id || !/^[a-z0-9][a-z0-9-]*$/.test(def.id)) err('Form', 'The form needs an id of lower-case letters, numbers and dashes.');
     if (!String(def.title || '').trim()) err('Form', 'The form needs a title.');
     if (!def.stream) err('Form', 'The form needs a data stream.');
+    if (def.kind === 'record' && (def.stages || []).length !== 1) err('Form', 'A one-screen form has exactly one screen.');
     var ids = {}; (def.stages || []).forEach(function (st) {
+      if (st.kind === 'list') { if (!st.doc || !st.path) err('Stage "' + (st.title || st.id) + '"', 'A list screen needs a document and a place in it.'); }
       var w = 'Stage "' + (st.title || st.id) + '"';
       if (!st.id || ids[st.id]) err(w, 'Stage ids must be unique.'); ids[st.id] = 1;
       if (!String(st.title || '').trim()) err(w, 'The stage needs a title.');
-      if (st.saveLabel === undefined && (st.saves || []).length && st.id !== 'claim') warn(w, 'No label for the Save button.');
+      if (st.saveLabel === undefined && ((st.saves || []).length || st.kind === 'list') && st.id !== 'claim') warn(w, 'No label for the Save button.');
       var names = {}, all = (st.fields || []).map(function (f) { return ['fields', f]; }).concat((st.repeat && st.repeat.fields || []).map(function (f) { return ['repeat', f]; }));
       all.forEach(function (p) {
         var f = p[1], fw = w + ', field "' + (f.label || f.name) + '"';
@@ -101,6 +119,6 @@
     });
     return out;
   }
-  var api = { FIELD_TYPES: FIELD_TYPES, addField: addField, removeField: removeField, moveField: moveField, updateField: updateField, updateStage: updateStage, updateForm: updateForm, lint: lint, lockOf: lockOf, clone: clone };
+  var api = { slug: slug, newRecordForm: newRecordForm, FIELD_TYPES: FIELD_TYPES, addField: addField, removeField: removeField, moveField: moveField, updateField: updateField, updateStage: updateStage, updateForm: updateForm, lint: lint, lockOf: lockOf, clone: clone };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpFormOps = api;
 })(typeof window !== 'undefined' ? window : globalThis);
