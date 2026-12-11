@@ -66,7 +66,7 @@ t('changeover: partial racks only for dies with pieces left, then a summary and 
   const input = { values: { npri: 2 }, rows: { dies: { A: { pieces: '12' }, B: { pieces: '0' } } }, ctx: c, case: open };
   assert.strictEqual(S.check(def, stage('changeover'), input, helpers).ok, true);
   const out = S.build(def, stage('changeover'), input, helpers);
-  assert.deepStrictEqual(out.map(e => e.t), ['partial', 'run-summary', 'run']); assert.strictEqual(out[0].id, 'T1-abc-1-p-A'); assert.strictEqual(out[0].pieces, '12'); assert.strictEqual(out[2].runId, 'T1-abc-2');
+  assert.deepStrictEqual(out.map(e => e.t), ['partial', 'run-summary', 'run']); assert.strictEqual(out[0].id, 'T1-abc-1-p-A'); assert.strictEqual(out[0].pieces, 12); assert.strictEqual(out[2].runId, 'T1-abc-2');
   assert.strictEqual(S.check(def, stage('changeover'), { values: { npri: 2 }, rows: { dies: { A: { pieces: '12' } } }, ctx: c, case: open }, helpers).ok, false);
 });
 t('end: caliper and every die count needed; writes endCounts like the old page', () => {
@@ -76,6 +76,6 @@ t('end: caliper and every die count needed; writes endCounts like the old page',
   const out = S.build(def, stage('end'), input, helpers), end = out[1];
   assert.deepStrictEqual(out.map(e => e.t), ['run-summary', 'shift-end']);
   assert.deepStrictEqual(end, { t: 'shift-end', shiftId: 'T1-abc', line: 'Line 3', machineEnd: '812.5', caliperOff: 'Yes', handoverTo: 'Bo', at: '2026-12-11T08:00:00',
-    endCounts: [{ key: 'k1', die: 'A', number: 'V816', length: '12 ft', colour: 'White', pieces: '40' }, { key: 'k2', die: 'B', number: 'V819', length: '12 ft', colour: 'White', pieces: '0' }] });
+    endCounts: [{ key: 'k1', die: 'A', number: 'V816', length: '12 ft', colour: 'White', pieces: 40 }, { key: 'k2', die: 'B', number: 'V819', length: '12 ft', colour: 'White', pieces: 0 }] });
 });
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));

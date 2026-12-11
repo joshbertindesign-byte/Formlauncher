@@ -58,7 +58,7 @@ function run(stageId, draft) {
   });
   await t('end: closes the shift; the next start offers the parts left, orphaning the ones that do not fit', () => {
     const d = { values: { cale: 'Yes', mhe: '10.5', hand: A.personOf('1002', state) }, rows: { dies: { A: { pieces: '40' } } } }, x = run('end', d); assert.ok(x.r.ok, JSON.stringify(x.r.errors));
-    const out = S.build(def, x.st, x.input, helpers()); assert.strictEqual(out[1].handoverTo, 'Bo'); assert.strictEqual(out[1].endCounts[0].pieces, '40'); save(out);
+    const out = S.build(def, x.st, x.input, helpers()); assert.strictEqual(out[1].handoverTo, 'Bo'); assert.strictEqual(out[1].endCounts[0].pieces, 40); save(out);
     assert.strictEqual(S.openCase(def, state.entries, 'Line 3'), null);
     // next shift on order 1: the 40 pieces are V900, which is not in order 1, so they cannot be adopted and are kept as a partial rack
     const d2 = { values: { crew: 'Night', pri: 1, badge: A.personOf('1001', state), cal: 'No' } }, y = run('start', d2);

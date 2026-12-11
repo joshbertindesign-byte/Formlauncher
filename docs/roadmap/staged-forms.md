@@ -54,9 +54,19 @@ The Shift sheet's definition writes the **same entry shapes the current page wri
 
 Checked in the browser pane (demo data, 1366x768): the cover, start, hourly (with a failed check and an out-of-range weight blocking Save until a supervisor signs), changeover and end all work and write the same entry types as the old page. Not checked: a real cloud sign-in, a real terminal, a touch screen, 1920x1080 by eye.
 
+## Replay results (11 Dec 2026)
+
+Tools: `ops/forms/replay.js` (rebuilds what a person typed from RECORDED entries and checks the engine writes the same entry; prints counts and field names only, so real data stays out of the repository) and `ops/forms/compare-entries.js` (compares two entry lists, ignoring ids and times).
+
+1. **Recorded entries** (the only real shift data on the owner's PC: test entries from 8 Dec 2026): 3 shift-start, 3 hourly, 3 shift-end, all replayed the same. This found one real difference, now fixed: counts (`pieces`) are saved as numbers by the old page, as text by the first version of the engine (`"store": "number"` in the definition).
+2. **Old page against new runner, same inputs, driven in the browser pane with made-up demo data:** a full shift on a line with two dies (one with two cuts): start, hourly with a failed gauge check and an out-of-range weight signed off by a supervisor, a second hour with idle and start-up dies, a rack claim, changeover to another order with partial racks, end of shift with a hand-over, and a next shift whose carried-over parts do not fit (orphaned as a partial rack). **13 of 13 entries identical**; a deliberately altered copy was caught, so the comparison does detect differences.
+3. Real data showed three shift-end entries within 3 seconds and doubled hourly entries (a double tap saved twice). The runner cannot do that: a save in progress ignores a second tap, and once a shift is closed the End stage is no longer offered.
+
+Not covered yet: the "start with the parts left by the last shift" (adopt) path, supervisor with a PIN set, a trainee badge on the hourly stage, more than 3 dies, and real cloud entries from the floor (they live in the cloud database; replaying them needs an export the owner makes, with no keys shared). Also found: the old page has an on-screen number pad that the runner does not have yet.
+
 ## Next steps (in order)
 
-1. Side-by-side replay: feed real shift entries (exported from the cloud, no plant names committed) through both pages and compare what each would write.
-2. Number pad and the on-screen keyboard rules (`docs/KEYBOARD-AND-FOCUS.md`); test on a real touch terminal.
+1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.
+2. Number pad (the old page has one: `PAD` in `shift-sheet.html`) and the on-screen keyboard rules (`docs/KEYBOARD-AND-FOCUS.md`); test on a real touch terminal.
 3. Editor: open a definition, change labels, order, required, limits, stage text; preview at 1920x1080 and 1366x768; Publish (needs SQL `0015`: planner and admin write `form:*` documents, terminals insert `form:*` streams).
 4. Then the other forms (People, Settings, then new ones).

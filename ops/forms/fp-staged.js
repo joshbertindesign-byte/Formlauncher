@@ -119,6 +119,7 @@
     var row = {}; (stage.repeat && stage.repeat.fields || []).forEach(function (f) {
       var v = scope.row[f.name];
       if (!visible(f, scope)) { row[f.name] = f.count ? Array(+resolve(f.count, scope) || 1).fill('') : ''; }
+      else if (f.store === 'number') row[f.name] = +v || 0;   // counts are saved as numbers (as the old page did); readings stay as typed
       else row[f.name] = f.count ? (Array.isArray(v) ? v.slice() : Array(+resolve(f.count, scope) || 1).fill('')) : (v == null ? '' : v);
     }); return row;
   }

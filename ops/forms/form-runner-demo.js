@@ -8,7 +8,7 @@ window.FpDemoLayer = function () {
     config: { shifts: [{ name: 'Day', start: '06:00', end: '18:00' }, { name: 'Night', start: '18:00', end: '06:00' }], weightLimits: {}, nominals: {} },
     'profile-weights': { plants: { TX: { parts: { V816: { lbft: 0.03, min: 0.027, max: 0.033 }, V819: { lbft: 0.057, min: 0.05, max: 0.063 } } } } }
   };
-  var feed = { generated: iso(new Date()), racks: [{ serial: 501, number: 'V816', length: '12 ft', colour: 'White', counted: true, pieces: 50, at: iso(new Date(now + 3600000)) }] };
+  var feed = { generated: iso(new Date()), racks: [{ serial: '501', number: 'V816', length: '12 ft', colour: 'White', counted: true, pieces: 50, at: iso(new Date(now + 3600000)) }] };
   return {
     start: function () { }, pull: async function () { }, pullRacks: async function () { }, getDoc: async function (k) { return docs[k] || null; }, getFeed: async function () { return feed; },
     entries: async function () { return entries.map(function (e) { return e; }); },
