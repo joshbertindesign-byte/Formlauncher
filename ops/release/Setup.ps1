@@ -8,8 +8,9 @@
 #   -SelfTest           build the window without showing it (for checking)
 #   -NoUpdate           do not look for a newer version when started from the install folder
 #   -AutoUpdate         no window: install a newer release if there is one, then restart the background programs (the nightly task 'FP Auto Update' runs this)
+#   -PolicyOnly         with -AutoUpdate: only act on the service's rollout policy (task 'FP Update Policy', every 10 minutes); never "just install the newest"
 param([string]$Root = 'C:\FormPlatform', [string]$Url = 'https://zpiybfwgtxbnjwcmzpnu.supabase.co', [string]$Key = 'sb_publishable_AxAIzefgG3tzjqiGo-805g_mb4s8HbD',
-  [string]$Kind = '', [switch]$Plan, [switch]$SelfTest, [switch]$NoUpdate, [string]$Do = '', [string]$ValuesJson = '{}', [switch]$AutoUpdate)
+  [string]$Kind = '', [switch]$Plan, [switch]$SelfTest, [switch]$NoUpdate, [string]$Do = '', [string]$ValuesJson = '{}', [switch]$AutoUpdate, [switch]$PolicyOnly)
 $ErrorActionPreference = 'Stop'
 $Zip = Split-Path -Parent $MyInvocation.MyCommand.Path          # where this file and the downloaded folders are
 $Url = $Url.TrimEnd('/')
@@ -396,13 +397,13 @@ $Steps['standby'] = @{
 }
 $Steps['autoupdate'] = @{
   title = 'Update this PC by itself at night'
-  help = "Every day at the time you choose, this PC looks for a newer release. If there is one it is downloaded, checked, installed over this PC's programs and the background programs are restarted (a few seconds). Sign-in, settings and data are never touched. If the PC is off at that time it runs the next time it is on. Choose 'Do not update by itself' to switch it off again. Needs no administrator rights."
+  help = "Once an update is approved for all PCs (Manage > Roll out on the host), this PC installs exactly that version by itself. Otherwise, every day at the time you choose this PC looks for a newer release. If there is one it is downloaded, checked, installed over this PC's programs and the background programs are restarted (a few seconds). Sign-in, settings and data are never touched. If the PC is off at that time it runs the next time it is on. Choose 'Do not update by itself' to switch it off again. Needs no administrator rights."
   confirm = $true
   fields = { @(@{ name = 'when'; label = 'Time of day'; choices = @('03:30', '02:00', '04:30', '23:30', 'Do not update by itself'); value = '03:30' }) }
   check = { TaskHere 'FP Auto Update' }
   run = { param($v)
     $c = [string]$v.when
-    if ($c -like 'Do not*') { if (TaskExists 'FP Auto Update') { Unregister-ScheduledTask -TaskName 'FP Auto Update' -Confirm:$false }; return 'Automatic update is off. Use the Manage tab (Update now) when you want a newer version.' }
+    if ($c -like 'Do not*') { foreach ($un in 'FP Auto Update', 'FP Update Policy') { if (TaskExists $un) { Unregister-ScheduledTask -TaskName $un -Confirm:$false } }; return 'Automatic update is off. Use the Manage tab (Update now) when you want a newer version.' }
     $f = Join-Path $script:Root 'Setup.ps1'; if (-not (Test-Path $f)) { throw 'Setup.ps1 was not found in the install folder. Do the first step again.' }
     $at = [datetime]::ParseExact($c, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture)
     $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Root "' + $script:Root + '" -AutoUpdate'
@@ -411,8 +412,85 @@ $Steps['autoupdate'] = @{
     $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $prin = New-ScheduledTaskPrincipal -UserId "$($env:USERDOMAIN)\$($env:USERNAME)" -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName 'FP Auto Update' -Action $action -Trigger $trg -Settings $set -Principal $prin -Force | Out-Null
-    "Every day at $c this PC checks for a newer release and installs it. What it does is written to " + (Join-Path $script:Root 'config\setup-log.txt') + '.' }
+    Ensure-PolicyTask
+    "Every day at $c this PC checks for a newer release and installs it; every 10 minutes it also asks the service whether an update was approved for all PCs (and installs only that version, or nothing while updates are on hold). What it does is written to " + (Join-Path $script:Root 'config\setup-log.txt') + '.' }
 }
+# ---------------- rollout: the service holds ONE shared setting ("release-policy"); every PC pulls it and updates itself when told ----------------
+# The setting is written from the Config window of a host or hub PC (Manage > Roll out). A PC installs ONLY the version named in it (never a newer one),
+# after checking the file's SHA-256 against the setting. 'hold' stops everyone. 'only' limits it to named PCs (a first group). With no setting at all,
+# a PC behaves as before (the nightly task installs the newest published release).
+function DevLogin { try { $c = ReadCfg; if (-not $c.email) { return $null }; $tk = SignIn $c.email $c.password; return [pscustomobject]@{ cfg = $c; tok = $tk } } catch { return $null } }
+function Get-ReleasePolicy($tok) {   # $null = the service holds no policy; throws when the service cannot be reached
+  $r = $null
+  try { $r = @(Get-Api '/rest/v1/documents?key=eq.release-policy&select=value' $tok | ForEach-Object { $_ }) }
+  catch { $c = 0; try { $c = [int]$_.Exception.Response.StatusCode } catch { }; if ($c -in 400, 403, 404) { return $null }; throw }
+  if ($r.Count) { return $r[0].value }
+  $null
+}
+function ServerNowUtc($tok) { try { $r = Post-Rpc 'fp_now' '{}' $tok; if ($r.ms) { return [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$r.ms).UtcDateTime } } catch { }; (Get-Date).ToUniversalTime() }
+function InWindow($win, [datetime]$local) {   # a window "22:00" to "05:00" (may cross midnight); null/empty = any time
+  if (-not $win -or -not $win.from -or -not $win.to) { return $true }
+  try { $a = [timespan]::Parse([string]$win.from); $b = [timespan]::Parse([string]$win.to) } catch { return $true }
+  $t = $local.TimeOfDay; if ($a -le $b) { return ($t -ge $a -and $t -lt $b) } else { return ($t -ge $a -or $t -lt $b) }
+}
+function Policy-Decision($pol, [string]$term, [string]$installed, [datetime]$nowUtc, [string]$role, [bool]$leaseMine, [datetime]$nowLocal) {
+  $nowUtc = $nowUtc.ToUniversalTime()   # a time of either kind is read correctly
+  # Answers what THIS PC should do about the policy. action: none | hold | current | wait | update. role: 'backup' | 'host' | ''
+  if (-not $pol) { return @{ action = 'none'; why = 'no rollout policy on the service' } }
+  if ($pol.hold) { return @{ action = 'hold'; why = 'updates are on hold' } }
+  $ver = [string]$pol.version; $sha = [string]$pol.sha256
+  if (-not $ver -or $sha -notmatch '^[0-9a-fA-F]{64}$') { return @{ action = 'hold'; why = 'the rollout policy is incomplete, so nothing is installed' } }
+  $v = $null; try { $v = [version]$ver } catch { return @{ action = 'hold'; why = 'the approved version is not understood' } }
+  if ($v -le [version]$installed) { return @{ action = 'current'; why = "on the approved version ($ver) or newer" } }
+  $only = @($pol.only | Where-Object { $_ })
+  if ($only.Count -and -not ($only | Where-Object { ([string]$_).Trim().ToLower() -eq $term.Trim().ToLower() })) { return @{ action = 'wait'; why = "approved $ver for a first group; this PC is not in it yet" } }
+  $nb = 0; try { $nb = [int64]$pol.notBeforeMs } catch { }
+  if ($nb -gt 0 -and $nowUtc -lt [DateTimeOffset]::FromUnixTimeMilliseconds($nb).UtcDateTime) { return @{ action = 'wait'; why = "approved $ver, waiting for its start time" } }
+  if (-not (InWindow $pol.window $nowLocal)) { return @{ action = 'wait'; why = "approved $ver, waiting for the update window ($($pol.window.from) to $($pol.window.to))" } }
+  $at = 0; try { $at = [int64]$pol.atMs } catch { }
+  $delay = 0; if ($role -eq 'backup') { $delay = 10 } elseif ($role -eq 'host') { $delay = 25 }   # the main host and its backup never update at the same moment
+  if ($delay -gt 0 -and $at -gt 0) { $mins = ($nowUtc - [DateTimeOffset]::FromUnixTimeMilliseconds($at).UtcDateTime).TotalMinutes; if ($mins -lt $delay) { return @{ action = 'wait'; why = "approved $ver; a $role PC waits $delay minutes so the plant is never without a host" } } }
+  if ($role -eq 'backup' -and $leaseMine) { return @{ action = 'wait'; why = "approved $ver; this backup is doing the host work right now" } }
+  return @{ action = 'update'; why = "approved $ver, installed $installed" }
+}
+function Fetch-Release($ver, $sha) {   # downloads the named release, checks it against the SHA-256 from the policy, unpacks it; returns the new Setup.ps1 (throws with the reason when anything is wrong)
+  if (-not $RelBase) { throw 'This PC has no release address (config\update-url.txt is empty).' }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $tmp = Join-Path $env:TEMP ('FormPlatformUpdate-' + $ver); if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }; New-Item -ItemType Directory -Force $tmp | Out-Null
+  $zf = Join-Path $tmp 'update.zip'; Invoke-WebRequest -Uri ($RelBase + '/FormlauncherApps-' + $ver + '.zip') -OutFile $zf -UseBasicParsing -TimeoutSec 180
+  if ((Get-FileHash $zf -Algorithm SHA256).Hash -ne ([string]$sha).ToUpper()) { throw "The downloaded file for $ver does not match the approved checksum, so it was NOT installed." }
+  Expand-Archive -LiteralPath $zf -DestinationPath (Join-Path $tmp 'apps') -Force
+  $new = Join-Path $tmp 'apps\Setup.ps1'; if (-not (Test-Path $new)) { throw "The release $ver has no Setup.ps1." }
+  $got = (Get-Content (Join-Path (Split-Path -Parent $new) 'VERSION') -Raw).Trim(); if ($got -ne $ver) { throw "The file says it is version $got, not the approved $ver, so it was NOT installed." }
+  $new
+}
+function Report-Update($dev, [string]$state, [string]$note, [string]$approved) {   # tells the service this PC's version and update state (a heartbeat row "<pc>/config"); only when it changed or every 30 minutes
+  try {
+    if (-not $dev) { return }
+    $sf = Join-Path $script:Root 'config\update-state.json'; $prev = $null; try { $prev = Get-Content $sf -Raw | ConvertFrom-Json } catch { }
+    $inst = InstalledVersion; $sig = "$inst|$state|$approved"
+    if ($prev -and $prev.sig -eq $sig -and ((Get-Date) - [datetime]$prev.at).TotalMinutes -lt 30) { return }
+    $term = ([string]$dev.cfg.term).ToLower(); if (-not $term) { $term = ([string]$env:COMPUTERNAME).ToLower() }
+    $st = [ordered]@{ program = 'config'; version = $inst; approved = $approved; state = $state; note = $note; roles = [string]$script:KindKey; pc = [string]$env:COMPUTERNAME }
+    $body = @{ term = ($term + '/config'); at = (Get-Date).ToUniversalTime().ToString('o'); version = $inst; status = $st } | ConvertTo-Json -Depth 5 -Compress
+    [void](Invoke-RestMethod -Uri ($Url + '/rest/v1/heartbeats') -Method POST -Headers @{ apikey = $Key; Authorization = "Bearer $($dev.tok)"; Prefer = 'resolution=merge-duplicates,return=minimal' } -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -TimeoutSec 30)
+    (@{ sig = $sig; at = (Get-Date).ToString('s') } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $sf -Encoding ASCII
+  } catch { }
+}
+function Ensure-PolicyTask {   # the second update task: every 10 minutes it asks the service whether an update has been approved (a few hundred bytes); exists only when this PC updates itself
+  try {
+    if (-not (TaskExists 'FP Auto Update') -or (TaskExists 'FP Update Policy')) { return }
+    $f = Join-Path $script:Root 'Setup.ps1'; if (-not (Test-Path $f)) { return }
+    $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Root "' + $script:Root + '" -AutoUpdate -PolicyOnly'
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
+    $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $prin = New-ScheduledTaskPrincipal -UserId "$($env:USERDOMAIN)\$($env:USERNAME)" -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName 'FP Update Policy' -Action $action -Trigger $trg -Settings $set -Principal $prin -Force | Out-Null
+  } catch { }
+}
+function RoleNote { if (BackupOnly) { 'backup' } elseif ($script:KindInfo -and ($script:KindInfo.Keys -contains 'host')) { 'host' } else { '' } }
+
 # ---------------- plan mode (no window) ----------------
 function StateOf($id) { try { $r = & $Steps[$id].check; if ($null -eq $r) { 'n/a' } elseif ($r) { 'done' } else { 'todo' } } catch { 'todo' } }
 if ($Plan) {
@@ -485,14 +563,34 @@ function Apply-Update($newSetup) {
   Log $m; $m
 }
 function Remove-FpTasks { $bad = @(); [void](Stop-FpAll); foreach ($n in $FpTasks) { if (TaskExists $n) { try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction Stop } catch { $bad += $n } } }; $bad }
-if ($AutoUpdate) {   # started by the task 'FP Auto Update': no window; install a newer release if there is one, then restart the background programs
+if ($AutoUpdate) {   # started by the tasks 'FP Auto Update' (nightly) and 'FP Update Policy' (every 10 minutes): no window
   $am = New-Object System.Threading.Mutex($false, 'Local\FormPlatformAutoUpdate'); if (-not $am.WaitOne(0)) { return }
   try {
     $kt = ''; try { $kt = [string]((Get-Content (Join-Path $script:Root 'config\setup.json') -Raw | ConvertFrom-Json).kind) } catch { }
     if ($kt) { try { $script:KindInfo = Get-Kind $kt; $script:KindKey = $script:KindInfo.Key } catch { } }
-    $newer = Find-Newer -Force
-    if (-not $newer) { Log ('Automatic update: version ' + (InstalledVersion) + ' is the newest (or the release site could not be reached).') }
-    else { Log 'Automatic update: a newer release was found; installing it.'; [void](Apply-Update $newer) }
+    $inst = InstalledVersion; $dev = DevLogin; $pol = $null; $reach = $true
+    if ($dev) { try { $pol = Get-ReleasePolicy $dev.tok } catch { $reach = $false } }
+    if ($dev -and -not $reach) { if (-not $PolicyOnly) { Log 'Automatic update: the service could not be reached, so no update was attempted.' }; return }
+    if (-not $pol) {
+      if ($PolicyOnly) { return }   # no policy on the service: the nightly run installs the newest release as before
+      $newer = Find-Newer -Force
+      if (-not $newer) { Log ('Automatic update: version ' + $inst + ' is the newest (or the release site could not be reached).'); Report-Update $dev 'current' 'newest published' '' }
+      else { Log 'Automatic update: a newer release was found; installing it.'; [void](Apply-Update $newer); Report-Update $dev 'updated' ('from ' + $inst) '' }
+    } else {
+      $d = Policy-Decision $pol ([string]$dev.cfg.term) $inst (ServerNowUtc $dev.tok) (RoleNote) (LeaseMine) (Get-Date)
+      $ap = [string]$pol.version
+      switch ($d.action) {
+        'update' {
+          Log ('Rollout: ' + $d.why + '; installing.')
+          try { $new = Fetch-Release $ap ([string]$pol.sha256); [void](Apply-Update $new); Report-Update $dev 'updated' ('from ' + $inst) $ap }
+          catch { Log ('Rollout: update to ' + $ap + ' failed: ' + $_.Exception.Message); Report-Update $dev 'failed' ([string]$_.Exception.Message).Substring(0, [Math]::Min(120, ([string]$_.Exception.Message).Length)) $ap }
+        }
+        'wait' { Report-Update $dev 'waiting' $d.why $ap }
+        'hold' { Report-Update $dev 'held' $d.why $ap }
+        default { Report-Update $dev 'current' $d.why $ap }
+      }
+    }
+    if (-not $PolicyOnly) { Ensure-PolicyTask }
   } catch { Log ('Automatic update failed: ' + $_.Exception.Message) } finally { try { $am.ReleaseMutex() } catch { } }
   return
 }# ---- roles added or removed later: what is installed here that the ticked roles no longer need ----
@@ -502,7 +600,7 @@ $Owned = [ordered]@{
   scannersync   = @{ label = 'scanner sync';     tasks = @('FP Scanner Sync');                                           progs = @('Sync-Scanner') }
   scannerupload = @{ label = 'scanner uploader'; tasks = @('FP Scanner Upload');                                         progs = @('Upload-Scanner') }
   standby       = @{ label = 'backup-host watcher'; tasks = @('FP Host Lease');                                       progs = @('Host-Lease') }
-  autoupdate    = @{ label = 'nightly update';   tasks = @('FP Auto Update');                                          progs = @() }
+  autoupdate    = @{ label = 'nightly update';   tasks = @('FP Auto Update', 'FP Update Policy');                                          progs = @() }
   scannercopier = @{ label = 'scan copier';      tasks = @('FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog');  progs = @('fp-scan-copy.exe', 'FP-Scan-Copier-Guard', 'FP-Scan-Copier-Window') }
 }
 function Get-Orphans {
@@ -620,7 +718,7 @@ foreach ($rs in @(@('AutoSize', 0), @('AutoSize', 0), @('Percent', 55), @('AutoS
 $tpManage.Controls.Add($mt)
 $mb = New-Object Windows.Forms.FlowLayoutPanel; $mb.AutoSize = $true; $mb.AutoSizeMode = 'GrowAndShrink'; $mb.WrapContents = $true; $mb.Dock = 'Top'; $mt.Controls.Add($mb, 0, 0)
 function New-Btn($text) { $b = New-Object Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.AutoSizeMode = 'GrowAndShrink'; $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 6); $mb.Controls.Add($b); $b }
-$bRefresh = New-Btn 'Refresh'; $bUpdate = New-Btn 'Update now'; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bClean = New-Btn 'Remove unused'; $bClean.Visible = $false; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
+$bRefresh = New-Btn 'Refresh'; $bUpdate = New-Btn 'Update now'; $bRoll = New-Btn 'Roll out...'; $bRoll.Visible = $false; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bClean = New-Btn 'Remove unused'; $bClean.Visible = $false; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
 $mSum = New-Object Windows.Forms.Label; $mSum.AutoSize = $true; $mSum.Font = New-Object Drawing.Font('Segoe UI Semibold', 11); $mSum.Margin = New-Object Windows.Forms.Padding(0, 2, 0, 4); $mt.Controls.Add($mSum, 0, 1)
 function New-List($cols) { $l = New-Object Windows.Forms.ListView; $l.View = 'Details'; $l.FullRowSelect = $true; $l.GridLines = $true; $l.HideSelection = $false; $l.Dock = 'Fill'; $l.MultiSelect = $false; $l.ShowItemToolTips = $true; foreach ($c in $cols) { [void]$l.Columns.Add($c[0], $c[1]) }; $l }
 $lvRun = New-List @(@('What', 230), @('Kind', 80), @('State', 150), @('Details', 400)); $mt.Controls.Add($lvRun, 0, 2)
@@ -632,6 +730,7 @@ $mt.Add_Resize({ Fit-Cols; $mMsg.MaximumSize = New-Object Drawing.Size([Math]::M
 function Short($s, $n) { $s = [string]$s; if ($s.Length -gt $n) { $s.Substring(0, $n - 3) + '...' } else { $s } }
 function Add-Row($lv, $cells, $color) { $it = New-Object Windows.Forms.ListViewItem((Short $cells[0] 40)); for ($i = 1; $i -lt $cells.Count; $i++) { [void]$it.SubItems.Add((Short $cells[$i] 78)) }; $it.ToolTipText = (($cells | ForEach-Object { [string]$_ }) -join "  |  "); if ($color) { $it.ForeColor = $color }; [void]$lv.Items.Add($it) }
 function Fill-Running {
+  $bRoll.Visible = [bool]($script:KindInfo -and (($script:KindInfo.Keys -contains 'host') -or ($script:KindInfo.Keys -contains 'hub') -or ($script:KindInfo.Keys -contains 'backup')))
   $lvRun.BeginUpdate(); $lvRun.Items.Clear(); $nTask = 0; $nRun = 0; $dups = 0
   foreach ($n in $FpTasks) { $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; if (-not $t) { continue }; $nTask++
     $i = Get-ScheduledTaskInfo -TaskName $n -ErrorAction SilentlyContinue; $det = ''; if ($i -and $i.LastRunTime -and $i.LastRunTime.Year -gt 2000) { $det = 'last started ' + $i.LastRunTime.ToString('g') + $(if ($i.LastTaskResult -notin 0, 267009, 267011, 2147946720) { ' (result ' + $i.LastTaskResult + ')' } else { '' }) }
@@ -706,6 +805,75 @@ function Do-Update {   # check for a newer release, ask, install it over this PC
   if ($reopen) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $script:Root 'Setup.ps1') + '"'), '-Root', ('"' + $script:Root + '"'), '-NoUpdate') | Out-Null; $form.Close() }
 }
 $bUpdate.Add_Click({ Do-Update })
+# ---- Roll out: approve a version for ALL PCs (they install it by themselves), hold updates, and see who is on which version ----
+function Get-PublishedLatest { try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $tx = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 10).Content; if ($tx -is [byte[]]) { $tx = [Text.Encoding]::UTF8.GetString($tx) }; $v = [regex]::Match($tx, 'version\s+(\d+\.\d+\.\d+)').Groups[1].Value; $s = [regex]::Match($tx, 'sha256\s+([0-9a-fA-F]{64})').Groups[1].Value; if ($v -and $s) { return [pscustomobject]@{ ver = $v; sha = $s.ToLower() } } } catch { }; $null }
+function Write-ReleasePolicy($dev, $obj) {
+  $val = $obj | ConvertTo-Json -Depth 6 -Compress
+  $body = '[{"key":"release-policy","value":' + $val + ',"updated_by":' + (ConvertTo-Json ([string]$dev.cfg.email) -Compress) + '}]'
+  [void](Invoke-RestMethod -Uri ($Url + '/rest/v1/documents') -Method POST -Headers @{ apikey = $Key; Authorization = "Bearer $($dev.tok)"; Prefer = 'resolution=merge-duplicates,return=minimal' } -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -TimeoutSec 30)
+}
+function Show-Rollout {
+  $dev = DevLogin; if (-not $dev) { [void][Windows.Forms.MessageBox]::Show('Sign this PC in to the service first (Setup tab, sign-in step).', 'Roll out', 'OK', 'Information'); return }
+  $role = ''; try { $role = JwtRole $dev.tok } catch { }
+  if ($role -notin 'host', 'admin') { [void][Windows.Forms.MessageBox]::Show("Only a host or hub PC (its account type is 'host' or 'admin') can approve updates for all PCs. This PC's account type is '$role'.", 'Roll out', 'OK', 'Information'); return }
+  $dlg = New-Object Windows.Forms.Form; $dlg.Text = 'Roll out an update to all PCs'; $dlg.StartPosition = 'CenterParent'; $dlg.Size = New-Object Drawing.Size(820, 560); $dlg.MinimumSize = New-Object Drawing.Size(700, 480); $dlg.Font = New-Object Drawing.Font('Segoe UI', 9.5)
+  $tl = New-Object Windows.Forms.TableLayoutPanel; $tl.Dock = 'Fill'; $tl.ColumnCount = 1; $tl.RowCount = 5; $tl.Padding = New-Object Windows.Forms.Padding(10); [void]$tl.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 100)))
+  foreach ($rs in @(@('AutoSize', 0), @('Percent', 100), @('AutoSize', 0), @('AutoSize', 0), @('AutoSize', 0))) { [void]$tl.RowStyles.Add((New-Object Windows.Forms.RowStyle($rs[0], $rs[1]))) }
+  $dlg.Controls.Add($tl)
+  $lSum = New-Object Windows.Forms.Label; $lSum.AutoSize = $true; $lSum.Font = New-Object Drawing.Font('Segoe UI Semibold', 10.5); $lSum.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 6); $tl.Controls.Add($lSum, 0, 0)
+  $lv = New-Object Windows.Forms.ListView; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.GridLines = $true; $lv.Dock = 'Fill'; $lv.HideSelection = $false; foreach ($c in @(@('PC', 150), @('Version', 80), @('State', 90), @('Last seen', 100), @('Note', 330))) { [void]$lv.Columns.Add($c[0], $c[1]) }; $tl.Controls.Add($lv, 0, 1)
+  $opt = New-Object Windows.Forms.TableLayoutPanel; $opt.AutoSize = $true; $opt.ColumnCount = 4; $opt.Dock = 'Top'; $opt.Margin = New-Object Windows.Forms.Padding(0, 8, 0, 0); $tl.Controls.Add($opt, 0, 2)
+  function Lbl($tx) { $l = New-Object Windows.Forms.Label; $l.Text = $tx; $l.AutoSize = $true; $l.Margin = New-Object Windows.Forms.Padding(0, 6, 6, 0); $l }
+  $tbOnly = New-Object Windows.Forms.TextBox; $tbOnly.Width = 420; $tbFrom = New-Object Windows.Forms.TextBox; $tbFrom.Width = 60; $tbTo = New-Object Windows.Forms.TextBox; $tbTo.Width = 60
+  $opt.Controls.Add((Lbl 'Only these PCs (names, comma separated; empty = every PC)'), 0, 0); $opt.SetColumnSpan($tbOnly, 3); $opt.Controls.Add($tbOnly, 1, 0)
+  $opt.Controls.Add((Lbl 'Update window, from (HH:mm)'), 0, 1); $opt.Controls.Add($tbFrom, 1, 1); $opt.Controls.Add((Lbl 'to (HH:mm); both empty = any time'), 2, 1); $opt.Controls.Add($tbTo, 3, 1)
+  $bp = New-Object Windows.Forms.FlowLayoutPanel; $bp.AutoSize = $true; $bp.Dock = 'Top'; $bp.Margin = New-Object Windows.Forms.Padding(0, 8, 0, 0); $tl.Controls.Add($bp, 0, 3)
+  function RBtn($tx) { $b = New-Object Windows.Forms.Button; $b.Text = $tx; $b.AutoSize = $true; $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 0); $bp.Controls.Add($b); $b }
+  $bApprove = RBtn 'Approve the newest for all PCs'; $bHold = RBtn 'Hold all updates'; $bFree = RBtn 'Release the hold'; $bRef = RBtn 'Refresh'; $bClose = RBtn 'Close'
+  $lMsg = New-Object Windows.Forms.Label; $lMsg.AutoSize = $true; $lMsg.MaximumSize = New-Object Drawing.Size(780, 0); $lMsg.Margin = New-Object Windows.Forms.Padding(0, 8, 0, 0); $tl.Controls.Add($lMsg, 0, 4)
+  $state = @{ pol = $null; latest = $null }
+  $load = {
+    $lv.Items.Clear(); $lMsg.ForeColor = [Drawing.Color]::Black
+    try { $state.pol = Get-ReleasePolicy $dev.tok } catch { $state.pol = $null; $lMsg.Text = 'Could not read the rollout setting: ' + $_.Exception.Message }
+    $state.latest = Get-PublishedLatest; $p = $state.pol
+    $ap = $(if ($p -and $p.version) { [string]$p.version } else { 'nothing approved yet' }); $lt = $(if ($state.latest) { $state.latest.ver } else { 'unknown (could not reach the download site)' })
+    $lSum.Text = "Newest published: $lt     Approved for all PCs: $ap" + $(if ($p -and $p.hold) { '     UPDATES ARE ON HOLD' } else { '' })
+    $lSum.ForeColor = $(if ($p -and $p.hold) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::Black })
+    if ($p) { $tbOnly.Text = (@($p.only | Where-Object { $_ }) -join ', '); $tbFrom.Text = [string]$p.window.from; $tbTo.Text = [string]$p.window.to }
+    try {
+      $rows = @(Get-Api '/rest/v1/heartbeats?term=like.*%2Fconfig&select=term,at,version,status&order=term.asc' $dev.tok | ForEach-Object { $_ })
+      foreach ($r in $rows) {
+        $pc = ([string]$r.term) -replace '/config$', ''; $seen = $null; try { $seen = [datetime]$r.at } catch { }; $ver = [string]$r.version; $stt = [string]$r.status.state; $note = [string]$r.status.note
+        $stale = ($seen -and ((Get-Date) - $seen).TotalHours -gt 36)
+        $col = if ($stale) { [Drawing.Color]::Gray } elseif ($stt -eq 'failed') { [Drawing.Color]::Firebrick } elseif ($p -and $p.version -and $ver -and ([version]$ver -ge [version]$p.version)) { [Drawing.Color]::SeaGreen } elseif ($stt -in 'waiting', 'held') { [Drawing.Color]::DarkOrange } else { [Drawing.Color]::Black }
+        $it = New-Object Windows.Forms.ListViewItem($pc); [void]$it.SubItems.Add($ver); [void]$it.SubItems.Add($(if ($stale) { 'not seen' } else { $stt })); [void]$it.SubItems.Add($(if ($seen) { Age $seen } else { '' })); [void]$it.SubItems.Add($note); $it.ForeColor = $col; $it.ToolTipText = $note; [void]$lv.Items.Add($it)
+      }
+      if (-not $rows.Count) { $lMsg.Text = 'No PC has reported its version yet. A PC reports after it has been updated to this release and its update task has run once.' } elseif (-not $lMsg.Text) { $lMsg.Text = '' }
+    } catch { $lMsg.Text = 'Could not read the PC list: ' + $_.Exception.Message }
+  }
+  $write = { param($obj, $okText) try { Write-ReleasePolicy $dev $obj; $lMsg.Text = ''; & $load; $lMsg.ForeColor = [Drawing.Color]::SeaGreen; $lMsg.Text = $okText; Log ('Rollout: ' + $okText) } catch { $lMsg.ForeColor = [Drawing.Color]::Firebrick; $lMsg.Text = 'Could not save: ' + $_.Exception.Message } }
+  $curOpts = { $o = @($tbOnly.Text -split '[,;]' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ }); $w = $null; if ($tbFrom.Text.Trim() -and $tbTo.Text.Trim()) { foreach ($x in $tbFrom.Text.Trim(), $tbTo.Text.Trim()) { if ($x -notmatch '^\d{1,2}:\d{2}$') { throw 'Type the window times as HH:mm, for example 22:00 and 05:00 (or leave both empty).' } }; $w = @{ from = $tbFrom.Text.Trim(); to = $tbTo.Text.Trim() } }; @{ only = $o; window = $w } }
+  $bApprove.Add_Click({
+    try { $op = & $curOpts } catch { $lMsg.ForeColor = [Drawing.Color]::Firebrick; $lMsg.Text = $_.Exception.Message; return }
+    $lt = $state.latest; if (-not $lt) { $lMsg.ForeColor = [Drawing.Color]::Firebrick; $lMsg.Text = 'The newest release could not be read from the download site, so nothing was approved.'; return }
+    $who = $(if ($op.only.Count) { 'only these PCs: ' + ($op.only -join ', ') } else { 'ALL PCs' })
+    if ([Windows.Forms.MessageBox]::Show("Approve version $($lt.ver) for $who?`r`n`r`nEach of those PCs installs it by itself within about 10 minutes (the host and the backup host a little later, one after the other), then restarts its background programs for a few seconds. Nothing newer than $($lt.ver) will be installed until you approve it.", 'Approve the update', 'YesNo', 'Question') -ne 'Yes') { return }
+    $old = $state.pol; $hold = $false
+    & $write @{ version = $lt.ver; sha256 = $lt.sha; atMs = [int64][DateTimeOffset]::new((ServerNowUtc $dev.tok)).ToUnixTimeMilliseconds(); hold = $hold; only = @($op.only); notBeforeMs = $null; window = $op.window; by = [string]$dev.cfg.email } "Approved version $($lt.ver) for $who."
+  })
+  $bHold.Add_Click({
+    $p = $state.pol; if (-not $p -or -not $p.version) { $lMsg.ForeColor = [Drawing.Color]::Firebrick; $lMsg.Text = 'Nothing is approved yet, so there is nothing to hold. Approve a version first (a hold then stops everyone).'; return }
+    if ([Windows.Forms.MessageBox]::Show('Put all updates on hold? No PC will install anything (including the nightly update) until you release the hold.', 'Hold all updates', 'YesNo', 'Question') -ne 'Yes') { return }
+    & $write @{ version = [string]$p.version; sha256 = [string]$p.sha256; atMs = $p.atMs; hold = $true; only = @($p.only | Where-Object { $_ }); notBeforeMs = $p.notBeforeMs; window = $p.window; by = [string]$dev.cfg.email } 'Updates are on hold.'
+  })
+  $bFree.Add_Click({
+    $p = $state.pol; if (-not $p) { return }
+    & $write @{ version = [string]$p.version; sha256 = [string]$p.sha256; atMs = $p.atMs; hold = $false; only = @($p.only | Where-Object { $_ }); notBeforeMs = $p.notBeforeMs; window = $p.window; by = [string]$dev.cfg.email } 'The hold is released.'
+  })
+  $bRef.Add_Click({ & $load }); $bClose.Add_Click({ $dlg.Close() })
+  $dlg.Add_Shown({ & $load }); [void]$dlg.ShowDialog($form)
+}
+$bRoll.Add_Click({ Show-Rollout })
 $bClean.Add_Click({ $names = ($script:orphans | ForEach-Object { Orphan-Label $_ }) -join ', '; if ([Windows.Forms.MessageBox]::Show("The roles ticked at the top no longer need: $names.`r`n`r`nStop and remove them? Your data and sign-in stay, and ticking the role again lets Setup put them back.", 'Remove unused', 'YesNo', 'Question') -eq 'Yes') { $script:busy = $true; $form.Cursor = 'WaitCursor'; try { $bad = @(Remove-Orphans $script:orphans); $mMsg.Text = $(if ($bad.Count) { 'Removed, except: ' + ($bad -join ', ') + ' (made with higher rights; delete them once in Task Scheduler).' } else { 'Removed: ' + $names + '.' }); Log ('Manage: ' + $mMsg.Text); Fill-Running; Refresh } catch { $mMsg.Text = $_.Exception.Message } finally { $script:busy = $false; $form.Cursor = 'Default' } } })
 $bRefresh.Add_Click({ $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; Fill-Health } finally { $script:busy = $false; $form.Cursor = 'Default' } })
 $bStop.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Stop every Form Platform program on this PC and switch its background tasks off?`r`n`r`nThe screens and the cloud stop getting fresh data until you press Start everything.", 'Stop everything', 'YesNo', 'Warning') -eq 'Yes') { Do-Manage 'stop' } })
