@@ -272,15 +272,29 @@ function Pass {
   $script:lastOk = (Get-Date).ToString('s'); return 'sent: ' + (($send | ForEach-Object { "$($_.key) ($($_.kb) KB)" }) -join ', ') + "  [bytes sent so far this run: $sentBytes, received: $recvBytes]"
 }
 $script:hbLast = [DateTime]::MinValue; $script:hbHash = ''; $script:lastOk = ''
+$script:clk = @{ off = [int64]0; at = [DateTime]::MinValue }
+function NowIso {   # the SERVICE's time (never this PC's clock); asked for again every 10 minutes. Call it after SignIn.
+  if (((Get-Date) - $script:clk.at).TotalMinutes -gt 10) {
+    try { $r = Api 'POST' '/rest/v1/rpc/fp_now' '{}' $null; $j = $null; if ($r.code -ge 200 -and $r.code -lt 300) { $j = $r.body | ConvertFrom-Json }; if ($j -and $j.ms) { $script:clk.off = [int64]$j.ms - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $script:clk.at = Get-Date } else { $script:clk.at = (Get-Date).AddMinutes(-9) } }
+    catch { $script:clk.at = (Get-Date).AddMinutes(-9) }
+  }
+  [DateTimeOffset]::UtcNow.AddMilliseconds($script:clk.off).UtcDateTime.ToString('o')
+}
 function HeartbeatPass {
   $fs = $null; $sp = Join-Path $From 'feed-status.json'; if (Test-Path -LiteralPath $sp) { try { $fs = $js.DeserializeObject([IO.File]::ReadAllText($sp)) } catch { } }
   $st = [ordered]@{ program = 'publisher'; functions = $(if ($cfg.functions) { $cfg.functions -join ',' } else { '' }); publisher = 'ok'; feedOk = $(if ($fs) { $fs['ok'] } else { $null }); feedAt = $(if ($fs) { $fs['at'] } else { $null }); feedRacks = $(if ($fs) { $fs['racks'] } else { $null }); feedSqlMs = $(if ($fs) { $fs['sqlMs'] } else { $null }); feedError = $(if ($fs) { $fs['error'] } else { $null }); lastPublish = $script:lastOk }
   $h = Sha (($st.GetEnumerator() | Where-Object { $_.Key -notin 'feedAt', 'feedSqlMs', 'lastPublish' } | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ';')
   if ($DryRun -or (($h -eq $script:hbHash) -and (((Get-Date) - $script:hbLast).TotalMinutes -lt 10))) { return $null }
   if ($sess.exp -lt (Get-Date)) { SignIn }
-  $body = '{"term":' + (ConvertTo-Json ([string]$cfg.term + '/publisher') -Compress) + ',"at":"' + (Get-Date).ToUniversalTime().ToString('o') + '","version":"publisher-0.1","status":' + $js.Serialize($st) + '}'
+  $tl = ([string]$cfg.term).ToLower(); $at = NowIso
+  $body = '{"term":' + (ConvertTo-Json ($tl + '/publisher') -Compress) + ',"at":"' + $at + '","version":"publisher-0.1","status":' + $js.Serialize($st) + '}'
   $r = Api 'POST' '/rest/v1/heartbeats' $body @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
   if ($r.code -lt 200 -or $r.code -ge 300) { throw "heartbeat refused (status $($r.code)) $($r.body)" }
+  # the plain device row: a host or hub PC with no page open has no other 'I am alive' row, so the phone page showed it as dead all day
+  $dev = [ordered]@{ program = 'host'; functions = $st['functions']; publisher = 'ok' }
+  $b2 = '{"term":' + (ConvertTo-Json $tl -Compress) + ',"at":"' + $at + '","version":"publisher-0.1","status":' + $js.Serialize($dev) + '}'
+  $r2 = Api 'POST' '/rest/v1/heartbeats' $b2 @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
+  if ($r2.code -lt 200 -or $r2.code -ge 300) { throw "device heartbeat refused (status $($r2.code)) $($r2.body)" }
   $script:hbHash = $h; $script:hbLast = Get-Date; return 'heartbeat sent'
 }
 if ($DryRun -and -not (Test-Path $Config)) { $cfg = [pscustomobject]@{ url = 'https://dry.run'; key = ''; email = 'dry-run' } } else { $cfg = ReadCfg }

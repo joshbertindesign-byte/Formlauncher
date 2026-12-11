@@ -72,7 +72,7 @@ const dev = (srv, term) => FpData.create({ config: { url: 'https://x.test', key:
   ok(!w1.skipped && w2.skipped && srv.calls === calls, 'writing an unchanged document is skipped without calling the server');
   // 9 heartbeat only when something changed
   const h1 = await A.heartbeat(); const h2 = await A.heartbeat();
-  ok(!h1.skipped && h2.skipped && srv.hb.T1 && srv.hb.T1.status.meter.total.calls > 0, 'heartbeat sent once, second skipped; carries the byte totals');
+  ok(!h1.skipped && h2.skipped && srv.hb.t1 && srv.hb.t1.status.meter.total.calls > 0, 'heartbeat sent once, second skipped; carries the byte totals');
   // 10 meter
   const mr = A.meterReport(); ok(mr.total.sent > 0 && mr.total.recv > 0 && mr.kinds.entries, 'bytes are counted by kind: ' + Object.keys(mr.kinds).join(', ') + ' (sent ' + mr.total.sent + ', received ' + mr.total.recv + ')');
   // 11 racks: the first pull gets all, later pulls only the changed rows; empty fields come back the way the pages expect

@@ -284,7 +284,7 @@
 
   // ---- Health: friendly names and sentences for what the devices report ---------------------------
   var PROG = { 'publisher': ['Cloud publisher', 'sends plant data to the cloud'], 'scanner-upload': ['Scanner uploader', 'copies scan files to the cloud'],
-               'goal-tracker': ['Goal tracker screen', 'shows goals on the floor screen'], 'shift-sheet': ['Shift sheet', 'operator shift screen'], '(device)': ['Whole device', ''] };
+               'goal-tracker': ['Goal tracker screen', 'shows goals on the floor screen'], 'shift-sheet': ['Shift sheet', 'operator shift screen'], '(device)': ['Whole device', ''], 'host': ['Host PC', 'this PC is on and doing the host work'] };
   function progKey(prog, st) { return prog === '(device)' && st && st.program ? String(st.program) : prog; }
   function progName(prog, st) { var p = progKey(prog, st); return (PROG[p] || [humanKey(p)])[0]; }
   var SAY = {
@@ -334,6 +334,8 @@
   function draw(rows, lease) {
     var list = $('list'); list.innerHTML = '';
     if (!rows.length) { empty(list, 'No heartbeats are visible for this account.'); setSum('No data', 'warn'); return; }
+    rows = rows.filter(function (r) { return ageMin(r.at) <= 7 * 24 * 60; });   // retired devices (nothing for a week) are left out of the list entirely
+    if (!rows.length) { empty(list, 'Nothing has reported in the last week.'); setSum('No data', 'warn'); return; }
     var newest = {};   // the same name in a different case (hub-1 / HUB-1) is one device: keep its newest row
     rows.forEach(function (r) { var k = String(r.term).toLowerCase(); if (!newest[k] || r.at > newest[k].at) newest[k] = r; });
     rows = Object.keys(newest).map(function (k) { return newest[k]; });

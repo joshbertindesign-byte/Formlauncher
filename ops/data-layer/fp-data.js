@@ -238,7 +238,7 @@
       var st = await status(), body = Object.assign({ pending: st.pending, failed: st.failed, online: st.online, lastError: st.lastError }, clockInfo(), extra || {}), h = hash(JSON.stringify(body)), last = await store.get('meta', 'hb'), t = now();
       if (!force && last && last.h === h && t - last.t < 15 * 60000) return { skipped: true };
       body.meter = meterReport();   // the byte totals change every call, so they ride along but do not by themselves trigger a send
-      var r = await api('heartbeat', 'POST', '/rest/v1/heartbeats', { headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { term: term, at: new Date(t).toISOString(), version: (opts.version || VERSION), status: body } });
+      var r = await api('heartbeat', 'POST', '/rest/v1/heartbeats', { headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { term: String(term).toLowerCase(), at: new Date(t).toISOString(), version: (opts.version || VERSION), status: body } });
       if (r.status < 200 || r.status >= 300) { lastError = 'heartbeat refused (' + r.status + ')'; throw new Error(lastError); }
       await store.put('meta', 'hb', { h: h, t: t }); await saveMeter(); return { skipped: false };
     }
