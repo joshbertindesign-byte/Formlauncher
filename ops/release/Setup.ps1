@@ -572,7 +572,7 @@ if ($AutoUpdate) {   # started by the tasks 'FP Auto Update' (nightly) and 'FP U
     if ($dev) { try { $pol = Get-ReleasePolicy $dev.tok } catch { $reach = $false } }
     if ($dev -and -not $reach) { if (-not $PolicyOnly) { Log 'Automatic update: the service could not be reached, so no update was attempted.' }; return }
     if (-not $pol) {
-      if ($PolicyOnly) { return }   # no policy on the service: the nightly run installs the newest release as before
+      if ($PolicyOnly) { Report-Update $dev 'current' 'no rollout approved yet' ''; return }   # no policy on the service: the nightly run installs the newest release as before (this PC still reports its version)
       $newer = Find-Newer -Force
       if (-not $newer) { Log ('Automatic update: version ' + $inst + ' is the newest (or the release site could not be reached).'); Report-Update $dev 'current' 'newest published' '' }
       else { Log 'Automatic update: a newer release was found; installing it.'; [void](Apply-Update $newer); Report-Update $dev 'updated' ('from ' + $inst) '' }
@@ -885,7 +885,7 @@ $script:healthDone = $false; $script:busy = $false
 $tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $tpManage) { $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; if (-not $script:healthDone) { Fill-Health; $script:healthDone = $true } } finally { $script:busy = $false; $form.Cursor = 'Default' } } })
 # (no automatic refresh on purpose: a timer inside this window can freeze it; use Refresh)
 $form.Add_FormClosed({ if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } } })
-$form.Add_Shown({ Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360 } catch { }; try { $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { } })
+$form.Add_Shown({ try { if (-not $SelfTest -and ((Resolve-Path $Zip).Path -eq (Resolve-Path $script:Root).Path)) { Ensure-PolicyTask; Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $script:Root 'Setup.ps1') + '"'), '-Root', ('"' + $script:Root + '"'), '-AutoUpdate', '-PolicyOnly') | Out-Null } } catch { }; Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360 } catch { }; try { $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { } })
 
 # start on the kind this PC was last set up as, or ask
 $start = 0; $sf = Join-Path $script:Root 'config\setup.json'
