@@ -144,7 +144,12 @@
     var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
     ['title', 'saveLabel'].forEach(function (k) { if (k in patch) { if (patch[k] === '' && k === 'title') return; if (patch[k] === '') delete st[k]; else st[k] = patch[k]; } }); return { def: d };
   }
-  function updateForm(def, patch) { var d = clone(def); if ('title' in patch && patch.title) d.title = patch.title; return { def: d }; }
+  var SHOW_ON = ['line', 'planner', 'hub'];
+  function updateForm(def, patch) {
+    var d = clone(def); if ('title' in patch && patch.title) d.title = patch.title;
+    if ('showOn' in patch) { var v = patch.showOn || []; if (!Array.isArray(v) || v.some(function (x) { return SHOW_ON.indexOf(x) < 0; })) return { error: 'Show on: line, planner or hub.' }; if (v.length && v.length < SHOW_ON.length) d.showOn = SHOW_ON.filter(function (x) { return v.indexOf(x) >= 0; }); else delete d.showOn; }
+    return { def: d };
+  }
 
   // ---- a new form from the starting template: ONE screen, saved as one entry per submission in the stream 'form:<id>' ----
   function slug(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); }
@@ -201,6 +206,6 @@
     });
     return out;
   }
-  var api = { slug: slug, newRecordForm: newRecordForm, FIELD_TYPES: FIELD_TYPES, addField: addField, removeField: removeField, moveField: moveField, updateField: updateField, updateStage: updateStage, addStage: addStage, removeStage: removeStage, moveStage: moveStage, addTable: addTable, removeTable: removeTable, updateTable: updateTable, allFields: allFields, headFields: headFields, updateForm: updateForm, addSource: addSource, removeSource: removeSource, describeSource: describeSource, lint: lint, lockOf: lockOf, clone: clone };
+  var api = { slug: slug, newRecordForm: newRecordForm, FIELD_TYPES: FIELD_TYPES, addField: addField, removeField: removeField, moveField: moveField, updateField: updateField, updateStage: updateStage, addStage: addStage, removeStage: removeStage, moveStage: moveStage, addTable: addTable, removeTable: removeTable, updateTable: updateTable, allFields: allFields, headFields: headFields, updateForm: updateForm, SHOW_ON: SHOW_ON, addSource: addSource, removeSource: removeSource, describeSource: describeSource, lint: lint, lockOf: lockOf, clone: clone };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpFormOps = api;
 })(typeof window !== 'undefined' ? window : globalThis);

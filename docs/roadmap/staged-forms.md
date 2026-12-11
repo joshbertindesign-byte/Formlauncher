@@ -118,6 +118,12 @@ Forms must not record twice what already exists. A form now **reads** existing d
 - Engine: `checkRecord` / `buildRecord` in `fp-staged.js` (errors carry the screen and row); editor operations `addStage`, `moveStage`, `removeStage`, `addTable`, `updateTable`, `removeTable` in `fp-form-ops.js`. Single-screen forms made earlier keep working (same entry shape).
 - CSV download gains a Row column. Not built: reports/charts of entries, a "show on" choice per terminal type, a photo/scan field, per-row pre-fill, calculations inside a table.
 
+## Who sees a form, and reading its entries (11 Dec 2026)
+
+- **Show on.** A form made in the editor can be offered only to some kinds of PC: Line terminals, Planner PCs, the hub (Form panel in the editor; saved as `showOn` on the form and in `form:index`). Nothing ticked (or all three) = every PC. The hub and host always see every form. This only decides what the Forms list OFFERS; it is not a security setting (a direct link still opens, the database rules decide who may read or write). The shipped People and Settings forms are unchanged (offered to every PC that has the Forms page).
+- **All entries** (button on a form made in the editor; `ops/forms/fp-entries-view.js`, 5 tests): newest first, a search box (every word, across names, terminal and answers), a From / To day range, "newest per <answer>" (the latest entry for each rack, line, ...), 8 per page, and a CSV of exactly the list on screen. Works on this PC's copy of the form's entries.
+- The Forms list also carries a "Shift sheet (trial)" tile that opens the editor's runner (the trial of the Shift sheet as a form), so it IS reachable from the line terminal's Forms menu; it is not a separate menu entry.
+
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.
