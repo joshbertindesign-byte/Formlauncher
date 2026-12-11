@@ -28,9 +28,9 @@ window.FP_LAYOUTS = {
     goals: { pages: ['goals'] },
     schedule: { pages: ['schedule'] },
     screen: { pages: ['goals', 'schedule'] },
-    planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards'] },
-    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },
-    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings'] },
+    planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards', 'form-editor'] },
+    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'form-editor'] },
+    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'form-editor'] },
     host: { pages: [] },
     backup: { pages: [] },
     scanner: { pages: [] }
