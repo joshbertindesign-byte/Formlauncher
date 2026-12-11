@@ -73,7 +73,7 @@
       "fields": [{ "name": "npri", "type": "choice", "label": "New order", "required": true, "optionsFrom": "orders", "default": "first" }],
       "repeat": {
         "over": "dies", "id": "letter", "emptyText": "No dies on this run.",
-        "fields": [{ "name": "pieces", "type": "number", "label": "Pieces left", "min": 0, "step": 1, "required": true, "hint": "Count the parts on the unfinished racks (0 if none). They are kept as a partial rack." }]
+        "fields": [{ "name": "pieces", "type": "number", "label": "Pieces left", "store": "number", "min": 0, "step": 1, "required": true, "hint": "Count the parts on the unfinished racks (0 if none). They are kept as a partial rack." }]
       },
       "saves": [
         { "t": "partial", "per": "dies", "id": "letter", "onlyIf": { "field": "pieces", "gt": 0 }, "map": {
@@ -92,7 +92,7 @@
       ],
       "repeat": {
         "over": "dies", "id": "letter", "emptyText": "No dies on this run.",
-        "fields": [{ "name": "pieces", "type": "number", "label": "Pieces left", "min": 0, "step": 1, "required": true, "hint": "Count the parts left over for the next rack (0 if none)." }]
+        "fields": [{ "name": "pieces", "type": "number", "label": "Pieces left", "store": "number", "min": 0, "step": 1, "required": true, "hint": "Count the parts left over for the next rack (0 if none)." }]
       },
       "saves": [
         { "t": "run-summary", "map": { "shiftId": "case.shiftId", "runId": "ctx.runId", "line": "ctx.key", "made": "ctx.made" } },
