@@ -226,7 +226,7 @@
         root.FpClock.set(j.ms, (t0 + t1) / 2, j.tz); return root.FpClock.status();
       } catch (_) { return null; }
     }
-    function clockInfo() { if (!root.FpClock) return {}; var s = root.FpClock.status(); return { clock: { synced: s.synced, skewS: Math.round(s.skewMs / 30000) * 30, tzMismatch: s.tzMismatch } }; }
+    function clockInfo() { if (!root.FpClock) return {}; var s = root.FpClock.status(); return { clock: { synced: s.synced, tz: s.tz } }; }
     if (!opts.store && typeof window !== 'undefined' && root.FpClock) { setTimeout(function () { syncClock(); }, 0); setInterval(function () { syncClock(); }, 600000); if (typeof addEventListener !== 'undefined') addEventListener('online', function () { syncClock(); }); }
 
     // ----- heartbeat -----
