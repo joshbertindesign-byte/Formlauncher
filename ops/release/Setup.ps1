@@ -162,15 +162,16 @@ $Steps['verify'] = @{
 }
 $Steps['power'] = @{
   title = 'Keep the screen and PC awake (optional)'
-  help = 'Choose what to do with this PC''s power settings. Keep awake: the screen and PC stay on while someone is working and sleep after 2.5 hours untouched; the screen saver and hibernate are turned off. Leave alone: nothing is changed. Restore: puts back the Windows defaults (screen off after 10 minutes, sleep after 30). Needs no administrator rights and installs nothing.'
+  help = 'Choose what to do with this PC''s power settings. Keep awake: a terminal or screen stays on while someone is working and sleeps after 2.5 hours untouched; a host, backup host, hub or scanner PC never sleeps (the background work would stop); the screen saver and hibernate are turned off. Leave alone: nothing is changed. Restore: puts back the Windows defaults (screen off after 10 minutes, sleep after 30). Needs no administrator rights and installs nothing.'
   fields = { @(@{ name = 'awake'; label = 'Power settings for this PC'; choices = @('Keep this PC awake', 'Leave the power settings alone', 'Restore the Windows defaults'); value = 'Keep this PC awake' }) }
   check = { $null }
   run = { param($v)
     $c = [string]$v.awake; if ($c -like 'Leave*') { return 'Left as it is: no power settings were changed.' }
     $f = Join-Path $script:Root 'tools\Set-AlwaysOn.cmd'; if (-not (Test-Path $f)) { throw 'tools\Set-AlwaysOn.cmd was not found. Do the first step again.' }
-    $mode = $(if ($c -like 'Restore*') { 'undo' } else { 'set' })
+    $never = [bool]($script:KindInfo -and ((@('host', 'backup', 'hub', 'scanner') | Where-Object { $script:KindInfo.Keys -contains $_ }).Count))   # a PC that does the background work must never sleep; terminals and screens may after 2.5 h untouched
+    $mode = $(if ($c -like 'Restore*') { 'undo' } elseif ($never) { 'server' } else { 'set' })
     RunScript 'cmd.exe' @('/c', $f, $mode, 'nopause')
-    $(if ($mode -eq 'undo') { 'Windows defaults are back.' } else { 'This PC now stays awake while in use (sleeps after 2.5 hours untouched).' }) }
+    $(if ($mode -eq 'undo') { 'Windows defaults are back.' } elseif ($mode -eq 'server') { 'This PC will never sleep while plugged in or on battery (the screen may turn off after 2.5 hours).' } else { 'This PC now stays awake while in use (sleeps after 2.5 hours untouched).' }) }
 }
 function DeskDir { if ($env:FP_DESKTOP) { $env:FP_DESKTOP } else { [Environment]::GetFolderPath('Desktop') } }
 function RootUrl { 'file:///' + ($script:Root -replace '\\', '/').Replace(' ', '%20') }
