@@ -24,3 +24,9 @@ One-tap setup link
   Send that to another phone (note to self, message) and open it there: the URL and key fields are filled in and the
   address bar is cleared at once. The password is never in the link; type it (or let the phone autofill it) once.
   The URL and publishable key are public by design; anyone with the link still cannot read anything without the viewer password.
+
+Hosts and the lease (needs 0013_viewer_lease.sql, after 0009_host_lease.sql)
+  Health groups the host PCs first, labels each (main host / backup host) and says which one has the lease right now.
+  A host that is not holding the lease and has gone quiet shows "Standby" (grey), not "Down": that is normal when a backup has taken over.
+  The page only turns red for the lease itself if the PC holding it has not reported for 10 minutes (amber after 3 minutes).
+  Without 0013 the page behaves as before (it spots host PCs from their heartbeat's "functions" field).

@@ -61,6 +61,9 @@
   .hint { color:var(--muted); font-size:var(--fs-cap); margin-top:var(--s2); }
   .open .hint.t { display:none; }
 
+  .pch { display:flex; align-items:center; justify-content:space-between; gap:var(--s2); margin:var(--s4) 2px var(--s2); font-size:var(--fs-title); font-weight:700; }
+  .pch + .card { margin-top:0; }
+  .hero + .card { margin-top:var(--s2); }
   /* ---- hero banner (Health) ---- */
   .hero { display:flex; align-items:center; gap:var(--s3); border-radius:var(--r); padding:var(--s4); border:1px solid var(--border); background:var(--surface); box-shadow:var(--shadow); margin-top:var(--s1); }
   .hero .badge { width:44px; height:44px; border-radius:99px; display:grid; place-items:center; font-size:22px; font-weight:800; flex:none; }
@@ -327,23 +330,36 @@
   }
   var openSet = {};
 
-  function draw(rows) {
+  function pcHead(name, chipEl) { var h = el('div', 'pch'); h.appendChild(el('span', '', name)); if (chipEl) h.appendChild(chipEl); return h; }
+  function draw(rows, lease) {
     var list = $('list'); list.innerHTML = '';
     if (!rows.length) { empty(list, 'No heartbeats are visible for this account.'); setSum('No data', 'warn'); return; }
     var newest = {};   // the same name in a different case (hub-1 / HUB-1) is one device: keep its newest row
     rows.forEach(function (r) { var k = String(r.term).toLowerCase(); if (!newest[k] || r.at > newest[k].at) newest[k] = r; });
     rows = Object.keys(newest).map(function (k) { return newest[k]; });
-    var groups = {}, names = {}, counts = { ok: 0, warn: 0, bad: 0, old: 0 }, problems = [];
-    rows.forEach(function (r) { var p = String(r.term).split('/'), k = p[0].toLowerCase(); names[k] = names[k] || p[0]; (groups[k] = groups[k] || []).push({ prog: p.slice(1).join('/') || '(device)', row: r }); });
-    function live(k) { return groups[k].some(function (it) { return ageMin(it.row.at) <= OLD_H * 60; }) ? 0 : 1; }
-    var body = el('div', '');
-    Object.keys(groups).sort(function (a, b) { return live(a) - live(b) || (a < b ? -1 : 1); }).forEach(function (pc) {
-      sec(body, names[pc]);
+    var groups = {}, names = {}, isHost = {}, counts = { ok: 0, warn: 0, bad: 0, old: 0, stby: 0 }, problems = [];
+    rows.forEach(function (r) {
+      var p = String(r.term).split('/'), k = p[0].toLowerCase(); names[k] = names[k] || p[0]; (groups[k] = groups[k] || []).push({ prog: p.slice(1).join('/') || '(device)', row: r });
+      if (r.status && /(^|,)\s*host\s*(,|$)/i.test(String(r.status.functions || ''))) isHost[k] = true;
+    });
+    // the host lease: only the PC holding it is on duty; the others are standing by, and a quiet standby host is normal, not a fault
+    var L = lease && lease.result === 'ok' ? lease : null, prim = L ? String(L.primary).toLowerCase() : '', act = L ? String(L.active).toLowerCase() : '';
+    if (L) { isHost[prim] = true; isHost[act] = true; }
+    function onDuty(k) { return !L || k === act; }
+    var leaseBad = L && L.activeSilentSeconds > 600, leaseWarn = L && !leaseBad && L.activeSilentSeconds > 180;
+    function live(k) { return groups[k] && groups[k].some(function (it) { return ageMin(it.row.at) <= OLD_H * 60; }) ? 0 : 1; }
+    var body = el('div', ''), lastKind = null, keys = Object.keys(groups).sort(function (a, b) { return (isHost[b] ? 1 : 0) - (isHost[a] ? 1 : 0) || live(a) - live(b) || (a < b ? -1 : 1); });
+    keys.forEach(function (pc) {
+      var kind = isHost[pc] ? 'host' : 'other';
+      if (kind !== lastKind) { lastKind = kind; if (Object.keys(isHost).length) sec(body, kind === 'host' ? 'Hosts' : 'Other devices'); }
+      var cards = [], anyOk = false;
       groups[pc].sort(function (a, b) { return a.prog < b.prog ? -1 : a.prog > b.prog ? 1 : 0; }).forEach(function (it) {
-        var st = it.row.status || {}, j = judge(it.row); counts[j.lvl]++;
+        var st = it.row.status || {}, j = judge(it.row);
+        if (isHost[pc] && !onDuty(pc) && (j.lvl === 'bad' || j.lvl === 'warn')) { j.lvl = 'stby'; j.why = ['Standing by: ' + (L ? L.active : 'another host') + ' has the lease']; }
+        counts[j.lvl]++; if (j.lvl === 'ok') anyOk = true;
         var name = progName(it.prog, st);
         if (j.lvl === 'bad' || j.lvl === 'warn') problems.push(names[pc] + ' ' + name.toLowerCase());
-        var chipEl = j.lvl === 'ok' ? chip('ok', 'Running') : j.lvl === 'warn' ? chip('warn', 'Quiet') : j.lvl === 'bad' ? chip('bad', 'Down') : chip('', 'Inactive');
+        var chipEl = j.lvl === 'ok' ? chip('ok', 'Running') : j.lvl === 'warn' ? chip('warn', 'Quiet') : j.lvl === 'bad' ? chip('bad', 'Down') : j.lvl === 'stby' ? chip('', 'Standby') : chip('', 'Inactive');
         var line = j.lvl === 'ok' ? 'Working normally · last report ' + ageText(j.m) : j.why.join(' · ') + (j.lvl === 'old' ? '' : ' · last report ' + ageText(j.m));
         var c = card(name, chipEl, line); c.classList.add('tap'); if (openSet[it.row.term]) c.classList.add('open');
         var more = el('div', 'more'), ul = el('ul'); sentences(st, it.row.version).forEach(function (s) { ul.appendChild(el('li', '', s)); });
@@ -352,15 +368,31 @@
         more.appendChild(el('div', 'tech', 'Technical details\n' + JSON.stringify(st, null, 1) + '\nreported ' + it.row.at));
         c.appendChild(more); c.appendChild(el('div', 'hint t', 'Tap for details'));
         c.addEventListener('click', function () { c.classList.toggle('open'); openSet[it.row.term] = c.classList.contains('open'); });
-        body.appendChild(c);
+        cards.push(c);
       });
+      var role = null;
+      if (isHost[pc]) {
+        var who = pc === prim ? 'Main host' : 'Backup host';
+        role = !L ? chip('', 'Host') : pc === act ? chip('ok', who + ' · has the lease') : chip('', who + (anyOk ? ' · standing by' : ' · offline'));
+      }
+      body.appendChild(pcHead(names[pc], role)); cards.forEach(function (c) { body.appendChild(c); });
     });
-    var bad = counts.bad, warn = counts.warn, n = rows.length - counts.old, cls = bad ? 'bad' : warn ? 'warn' : 'ok';
+    var bad = counts.bad + (leaseBad ? 1 : 0), warn = counts.warn + (leaseWarn ? 1 : 0), n = rows.length - counts.old - counts.stby, cls = bad ? 'bad' : warn ? 'warn' : 'ok';
+    if (leaseBad) problems.unshift('host lease (' + L.active + ' silent)'); else if (leaseWarn) problems.unshift('host lease (' + L.active + ' quiet)');
     var hero = el('div', 'hero ' + cls), tx = el('div', '');
     tx.appendChild(el('h2', '', bad ? (bad === 1 ? '1 thing is down' : bad + ' things are down') : warn ? (warn === 1 ? '1 thing is quiet' : warn + ' things are quiet') : 'Everything is running'));
-    tx.appendChild(el('p', '', (problems.length ? cap(problems.slice(0, 3).join(', ')) + (problems.length > 3 ? ' and more' : '') + '. ' : '') + n + ' checked' + (counts.old ? ', ' + counts.old + ' inactive' : '') + ' · updated ' + lastOk));
+    tx.appendChild(el('p', '', (problems.length ? cap(problems.slice(0, 3).join(', ')) + (problems.length > 3 ? ' and more' : '') + '. ' : '') + n + ' checked' + (counts.stby ? ', ' + counts.stby + ' on standby' : '') + (counts.old ? ', ' + counts.old + ' inactive' : '') + ' · updated ' + lastOk));
     hero.appendChild(el('div', 'badge', bad ? '✕' : warn ? '!' : '✓')); hero.appendChild(tx);
-    list.appendChild(hero); list.appendChild(body);
+    list.appendChild(hero);
+    if (L) {   // who is doing the host work right now
+      var same = prim === act, lc = el('div', 'card');
+      var top = el('div', 'top'); top.appendChild(el('div', 'ttl', 'Host lease: ' + L.active));
+      top.appendChild(leaseBad ? chip('bad', 'Not reporting') : leaseWarn ? chip('warn', 'Quiet') : same ? chip('ok', 'Main host') : chip('info', 'Backup on duty')); lc.appendChild(top);
+      lc.appendChild(el('div', 'sub', same ? L.active + ' is the main host and is doing the host work.' : 'Main host ' + L.primary + ' has been quiet for ' + dur(L.primarySilentSeconds / 60) + '. ' + L.active + ' took over ' + agoOf(L.activeSince) + ' and is doing the host work.'));
+      if (leaseBad) lc.appendChild(el('div', 'sub', 'The lease holder has not reported for ' + dur(L.activeSilentSeconds / 60) + '. Plant data may not be publishing.'));
+      list.appendChild(lc);
+    }
+    list.appendChild(body);
     setSum(bad ? bad + ' down' : warn ? warn + ' to check' : 'All running', cls);
   }
 
@@ -451,7 +483,7 @@
   }
   function clockNow() { return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
   var PANES = {
-    health: function () { return rest('heartbeats?select=term,at,version,status&order=term.asc').then(function (r) { lastOk = clockNow(); draw(r); }); },
+    health: function () { return Promise.all([rest('heartbeats?select=term,at,version,status&order=term.asc'), rest('rpc/fp_viewer_lease', true).catch(function (e) { if (e.message === 'signed out') throw e; return null; })]).then(function (a) { lastOk = clockNow(); draw(a[0], a[1]); }); },
     act: function () { return rest('rpc/fp_viewer_stats', true, { tz: TZ }).then(drawAct); },
     lines: function () { return doc('tracker-schedule').then(drawLines); },
     goals: function () { return doc('tracker-goals').then(drawGoals); },
