@@ -93,4 +93,19 @@ t('new field kinds: pass/fail preset, several choices, calculated; checks on rul
   const lk = add('lookup'); up(lk, { fill: [{ from: 'colour', to: tx }] }); assert.deepStrictEqual(errs2(d), []);
   up(lk, { fill: [{ from: 'nope', to: tx }] }); assert.ok(errs2(d).some(e => /Pre-fill takes/.test(e.msg))); up(lk, { fill: [{ from: 'colour', to: 'who' }] }); assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg))); up(lk, { fill: [{ from: 'colour', to: lk }] }); assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg)));
 });
+t('screens and a table of rows: add, move, remove, unique keys across screens, lint', () => {
+  let d = O.newRecordForm('ms', 'Multi'); const r1 = O.addStage(d, 'Readings'); d = r1.def; assert.strictEqual(r1.id, 's1'); assert.ok(d.stages[1].custom); assert.deepStrictEqual(errs2(d), []);
+  const r2 = O.addStage(d, 'Sign-off'); d = r2.def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's1', 's2']);
+  d = O.moveStage(d, 's2', -1).def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's2', 's1']); assert.ok(O.moveStage(d, 'main', 1).error); assert.deepStrictEqual(O.moveStage(d, 's2', -1).def.stages.map(s => s.id), ['main', 's2', 's1']);
+  assert.ok(O.removeStage(d, 'main').error); d = O.removeStage(d, 's2').def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's1']);
+  assert.ok(O.addTable(d, 'nope').error); d = O.addTable(d, 's1').def; assert.ok(O.addTable(d, 'main').error); assert.strictEqual(d.stages[1].rows.minRows, 1);
+  let r = O.addField(d, 's1', 'rows', 'lookup'); d = r.def; r = O.addField(d, 's1', 'rows', 'number'); d = r.def; const nm = r.name; assert.ok(errs2(O.addField(d, 's1', 'rows', 'calc').def).some(e => /table or repeating/.test(e.msg)));
+  // names are unique across screens and the table
+  const dup = O.addField(d, 'main', 'fields', 'text'); assert.ok(!errs2(dup.def).some(e => /used twice/.test(e.msg))); const dd = JSON.parse(JSON.stringify(dup.def)); dd.stages[1].fields = [{ name: nm, type: 'text', label: 'Dup', custom: true }]; assert.ok(errs2(dd).some(e => /used twice/.test(e.msg)));
+  // a rule in the table may look at a header answer or a sibling; a calculation may use any screen's numbers
+  const ok = O.updateField(d, 's1', 'rows', nm, { when: [{ field: 'notes', filled: true }] }); assert.ok(!ok.error); assert.ok(!errs2(ok.def).some(e => /not on this screen/.test(e.msg)));
+  const tb = O.updateTable(d, 's1', { title: 'Racks checked', minRows: '2', maxRows: 5, addLabel: 'Add rack' }).def.stages[1].rows; assert.strictEqual(tb.title, 'Racks checked'); assert.strictEqual(tb.minRows, 2); assert.strictEqual(tb.maxRows, 5); assert.strictEqual(O.updateTable(d, 's1', { minRows: -1 }).def.stages[1].rows.minRows, 1);
+  d = O.removeTable(d, 's1').def; assert.strictEqual(d.stages[1].rows, undefined);
+  assert.ok(O.addStage(base, 'x').error);
+});
 console.log(n + ' passed');

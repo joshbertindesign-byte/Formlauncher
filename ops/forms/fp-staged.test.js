@@ -105,4 +105,19 @@ t('calculated field: formula, blanks, division by zero, limits, saved as number'
   assert.strictEqual(S.calcsOf(st, { w: 3.6, l: 120 }).wpf, 0.03); assert.ok(S.check(d, st, inp({ w: 3.6, l: 120 }), {}).ok); assert.ok(!S.check(d, st, inp({ w: 5, l: 120 }), {}).ok); assert.ok(S.check(d, st, inp({}), {}).ok);
   assert.strictEqual(S.build(d, st, inp({ w: 3.6, l: 120 }), {})[0].x.wpf, 0.03);
 });
+t('several screens + table of rows: checks per screen and row, one entry per row', () => {
+  const O = require('./fp-form-ops.js'); let d = O.newRecordForm('ms', 'Multi'); d = O.addStage(d, 'Readings').def; d = O.addTable(d, 's1').def; const add = (stg, g, ty, p) => { const r = O.addField(d, stg, g, ty); d = r.def; d = O.updateField(d, stg, g, r.name, p).def; return r.name; };
+  const line = add('main', 'fields', 'text', { name: 'lineno', label: 'Line', required: true }), serial = add('s1', 'rows', 'text', { name: 'serial', label: 'Serial', required: true }), wt = add('s1', 'rows', 'number', { name: 'wt', label: 'Weight', min: 1, max: 9 }), note = add('s1', 'rows', 'text', { name: 'why', label: 'Why', when: { field: 'wt', gt: 5 }, requiredWhen: { field: 'wt', gt: 5 } });
+  d = O.updateTable(d, 's1', { minRows: 1, maxRows: 3 }).def;
+  const inp = (v, rows) => ({ values: Object.assign({ who: { id: '1', name: 'A', raw: '1' } }, v), rows, ctx: { now: '2026-12-11T08:00:00', term: 'T', subId: 'SUB1' } });
+  let c = S.checkRecord(d, inp({}, [])); assert.ok(!c.ok); assert.ok(c.errors.some(e => e.stage === 'main') && c.errors.some(e => e.stage === 's1' && /at least 1/.test(e.msg)));
+  c = S.checkRecord(d, inp({ lineno: '3' }, [{ serial: '501', wt: '6' }])); assert.ok(!c.ok); assert.strictEqual(c.errors[0].row, 1); assert.strictEqual(c.errors[0].stage, 's1');   // Why is required for a heavy row
+  c = S.checkRecord(d, inp({ lineno: '3' }, [{ serial: '501', wt: '6', why: 'x' }, { serial: '', wt: '' }])); assert.ok(c.ok, JSON.stringify(c.errors));     // the blank row is ignored
+  c = S.checkRecord(d, inp({ lineno: '3' }, [{ serial: '1', wt: '1' }, { serial: '2', wt: '2' }, { serial: '3', wt: '3' }, { serial: '4', wt: '4' }])); assert.ok(/at most 3/.test(c.errors[0].msg));
+  c = S.checkRecord(d, inp({ lineno: '3' }, [{ serial: '1', wt: '99' }])); assert.ok(!c.ok && /above 9/.test(c.errors[0].msg));
+  const out = S.buildRecord(d, inp({ lineno: '3' }, [{ serial: '501', wt: '4', why: 'stale' }, { serial: '502', wt: '6', why: 'Heavy' }]));
+  assert.strictEqual(out.length, 2); assert.deepStrictEqual(out.map(e => e.row), [1, 2]); assert.strictEqual(out[0].t, 'ms'); assert.strictEqual(out[0].operatorId, '1'); assert.strictEqual(out[0].sub, 'SUB1'); assert.strictEqual(out[0].rows, 2);
+  assert.deepStrictEqual(out[0].x, { lineno: '3', serial: '501', wt: 4 }); assert.deepStrictEqual(out[1].x, { lineno: '3', serial: '502', wt: 6, why: 'Heavy' });
+  const solo = S.buildRecord(d, inp({ lineno: '3' }, [])); assert.strictEqual(solo.length, 1); assert.deepStrictEqual(solo[0].x, { lineno: '3' }); assert.strictEqual(solo[0].row, undefined);
+});
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));

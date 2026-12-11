@@ -111,6 +111,13 @@ Forms must not record twice what already exists. A form now **reads** existing d
 - **History and retire**: every Publish also keeps a copy (`form:<id>@<rev>`, same SQL rule 0016); the editor's History opens an old revision (it goes live only when published again). Retire takes a form off the terminals' Forms list and blocks direct opening; Bring back reverses it. Saved entries are never touched.
 - Not built yet: more than one screen for a new form, repeating rows in a new form, reports/charts of a new form's entries, per-terminal-type visibility of a form, a photo/scan-capture field.
 
+## Several screens and a table of rows (11 Dec 2026)
+
+- **Screens.** A new form can have several screens (Add a screen / move / remove in the editor). The operator steps through them (Back, Next; the step buttons jump) and saves once, on the last. Next is greyed until the current screen is valid; Save checks everything and jumps to the first screen with a problem. Field keys are unique across the whole form, so rules, calculations and pre-fill can look across screens.
+- **Table of rows** (one per form, on any screen; `stage.rows = {title, addLabel, minRows, maxRows, fields}`). The operator adds rows (each row asks the table's questions again); blank rows are ignored. A submission saves ONE ENTRY PER ROW: the screens' answers plus that row's, with `row`, `rows` and a shared `sub` id, so a row that names a rack can be read back by rack (`entries` source, latest per key). With no rows the submission is one entry. Rows can use rules (`when`), look-ups and the other kinds, but not calculations.
+- Engine: `checkRecord` / `buildRecord` in `fp-staged.js` (errors carry the screen and row); editor operations `addStage`, `moveStage`, `removeStage`, `addTable`, `updateTable`, `removeTable` in `fp-form-ops.js`. Single-screen forms made earlier keep working (same entry shape).
+- CSV download gains a Row column. Not built: reports/charts of entries, a "show on" choice per terminal type, a photo/scan field, per-row pre-fill, calculations inside a table.
+
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.

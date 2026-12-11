@@ -181,6 +181,38 @@
     if (rowVals) customOf(stage.repeat && stage.repeat.fields).forEach(function (f) { var v = rowVals[f.name]; if (!isBlank(v) && putX(x, f, v)) any = true; });
     return any ? x : null;
   }
+  // ---- one-screen / several-screen forms made in the editor (kind 'record'): one submission, optional table of rows ----
+  // A form has several screens (def.stages); the answers share one list of names (unique across the form). One screen may carry a table of rows
+  // (stage.rows = { title, minRows, maxRows, fields }): each row is the same questions again. A submission saves ONE ENTRY PER ROW (or one entry
+  // when there is no table / no rows), each holding the screens' answers plus that row's, so a row that names a rack can be read back by rack.
+  function liveRows(stage, rows) { return (rows || []).filter(function (r) { return (stage.rows.fields || []).some(function (f) { return f.type !== 'note' && !isBlank(r && r[f.name]); }); }); }
+  function rowStageOf(def) { return (def.stages || []).filter(function (s) { return s.rows; })[0] || null; }
+  function valuesWithCalcs(def, values) { var v = Object.assign({}, values || {}); (def.stages || []).forEach(function (st) { Object.assign(v, calcsOf(st, v)); }); return v; }
+  function checkRecord(def, input) {
+    var errors = [], vals = valuesWithCalcs(def, input.values), ctx = input.ctx || {}, scope = { values: vals, ctx: ctx };
+    (def.stages || []).forEach(function (st) {
+      var add = function (errs) { errs.forEach(function (e) { e.stage = st.id; errors.push(e); }); };
+      var errs = []; (st.fields || []).forEach(function (f) { checkField(f, scope, null, errs); }); add(errs);
+      if (st.rows) {
+        var rows = liveRows(st, input.rows), min = +st.rows.minRows || 0, max = +st.rows.maxRows || 0, nm = st.rows.title || 'The table';
+        if (rows.length < min) add([{ field: null, row: null, msg: nm + ' needs at least ' + min + (min === 1 ? ' row.' : ' rows.') }]);
+        if (max && rows.length > max) add([{ field: null, row: null, msg: nm + ' can have at most ' + max + (max === 1 ? ' row.' : ' rows.') }]);
+        rows.forEach(function (r, i) { var e2 = []; (st.rows.fields || []).forEach(function (f) { checkField(f, { values: vals, row: r, ctx: ctx }, i + 1, e2); }); add(e2); });
+      }
+    });
+    return { errors: errors, ok: errors.length === 0 };
+  }
+  function buildRecord(def, input) {
+    var ctx = input.ctx || {}, vals = valuesWithCalcs(def, input.values), st0 = def.stages[0], save = (st0.saves || [])[0], rs = rowStageOf(def), rows = rs ? liveRows(rs, input.rows) : [];
+    function one(row, i) {
+      var e = buildMap(save.map || {}, { values: vals, case: null, ctx: ctx, rowsByColl: {} }); e.t = save.t; if (!e.at) e.at = ctx.now;
+      var x = {}, sc = { values: vals, ctx: ctx };
+      (def.stages || []).forEach(function (st) { customOf(st.fields).forEach(function (f) { if (!visible(f, sc)) return; var v = vals[f.name]; if (!isBlank(v)) putX(x, f, v); }); });
+      if (row) { (rs.rows.fields || []).forEach(function (f) { if (f.type === 'note' || !visible(f, { values: vals, row: row, ctx: ctx })) return; var v = row[f.name]; if (!isBlank(v)) putX(x, f, v); }); e.row = i + 1; e.rows = rows.length; }
+      if (Object.keys(x).length) e.x = x; if (ctx.subId) e.sub = ctx.subId; return e;
+    }
+    return rows.length ? rows.map(one) : [one(null, 0)];
+  }
   function build(def, stage, input, helpers) {
     var ctx = input.ctx, out = [], rowsByColl = {};
     if (stage.repeat) { var rs = rowsOf(stage, input); rowsByColl[stage.repeat.over] = {}; rs.forEach(function (r) { rowsByColl[stage.repeat.over][r.id] = blankHidden(stage, { values: input.values, row: r.row, item: r.item, ctx: ctx }); }); }
@@ -207,6 +239,6 @@
     return out;
   }
 
-  var api = { calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
+  var api = { valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpStaged = api;
 })(typeof window !== 'undefined' ? window : globalThis);
