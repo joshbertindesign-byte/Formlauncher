@@ -5,6 +5,7 @@
  * reader and no database table has to change. */
 (function (root) {
   'use strict';
+  var ST = root.FpStaged || (typeof require !== 'undefined' ? require('./fp-staged.js') : null);
   var SRC = root.FpSources || (typeof require !== 'undefined' ? require('./fp-sources.js') : null);
   var FIELD_TYPES = [
     { type: 'text', label: 'Short text', hint: 'A name, a serial, a short answer' },
@@ -12,14 +13,17 @@
     { type: 'number', label: 'Number', hint: 'A measurement or count, with limits' },
     { type: 'choice', label: 'Choice', hint: 'One answer from a list you type' },
     { type: 'yesno', label: 'Yes / No', hint: 'A check' },
+    { type: 'passfail', label: 'Pass / Fail', hint: 'Two buttons: Pass and Fail', preset: true },
+    { type: 'multi', label: 'Several choices', hint: 'Tick any number from a list you type' },
+    { type: 'calc', label: 'Calculated', hint: 'Worked out from other number fields; nothing to type' },
     { type: 'date', label: 'Date', hint: 'A day' },
     { type: 'time', label: 'Time', hint: 'A time of day' },
     { type: 'person', label: 'Who (badge or ID)', hint: 'Scan or type an ID; the name shows' },
     { type: 'lookup', label: 'Look up existing data', hint: 'Pick a rack, part, person or earlier entry; only its key is saved' },
     { type: 'note', label: 'Fixed text', hint: 'An instruction shown on the form; nothing is saved' }
   ];
-  var KNOWN = FIELD_TYPES.map(function (t) { return t.type; }).concat(['status', 'hour', 'pin']);
-  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free'] };
+  var KNOWN = FIELD_TYPES.filter(function (t) { return !t.preset; }).map(function (t) { return t.type; }).concat(['status', 'hour', 'pin']);
+  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free', 'fill', 'formula', 'decimals', 'when', 'requiredWhen'] };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function groupOf(stage, g) { return g === 'repeat' ? (stage.repeat && stage.repeat.fields) : stage.fields; }
   function locate(def, stageId, g, name) {
@@ -31,14 +35,17 @@
   function ensureArr(st, g) { if (g === 'repeat') { return st.repeat ? (st.repeat.fields = st.repeat.fields || []) : null; } return (st.fields = st.fields || []); }
 
   function addField(def, stageId, g, type) {
+    var preset = type === 'passfail'; if (preset) type = 'choice';
     if (KNOWN.indexOf(type) < 0 || type === 'status' || type === 'hour' || type === 'pin') return { error: 'That kind of field cannot be added.' };
     var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
     var arr = ensureArr(st, g); if (!arr) return { error: 'This stage has no repeating part.' };
     if (st.effect === 'close' && false) return { error: '' };
     var used = {}; (st.fields || []).concat(st.repeat && st.repeat.fields || []).forEach(function (f) { used[f.name] = 1; });
-    var n = 1; while (used['x_' + type + '_' + n]) n++; var name = 'x_' + type + '_' + n, label = { text: 'New text', longtext: 'New notes', number: 'New number', choice: 'New choice', yesno: 'New yes/no', date: 'New date', time: 'New time', person: 'Who', lookup: 'Rack', note: 'Note' }[type];
+    var n = 1; while (used['x_' + type + '_' + n]) n++; var name = 'x_' + type + '_' + n, label = { text: 'New text', longtext: 'New notes', number: 'New number', choice: preset ? 'Result' : 'New choice', yesno: 'New yes/no', multi: 'New choices', calc: 'Calculated', date: 'New date', time: 'New time', person: 'Who', lookup: 'Rack', note: 'Note' }[type];
     var f = { name: name, type: type, label: label, custom: true };
-    if (type === 'choice') f.options = ['Option 1', 'Option 2'];
+    if (type === 'choice') f.options = preset ? ['Pass', 'Fail'] : ['Option 1', 'Option 2'];
+    if (type === 'multi') f.options = ['Option 1', 'Option 2', 'Option 3'];
+    if (type === 'calc') { f.formula = ''; f.decimals = 2; }
     if (type === 'lookup') { f.source = 'racks'; f.show = ['number', 'colour', 'pieces']; f.hint = 'Scan or type the serial, or pick from the list'; }
     if (type === 'note') f.text = 'Type the instruction here.';
     arr.push(f); return { def: d, name: name };
@@ -65,7 +72,7 @@
     if ('type' in patch && (KNOWN.indexOf(patch.type) < 0 || patch.type === 'status' || patch.type === 'hour' || patch.type === 'pin')) return { error: 'That kind of field is not available.' };
     Object.keys(patch).forEach(function (k) { var v = patch[k]; if (v === '' || v === null || v === undefined || v === false || (Array.isArray(v) && !v.length && k !== 'options')) delete L.f[k]; else L.f[k] = v; });
     if ('source' in patch && L.f.type === 'lookup') { delete L.f.where; delete L.f.keep; var ds = describeSource(d, L.f.source); L.f.show = ds ? (ds.title || []).slice() : []; }
-    if (L.f.type === 'choice' && !L.f.options) L.f.options = ['Option 1', 'Option 2'];
+    if ((L.f.type === 'choice' || L.f.type === 'multi') && !L.f.options) L.f.options = ['Option 1', 'Option 2'];
     return { def: d };
   }
   // ---- data sources a form may use: the built-in ones, plus any the form declares (the entries another form saved) ----
@@ -79,6 +86,21 @@
     var used = false; (def.stages || []).forEach(function (s) { (s.fields || []).concat(s.repeat && s.repeat.fields || []).forEach(function (f) { if (f.type === 'lookup' && f.source === name) used = true; }); });
     if (used) return { error: 'A field still looks up this source.' }; var d = clone(def); if (d.sources) { delete d.sources[name]; if (!Object.keys(d.sources).length) delete d.sources; } return { def: d };
   }
+  function lintCalc(st, f, fw, err) {
+    var src = String(f.formula || '').trim(); if (!src) { err(fw, 'The calculation is empty.'); return; }
+    var refs = ST && ST.formulaFields(src); if (!refs) { err(fw, 'The calculation cannot be read. Use numbers, field keys, + - * / ( ) and round, min, max, abs.'); return; }
+    if (ST && ST.evalFormula(src, refs.reduce(function (o, k) { o[k] = 1.5; return o; }, {})) == null && !/\/\s*[a-z(]/.test(src)) err(fw, 'The calculation cannot be read.');
+    refs.forEach(function (k) { var t = (st.fields || []).filter(function (x) { return x.name === k; })[0]; if (!t) err(fw, 'The calculation uses "' + k + '", which is not a field on this screen.'); else if (t.name === f.name) err(fw, 'A calculation cannot use itself.'); else if (t.type !== 'number' && t.type !== 'calc') err(fw, 'The calculation uses "' + (t.label || k) + '", which is not a number.'); });
+  }
+  function lintRule(st, f, what, conds, fw, err) {
+    conds.forEach(function (c) {
+      var t = c && (st.fields || []).filter(function (x) { return x.name === c.field; })[0];
+      if (!t) { err(fw, what + ' uses a field that is not on this screen.'); return; } if (t.name === f.name) { err(fw, what + ' cannot depend on the field itself.'); return; }
+      if (['eq', 'ne', 'in', 'notIn', 'gt', 'gte', 'lt', 'lte', 'contains', 'blank', 'filled'].every(function (k) { return !(k in c); })) err(fw, what + ' has no test.');
+      ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains'].forEach(function (k) { if (k in c && String(c[k]).trim() === '') err(fw, what + ' "' + (t.label || t.name) + '" has no value.'); });
+      ['in', 'notIn'].forEach(function (k) { if (k in c && !(c[k] || []).length) err(fw, what + ' "' + (t.label || t.name) + '" has no values.'); });
+    });
+  }
   function lintLookup(def, st, f, fw, err, warn) {
     var ds = describeSource(def, f.source); if (!ds) { err(fw, 'The data source "' + f.source + '" does not exist.'); return; }
     var has = function (n) { return ds.fields.some(function (x) { return x.name === n; }); }, here = (st.fields || []).map(function (x) { return x.name; });
@@ -89,6 +111,7 @@
       if (['empty', 'notempty', 'yes', 'no'].indexOf(c.op) < 0 && String(c.v == null ? '' : c.v).trim() === '') err(fw, 'The filter on "' + c.f + '" has no value.');
       if (typeof c.v === 'string' && c.v.charAt(0) === '$') { var ref = c.v.slice(1).split('.'); if (ref[0] !== 'values' || here.indexOf(ref[1]) < 0 || ref[1] === f.name) err(fw, 'The filter on "' + c.f + '" refers to a field that is not on this screen.'); }
     });
+    (f.fill || []).forEach(function (m) { var tg = (st.fields || []).filter(function (x) { return x.name === m.to; })[0]; if (!has(m.from)) err(fw, 'Pre-fill takes "' + m.from + '", which the source does not have.'); if (!tg || tg.name === f.name || !tg.custom || ['note', 'calc', 'lookup', 'person'].indexOf(tg.type) >= 0) err(fw, 'Pre-fill cannot write into "' + m.to + '".'); });
     (f.show || []).concat(f.keep || []).forEach(function (n) { if (!has(n)) err(fw, 'The column "' + n + '" is not in the source.'); });
   }
   function updateStage(def, stageId, patch) {
@@ -130,6 +153,9 @@
         if (f.type !== 'note' && !String(f.label || '').trim()) err(fw, 'The field needs a label.');
         if (f.type === 'note' && !String(f.text || '').trim()) err(fw, 'The fixed text is empty.');
         if (f.type === 'lookup') lintLookup(def, st, f, fw, err, warn);
+        if (f.type === 'multi') { var mo = f.options || []; if (mo.length < 2) err(fw, 'A list of choices needs at least two options.'); if (mo.some(function (x) { return !String(x).trim(); })) err(fw, 'An option is empty.'); if (new Set(mo).size !== mo.length) err(fw, 'Two options are the same.'); }
+        if (f.type === 'calc') { if (p[0] === 'repeat') err(fw, 'A calculated field cannot be in the repeating part.'); else lintCalc(st, f, fw, err); }
+        [['when', 'Show only when'], ['requiredWhen', 'Required when']].forEach(function (rk) { var c = f[rk[0]]; if (c) lintRule(p[0] === 'repeat' ? { fields: st.repeat && st.repeat.fields || [] } : st, f, rk[1], [].concat(c), fw, err); });
         if (f.type === 'number' && f.min != null && f.max != null && +f.min > +f.max) err(fw, 'The lowest value is above the highest.');
         if (f.type === 'number' && f.min != null && isNaN(+f.min)) err(fw, 'The lowest value must be a number.');
         if (f.type === 'number' && f.max != null && isNaN(+f.max)) err(fw, 'The highest value must be a number.');

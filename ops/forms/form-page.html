@@ -20,7 +20,7 @@
 <div id="msg"></div>
 <main id="main"><div class="panel">Loading&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script>
 <script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-page.html - the page that opens every form that is not the Shift sheet:
@@ -58,7 +58,7 @@ function optionsOf(f) {
 let _rd = null, _rdKey = null;
 function rd() { const k = JSON.stringify((DEF && DEF.sources) || {}); if (!_rd || k !== _rdKey) { _rdKey = k; _rd = FpSources.create(L, { sources: DEF && DEF.sources }); } return _rd; }
 const RD = { describe: (...a) => rd().describe(...a), get: (...a) => rd().get(...a), find: (...a) => rd().find(...a), rows: (...a) => rd().rows(...a) };
-const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: state.draft.values }), onSet: (id, v) => { state.draft.values[id.split('|')[1]] = v; state.draft.touched = true; if (typeof refreshRecord === 'function') refreshRecord(); } }); LK.bind(document);
+const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: state.draft.values }), onSet: (id, v) => { const name = id.split('|')[1]; state.draft.values[name] = v; state.draft.touched = true; const f = DEF && DEF.stages[0].fields.find(x => x.name === name); if (f && f.fill && f.fill.length) { f.fill.forEach(m => { state.draft.values[m.to] = v && v.row && v.row[m.from] != null ? String(v.row[m.from]) : ''; }); draw(); return; } if (typeof refreshRecord === 'function') refreshRecord(); } }); LK.bind(document);
 
 // ---------- the list of forms ----------
 function homeHtml() {
@@ -71,9 +71,10 @@ function homeHtml() {
 
 // ---------- one-screen forms ----------
 function fieldHtml(f) {
-  const D = state.draft, v = D.values[f.name], id = 'v|' + f.name; let ctl = '';
-  if (f.type === 'note') return '<span style="grid-column:1/-1;font-size:16px">' + esc(f.text || '') + '</span>';
-  if (f.type === 'yesno' || (f.type === 'choice' && optionsOf(f).length <= 4 && !f.optionsFrom)) ctl = '<span class="seg">' + optionsOf(f).map(o => '<button data-set="' + esc(id) + '" data-v="' + esc(o.v) + '" class="' + (v === o.v ? 'on' : '') + '">' + esc(o.t) + '</button>').join('') + '</span>';
+  const D = state.draft, v = D.values[f.name], id = 'v|' + f.name, LV = FpFormLive, sc = LV.scopeOf(DEF.stages[0], D.values); let ctl = '';
+  if (f.type === 'note') return '<span' + (LV.hidden(f, sc) ? ' style="display:none"' : '') + ' data-fld="' + esc(f.name) + '" style="grid-column:1/-1;font-size:16px">' + esc(f.text || '') + '</span>';
+  if (f.type === 'calc' || f.type === 'multi') ctl = LV.ctl(f, id, v, sc, esc);
+  else if (f.type === 'yesno' || (f.type === 'choice' && optionsOf(f).length <= 4 && !f.optionsFrom)) ctl = '<span class="seg">' + optionsOf(f).map(o => '<button data-set="' + esc(id) + '" data-v="' + esc(o.v) + '" class="' + (v === o.v ? 'on' : '') + '">' + esc(o.t) + '</button>').join('') + '</span>';
   else if (f.type === 'choice') ctl = '<select data-in="' + esc(id) + '"><option value=""></option>' + optionsOf(f).map(o => '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.t) + '</option>').join('') + '</select>';
   else if (f.type === 'number') ctl = '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:150px">';
   else if (f.type === 'person') { const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" data-pad="1" inputmode="none" autocomplete="off" placeholder="scan or type" style="width:150px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name : 'ID not found') : '') + '</b></span>'; }
@@ -81,7 +82,8 @@ function fieldHtml(f) {
   else if (f.type === 'longtext') ctl = '<textarea data-in="' + esc(id) + '" rows="3">' + esc(v == null ? '' : v) + '</textarea>';
   else if (f.type === 'date' || f.type === 'time') ctl = '<input type="' + f.type + '" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
   else ctl = '<input data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:min(420px,100%)">';
-  return '<span class="fld">' + esc(f.label || f.name) + (f.required ? ' *' : '') + '</span><span>' + ctl + (f.unit ? ' <span class="small">' + esc(f.unit) + '</span>' : '') + (f.hint ? '<div class="small">' + esc(f.hint) + '</div>' : '') + '</span>';
+  const da = ' data-fld="' + esc(f.name) + '"' + (LV.hidden(f, sc) ? ' style="display:none"' : '');
+  return '<span class="fld"' + da + '>' + esc(f.label || f.name) + '<span data-star="' + esc(f.name) + '">' + (LV.needed(f, sc) ? ' *' : '') + '</span></span><span' + da + '>' + ctl + (f.unit ? ' <span class="small">' + esc(f.unit) + '</span>' : '') + (f.hint ? '<div class="small">' + esc(f.hint) + '</div>' : '') + '</span>';
 }
 const recInput = () => ({ values: state.draft.values, rows: {}, ctx: { now: now(), term: TERM, key: '', collections: {} }, case: null });
 function recordHtml() {
@@ -90,7 +92,7 @@ function recordHtml() {
   return '<div class="panel"><h2>' + esc(st.title) + '</h2><div class="grid">' + (st.fields || []).map(fieldHtml).join('') + '</div><div class="errs" id="errs"></div><div class="row"><button class="primary" id="btnSave">' + esc(st.saveLabel || 'Save') + '</button></div></div>' +
     '<div class="panel"><div class="row"><h2 style="margin:0">Recent entries</h2><span class="sp"></span><button class="sm" id="btnCsv"' + (state.entries.length ? '' : ' disabled') + '>Download all as CSV</button></div>' + (rows.length ? '<table class="g" style="margin-top:6px"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => '<td>' + esc(((e.x || {})[f.name]) == null ? '' : (e.x || {})[f.name]) + '</td>').join('') + '</tr>').join('') + '</table>' : '<div class="small">Nothing saved yet.</div>') + '</div>';
 }
-function refreshRecord() { const st = DEF.stages[0], r = S.check(DEF, st, recInput(), {}), b = $('btnSave'); if (b) b.disabled = !r.ok; const own = r.errors; $('errs') && ($('errs').textContent = own.length && state.draft.touched ? own[0].msg + (own.length > 1 ? ' (+' + (own.length - 1) + ' more)' : '') : ''); }
+function refreshRecord() { const st = DEF.stages[0]; FpFormLive.apply(st, state.draft.values, {}, document); const r = S.check(DEF, st, recInput(), {}), b = $('btnSave'); if (b) b.disabled = !r.ok; const own = r.errors; $('errs') && ($('errs').textContent = own.length && state.draft.touched ? own[0].msg + (own.length > 1 ? ' (+' + (own.length - 1) + ' more)' : '') : ''); }
 async function saveRecord() {
   if (state.busy) return; state.draft.touched = true; const st = DEF.stages[0], input = recInput(), r = S.check(DEF, st, input, {}); if (!r.ok) { refreshRecord(); say('err', r.errors[0].msg); return; }
   state.busy = true;
@@ -139,7 +141,7 @@ async function saveList() {
 // ---------- drawing ----------
 function draw() {
   $('bHome').style.display = DEF ? '' : 'none'; $('title').textContent = DEF ? DEF.title : 'Forms'; document.title = DEF ? DEF.title : 'Forms'; const m = $('main');
-  if (!DEF) { m.innerHTML = FORM_ID ? '<div class="panel"><b>This form is not available.</b> No published form named "' + esc(FORM_ID) + '".</div>' : homeHtml(); return; }
+  if (!DEF) { m.innerHTML = FORM_ID ? '<div class="panel"><b>This form is not available.</b> ' + (state.retired ? 'It has been retired.' : 'No published form named "' + esc(FORM_ID) + '".') + '</div>' : homeHtml(); return; }
   m.innerHTML = DEF.kind === 'docs' ? listHtml() : recordHtml(); if (DEF.kind !== 'docs') refreshRecord();
 }
 document.addEventListener('click', ev => {
@@ -147,6 +149,7 @@ document.addEventListener('click', ev => {
   if (b.id === 'bHome') { location.href = 'form-page.html' + (DEMO ? '?demo=1' : ''); return; }
   if (d.open) { location.href = 'form-page.html?form=' + encodeURIComponent(d.open) + keep(); return; } if (d.href) { location.href = d.href + (DEMO ? '?demo=1' : ''); return; }
   if (b.id === 'btnSave') return DEF.kind === 'docs' ? saveList() : saveRecord(); if (b.id === 'btnCsv') return csv();
+  if (d.tog) { FpFormLive.toggle(state.draft.values, d.tog.split('|')[1], d.v); state.draft.touched = true; return draw(); }
   if (d.set) { state.draft.values[d.set.split('|')[1]] = d.v; state.draft.touched = true; return draw(); }
   if (d.tab) { openStage(d.tab); say('', ''); return draw(); }
   if (d.add) { const st = stage(), r = {}; (st.fields || []).forEach(f => { if (f.default != null) r[f.name] = f.default; }); (state.rows[st.id] = state.rows[st.id] || []).push(r); return draw(); }
@@ -185,7 +188,7 @@ if (PREVIEW) window.addEventListener('message', async ev => {
   if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, finish the steps, then reload this page.</div>'; return; }
   $('term').textContent = 'This terminal: ' + TERM; window.FpNumpad && FpNumpad.attach({ main: $('main') }); L.start && L.start();
   try { const ix = await L.getDoc('form:index'); state.index = (ix && ix.forms) || []; } catch (_) { }
-  if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) DEF = cd; } catch (_) { } }
+  if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) { if (cd.retired && !PREVIEW) state.retired = true; else DEF = cd; } } catch (_) { } }
   if (PREVIEW) { draw(); return; }
   try { await loadShared(); } catch (_) { }
   if (DEF && DEF.kind === 'docs') { for (const s of DEF.stages) if (s.doc) await loadDoc(s.doc); openStage(DEF.stages[0].id); }

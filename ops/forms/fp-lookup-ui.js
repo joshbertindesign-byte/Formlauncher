@@ -16,7 +16,7 @@
     function labelOf(f, c) { var d = R.describe(f.source); var x = d && d.fields.filter(function (z) { return z.name === c; })[0]; return x ? x.label : c; }
     function fmt(v) { return v === true ? 'Yes' : v === false ? 'No' : String(v == null ? '' : v).replace('T', ' ').replace(/:\d\d$/, ''); }
     function titleOf(f, row) { var d = R.describe(f.source); return ((d && d.title) || []).map(function (c) { return row[c]; }).filter(function (x) { return !blank(x); }).map(fmt).join(' · '); }
-    function pickShow(f, row) { var o2 = {}; (f.show || []).concat(f.keep || []).forEach(function (c) { if (c in row) o2[c] = row[c]; }); return o2; }
+    function pickShow(f, row) { var o2 = {}; (f.show || []).concat(f.keep || []).concat((f.fill || []).map(function (m) { return m.from; })).forEach(function (c) { if (c in row) o2[c] = row[c]; }); return o2; }
     function valueOf(f, row) { var keep = {}; (f.keep || []).forEach(function (c) { if (!blank(row[c])) keep[c] = row[c]; }); return { raw: row._key, key: row._key, label: titleOf(f, row), keep: keep, row: pickShow(f, row) }; }
     function infoHtml(f, v) {
       if (!v || !v.raw) return '';

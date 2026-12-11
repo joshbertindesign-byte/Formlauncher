@@ -102,6 +102,15 @@ Forms must not record twice what already exists. A form now **reads** existing d
 - **Writing**: a form never edits a rack row (the host owns the table). It saves its own entry that holds the rack serial, as the Shift sheet's rack-claim does. Writing back into the ERP is a separate, larger job.
 - **Not built yet**: a lookup that fills other fields of the same form from the chosen record (pre-fill), several pick lists on one screen cross-filtering live, record-level history view, reports joining racks to a form's entries.
 
+## Rules, calculations, pre-fill, history (11 Dec 2026)
+
+- **Rules between questions.** Any field you add can have `when` (show only when; several conditions = all must hold) and `requiredWhen`. Tests: is, is not, is one of, is none of, above, at least, below, at most, contains, is filled in, is empty. A hidden question is not asked and not saved (a stale answer typed before it hid is dropped). Rules read people and looked-up records by their id / key, and several-choices answers as a list. Pages update in place while typing (`ops/forms/fp-form-live.js`).
+- **Calculated field** (`type: "calc"`): a formula over the screen's number fields (+ - * / ( ) round() min() max() abs(); no eval). Blank input or division by zero gives no value; a calculated field can have lowest/highest allowed and blocks Save when out of range; the result is saved as a number in `x`.
+- **New kinds**: Pass / Fail (a two-button choice), Several choices (`multi`, saved as a list).
+- **Pre-fill**: a Look-up field can fill other answers from the chosen record (`fill: [{from, to}]`, targets are text/number/choice fields you added); the operator can still edit them.
+- **History and retire**: every Publish also keeps a copy (`form:<id>@<rev>`, same SQL rule 0016); the editor's History opens an old revision (it goes live only when published again). Retire takes a form off the terminals' Forms list and blocks direct opening; Bring back reverses it. Saved entries are never touched.
+- Not built yet: more than one screen for a new form, repeating rows in a new form, reports/charts of a new form's entries, per-terminal-type visibility of a form, a photo/scan-capture field.
+
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.

@@ -16,11 +16,11 @@
   h2{font-size:15px;margin:6px 0 4px} .grid{display:grid;grid-template-columns:96px 1fr;gap:6px 8px;align-items:center} .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   #probs{flex:none;max-height:92px;overflow:auto;padding:4px 14px;border-top:1px solid var(--line);background:var(--card);font-size:13px} #probs .e{color:#8c1d18} #probs .w{color:#7a5b00} #probs .g{color:#1e5c2e}
   #pv{position:fixed;inset:0;background:#0009;display:none;z-index:40;flex-direction:column} #pv.on{display:flex} #pvbar{background:var(--card);padding:6px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap} #pvbox{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;padding:8px} #pvf{border:0;background:#fff;transform-origin:top left;box-shadow:0 2px 12px #0008}
-  #pub{position:fixed;inset:0;background:#0009;display:none;z-index:45;align-items:center;justify-content:center} #pub.on{display:flex} #pub .box{background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px}
+  #pub,#hist,#ret{position:fixed;inset:0;background:#0009;display:none;z-index:45;align-items:center;justify-content:center} #pub.on,#hist.on,#ret.on{display:flex} #pub .box,#hist .box,#ret .box{background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px}
 </style></head>
 <body>
 <header><h1>Form editor</h1><select id="fopen" aria-label="Open a form" style="min-height:36px"></select><button id="bNew">New form&hellip;</button><input id="ftitle" style="width:240px" aria-label="Form title"><span class="small" id="stat" style="color:#d6e3f2"></span><span class="sp"></span>
-  <button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bPreview">Preview</button><button id="bExport">Export file</button><button id="bRevert">Back to published</button><button id="bPublish" class="primary">Publish&hellip;</button></header>
+  <button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bPreview">Preview</button><button id="bExport">Export file</button><button id="bRevert">Back to published</button><button id="bHistory">History</button><button id="bRetire">Retire&hellip;</button><button id="bPublish" class="primary">Publish&hellip;</button></header>
 <div id="msg"></div>
 <main>
   <div class="col" id="cStages"></div>
@@ -30,9 +30,11 @@
 <div id="probs"></div>
 <div id="pv"><div id="pvbar"><b>Preview</b> <span class="small">(sample data; nothing is saved)</span><span id="pvstages" class="row"></span><span class="sp" style="flex:1"></span><button id="pv1" class="small">1366 &times; 768</button><button id="pv2" class="small">1920 &times; 1080</button><button id="pvClose">Close</button></div><div id="pvbox"><iframe id="pvf" title="Preview"></iframe></div></div>
 <div id="newf" style="position:fixed;inset:0;background:#0009;display:none;z-index:46;align-items:center;justify-content:center"><div class="box" style="background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px"><h2 style="margin-top:0">New form</h2><p class="small">A one-screen form. People fill it in on a terminal, and each Save is stored as one entry. You choose the questions next.</p><div class="row"><input id="nfTitle" placeholder="Name of the form, for example Pre-start check" style="width:360px"></div><div class="small" id="nfMsg" style="color:#8c1d18;min-height:18px"></div><div class="row"><button id="nfGo" class="primary">Create</button><button id="nfNo">Cancel</button></div></div></div>
+<div id="hist"><div class="box"><h2 style="margin-top:0">Earlier versions</h2><div id="histList"></div><div class="row" style="margin-top:8px"><button id="histNo">Close</button></div></div></div>
+<div id="ret"><div class="box"><h2 style="margin-top:0" id="retTitle">Retire this form?</h2><p id="retText"></p><div class="row"><button id="retGo" class="primary">Retire</button><button id="retNo">Cancel</button></div></div></div>
 <div id="pub"><div class="box"><h2 style="margin-top:0">Publish this form?</h2><p id="pubText"></p><div class="row"><button id="pubGo" class="primary">Publish</button><button id="pubNo">Cancel</button></div></div></div>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-sources.js"></script><script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="fp-sources.js"></script><script src="fp-staged.js"></script><script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-editor.html - the planner's and admin's editor for staged forms (see docs/roadmap/staged-forms.md).
 // It edits a definition, never code: fields the reports depend on are locked (label and hint only); fields the author adds are free.
@@ -59,7 +61,7 @@ function afterChange(full) { try { localStorage.setItem(DRAFT_KEY, JSON.stringif
 
 // ---------- drawing ----------
 function selStage() { return S.sel && stageOf(S.sel.stage) || S.def.stages[0]; }
-function chrome() { $('ftitle').value = S.def.title; $('bUndo').disabled = !S.undo.length; $('bRedo').disabled = !S.redo.length; const same = JSON.stringify(S.def) === JSON.stringify(S.published || BASE); $('bRevert').disabled = same || !(S.published || BASE); const errs = O.lint(S.def, BASE).filter(x => x.level === 'error').length; $('bPublish').disabled = !!errs || same; $('stat').textContent = (S.published ? 'Published revision ' + (S.published.rev || 1) : 'Not published yet') + (same ? '' : ' · changes not published'); }
+function chrome() { $('bHistory').disabled = !(S.published && S.published.history); $('bRetire').disabled = !S.published || !!(window.FP_FORMS || {})[S.def.id]; $('bRetire').textContent = S.published && S.published.retired ? 'Bring back…' : 'Retire…'; $('ftitle').value = S.def.title; $('bUndo').disabled = !S.undo.length; $('bRedo').disabled = !S.redo.length; const same = JSON.stringify(S.def) === JSON.stringify(S.published || BASE); $('bRevert').disabled = same || !(S.published || BASE); const errs = O.lint(S.def, BASE).filter(x => x.level === 'error').length; $('bPublish').disabled = !!errs || same; $('stat').textContent = (S.published ? 'Published revision ' + (S.published.rev || 1) : 'Not published yet') + (same ? '' : ' · changes not published'); }
 function drawStages() {
   $('cStages').innerHTML = '<h2>Stages</h2><div class="small" style="margin-bottom:6px">One form, several screens. Pick one to edit it.</div>' + S.def.stages.map(s => '<button class="stg ' + (selStage().id === s.id ? 'on' : '') + '" data-stage="' + esc(s.id) + '">' + esc(s.title) + '<div class="small">' + ((s.fields || []).length + ((s.repeat && s.repeat.fields) || []).length) + ' fields</div></button>').join('');
 }
@@ -69,7 +71,7 @@ function fieldRow(g, f) {
     '<button class="small" data-mv="' + g + '|' + esc(f.name) + '|-1" title="Move up">&uarr;</button><button class="small" data-mv="' + g + '|' + esc(f.name) + '|1" title="Move down">&darr;</button>' + (f.custom ? '<button class="small" data-del="' + g + '|' + esc(f.name) + '" title="Remove">&times;</button>' : '') + '</div>';
 }
 const typeName = t => (O.FIELD_TYPES.find(x => x.type === t) || { label: t === 'status' ? 'Buttons' : t === 'hour' ? 'Hour' : t }).label;
-function addBar(g) { if (selStage().kind === 'list') return ''; return '<div class="row" style="margin:4px 0 8px"><select id="add-' + g + '">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '">' + esc(t.label) + '</option>').join('') + '</select><button data-add="' + g + '">+ Add a field</button></div>'; }
+function addBar(g) { if (selStage().kind === 'list') return ''; return '<div class="row" style="margin:4px 0 8px"><select id="add-' + g + '">' + O.FIELD_TYPES.filter(t => !(g === 'repeat' && t.type === 'calc')).map(t => '<option value="' + t.type + '">' + esc(t.label) + '</option>').join('') + '</select><button data-add="' + g + '">+ Add a field</button></div>'; }
 function drawFields() {
   const st = selStage();
   $('cFields').innerHTML = '<h2>' + esc(st.title) + '</h2><div class="grid" style="margin-bottom:8px"><label for="stTitle">Screen title</label><input id="stTitle" value="' + esc(st.title) + '">' + (st.saveLabel !== undefined || (st.saves || []).length && st.id !== 'claim' ? '<label for="stSave">Save button</label><input id="stSave" value="' + esc(st.saveLabel || '') + '">' : '') + '</div>' +
@@ -90,12 +92,47 @@ function drawProps() {
     h += '<label for="pLabel">Label</label><input id="pLabel" data-p="label" value="' + esc(f.label || '') + '">' + '<label for="pHint">Hint</label><input id="pHint" data-p="hint" value="' + esc(f.hint || '') + '" placeholder="Shown under the box">' +
       '<label for="pReq">Required</label><span><input type="checkbox" id="pReq" data-p="required"' + (f.required ? ' checked' : '') + dis('required') + ' style="min-height:20px"> <span class="small">' + (lock === 'core' ? 'always as set by the platform' : 'Save stays grey until it is filled') + '</span></span>';
     if (f.type === 'number') h += '<label for="pMin">Lowest</label><input id="pMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '"' + dis('min') + '><label for="pMax">Highest</label><input id="pMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '"' + dis('max') + '><label for="pUnit">Unit</label><input id="pUnit" data-p="unit" value="' + esc(f.unit || '') + '"' + dis('unit') + '>';
-    if (f.type === 'choice' && !f.optionsFrom && lock === 'custom') h += '<label for="pOpts">Options</label><textarea id="pOpts" data-p="options" rows="5" placeholder="One per line">' + esc((f.options || []).join('\n')) + '</textarea>';
+    if ((f.type === 'choice' || f.type === 'multi') && !f.optionsFrom && lock === 'custom') h += '<label for="pOpts">Options</label><textarea id="pOpts" data-p="options" rows="5" placeholder="One per line">' + esc((f.options || []).join('\n')) + '</textarea>';
+    if (f.type === 'calc') h += calcProps(f, arr);
     if (f.type === 'lookup') h += lookupProps(f, st);
+    if (lock === 'custom' && f.type !== 'note') h += ruleProps(f, arr);
     if (lock === 'custom') h += '<label for="pKey">Key</label><span><input id="pKey" data-p="name" value="' + esc(f.name) + '"' + (S.published ? ' disabled' : '') + ' style="width:150px"><div class="small">' + (S.published ? 'The name of this answer in the saved data. It cannot change once the form is published.' : 'The name of this answer in the saved data. Choose it before you publish.') + '</div></span>';
-    if (lock === 'custom') h += '<label for="pType">Kind</label><select id="pType" data-p="type">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '"' + (f.type === t.type ? ' selected' : '') + '>' + esc(t.label) + '</option>').join('') + '</select>';
+    if (lock === 'custom') h += '<label for="pType">Kind</label><select id="pType" data-p="type">' + O.FIELD_TYPES.filter(t => !t.preset).map(t => '<option value="' + t.type + '"' + (f.type === t.type ? ' selected' : '') + '>' + esc(t.label) + '</option>').join('') + '</select>';
   }
   c.innerHTML = h + '</div>';
+}
+// ---------- rules between questions, calculated fields ----------
+const TESTS = [['eq', 'is'], ['ne', 'is not'], ['in', 'is one of'], ['notIn', 'is none of'], ['gt', 'is above'], ['gte', 'is at least'], ['lt', 'is below'], ['lte', 'is at most'], ['contains', 'contains'], ['filled', 'is filled in'], ['blank', 'is empty']];
+const testOf = c => (TESTS.find(t => t[0] in c) || ['eq'])[0];
+function ruleRows(key, conds, self, arr) {
+  const others = (arr || []).filter(x => x.name !== self.name && x.type !== 'note');
+  return (conds || []).map((c, i) => {
+    const t = testOf(c), tf = (arr || []).find(x => x.name === c.field), opts = tf ? (tf.options || (tf.type === 'yesno' ? ['Yes', 'No'] : null)) : null, val = t === 'in' || t === 'notIn' ? (c[t] || []).join(', ') : (t in c ? c[t] : ''), needsV = t !== 'filled' && t !== 'blank';
+    return '<div class="row" style="margin-bottom:4px" data-rr="' + key + '|' + i + '"><select data-rl="field">' + others.map(x => '<option value="' + esc(x.name) + '"' + (x.name === c.field ? ' selected' : '') + '>' + esc(x.label || x.name) + '</option>').join('') + (others.some(x => x.name === c.field) ? '' : '<option selected>' + esc(c.field) + '</option>') + '</select>' +
+      '<select data-rl="test">' + TESTS.map(x => '<option value="' + x[0] + '"' + (x[0] === t ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>' +
+      (needsV ? (opts && (t === 'eq' || t === 'ne') ? '<select data-rl="val">' + opts.map(o => '<option' + (String(o) === String(val) ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>' : '<input data-rl="val" value="' + esc(val) + '" style="width:120px" placeholder="' + (t === 'in' || t === 'notIn' ? 'a, b, c' : 'value') + '">') : '') +
+      '<button class="small" data-ruledel="' + key + '|' + i + '" title="Remove">&times;</button></div>';
+  }).join('');
+}
+function ruleProps(f, arr) {
+  return '<label>Show only when</label><span>' + (ruleRows('when', [].concat(f.when || []), f, arr) || '<div class="small" style="margin-bottom:4px">Always shown.</div>') + '<button class="small" data-ruleadd="when">+ Add a condition</button><div class="small">All conditions must hold. A hidden question is not asked and not saved.</div></span>' +
+    '<label>Required only when</label><span>' + (ruleRows('requiredWhen', [].concat(f.requiredWhen || []), f, arr) || '<div class="small" style="margin-bottom:4px">Not conditional.</div>') + '<button class="small" data-ruleadd="requiredWhen">+ Add a condition</button></span>';
+}
+function ruleFromRow(r, arr) {
+  const g = k => r.querySelector('[data-rl="' + k + '"]'), field = g('field').value, t = g('test').value, v = g('val') ? g('val').value : '', tf = (arr || []).find(x => x.name === field);
+  if (t === 'filled') return { field, filled: true }; if (t === 'blank') return { field, blank: true };
+  if (t === 'in' || t === 'notIn') return { field, [t]: v.split(',').map(x => x.trim()).filter(Boolean) };
+  const numeric = ['gt', 'gte', 'lt', 'lte'].includes(t) || (tf && tf.type === 'number' && (t === 'eq' || t === 'ne')); return { field, [t]: numeric && v.trim() !== '' && !isNaN(+v) ? +v : v };
+}
+function calcProps(f, arr) {
+  const nums = (arr || []).filter(x => (x.type === 'number' || x.type === 'calc') && x.name !== f.name);
+  return '<label for="cFx">Formula</label><span><input id="cFx" data-p="formula" value="' + esc(f.formula || '') + '" style="width:100%" placeholder="weight / length"><div class="small">Use the keys of number fields' + (nums.length ? ': ' + nums.map(x => '<b>' + esc(x.name) + '</b> (' + esc(x.label || x.name) + ')').join(', ') : '') + '. You can use + - * / ( ) and round(x, 2), min(a, b), max(a, b), abs(x).</div></span>' +
+    '<label for="cDec">Decimals</label><input id="cDec" data-p="decimals" data-num="1" value="' + esc(f.decimals == null ? '' : f.decimals) + '" style="width:80px">' +
+    '<label for="cMin">Lowest allowed</label><input id="cMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '" style="width:120px"><label for="cMax">Highest allowed</label><input id="cMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '" style="width:120px"><label for="cUnit">Unit</label><input id="cUnit" data-p="unit" value="' + esc(f.unit || '') + '" style="width:120px">';
+}
+function fillProps(f, st, ds) {
+  const targets = (st.fields || []).filter(x => x.custom && x.name !== f.name && ['text', 'number', 'choice', 'longtext'].includes(x.type));
+  return '<label>Fill other answers</label><span>' + ((f.fill || []).map((m, i) => '<div class="row" style="margin-bottom:4px" data-fr="' + i + '"><select data-fl="from">' + ds.fields.map(x => '<option value="' + esc(x.name) + '"' + (x.name === m.from ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select><span class="small">goes into</span><select data-fl="to">' + targets.map(x => '<option value="' + esc(x.name) + '"' + (x.name === m.to ? ' selected' : '') + '>' + esc(x.label || x.name) + '</option>').join('') + (targets.some(x => x.name === m.to) ? '' : '<option selected>' + esc(m.to) + '</option>') + '</select><button class="small" data-filldel="' + i + '">&times;</button></div>').join('') || '<div class="small" style="margin-bottom:4px">Nothing filled in.</div>') + (targets.length ? '<button class="small" data-filladd="1">+ Fill an answer</button>' : '<div class="small">Add a text, number or choice field to the screen first.</div>') + '<div class="small">When a record is picked, these answers are filled from it. They can still be edited.</div></span>';
 }
 // ---------- linked data: what a lookup field reads, and the entries of other forms a form may read ----------
 const SRCN = ['eq', 'ne', 'in', 'nin', 'gt', 'gte', 'lt', 'lte', 'contains', 'starts', 'empty', 'notempty', 'yes', 'no'];
@@ -114,6 +151,7 @@ function lookupProps(f, st) {
       (needsV ? '<select data-lkw="mode"><option value="">a value I type</option>' + others.map(x => '<option value="' + esc(x.name) + '"' + (x.name === ref ? ' selected' : '') + '>what is in "' + esc(x.label || x.name) + '"</option>').join('') + '</select>' + (ref ? '' : '<input data-lkw="v" value="' + esc(c.v == null ? '' : c.v) + '" style="width:130px">') : '') +
       '<button class="small" data-lkdelw="' + i + '" title="Remove this filter">&times;</button></div>';
   }).join('') || '<div class="small" style="margin-bottom:4px">All records.</div>') + '<button class="small" data-lkaddw="1">+ Add a filter</button><div class="small">Example: Counted &middot; is no &mdash; racks nobody has counted yet.</div></span>';
+  h += fillProps(f, st, ds);
   h += '<label for="lkFree">Not in the list</label><span><input type="checkbox" id="lkFree" data-lkp="free"' + (f.free ? ' checked' : '') + ' style="min-height:20px"> <span class="small">Let the operator type a value that is not found (saved as typed)</span></span>';
   return h;
 }
@@ -146,6 +184,8 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('button, .frow'); if (!b) return; const d = b.dataset;
   if (b.id === 'bUndo') return undo(); if (b.id === 'bRedo') return redo(); if (b.id === 'bPreview') return openPreview(); if (b.id === 'pvClose') return $('pv').classList.remove('on');
   if (b.id === 'pv1') { S.pvSize = [1366, 768]; return fitPreview(); } if (b.id === 'pv2') { S.pvSize = [1920, 1080]; return fitPreview(); }
+  if (b.id === 'bHistory') return showHistory(); if (b.id === 'histNo') return $('hist').classList.remove('on'); if (d.histload) return loadRevision(+d.histload);
+  if (b.id === 'bRetire') return askRetire(); if (b.id === 'retNo') return $('ret').classList.remove('on'); if (b.id === 'retGo') return doRetire();
   if (b.id === 'bExport') return exportFile(); if (b.id === 'bPublish') return askPublish(); if (b.id === 'pubNo') return $('pub').classList.remove('on'); if (b.id === 'pubGo') return publish();
   if (b.id === 'bRevert') { const to = S.published || BASE; if (to && commit({ def: JSON.parse(JSON.stringify(to)) })) { S.sel = null; afterChange(true); say('info', 'Back to the ' + (S.published ? 'published' : 'original') + ' version. Undo brings your changes back.'); } return; }
   if (d.pvStage) { S.pvStage = d.pvStage; return postPreview(); }
@@ -153,6 +193,14 @@ document.addEventListener('click', ev => {
   if (d.mv) { const [g, n, dir] = d.mv.split('|'); if (commit(O.moveField(S.def, selStage().id, g, n, +dir))) afterChange(false); ev.stopPropagation(); return; }
   if (d.del) { const [g, n] = d.del.split('|'); if (commit(O.removeField(S.def, selStage().id, g, n))) { S.sel = { stage: selStage().id }; afterChange(true); } ev.stopPropagation(); return; }
   if (d.add) { const g = d.add, type = $('add-' + g).value, r = O.addField(S.def, selStage().id, g, type); if (commit(r)) { S.sel = { stage: selStage().id, group: g, name: r.name }; afterChange(true); } return; }
+  if (d.ruleadd || d.ruledel != null || d.filladd || d.filldel != null) {
+    const st = selStage(), arr = (S.sel.group === 'repeat' ? (st.repeat && st.repeat.fields) : st.fields) || [], f = arr.find(x => x.name === S.sel.name); if (!f) return; let patch;
+    if (d.ruleadd) { const cur = [].concat(f[d.ruleadd] || []), first = arr.find(x => x.name !== f.name && x.type !== 'note'); if (!first) { say('err', 'Add another question first: a rule needs one to look at.'); return; } patch = { [d.ruleadd]: cur.concat([{ field: first.name, eq: first.options ? first.options[0] : '' }]) }; }
+    else if (d.ruledel != null) { const [k, i] = d.ruledel.split('|'), cur = [].concat(f[k] || []); cur.splice(+i, 1); patch = { [k]: cur }; }
+    else if (d.filladd) { const ds = O.describeSource(S.def, f.source), tg = (st.fields || []).find(x => x.custom && x.name !== f.name && ['text', 'number', 'choice', 'longtext'].includes(x.type)); if (!ds || !tg) return; patch = { fill: (f.fill || []).concat([{ from: (ds.fields[0] || {}).name, to: tg.name }]) }; }
+    else { const cur = (f.fill || []).slice(); cur.splice(+d.filldel, 1); patch = { fill: cur }; }
+    if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, patch))) afterChange(true); return;
+  }
   if (b.id === 'srcAdd') return addSourceFrom($('srcForm').value);
   if (d.srcdel) { if (commit(O.removeSource(S.def, d.srcdel))) afterChange(true); return; }
   if (d.lkaddw || d.lkdelw != null) { const st = selStage(), f = (st.fields || []).concat(st.repeat && st.repeat.fields || []).find(x => x.name === S.sel.name), ds = f && O.describeSource(S.def, f.source); if (!ds) return; const w = (f.where || []).slice(); if (d.lkaddw) w.push({ f: (ds.fields[0] || {}).name, op: 'eq', v: '' }); else w.splice(+d.lkdelw, 1); if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { where: w }))) afterChange(true); return; }
@@ -182,6 +230,14 @@ function lkChange(e) {
   if (!patch) return; const redraw = patch.redraw || t.dataset.lkp === 'source'; delete patch.redraw;
   if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, patch), 'lk:' + S.sel.name + ':' + (t.dataset.lkp || t.dataset.lkw))) afterChange(redraw);
 }
+function ruleChange(e) {
+  const t = e.target, st = selStage(); if (!S.sel || !S.sel.name) return; const arr = (S.sel.group === 'repeat' ? (st.repeat && st.repeat.fields) : st.fields) || [], f = arr.find(x => x.name === S.sel.name); if (!f) return; let patch, redraw = false;
+  if (t.dataset.rl) { const key = t.closest('[data-rr]').dataset.rr.split('|')[0]; patch = { [key]: Array.from(document.querySelectorAll('[data-rr^="' + key + '|"]')).map(r => ruleFromRow(r, arr)) }; redraw = t.dataset.rl !== 'val' || t.tagName === 'SELECT'; if (t.dataset.rl === 'field') { const tf = arr.find(x => x.name === t.value), row = t.closest('[data-rr]'), i = +row.dataset.rr.split('|')[1]; patch[key][i] = { field: t.value, eq: tf && tf.options ? tf.options[0] : (tf && tf.type === 'yesno' ? 'Yes' : '') }; } }
+  else if (t.dataset.fl) { patch = { fill: Array.from(document.querySelectorAll('[data-fr]')).map(r => ({ from: r.querySelector('[data-fl=from]').value, to: r.querySelector('[data-fl=to]').value })) }; }
+  if (!patch) return; if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, patch), 'rule:' + S.sel.name + ':' + (t.dataset.rl || t.dataset.fl))) afterChange(redraw);
+}
+document.addEventListener('change', e => { if (e.target.dataset && (e.target.dataset.rl || e.target.dataset.fl)) ruleChange(e); });
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rl === 'val' && e.target.tagName === 'INPUT') ruleChange(e); });
 document.addEventListener('change', e => { if (e.target.dataset && (e.target.dataset.lkp || e.target.dataset.lkw)) lkChange(e); });
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.lkw === 'v') lkChange(e); });
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) { e.preventDefault(); undo(); } });
@@ -195,6 +251,26 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-pv-s
 
 // ---------- publish and export ----------
 function exportFile() { const blob = new Blob([JSON.stringify(S.def, null, 2) + '\n'], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = S.def.id + '.form.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+// ---------- history and retiring ----------
+async function showHistory() {
+  const h = (S.published && S.published.history) || []; $('histList').innerHTML = h.length ? h.slice().reverse().map(x => '<div class="row" style="margin-bottom:4px"><b>Revision ' + x.rev + '</b><span class="small">' + esc(String(x.at || '').replace('T', ' ').slice(0, 16)) + (S.published && S.published.rev === x.rev ? ' (live)' : '') + '</span><span class="sp"></span><button class="small" data-histload="' + x.rev + '">Open in the editor</button></div>').join('') + '<div class="small">Opening an old revision loads it into the editor. Nothing changes for terminals until you Publish it again (it becomes a new revision).</div>' : '<div class="small">No earlier versions yet. Every Publish from now on is kept.</div>'; $('hist').classList.add('on');
+}
+async function loadRevision(rev) {
+  let d = null; try { d = await L.getDoc('form:' + S.def.id + '@' + rev, { maxAgeMs: 1 }); } catch (_) { }
+  if (!d || !d.stages) { say('err', 'Revision ' + rev + ' could not be read.'); return; } $('hist').classList.remove('on');
+  delete d.history; d.rev = S.published ? S.published.rev : d.rev; delete d.retired; if (commit({ def: d })) { S.sel = null; afterChange(true); say('info', 'Revision ' + rev + ' is open in the editor. Publish it to make it live again.'); }
+}
+function askRetire() {
+  if (!S.published) return; const back = !!S.published.retired;
+  $('retTitle').textContent = back ? 'Bring this form back?' : 'Retire this form?'; $('retGo').textContent = back ? 'Bring back' : 'Retire';
+  $('retText').textContent = back ? 'It will appear in the Forms list on terminals again.' : 'It disappears from the Forms list on terminals and cannot be filled in. Everything already saved stays, and you can bring it back later.'; $('ret').classList.add('on');
+}
+async function doRetire() {
+  $('ret').classList.remove('on'); const back = !!S.published.retired, out = JSON.parse(JSON.stringify(S.published)); out.rev = (out.rev || 0) + 1; out.publishedAt = new Date().toISOString(); if (back) delete out.retired; else out.retired = true;
+  out.history = (out.history || []).concat([{ rev: out.rev, at: out.publishedAt, note: back ? 'brought back' : 'retired' }]).slice(-30);
+  try { const snap = JSON.parse(JSON.stringify(out)); delete snap.history; await L.putDoc('form:' + out.id + '@' + out.rev, snap); await L.putDoc('form:' + out.id, out); await updateIndex(out); S.published = out; say('ok', back ? 'The form is back on the terminals.' : 'The form is retired.'); chrome(); }
+  catch (e) { say('err', 'Not done: ' + (e && e.message || e)); }
+}
 function askPublish() {
   const errs = O.lint(S.def, BASE).filter(x => x.level === 'error'); if (errs.length) { say('err', 'Fix the problems first: ' + errs[0].msg); return; }
   if (!L) { say('err', 'This PC is not set up yet, so it cannot publish.'); return; }
@@ -202,14 +278,15 @@ function askPublish() {
 }
 async function publish() {
   $('pub').classList.remove('on'); const out = JSON.parse(JSON.stringify(S.def)); out.rev = ((S.published && S.published.rev) || 0) + 1; out.publishedAt = new Date().toISOString();
-  try { await L.putDoc('form:' + out.id, out); await updateIndex(out); S.published = out; S.def = JSON.parse(JSON.stringify(out)); say('ok', 'Published as revision ' + out.rev + '.'); afterChange(true); }
+  out.history = ((S.published && S.published.history) || []).concat([{ rev: out.rev, at: out.publishedAt }]).slice(-30);
+  try { const snap = JSON.parse(JSON.stringify(out)); delete snap.history; await L.putDoc('form:' + out.id + '@' + out.rev, snap); await L.putDoc('form:' + out.id, out); await updateIndex(out); S.published = out; S.def = JSON.parse(JSON.stringify(out)); say('ok', 'Published as revision ' + out.rev + '.'); afterChange(true); }
   catch (e) { say('err', 'Not published: ' + (e && e.message || e) + '. (Only planner and admin PCs may publish, and the publishing rule must be in place.)'); }
 }
 
-async function updateIndex(def) {   // the list of published forms that terminals show (document 'form:index'); the shipped forms need no entry
+async function updateIndex(def) {   // the list of published forms that terminals show (document 'form:index'); the shipped forms need no entry; a retired form is taken off the list
   if (!(def.kind === 'record' || def.kind === 'docs') || (window.FP_FORMS || {})[def.id]) return;
   let ix = null; try { ix = await L.getDoc('form:index', { maxAgeMs: 1 }); } catch (_) { }
-  const forms = ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat([{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }]).sort((a, b) => a.title.localeCompare(b.title));
+  const forms = ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat(def.retired ? [] : [{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }]).sort((a, b) => a.title.localeCompare(b.title));
   await L.putDoc('form:index', { version: 1, forms: forms });
 }
 // ---------- opening and creating forms ----------

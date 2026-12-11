@@ -79,4 +79,18 @@ t('declared sources: add, name rules, cannot remove while used', () => {
   let r = O.addField(d, 'main', 'fields', 'lookup'); d = O.updateField(r.def, 'main', 'fields', r.name, { source: 'qc' }).def; assert.deepStrictEqual(errs2(d), []); assert.ok(O.removeSource(d, 'qc').error);
   d = O.removeField(d, 'main', 'fields', r.name).def; d = O.removeSource(d, 'qc').def; assert.strictEqual(d.sources, undefined);
 });
+t('new field kinds: pass/fail preset, several choices, calculated; checks on rules, calculations, pre-fill', () => {
+  let d = O.newRecordForm('nk', 'New kinds'); const add = ty => { const r = O.addField(d, 'main', 'fields', ty); d = r.def; return r.name; };
+  const pf = add('passfail'), mu = add('multi'), n1 = add('number'), n2 = add('number'), cc = add('calc'), tx = add('text');
+  const f = nm => d.stages[0].fields.find(x => x.name === nm), up = (nm, p) => { const r = O.updateField(d, 'main', 'fields', nm, p); assert.ok(!r.error, r.error); d = r.def; };
+  assert.strictEqual(f(pf).type, 'choice'); assert.deepStrictEqual(f(pf).options, ['Pass', 'Fail']); assert.strictEqual(f(mu).type, 'multi'); assert.strictEqual(f(cc).type, 'calc');
+  assert.ok(errs2(d).some(e => /calculation is empty/.test(e.msg)));
+  up(cc, { formula: n1 + ' * ' + n2 }); assert.deepStrictEqual(errs2(d), []);
+  up(cc, { formula: n1 + ' + ghost' }); assert.ok(errs2(d).some(e => /ghost/.test(e.msg))); up(cc, { formula: n1 + ' + ' + tx }); assert.ok(errs2(d).some(e => /not a number/.test(e.msg))); up(cc, { formula: cc + ' + 1' }); assert.ok(errs2(d).some(e => /itself/.test(e.msg))); up(cc, { formula: n1 + ' +' }); assert.ok(errs2(d).some(e => /cannot be read/.test(e.msg))); up(cc, { formula: n1 + ' / ' + n2 }); assert.deepStrictEqual(errs2(d), []);
+  up(tx, { when: [{ field: pf, eq: 'Fail' }], requiredWhen: { field: pf, eq: 'Fail' } }); assert.deepStrictEqual(errs2(d), []);
+  up(tx, { when: [{ field: 'ghost', eq: 'x' }] }); assert.ok(errs2(d).some(e => /not on this screen/.test(e.msg))); up(tx, { when: [{ field: tx, eq: 'x' }] }); assert.ok(errs2(d).some(e => /itself/.test(e.msg))); up(tx, { when: [{ field: pf, eq: '' }] }); assert.ok(errs2(d).some(e => /no value/.test(e.msg))); up(tx, { when: [{ field: pf, in: [] }] }); assert.ok(errs2(d).some(e => /no values/.test(e.msg))); up(tx, { when: null }); assert.strictEqual(f(tx).when, undefined);
+  up(mu, { options: ['A'] }); assert.ok(errs2(d).some(e => /at least two/.test(e.msg))); up(mu, { options: ['A', 'B'] });
+  const lk = add('lookup'); up(lk, { fill: [{ from: 'colour', to: tx }] }); assert.deepStrictEqual(errs2(d), []);
+  up(lk, { fill: [{ from: 'nope', to: tx }] }); assert.ok(errs2(d).some(e => /Pre-fill takes/.test(e.msg))); up(lk, { fill: [{ from: 'colour', to: 'who' }] }); assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg))); up(lk, { fill: [{ from: 'colour', to: lk }] }); assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg)));
+});
 console.log(n + ' passed');
