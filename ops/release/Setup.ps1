@@ -718,7 +718,7 @@ foreach ($rs in @(@('AutoSize', 0), @('AutoSize', 0), @('Percent', 55), @('AutoS
 $tpManage.Controls.Add($mt)
 $mb = New-Object Windows.Forms.FlowLayoutPanel; $mb.AutoSize = $true; $mb.AutoSizeMode = 'GrowAndShrink'; $mb.WrapContents = $true; $mb.Dock = 'Top'; $mt.Controls.Add($mb, 0, 0)
 function New-Btn($text) { $b = New-Object Windows.Forms.Button; $b.Text = $text; $b.AutoSize = $true; $b.AutoSizeMode = 'GrowAndShrink'; $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 6); $mb.Controls.Add($b); $b }
-$bRefresh = New-Btn 'Refresh'; $bUpdate = New-Btn 'Update now'; $bRoll = New-Btn 'Roll out...'; $bRoll.Visible = $false; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bClean = New-Btn 'Remove unused'; $bClean.Visible = $false; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
+$bRefresh = New-Btn 'Refresh'; $bUpdate = New-Btn 'Update now'; $bUpdate.Padding = New-Object Windows.Forms.Padding(0, 0, 10, 0); $bRoll = New-Btn 'Roll out...'; $bRoll.Visible = $false; $bStop = New-Btn 'Stop everything'; $bStart = New-Btn 'Start everything'; $bClean = New-Btn 'Remove unused'; $bClean.Visible = $false; $bRemove = New-Btn 'Remove background tasks'; $bFolder = New-Btn 'Open install folder'; $bLogs = New-Btn 'Open logs folder'
 $mSum = New-Object Windows.Forms.Label; $mSum.AutoSize = $true; $mSum.Font = New-Object Drawing.Font('Segoe UI Semibold', 11); $mSum.Margin = New-Object Windows.Forms.Padding(0, 2, 0, 4); $mt.Controls.Add($mSum, 0, 1)
 function New-List($cols) { $l = New-Object Windows.Forms.ListView; $l.View = 'Details'; $l.FullRowSelect = $true; $l.GridLines = $true; $l.HideSelection = $false; $l.Dock = 'Fill'; $l.MultiSelect = $false; $l.ShowItemToolTips = $true; foreach ($c in $cols) { [void]$l.Columns.Add($c[0], $c[1]) }; $l }
 $lvRun = New-List @(@('What', 230), @('Kind', 80), @('State', 150), @('Details', 400)); $mt.Controls.Add($lvRun, 0, 2)
@@ -755,8 +755,8 @@ function Fill-Health {
   $cfg = Join-Path $script:Root 'config'
   Trace 'health: version'
   # version
-  try { $mine = MyVersion; $latest = ''; try { $txt = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 6).Content; if ($txt -is [byte[]]) { $txt = [Text.Encoding]::UTF8.GetString($txt) }; $latest = [regex]::Match($txt, 'version\s+(\d+\.\d+\.\d+)').Groups[1].Value } catch { }
-    if ($latest -and [version]$latest -gt [version]$mine) { Add-Row $lvHealth @('Programs', "version $mine installed; $latest is available (run the starter to update)") $warn } elseif ($latest) { Add-Row $lvHealth @('Programs', "version $mine (up to date)") $ok } else { Add-Row $lvHealth @('Programs', "version $mine (could not check for a newer one)") $gray } } catch { }
+  try { $mine = InstalledVersion; if ($mine -eq '0.0.0') { $mine = MyVersion }; $latest = ''; try { $txt = (Invoke-WebRequest -Uri ($RelBase + '/LATEST.txt') -UseBasicParsing -TimeoutSec 6).Content; if ($txt -is [byte[]]) { $txt = [Text.Encoding]::UTF8.GetString($txt) }; $latest = [regex]::Match($txt, 'version\s+(\d+\.\d+\.\d+)').Groups[1].Value } catch { }
+    if ($latest -and [version]$latest -gt [version]$mine) { Add-Row $lvHealth @('Programs', "version $mine installed; $latest is available (press Update now)") $warn } elseif ($latest) { Add-Row $lvHealth @('Programs', "version $mine (up to date)") $ok } else { Add-Row $lvHealth @('Programs', "version $mine (could not check for a newer one)") $gray } } catch { }
   Trace 'health: service'
   # service
   if (Test-Path (CfgPath)) { try { $c = ReadCfg; $tok = SignIn $c.email $c.password; $role = JwtRole $tok; $site = JwtSite $tok; $r = Get-Api '/rest/v1/documents?key=eq.config&select=key' $tok; Add-Row $lvHealth @('Service connection', "connected as '$($c.term)' (account type $role, site $site)") $ok } catch { Add-Row $lvHealth @('Service connection', $_.Exception.Message) $bad } } else { Add-Row $lvHealth @('Service connection', 'this PC is not signed in yet (Setup tab, sign-in step)') $gray }
@@ -804,6 +804,20 @@ function Do-Update {   # check for a newer release, ask, install it over this PC
     $mMsg.Text = (Apply-Update $newer) + ' Reopening...'; [Windows.Forms.Application]::DoEvents(); $reopen = $true
   } catch { $mMsg.Text = 'Update failed: ' + $_.Exception.Message } finally { $script:busy = $false; $form.Cursor = 'Default' }
   if ($reopen) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $script:Root 'Setup.ps1') + '"'), '-Root', ('"' + $script:Root + '"'), '-NoUpdate') | Out-Null; $form.Close() }
+}
+# an orange dot on "Update now" while a newer version exists (a copy downloaded and waiting, or a newer published release)
+$script:updNew = ''
+$bUpdate.Add_Paint({ param($s, $e) if ($script:updNew) { $e.Graphics.SmoothingMode = 'AntiAlias'; $e.Graphics.FillEllipse([Drawing.Brushes]::OrangeRed, $s.Width - 13, 3, 10, 10) } })
+$tipUpd = New-Object Windows.Forms.ToolTip
+function Check-UpdateDot {
+  try {
+    $inst = InstalledVersion; $mine = MyVersion; $new = ''
+    if ($mine -ne '?' -and $inst -ne '0.0.0' -and [version]$mine -gt [version]$inst) { $new = $mine }
+    else { $pl = Get-PublishedLatest; if ($pl -and $inst -ne '0.0.0' -and [version]$pl.ver -gt [version]$inst) { $new = $pl.ver } }
+    $script:updNew = $new
+    $tipUpd.SetToolTip($bUpdate, $(if ($new) { "A newer version ($new) is available; this PC has $inst. Press to install it." } else { "This PC has the newest version ($inst)." }))
+    $bUpdate.Invalidate()
+  } catch { }
 }
 $bUpdate.Add_Click({ Do-Update })
 # ---- Roll out: approve a version for ALL PCs (they install it by themselves), hold updates, and see who is on which version ----
@@ -876,14 +890,14 @@ function Show-Rollout {
 }
 $bRoll.Add_Click({ Show-Rollout })
 $bClean.Add_Click({ $names = ($script:orphans | ForEach-Object { Orphan-Label $_ }) -join ', '; if ([Windows.Forms.MessageBox]::Show("The roles ticked at the top no longer need: $names.`r`n`r`nStop and remove them? Your data and sign-in stay, and ticking the role again lets Setup put them back.", 'Remove unused', 'YesNo', 'Question') -eq 'Yes') { $script:busy = $true; $form.Cursor = 'WaitCursor'; try { $bad = @(Remove-Orphans $script:orphans); $mMsg.Text = $(if ($bad.Count) { 'Removed, except: ' + ($bad -join ', ') + ' (made with higher rights; delete them once in Task Scheduler).' } else { 'Removed: ' + $names + '.' }); Log ('Manage: ' + $mMsg.Text); Fill-Running; Refresh } catch { $mMsg.Text = $_.Exception.Message } finally { $script:busy = $false; $form.Cursor = 'Default' } } })
-$bRefresh.Add_Click({ $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; Fill-Health } finally { $script:busy = $false; $form.Cursor = 'Default' } })
+$bRefresh.Add_Click({ $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; Fill-Health; Check-UpdateDot } finally { $script:busy = $false; $form.Cursor = 'Default' } })
 $bStop.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Stop every Form Platform program on this PC and switch its background tasks off?`r`n`r`nThe screens and the cloud stop getting fresh data until you press Start everything.", 'Stop everything', 'YesNo', 'Warning') -eq 'Yes') { Do-Manage 'stop' } })
 $bStart.Add_Click({ Do-Manage 'start' })
 $bRemove.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Delete the background tasks (publisher, feed, scanner sync, uploader, scan copier)?`r`n`r`nThe programs and your data stay. The Setup tab puts the tasks back.", 'Remove background tasks', 'YesNo', 'Warning') -eq 'Yes') { Do-Manage 'remove' } })
 $bFolder.Add_Click({ Start-Process explorer.exe -ArgumentList ('"' + $script:Root + '"') })
 $bLogs.Add_Click({ $d = Join-Path $script:Root 'config'; New-Item -ItemType Directory -Force $d | Out-Null; Start-Process explorer.exe -ArgumentList ('"' + $d + '"') })
 $script:healthDone = $false; $script:busy = $false
-$tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $tpManage) { $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; if (-not $script:healthDone) { Fill-Health; $script:healthDone = $true } } finally { $script:busy = $false; $form.Cursor = 'Default' } } })
+$tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $tpManage) { $script:busy = $true; $form.Cursor = 'WaitCursor'; [Windows.Forms.Application]::DoEvents(); try { Fill-Running; if (-not $script:healthDone) { Fill-Health; $script:healthDone = $true; Check-UpdateDot } } finally { $script:busy = $false; $form.Cursor = 'Default' } } })
 # (no automatic refresh on purpose: a timer inside this window can freeze it; use Refresh)
 $form.Add_FormClosed({ if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } } })
 $form.Add_Shown({ try { if (-not $SelfTest -and ((Resolve-Path $Zip).Path -eq (Resolve-Path $script:Root).Path)) { Ensure-PolicyTask; Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $script:Root 'Setup.ps1') + '"'), '-Root', ('"' + $script:Root + '"'), '-AutoUpdate', '-PolicyOnly') | Out-Null } } catch { }; Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360 } catch { }; try { $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { } })
@@ -916,7 +930,7 @@ if ($SelfTest) {
   }  Write-Host ('self-test ok: ' + $tree.Nodes.Count + ' steps for ' + $script:KindInfo.name)
   if ($env:FP_SIZE -match '^(\d+)x(\d+)$') { $form.Size = New-Object Drawing.Size([int]$matches[1], [int]$matches[2]) }; $form.Show(); [Windows.Forms.Application]::DoEvents(); Fit-Text; Fit-Cols; try { $split.Panel1MinSize = 240; $split.Panel2MinSize = 360; $split.SplitterDistance = [Math]::Min(480, [Math]::Max(300, [int]($split.Width * 0.38))) } catch { }; [Windows.Forms.Application]::DoEvents(); $problems = @()
   foreach ($n in @($tree.Nodes)) { $tree.SelectedNode = $n; [Windows.Forms.Application]::DoEvents(); $problems += Test-Clipping $form ('Setup / ' + $n.Tag); Save-Shot ('setup-' + $script:KindKey + '-' + $n.Tag) }
-  Write-Host 'layout: setup steps checked'; $script:healthDone = $true; $tabs.SelectedTab = $tpManage; Write-Host 'layout: manage tab opened'; [Windows.Forms.Application]::DoEvents(); $sw = [Diagnostics.Stopwatch]::StartNew(); Fill-Health; Write-Host ('layout: health checks took ' + [int]$sw.Elapsed.TotalSeconds + ' s'); $problems += Test-Clipping $form 'Manage'; Write-Host 'layout: manage checked'; Save-Shot ('manage-' + $script:KindKey); Write-Host 'layout: manage shot saved'; $tabs.SelectedTab = $tpSetup
+  Write-Host 'layout: setup steps checked'; $script:healthDone = $true; $tabs.SelectedTab = $tpManage; Write-Host 'layout: manage tab opened'; [Windows.Forms.Application]::DoEvents(); $sw = [Diagnostics.Stopwatch]::StartNew(); Fill-Health; Check-UpdateDot; Write-Host ('layout: health checks took ' + [int]$sw.Elapsed.TotalSeconds + ' s'); $problems += Test-Clipping $form 'Manage'; Write-Host 'layout: manage checked'; Save-Shot ('manage-' + $script:KindKey); Write-Host 'layout: manage shot saved'; $tabs.SelectedTab = $tpSetup
   $problems = @($problems | Select-Object -Unique); Write-Host ('layout check: ' + $problems.Count + ' problem(s) at ' + $form.Width + 'x' + $form.Height); $problems | ForEach-Object { Write-Host ('  ' + $_) }
   if (Test-Path (CfgPath)) {   # press the real button on the connection check, to prove the click handler works
     $vn = $tree.Nodes | Where-Object { $_.Tag -eq 'verify' } | Select-Object -First 1; if ($vn) { try { $tree.SelectedNode = $vn; [Windows.Forms.Application]::DoEvents(); $btn.PerformClick(); Write-Host ('button result: ' + $msg.Text) } catch { Write-Host ('button test failed: ' + $_.Exception.Message) } }
