@@ -61,4 +61,22 @@ t('a field key: lower case, unique; only custom fields can be renamed', () => {
   assert.ok(!O.updateField(a.def, 'main', 'fields', a.name, { name: 'serial' }).error);
 });
 t('the shipped People and Settings forms pass the checks', () => { ['people', 'site-settings'].forEach(id => assert.deepStrictEqual(O.lint(require('./' + id + '.form.json'), require('./' + id + '.form.json')).filter(x => x.level === 'error'), [])); });
+const errs2 = d => O.lint(d).filter(x => x.level === 'error');
+t('lookup field: add, point at a source, filters, lint', () => {
+  let d = O.newRecordForm('rk', 'Rack check'), r = O.addField(d, 'main', 'fields', 'lookup'); assert.ok(!r.error); d = r.def; const nm = r.name, f = () => d.stages[0].fields.find(x => x.name === nm);
+  assert.strictEqual(f().source, 'racks'); assert.deepStrictEqual(errs2(d), []);
+  d = O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'line', op: 'eq', v: '$values.who' }, { f: 'counted', op: 'no' }] }).def; assert.deepStrictEqual(errs2(d), []);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'nope', op: 'eq', v: 'x' }] }).def).length);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'line', op: 'eq', v: '' }] }).def).length);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'line', op: 'eq', v: '$values.ghost' }] }).def).length);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { source: 'ghost' }).def).length);
+  const sw = O.updateField(d, 'main', 'fields', nm, { source: 'people' }).def; assert.deepStrictEqual(f.call(null) && sw.stages[0].fields.find(x => x.name === nm).show, ['id', 'name']); assert.strictEqual(sw.stages[0].fields.find(x => x.name === nm).where, undefined);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { show: ['colour', 'zzz'] }).def).length);
+});
+t('declared sources: add, name rules, cannot remove while used', () => {
+  let d = O.newRecordForm('rk', 'Rack check'); const decl = { type: 'entries', stream: 'form:qc', key: ['serial'], fields: [{ name: 'serial', label: 'Serial', type: 'text' }, { name: 'result', label: 'Result', type: 'text' }] };
+  assert.ok(O.addSource(d, 'racks', decl).error); assert.ok(O.addSource(d, 'Bad Name', decl).error); d = O.addSource(d, 'qc', decl).def; assert.ok(O.addSource(d, 'qc', decl).error);
+  let r = O.addField(d, 'main', 'fields', 'lookup'); d = O.updateField(r.def, 'main', 'fields', r.name, { source: 'qc' }).def; assert.deepStrictEqual(errs2(d), []); assert.ok(O.removeSource(d, 'qc').error);
+  d = O.removeField(d, 'main', 'fields', r.name).def; d = O.removeSource(d, 'qc').def; assert.strictEqual(d.sources, undefined);
+});
 console.log(n + ' passed');

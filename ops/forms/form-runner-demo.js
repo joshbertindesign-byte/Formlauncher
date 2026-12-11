@@ -8,7 +8,8 @@ window.FpDemoLayer = function () {
     config: { shifts: [{ name: 'Day', start: '06:00', end: '18:00' }, { name: 'Night', start: '18:00', end: '06:00' }], weightLimits: {}, nominals: {} },
     'profile-weights': { plants: { TX: { parts: { V816: { lbft: 0.03, min: 0.027, max: 0.033 }, V819: { lbft: 0.057, min: 0.05, max: 0.063 } } } } }
   };
-  var feed = { generated: iso(new Date()), racks: [{ serial: '501', number: 'V816', length: '12 ft', colour: 'White', counted: true, pieces: 50, at: iso(new Date(now + 3600000)) }] };
+  var rk = function (s, n, c, l, p, o) { return Object.assign({ serial: s, number: n, length: '12 ft', colour: c, line: l, pieces: p, counted: false, doomed: false, location: 'Floor', at: iso(new Date(now - 3600000 * (s % 7))) }, o || {}); };
+  var feed = { generated: iso(new Date()), racks: [rk('501', 'V816', 'White', 'Line 3', 50, { counted: true, at: iso(new Date(now + 3600000)) }), rk('502', 'V819', 'Black', 'Line 3', 40), rk('503', 'V816', 'White', 'Line 1', 12), rk('504', 'V900', 'Black', 'Line 1', 30, { doomed: true, doomReason: 'Scratched' }), rk('505', 'V816', 'White', 'Line 3', 48), rk('506', 'V819', 'White', 'Line 3', 36), rk('507', 'V816', 'White', 'Line 1', 50), rk('508', 'V900', 'White', 'Line 3', 44), rk('509', 'V816', 'Black', 'Line 3', 50)] };
   return {
     start: function () { }, pull: async function () { }, pullRacks: async function () { }, getDoc: async function (k) { return docs[k] || null; }, putDoc: async function (k, v) { docs[k] = JSON.parse(JSON.stringify(v)); return { skipped: false }; }, getFeed: async function () { return feed; },
     entries: async function () { return entries.map(function (e) { return e; }); },

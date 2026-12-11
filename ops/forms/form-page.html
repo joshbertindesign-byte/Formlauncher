@@ -20,7 +20,7 @@
 <div id="msg"></div>
 <main id="main"><div class="panel">Loading&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script>
 <script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-page.html - the page that opens every form that is not the Shift sheet:
@@ -54,6 +54,12 @@ function optionsOf(f) {
   return [];
 }
 
+// ---------- linked data (lookup fields): one reader for racks, people, parts, entries of other forms ----------
+let _rd = null, _rdKey = null;
+function rd() { const k = JSON.stringify((DEF && DEF.sources) || {}); if (!_rd || k !== _rdKey) { _rdKey = k; _rd = FpSources.create(L, { sources: DEF && DEF.sources }); } return _rd; }
+const RD = { describe: (...a) => rd().describe(...a), get: (...a) => rd().get(...a), find: (...a) => rd().find(...a), rows: (...a) => rd().rows(...a) };
+const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: state.draft.values }), onSet: (id, v) => { state.draft.values[id.split('|')[1]] = v; state.draft.touched = true; if (typeof refreshRecord === 'function') refreshRecord(); } }); LK.bind(document);
+
 // ---------- the list of forms ----------
 function homeHtml() {
   const seen = {}, tiles = [];
@@ -71,6 +77,7 @@ function fieldHtml(f) {
   else if (f.type === 'choice') ctl = '<select data-in="' + esc(id) + '"><option value=""></option>' + optionsOf(f).map(o => '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.t) + '</option>').join('') + '</select>';
   else if (f.type === 'number') ctl = '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:150px">';
   else if (f.type === 'person') { const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" data-pad="1" inputmode="none" autocomplete="off" placeholder="scan or type" style="width:150px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name : 'ID not found') : '') + '</b></span>'; }
+  else if (f.type === 'lookup') ctl = LK.html(f, id, v);
   else if (f.type === 'longtext') ctl = '<textarea data-in="' + esc(id) + '" rows="3">' + esc(v == null ? '' : v) + '</textarea>';
   else if (f.type === 'date' || f.type === 'time') ctl = '<input type="' + f.type + '" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
   else ctl = '<input data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:min(420px,100%)">';
@@ -163,7 +170,7 @@ document.addEventListener('change', ev => {
   let buf = '', last = 0, el = null, val = '';
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey) return; const t = Date.now();
-    if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4 && /^FP./.test(code) && t - last < 120) { e.preventDefault(); e.stopPropagation(); if (el && 'value' in el) el.value = val; const id = code.slice(2), f = document.activeElement, box = f && (f.dataset.person || f.id === 'uid') ? f : document.querySelector('[data-person]'); if (box) { box.value = id; box.dispatchEvent(new Event('input', { bubbles: true })); if (box.id === 'uid') { const p = $('upin'); p && p.focus(); } } } return; }
+    if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4 && /^FP./.test(code) && t - last < 120) { e.preventDefault(); e.stopPropagation(); if (el && 'value' in el) el.value = val; const id = code.slice(2), f = document.activeElement, box = f && (f.dataset.person || f.dataset.lk || f.id === 'uid') ? f : document.querySelector('[data-person]'); if (box) { box.value = id; box.dispatchEvent(new Event('input', { bubbles: true })); if (box.id === 'uid') { const p = $('upin'); p && p.focus(); } } } return; }
     if (e.key.length !== 1) return; if (t - last > 120) { buf = ''; el = document.activeElement; val = el && 'value' in el ? el.value : ''; } buf += e.key; last = t;
   }, true);
 })();

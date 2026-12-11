@@ -32,7 +32,7 @@
 <div id="newf" style="position:fixed;inset:0;background:#0009;display:none;z-index:46;align-items:center;justify-content:center"><div class="box" style="background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px"><h2 style="margin-top:0">New form</h2><p class="small">A one-screen form. People fill it in on a terminal, and each Save is stored as one entry. You choose the questions next.</p><div class="row"><input id="nfTitle" placeholder="Name of the form, for example Pre-start check" style="width:360px"></div><div class="small" id="nfMsg" style="color:#8c1d18;min-height:18px"></div><div class="row"><button id="nfGo" class="primary">Create</button><button id="nfNo">Cancel</button></div></div></div>
 <div id="pub"><div class="box"><h2 style="margin-top:0">Publish this form?</h2><p id="pubText"></p><div class="row"><button id="pubGo" class="primary">Publish</button><button id="pubNo">Cancel</button></div></div></div>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="fp-sources.js"></script><script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-editor.html - the planner's and admin's editor for staged forms (see docs/roadmap/staged-forms.md).
 // It edits a definition, never code: fields the reports depend on are locked (label and hint only); fields the author adds are free.
@@ -79,7 +79,7 @@ function drawFields() {
 }
 function drawProps() {
   const st = selStage(), c = $('cProps');
-  if (!S.sel || !S.sel.name) { c.innerHTML = '<h2>Settings</h2><div class="small">Pick a field in the middle to change its label, hint and limits.</div><h2>Form</h2><div class="small">Id: ' + esc(S.def.id) + '<br>Saves into the stream: ' + esc(S.def.stream) + '</div><h2>Who can change what</h2><div class="small"><span class="chip core">fixed</span> feeds the reports: only the label and hint change.<br><span class="chip tunable">adjustable</span> also required and limits.<br><span class="chip custom">yours</span> fields you add: anything, and they can be removed. They are saved inside the entry, so nothing else has to change.</div>'; return; }
+  if (!S.sel || !S.sel.name) { c.innerHTML = '<h2>Settings</h2><div class="small">Pick a field in the middle to change its label, hint and limits.</div><h2>Form</h2><div class="small">Id: ' + esc(S.def.id) + '<br>Saves into the stream: ' + esc(S.def.stream) + '</div><h2>Who can change what</h2><div class="small"><span class="chip core">fixed</span> feeds the reports: only the label and hint change.<br><span class="chip tunable">adjustable</span> also required and limits.<br><span class="chip custom">yours</span> fields you add: anything, and they can be removed. They are saved inside the entry, so nothing else has to change.</div>' + sourcesPanel(); return; }
   const arr = S.sel.group === 'repeat' ? (st.repeat && st.repeat.fields) : st.fields, f = (arr || []).find(x => x.name === S.sel.name); if (!f) { c.innerHTML = ''; return; }
   const lock = O.lockOf(f), can = k => ({ core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text'] }[lock].includes(k)), dis = k => can(k) ? '' : ' disabled';
   let h = '<h2>' + esc(f.label || f.name) + ' <span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span></h2>';
@@ -91,10 +91,50 @@ function drawProps() {
       '<label for="pReq">Required</label><span><input type="checkbox" id="pReq" data-p="required"' + (f.required ? ' checked' : '') + dis('required') + ' style="min-height:20px"> <span class="small">' + (lock === 'core' ? 'always as set by the platform' : 'Save stays grey until it is filled') + '</span></span>';
     if (f.type === 'number') h += '<label for="pMin">Lowest</label><input id="pMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '"' + dis('min') + '><label for="pMax">Highest</label><input id="pMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '"' + dis('max') + '><label for="pUnit">Unit</label><input id="pUnit" data-p="unit" value="' + esc(f.unit || '') + '"' + dis('unit') + '>';
     if (f.type === 'choice' && !f.optionsFrom && lock === 'custom') h += '<label for="pOpts">Options</label><textarea id="pOpts" data-p="options" rows="5" placeholder="One per line">' + esc((f.options || []).join('\n')) + '</textarea>';
+    if (f.type === 'lookup') h += lookupProps(f, st);
     if (lock === 'custom') h += '<label for="pKey">Key</label><span><input id="pKey" data-p="name" value="' + esc(f.name) + '"' + (S.published ? ' disabled' : '') + ' style="width:150px"><div class="small">' + (S.published ? 'The name of this answer in the saved data. It cannot change once the form is published.' : 'The name of this answer in the saved data. Choose it before you publish.') + '</div></span>';
     if (lock === 'custom') h += '<label for="pType">Kind</label><select id="pType" data-p="type">' + O.FIELD_TYPES.map(t => '<option value="' + t.type + '"' + (f.type === t.type ? ' selected' : '') + '>' + esc(t.label) + '</option>').join('') + '</select>';
   }
   c.innerHTML = h + '</div>';
+}
+// ---------- linked data: what a lookup field reads, and the entries of other forms a form may read ----------
+const SRCN = ['eq', 'ne', 'in', 'nin', 'gt', 'gte', 'lt', 'lte', 'contains', 'starts', 'empty', 'notempty', 'yes', 'no'];
+function lookupProps(f, st) {
+  const ds = O.describeSource(S.def, f.source), cat = FpSources.catalogue(S.def.sources); let h = '';
+  h += '<label for="lkSrc">Reads from</label><select id="lkSrc" data-lkp="source">' + cat.map(c => '<option value="' + esc(c.name) + '"' + (c.name === f.source ? ' selected' : '') + '>' + esc(c.label) + '</option>').join('') + (ds ? '' : '<option selected>' + esc(f.source || '') + ' (missing)</option>') + '</select>';
+  if (!ds) return h; const fl = ds.fields;
+  h += '<label>Operator picks</label><span class="small">a record by its key (' + esc(ds.key.join(' + ') || 'none') + '). Only the key is saved, so the details are never typed twice.</span>';
+  h += '<label>Show details</label><span class="row" style="flex-wrap:wrap;gap:4px 12px">' + fl.map(x => '<label class="small" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-lkp="show" value="' + esc(x.name) + '"' + ((f.show || []).includes(x.name) ? ' checked' : '') + ' style="min-height:18px"> ' + esc(x.label) + '</label>').join('') + '</span>';
+  h += '<label>Also keep a copy of</label><span><span class="row" style="flex-wrap:wrap;gap:4px 12px">' + fl.map(x => '<label class="small" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-lkp="keep" value="' + esc(x.name) + '"' + ((f.keep || []).includes(x.name) ? ' checked' : '') + ' style="min-height:18px"> ' + esc(x.label) + '</label>').join('') + '</span><div class="small">Optional. A frozen copy on the entry, for reports that must keep what it looked like at that moment.</div></span>';
+  const others = (st.fields || []).filter(x => x.name !== f.name && x.type !== 'note');
+  h += '<label>Only offer records where</label><span>' + ((f.where || []).map((c, i) => {
+    const ref = typeof c.v === 'string' && c.v.charAt(0) === '$' ? c.v.slice(1).split('.')[1] : '', needsV = !['empty', 'notempty', 'yes', 'no'].includes(c.op || 'eq');
+    return '<div class="row" style="margin-bottom:4px" data-w="' + i + '"><select data-lkw="f">' + fl.map(x => '<option value="' + esc(x.name) + '"' + (x.name === c.f ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + (fl.some(x => x.name === c.f) ? '' : '<option selected>' + esc(c.f) + '</option>') + '</select>' +
+      '<select data-lkw="op">' + SRCN.map(o => '<option value="' + o + '"' + (o === (c.op || 'eq') ? ' selected' : '') + '>' + esc(FpSources.OP_TEXT[o]) + '</option>').join('') + '</select>' +
+      (needsV ? '<select data-lkw="mode"><option value="">a value I type</option>' + others.map(x => '<option value="' + esc(x.name) + '"' + (x.name === ref ? ' selected' : '') + '>what is in "' + esc(x.label || x.name) + '"</option>').join('') + '</select>' + (ref ? '' : '<input data-lkw="v" value="' + esc(c.v == null ? '' : c.v) + '" style="width:130px">') : '') +
+      '<button class="small" data-lkdelw="' + i + '" title="Remove this filter">&times;</button></div>';
+  }).join('') || '<div class="small" style="margin-bottom:4px">All records.</div>') + '<button class="small" data-lkaddw="1">+ Add a filter</button><div class="small">Example: Counted &middot; is no &mdash; racks nobody has counted yet.</div></span>';
+  h += '<label for="lkFree">Not in the list</label><span><input type="checkbox" id="lkFree" data-lkp="free"' + (f.free ? ' checked' : '') + ' style="min-height:20px"> <span class="small">Let the operator type a value that is not found (saved as typed)</span></span>';
+  return h;
+}
+function sourcesPanel() {
+  const src = S.def.sources || {}, names = Object.keys(src), forms = (S.known || []).filter(x => x.id !== S.def.id && !(window.FP_FORMS || {})[x.id]);
+  return '<h2>Data from other forms</h2><div class="small" style="margin-bottom:6px">A Look-up field can read racks, people, parts, lines and shifts straight away. To read what another form saved (for example the latest check of each rack), add it here first.</div>' +
+    (names.map(n => '<div class="row" style="margin-bottom:4px"><b>' + esc(n) + '</b><span class="small">' + esc(src[n].label || src[n].stream) + (src[n].key && src[n].key.length ? ' &middot; key ' + esc(src[n].key.join(' + ')) : '') + '</span><span class="sp"></span><button class="small" data-srcdel="' + esc(n) + '">Remove</button></div>').join('') || '<div class="small" style="margin-bottom:4px">None added.</div>') +
+    (forms.length ? '<div class="row"><select id="srcForm" style="min-height:40px">' + forms.map(x => '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>').join('') + '</select><button class="small" id="srcAdd">Add&hellip;</button></div><div id="srcMsg" class="small"></div>' : '<div class="small">No other published forms yet.</div>');
+}
+async function addSourceFrom(formId) {
+  let def = null; try { def = L && await L.getDoc('form:' + formId, { maxAgeMs: 1 }); } catch (_) { }
+  if (!def || !def.stages) { $('srcMsg').textContent = 'Could not read that form.'; return; }
+  const keys = []; def.stages.forEach(s => (s.fields || []).forEach(f => { if (f.type !== 'note' && ['text', 'number', 'choice', 'lookup'].includes(f.type) && !keys.includes(f.name)) keys.push(f.name); }));
+  if (!keys.length) { $('srcMsg').textContent = 'That form has no field that can be a key.'; return; }
+  const labelOf = n => { let l = n; def.stages.forEach(s => (s.fields || []).forEach(f => { if (f.name === n) l = f.label || n; })); return l; };
+  $('srcMsg').innerHTML = 'Which answer identifies a record (for example the rack serial)? <select id="srcKey" style="min-height:36px">' + keys.map(k => '<option value="' + esc(k) + '">' + esc(labelOf(k)) + '</option>').join('') + '</select> <button class="small" id="srcGo">Add</button>';
+  $('srcGo').onclick = () => {
+    const key = $('srcKey').value, base = (O.slug(formId).replace(/-/g, '_') || 'form').replace(/^[^a-z]+/, 'f'), decl = FpSources.entriesSourceOf(def, { key });
+    let nm = base, i = 2; while ((S.def.sources || {})[nm] || FpSources.BUILTIN[nm]) nm = base + '_' + i++;
+    if (commit(O.addSource(S.def, nm, decl))) afterChange(true);
+  };
 }
 function drawProbs() {
   const p = O.lint(S.def, BASE), e = p.filter(x => x.level === 'error'), w = p.filter(x => x.level === 'warn');
@@ -113,6 +153,9 @@ document.addEventListener('click', ev => {
   if (d.mv) { const [g, n, dir] = d.mv.split('|'); if (commit(O.moveField(S.def, selStage().id, g, n, +dir))) afterChange(false); ev.stopPropagation(); return; }
   if (d.del) { const [g, n] = d.del.split('|'); if (commit(O.removeField(S.def, selStage().id, g, n))) { S.sel = { stage: selStage().id }; afterChange(true); } ev.stopPropagation(); return; }
   if (d.add) { const g = d.add, type = $('add-' + g).value, r = O.addField(S.def, selStage().id, g, type); if (commit(r)) { S.sel = { stage: selStage().id, group: g, name: r.name }; afterChange(true); } return; }
+  if (b.id === 'srcAdd') return addSourceFrom($('srcForm').value);
+  if (d.srcdel) { if (commit(O.removeSource(S.def, d.srcdel))) afterChange(true); return; }
+  if (d.lkaddw || d.lkdelw != null) { const st = selStage(), f = (st.fields || []).concat(st.repeat && st.repeat.fields || []).find(x => x.name === S.sel.name), ds = f && O.describeSource(S.def, f.source); if (!ds) return; const w = (f.where || []).slice(); if (d.lkaddw) w.push({ f: (ds.fields[0] || {}).name, op: 'eq', v: '' }); else w.splice(+d.lkdelw, 1); if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { where: w }))) afterChange(true); return; }
   if (d.pick) { const [g, n] = d.pick.split('|'); S.sel = { stage: selStage().id, group: g, name: n }; drawFields(); drawProps(); }
 });
 document.addEventListener('input', ev => {
@@ -125,6 +168,22 @@ document.addEventListener('input', ev => {
   if (p === 'name') { if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { name: v }))) { S.sel.name = String(v).trim(); afterChange(false); } return; }
   if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, { [p]: v }), 'f:' + S.sel.name + ':' + p)) { drawStages(); drawFields(); drawProbs(); chrome(); if ($('pv').classList.contains('on')) postPreview(); }
 });
+// lookup field settings (source, details, copy, filters)
+function lkChange(e) {
+  const t = e.target, st = selStage(); if (!S.sel || !S.sel.name) return; const arr = S.sel.group === 'repeat' ? (st.repeat && st.repeat.fields) : st.fields, f = (arr || []).find(x => x.name === S.sel.name); if (!f) return;
+  let patch = null;
+  if (t.dataset.lkp === 'source') patch = { source: t.value };
+  else if (t.dataset.lkp === 'free') patch = { free: t.checked };
+  else if (t.dataset.lkp === 'show' || t.dataset.lkp === 'keep') patch = { [t.dataset.lkp]: Array.from(document.querySelectorAll('[data-lkp="' + t.dataset.lkp + '"]:checked')).map(x => x.value) };
+  else if (t.dataset.lkw) {
+    const rows = Array.from(document.querySelectorAll('[data-w]')), w = rows.map(r => { const g = k => r.querySelector('[data-lkw="' + k + '"]'), mode = g('mode') && g('mode').value; return { f: g('f').value, op: g('op').value, v: mode ? '$values.' + mode : (g('v') ? g('v').value : '') }; });
+    patch = { where: w }; if (t.dataset.lkw === 'mode' || t.dataset.lkw === 'op') patch.redraw = true;
+  }
+  if (!patch) return; const redraw = patch.redraw || t.dataset.lkp === 'source'; delete patch.redraw;
+  if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, patch), 'lk:' + S.sel.name + ':' + (t.dataset.lkp || t.dataset.lkw))) afterChange(redraw);
+}
+document.addEventListener('change', e => { if (e.target.dataset && (e.target.dataset.lkp || e.target.dataset.lkw)) lkChange(e); });
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.lkw === 'v') lkChange(e); });
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) { e.preventDefault(); undo(); } });
 
 // ---------- preview: the real runner, with sample data, fed the working definition ----------
