@@ -33,6 +33,35 @@
     return { synced: synced, skewMs: Math.round(now() - RD.now()), tz: tz, pcTz: p, tzMismatch: !!(tz && p && tz !== p), syncedAt: syncedAt };
   }
   g.FpClock = { now: now, set: set, status: status, mono: mono };
+
+  // ---- a tiny badge in the bottom-left corner so anyone can see which clock the page is using ----
+  //   green dot  = the page runs on the SERVICE's clock (hover for the details)
+  //   orange tag = "PC clock" (never synced), "PC clock off N min" (the page still uses site time) or "PC time zone differs"
+  function badge() {
+    try {
+      if (!g.document || !g.document.body) return;
+      try { if (g.parent && g.parent !== g && g.parent.FpClock) return; } catch (e) { }   // inside another FpClock page: the outer page shows it
+      var s = status(), warn = '', title = '';
+      var min = Math.round(Math.abs(s.skewMs) / 60000), sec = Math.round(s.skewMs / 1000);
+      if (!s.synced) { warn = 'PC clock'; title = 'This page is using this PC\'s own clock: it has not reached the service for the time yet.'; }
+      else if (s.tzMismatch) { warn = 'PC time zone differs'; title = 'Site time zone: ' + s.tz + '. This PC is set to ' + s.pcTz + '. Fix the PC\'s time zone.'; }
+      else if (Math.abs(s.skewMs) > 120000) { warn = 'PC clock off ' + min + ' min'; title = 'This page uses the site (service) clock, so its times are right. This PC\'s own clock is ' + min + ' min ' + (s.skewMs > 0 ? 'behind' : 'ahead') + ': ask someone to fix it.'; }
+      else { title = 'Site clock (from the service). This PC\'s own clock differs by ' + sec + ' s. Site time zone: ' + (s.tz || 'unknown') + '.'; }
+      var el = g.document.getElementById('fp-clock-badge');
+      if (!el) {
+        el = g.document.createElement('div'); el.id = 'fp-clock-badge';
+        el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:2147483000;font:11px/1 Segoe UI,Arial,sans-serif;border-radius:9px;opacity:.8;color:#fff;cursor:default;user-select:none;max-width:60vw;white-space:nowrap;display:flex;align-items:center';
+        var st = g.document.createElement('style'); st.textContent = '@media print{#fp-clock-badge{display:none!important}}'; el.appendChild(st);
+        g.document.body.appendChild(el);
+      }
+      el.title = title; el.style.background = warn ? '#d9730d' : 'transparent'; el.style.padding = warn ? '3px 7px' : '0';
+      var dot = el.querySelector('i'); if (!dot) { dot = g.document.createElement('i'); el.appendChild(dot); }
+      dot.style.cssText = warn ? 'display:none' : 'display:block;width:8px;height:8px;border-radius:50%;background:#2e9d57;box-shadow:0 0 0 2px rgba(255,255,255,.6)';
+      var tn = el.querySelector('b'); if (!tn) { tn = g.document.createElement('b'); tn.style.fontWeight = '600'; el.appendChild(tn); }
+      tn.textContent = warn;
+    } catch (e) { }
+  }
+  if (g.document && g.setInterval) { g.setInterval(badge, 4000); if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', badge); else badge(); }
   g.Date = new Proxy(RD, {
     construct: function (t, a, nt) { return a.length ? Reflect.construct(t, a, nt) : Reflect.construct(t, [now()], nt); },   // new Date() = site time; new Date(x) is unchanged
     apply: function () { return new RD(now()).toString(); },                                                                   // Date() as a function
