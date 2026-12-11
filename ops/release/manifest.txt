@@ -65,3 +65,4 @@ ops/forms/fp-staged.js|pages/fp-staged.js
 ops/forms/fp-shift-pure.js|pages/fp-shift-pure.js
 ops/forms/fp-shift-adapter.js|pages/fp-shift-adapter.js
 ops/forms/shift-sheet.form.js|pages/shift-sheet.form.js
+ops/forms/fp-numpad.js|pages/fp-numpad.js
