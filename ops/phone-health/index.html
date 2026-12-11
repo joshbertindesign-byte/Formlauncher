@@ -470,7 +470,7 @@
       if (d !== day) { day = d; sec(box, dateLong(d)); wrap = el('div', 'card rows'); box.appendChild(wrap); }
       var r = el('div', 'rk' + (x.doomed ? ' doom' : '')), top = el('div', 'top');
       top.appendChild(el('div', 'pt', partText(x))); top.appendChild(el('div', 'sub', clock12(x.at))); r.appendChild(top);
-      var bits = [x.pieces != null ? plural(x.pieces, 'piece') : '', x.line && x.line !== '-' ? x.line : 'no line', x.tab === 'fg' ? 'finished goods' : 'on the line'];
+      var bits = [x.serial ? 'Rack ' + x.serial : '', x.pieces != null ? plural(x.pieces, 'piece') : '', x.line && x.line !== '-' ? x.line : 'no line', x.tab === 'fg' ? 'finished goods' : 'on the line'];
       r.appendChild(el('div', 'sub', bits.filter(Boolean).join(' · ') + (x.doomed ? ' · DOOMED' + (x.doom_reason ? ': ' + x.doom_reason : '') : ''))); wrap.appendChild(r);
     });
     setSum('Latest ' + rows.length, 'ok');
