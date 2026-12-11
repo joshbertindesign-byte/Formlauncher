@@ -48,4 +48,17 @@ t('a custom number per die is saved inside "x" of each hourly entry', () => {
   assert.deepStrictEqual(out.map(e => e.x || null), [{ [a.name]: 250 }, { [a.name]: 120 }]);
   rows.A[a.name] = '900'; assert.ok(S.check(d, st, input, { weightIssues: () => [] }).errors.some(e => /above 300/.test(e.msg)));
 });
+t('a new form from the template passes the checks and saves one entry with its own fields in x', () => {
+  const d = O.newRecordForm('pre-start-check', 'Pre-start check'); assert.deepStrictEqual(O.lint(d, null), []); assert.strictEqual(O.slug('Pre-start Check!'), 'pre-start-check');
+  const a = O.addField(d, 'main', 'fields', 'number'), r = O.updateField(a.def, 'main', 'fields', a.name, { name: 'temp_c', label: 'Temp', min: 0, max: 100 }); assert.ok(!r.error);
+  const st = r.def.stages[0], input = { values: { who: { raw: '1', id: '1', name: 'Ann' }, temp_c: '55', notes: 'ok' }, rows: {}, ctx: { now: 'n', term: 'T', key: '', collections: {} }, case: null };
+  assert.ok(S.check(r.def, st, input, {}).ok); assert.deepStrictEqual(S.build(r.def, st, input, {}), [{ operatorId: '1', operatorName: 'Ann', t: 'pre-start-check', at: 'n', x: { notes: 'ok', temp_c: 55 } }]);
+  input.values.temp_c = '500'; assert.ok(!S.check(r.def, st, input, {}).ok);
+});
+t('a field key: lower case, unique; only custom fields can be renamed', () => {
+  const d = O.newRecordForm('f', 'F'), a = O.addField(d, 'main', 'fields', 'text');
+  assert.ok(O.updateField(a.def, 'main', 'fields', a.name, { name: 'Bad Key' }).error); assert.ok(O.updateField(a.def, 'main', 'fields', a.name, { name: 'notes' }).error); assert.ok(O.updateField(d, 'main', 'fields', 'who', { name: 'x' }).error);
+  assert.ok(!O.updateField(a.def, 'main', 'fields', a.name, { name: 'serial' }).error);
+});
+t('the shipped People and Settings forms pass the checks', () => { ['people', 'site-settings'].forEach(id => assert.deepStrictEqual(O.lint(require('./' + id + '.form.json'), require('./' + id + '.form.json')).filter(x => x.level === 'error'), [])); });
 console.log(n + ' passed');

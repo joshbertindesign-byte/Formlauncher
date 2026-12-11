@@ -80,6 +80,16 @@ Not covered yet: the "start with the parts left by the last shift" (adopt) path,
 - **Publish** writes the document `form:<id>` (revision number added); the runner already prefers a cloud copy over the shipped one. **Needs SQL `0016_form_publishing.sql` (draft, owner runs it):** planner and admin may write `form:` documents. Until then Publish says it is refused. The editor is in the page list (`form-editor`) but on no PC profile yet.
 - **Not built:** adding or removing stages, editing sign-off rules, blocks and maps (by design: that is engine work, not form editing); a new form from scratch (needs a starting template); history of old revisions (only the latest is kept; "go back" = Export file); checked only in the browser pane with sample data, not on a real planner PC against the real database.
 
+## New forms, People and Settings (11 Dec 2026)
+
+One new page, `ops/forms/form-page.html` (page id `forms`, offered to line, planner, hub and hosthub profiles), opens every form that is not the Shift sheet. With no form named it lists them: the shipped ones, the ones published from the editor (document `form:index`, which the editor updates on Publish; 0016 already lets planner and admin write it) and the trial Shift sheet.
+
+- **One-screen forms** (`kind: "record"`). The editor's **New form** button makes one from a template (Your ID, Notes) and the author adds, renames (the key, until first publish), moves and removes questions. A Save writes ONE entry `{t:<form id>, operatorId, operatorName, at, term, rev, x:{<answers>}}` in the stream `form:<id>`; no SQL table. The page lists the last 10 entries and downloads all of them as CSV. Reports for these forms do not exist yet.
+- **Document forms** (`kind: "docs"`, stage `kind: "list"`): a screen that edits rows of ONE shared document and saves it whole (`ops/forms/fp-doclist.js`, 9 tests). Shapes: `map` (people; nominal weights; weight limits), `array` (shifts), `set` (lines being tested; all ticked = null = every line). Only the one key in the document is replaced; everything else in it is kept. Supervisor PINs are scrambled on the page with the same salt and hash as the Shift sheet, and the typed PIN is never stored. Shipped definitions: `people.form.json` (supervisor ID and PIN gate once any supervisor has a PIN, as on the old page) and `site-settings.form.json` (lines, shifts, nominals, limits). The service decides who may save (planner, hub, host).
+- **Editor**: opens any form from a list, shows columns of a list screen like fields (label, hint, limits; the structure stays fixed), previews record and document forms in the same preview window.
+- The old Site setup page stays in place until these are checked on a real planner PC.
+- **Not built:** reports or charts of a new form's entries, retiring a published form, more than one screen for a new form, rules between questions (show only when), choosing a column's data source, history of old revisions.
+
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.
