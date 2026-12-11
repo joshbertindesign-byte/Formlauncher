@@ -99,7 +99,7 @@ t('screens and a table of rows: add, move, remove, unique keys across screens, l
   d = O.moveStage(d, 's2', -1).def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's2', 's1']); assert.ok(O.moveStage(d, 'main', 1).error); assert.deepStrictEqual(O.moveStage(d, 's2', -1).def.stages.map(s => s.id), ['main', 's2', 's1']);
   assert.ok(O.removeStage(d, 'main').error); d = O.removeStage(d, 's2').def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's1']);
   assert.ok(O.addTable(d, 'nope').error); d = O.addTable(d, 's1').def; assert.ok(O.addTable(d, 'main').error); assert.strictEqual(d.stages[1].rows.minRows, 1);
-  let r = O.addField(d, 's1', 'rows', 'lookup'); d = r.def; r = O.addField(d, 's1', 'rows', 'number'); d = r.def; const nm = r.name; assert.ok(errs2(O.addField(d, 's1', 'rows', 'calc').def).some(e => /table or repeating/.test(e.msg)));
+  let r = O.addField(d, 's1', 'rows', 'lookup'); d = r.def; r = O.addField(d, 's1', 'rows', 'number'); d = r.def; const nm = r.name; assert.ok(errs2(O.addField(d, 's1', 'rows', 'calc').def).some(e => /calculation is empty/.test(e.msg)));
   // names are unique across screens and the table
   const dup = O.addField(d, 'main', 'fields', 'text'); assert.ok(!errs2(dup.def).some(e => /used twice/.test(e.msg))); const dd = JSON.parse(JSON.stringify(dup.def)); dd.stages[1].fields = [{ name: nm, type: 'text', label: 'Dup', custom: true }]; assert.ok(errs2(dd).some(e => /used twice/.test(e.msg)));
   // a rule in the table may look at a header answer or a sibling; a calculation may use any screen's numbers
@@ -111,5 +111,21 @@ t('screens and a table of rows: add, move, remove, unique keys across screens, l
 t('show on: only line / planner / hub; all or none = everyone', () => {
   let d = O.newRecordForm('so', 'Show'); d = O.updateForm(d, { showOn: ['hub', 'line'] }).def; assert.deepStrictEqual(d.showOn, ['line', 'hub']); assert.ok(O.updateForm(d, { showOn: ['bad'] }).error);
   assert.strictEqual(O.updateForm(d, { showOn: ['line', 'planner', 'hub'] }).def.showOn, undefined); assert.strictEqual(O.updateForm(d, { showOn: [] }).def.showOn, undefined); assert.deepStrictEqual(O.updateForm(d, { title: 'X' }).def.showOn, ['line', 'hub']);
+});
+t('table: calculations may use the row and the screens; pre-fill targets are the same row', () => {
+  let d = O.newRecordForm('tc', 'Table calc'); d = O.addStage(d, 'Rows').def; d = O.addTable(d, 's1').def; const mk = (g, ty, p) => { const r = O.addField(d, 's1', g, ty); d = O.updateField(r.def, 's1', g, r.name, p).def; return r.name; };
+  const hw = (() => { const r = O.addField(d, 'main', 'fields', 'number'); d = O.updateField(r.def, 'main', 'fields', r.name, { name: 'target', label: 'Target' }).def; return 'target'; })();
+  const w = mk('rows', 'number', { name: 'w', label: 'Weight' }), l = mk('rows', 'number', { name: 'l', label: 'Length' }), c = mk('rows', 'calc', { name: 'wpf', label: 'lb/ft', formula: 'w / l - target', decimals: 3 });
+  assert.deepStrictEqual(errs2(d), []); d = O.updateField(d, 's1', 'rows', 'wpf', { formula: 'w / ghost' }).def; assert.ok(errs2(d).some(e => /ghost/.test(e.msg))); d = O.updateField(d, 's1', 'rows', 'wpf', { formula: 'w / l' }).def;
+  const lk = mk('rows', 'lookup', { name: 'rk', label: 'Rack' }), tx = mk('rows', 'text', { name: 'col', label: 'Colour' });
+  d = O.updateField(d, 's1', 'rows', 'rk', { fill: [{ from: 'colour', to: 'col' }] }).def; assert.deepStrictEqual(errs2(d), []);
+  d = O.updateField(d, 's1', 'rows', 'rk', { fill: [{ from: 'colour', to: 'target' }] }).def; assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg)));
+});
+t('scan and photo fields: format pattern, photo limits, photos only in forms made in the editor', () => {
+  let d = O.newRecordForm('sp', 'Scan'); let r = O.addField(d, 'main', 'fields', 'scan'); d = r.def; const sc = r.name; r = O.addField(d, 'main', 'fields', 'photo'); d = r.def; const ph = r.name;
+  assert.deepStrictEqual(errs2(d), []); d = O.updateField(d, 'main', 'fields', sc, { pattern: '[0-9]{6}', patternHint: 'Six digits' }).def; assert.deepStrictEqual(errs2(d), []);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', sc, { pattern: '([0-9' }).def).some(e => /valid pattern/.test(e.msg)));
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', ph, { maxKB: 500 }).def).some(e => /10 to 150/.test(e.msg))); assert.deepStrictEqual(errs2(O.updateField(d, 'main', 'fields', ph, { maxKB: 60 }).def), []);
+  const bad = JSON.parse(JSON.stringify(d)); bad.kind = 'staged'; assert.ok(errs2(bad).some(e => /only available in forms made in the editor/.test(e.msg)));
 });
 console.log(n + ' passed');

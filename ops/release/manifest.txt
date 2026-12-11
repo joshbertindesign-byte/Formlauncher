@@ -73,6 +73,7 @@ ops/forms/fp-doclist.js|pages/fp-doclist.js
 ops/forms/fp-sources.js|pages/fp-sources.js
 ops/forms/fp-lookup-ui.js|pages/fp-lookup-ui.js
 ops/forms/fp-form-live.js|pages/fp-form-live.js
+ops/forms/fp-photo.js|pages/fp-photo.js
 ops/forms/fp-entries-view.js|pages/fp-entries-view.js
 ops/forms/people.form.js|pages/people.form.js
 ops/forms/site-settings.form.js|pages/site-settings.form.js

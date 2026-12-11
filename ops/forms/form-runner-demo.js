@@ -12,8 +12,8 @@ window.FpDemoLayer = function () {
   var feed = { generated: iso(new Date()), racks: [rk('501', 'V816', 'White', 'Line 3', 50, { counted: true, at: iso(new Date(now + 3600000)) }), rk('502', 'V819', 'Black', 'Line 3', 40), rk('503', 'V816', 'White', 'Line 1', 12), rk('504', 'V900', 'Black', 'Line 1', 30, { doomed: true, doomReason: 'Scratched' }), rk('505', 'V816', 'White', 'Line 3', 48), rk('506', 'V819', 'White', 'Line 3', 36), rk('507', 'V816', 'White', 'Line 1', 50), rk('508', 'V900', 'White', 'Line 3', 44), rk('509', 'V816', 'Black', 'Line 3', 50)] };
   return {
     start: function () { }, pull: async function () { }, pullRacks: async function () { }, getDoc: async function (k) { return docs[k] || null; }, putDoc: async function (k, v) { docs[k] = JSON.parse(JSON.stringify(v)); return { skipped: false }; }, getFeed: async function () { return feed; },
-    entries: async function () { return entries.map(function (e) { return e; }); },
-    addEntry: async function (e) { var o = Object.assign({ id: 'd' + (++seq) }, e); entries.push(o); return o; },
+    entries: async function (s) { return entries.filter(function (e) { return (e.__s || 'shift') === (s || 'shift'); }).map(function (e) { var o = Object.assign({}, e); delete o.__s; return o; }); },
+    addEntry: async function (e, s) { var o = Object.assign({ id: 'd' + (++seq) }, e); entries.push(Object.assign({ __s: s || 'shift' }, o)); return o; },
     status: async function () { return { pending: 0, online: true, failed: 0 }; }
   };
 };

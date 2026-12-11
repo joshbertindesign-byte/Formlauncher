@@ -20,7 +20,7 @@
 <div id="msg"></div>
 <main id="main"><div class="panel">Loading&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="fp-entries-view.js"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="fp-photo.js"></script><script src="fp-entries-view.js"></script>
 <script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-page.html - the page that opens every form that is not the Shift sheet:
@@ -58,7 +58,7 @@ function optionsOf(f) {
 let _rd = null, _rdKey = null;
 function rd() { const k = JSON.stringify((DEF && DEF.sources) || {}); if (!_rd || k !== _rdKey) { _rdKey = k; _rd = FpSources.create(L, { sources: DEF && DEF.sources }); } return _rd; }
 const RD = { describe: (...a) => rd().describe(...a), get: (...a) => rd().get(...a), find: (...a) => rd().find(...a), rows: (...a) => rd().rows(...a) };
-const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: Object.assign({}, state.draft.values) }), onSet: (id, v) => { setVal(id, v); state.draft.touched = true; const name = id.split('|')[1], f = id[0] === 'v' && DEF && DEF.stages.reduce((a, s) => a.concat(s.fields || []), []).find(x => x.name === name); if (f && f.fill && f.fill.length) { f.fill.forEach(m => { state.draft.values[m.to] = v && v.row && v.row[m.from] != null ? String(v.row[m.from]) : ''; }); draw(); return; } if (typeof refreshRecord === 'function') refreshRecord(); } }); LK.bind(document);
+const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: Object.assign({}, state.draft.values) }), onSet: (id, v) => { setVal(id, v); state.draft.touched = true; const pp = id.split('|'), name = pp[id[0] === 'v' ? 1 : 2], f = DEF && (id[0] === 'v' ? DEF.stages.reduce((a, s) => a.concat(s.fields || []), []) : (rowStageOf() ? rowStageOf().rows.fields || [] : [])).find(x => x.name === name); if (f && f.fill && f.fill.length) { f.fill.forEach(m => setVal(id[0] === 'v' ? 'v|' + m.to : 'r|' + pp[1] + '|' + m.to, v && v.row && v.row[m.from] != null ? String(v.row[m.from]) : '')); draw(); return; } if (typeof refreshRecord === 'function') refreshRecord(); } }); LK.bind(document);
 
 // ---------- the list of forms ----------
 // which kinds of PC a published form is meant for (def.showOn / the index entry): line terminals, planners, the hub. The hub (and host) sees every form; a form with no choice is for everyone. This only decides what is OFFERED.
@@ -77,6 +77,24 @@ function homeHtml() {
 const newDraft = () => ({ values: {}, rows: [{}], step: 0, subId: TERM + '-' + Date.now().toString(36) });
 const setVal = (id, val) => { const p = id.split('|'); if (p[0] === 'v') state.draft.values[p[1]] = val; else { const rs = state.draft.rows; while (rs.length <= +p[1]) rs.push({}); rs[+p[1]][p[2]] = val; } };
 const rowStageOf = () => DEF.stages.find(s => s.rows) || null;
+// ---------- photos: shrunk on this PC, saved as their own entries (stream form:<id>:photo); the form's entry holds only the id ----------
+function photoHtml(f, id, v, container) {
+  const has = typeof v === 'string' && v, small = container === 'row';
+  return '<span class="row" style="gap:6px;flex-wrap:nowrap">' + (has ? (v.startsWith('data:') ? '<img src="' + esc(v) + '" alt="photo" style="height:' + (small ? 40 : 64) + 'px;border-radius:6px;border:1px solid var(--line)">' : '<span class="small">saved photo</span>') : '') +
+    '<button type="button" class="' + (small ? 'sm' : '') + '" data-photo="' + esc(id) + '">' + (has ? 'Retake' : 'Take photo') + '</button><input type="file" accept="image/*" capture="environment" data-photofile="' + esc(id) + '" style="display:none">' + (has ? '<button type="button" class="sm" data-photoclear="' + esc(id) + '">Remove</button>' : '') + '</span>';
+}
+async function uploadPhotos(input) {
+  const stream = DEF.stream + ':photo', up = async v => { if (typeof v !== 'string' || !v.startsWith('data:')) return v; const o = await L.addEntry({ t: 'photo', form: DEF.id, data: v, term: TERM, at: now() }, stream); return o.id; };
+  const values = Object.assign({}, input.values), rows = (input.rows || []).map(r => Object.assign({}, r));
+  for (const s of DEF.stages) { for (const f of s.fields || []) if (f.type === 'photo' && values[f.name]) values[f.name] = await up(values[f.name]); if (s.rows) for (const f of s.rows.fields || []) if (f.type === 'photo') for (const r of rows) if (r[f.name]) r[f.name] = await up(r[f.name]); }
+  return Object.assign({}, input, { values, rows });
+}
+async function showPhoto(id) {
+  const stream = DEF.stream + ':photo'; say('info', 'Loading the photo...'); try { await Promise.race([L.pull(stream), new Promise(ok => setTimeout(ok, 6000))]); } catch (_) { }
+  const e = (await L.entries(stream)).find(x => x.id === id); say('', ''); if (!e || !e.data) { say('err', 'That photo is not on this PC yet. Check the connection and try again.'); return; }
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:70;display:flex;align-items:center;justify-content:center;padding:12px'; ov.innerHTML = '<img src="' + esc(e.data) + '" style="max-width:100%;max-height:100%;border-radius:8px;background:#fff">'; ov.onclick = () => ov.remove(); document.body.appendChild(ov);
+}
+const entryCell = (f, v) => f.type === 'photo' && v ? '<button class="sm" data-viewphoto="' + esc(v) + '">View</button>' : esc(Array.isArray(v) ? v.join(', ') : v == null ? '' : v);
 function ctlOf(f, id, v, sc, container) {
   const LV = FpFormLive; let ctl = '';
   if (f.type === 'calc' || f.type === 'multi') ctl = LV.ctl(f, id, v, sc, esc);
@@ -85,6 +103,8 @@ function ctlOf(f, id, v, sc, container) {
   else if (f.type === 'number') ctl = '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '100px' : '150px') + '">';
   else if (f.type === 'person') { const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" data-pad="1" inputmode="none" autocomplete="off" placeholder="scan or type" style="width:150px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name : 'ID not found') : '') + '</b></span>'; }
   else if (f.type === 'lookup') ctl = LK.html(f, id, v);
+  else if (f.type === 'scan') ctl = '<input data-in="' + esc(id) + '" data-scan="1" autocomplete="off" placeholder="scan or type" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '150px' : '260px') + '"> <span class="small">&#9638; scan</span>';
+  else if (f.type === 'photo') ctl = photoHtml(f, id, v, container);
   else if (f.type === 'longtext') ctl = '<textarea data-in="' + esc(id) + '" rows="' + (container === 'row' ? 1 : 3) + '">' + esc(v == null ? '' : v) + '</textarea>';
   else if (f.type === 'date' || f.type === 'time') ctl = '<input type="' + f.type + '" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
   else ctl = '<input data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '150px' : 'min(420px,100%)') + '">';
@@ -100,7 +120,7 @@ function fieldHtml(f) {
 function rowsHtml(st) {
   const rs = st.rows, fl = (rs.fields || []).filter(f => f.type !== 'note'), sc0 = scopeNow(), LV = FpFormLive, rows = state.draft.rows;
   const head = '<tr><th style="width:34px">#</th>' + fl.map(f => '<th>' + esc(f.label || f.name) + (f.required ? ' *' : '') + (f.unit ? ' <span class="small">(' + esc(f.unit) + ')</span>' : '') + '</th>').join('') + '<th style="width:60px"></th></tr>';
-  const body = rows.map((r, i) => { const sc = { values: sc0.values, row: r, ctx: {} }; return '<tr><td>' + (i + 1) + '</td>' + fl.map(f => '<td data-rcell="' + i + '|' + esc(f.name) + '"' + (LV.hidden(f, sc) ? ' style="visibility:hidden"' : '') + '>' + ctlOf(f, 'r|' + i + '|' + f.name, r[f.name], Object.assign({}, sc, { values: Object.assign({}, sc.values, r) }), 'row') + '</td>').join('') + '<td><button class="sm" data-rowdel="' + i + '" title="Remove this row">&times;</button></td></tr>'; }).join('');
+  const body = rows.map((r, i) => { const rc = S.rowCalcs(rs, sc0.values, r), sc = { values: sc0.values, row: rc, ctx: {} }; return '<tr><td>' + (i + 1) + '</td>' + fl.map(f => '<td data-rcell="' + i + '|' + esc(f.name) + '"' + (LV.hidden(f, sc) ? ' style="visibility:hidden"' : '') + '>' + ctlOf(f, 'r|' + i + '|' + f.name, r[f.name], Object.assign({}, sc, { values: Object.assign({}, sc.values, rc) }), 'row') + '</td>').join('') + '<td><button class="sm" data-rowdel="' + i + '" title="Remove this row">&times;</button></td></tr>'; }).join('');
   const max = +rs.maxRows || 0;
   return '<div style="margin-top:10px"><h2>' + esc(rs.title || 'Rows') + '</h2><table class="g">' + head + body + '</table><div class="row" style="margin-top:6px"><button data-rowadd="1"' + (max && rows.length >= max ? ' disabled' : '') + '>+ ' + esc(rs.addLabel || 'Add a row') + '</button>' + (rs.minRows ? '<span class="small">At least ' + rs.minRows + (rs.minRows === 1 ? ' row' : ' rows') + (max ? ', at most ' + max : '') + '.</span>' : max ? '<span class="small">At most ' + max + ' rows.</span>' : '') + '</div></div>';
 }
@@ -111,12 +131,12 @@ function recordHtml() {
   const cols = allCols(), rows = state.entries.slice(-10).reverse();
   const steps = multi ? '<div class="tabs" style="margin-bottom:6px">' + DEF.stages.map((s, i) => '<button data-step="' + i + '" class="' + (i === step ? 'on' : '') + '">' + (i + 1) + '. ' + esc(s.title) + '</button>').join('') + '</div>' : '';
   return '<div class="panel">' + steps + '<h2>' + esc(st.title) + '</h2><div class="grid">' + (st.fields || []).map(fieldHtml).join('') + '</div>' + (st.rows ? rowsHtml(st) : '') + '<div class="errs" id="errs"></div><div class="row">' + (step > 0 ? '<button id="btnBack">&lsaquo; Back</button>' : '') + (last ? '<button class="primary" id="btnSave">' + esc(DEF.stages[0].saveLabel || st.saveLabel || 'Save') + '</button>' : '<button class="primary" id="btnNext">Next &rsaquo;</button>') + '</div></div>' +
-    '<div class="panel"><div class="row"><h2 style="margin:0">Recent entries</h2><span class="sp"></span><button class="sm" id="btnAll"' + (state.entries.length ? '' : ' disabled') + '>All entries&hellip;</button><button class="sm" id="btnCsv"' + (state.entries.length ? '' : ' disabled') + '>Download all as CSV</button></div>' + (rows.length ? '<table class="g" style="margin-top:6px"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => '<td>' + esc(((e.x || {})[f.name]) == null ? '' : (e.x || {})[f.name]) + '</td>').join('') + '</tr>').join('') + '</table>' : '<div class="small">Nothing saved yet.</div>') + '</div>';
+    '<div class="panel"><div class="row"><h2 style="margin:0">Recent entries</h2><span class="sp"></span><button class="sm" id="btnAll"' + (state.entries.length ? '' : ' disabled') + '>All entries&hellip;</button><button class="sm" id="btnCsv"' + (state.entries.length ? '' : ' disabled') + '>Download all as CSV</button></div>' + (rows.length ? '<table class="g" style="margin-top:6px"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => '<td>' + entryCell(f, (e.x || {})[f.name]) + '</td>').join('') + '</tr>').join('') + '</table>' : '<div class="small">Nothing saved yet.</div>') + '</div>';
 }
 function refreshRecord() {
   const D = state.draft, step = Math.min(D.step || 0, DEF.stages.length - 1), st = DEF.stages[step], r = S.checkRecord(DEF, recInput()), mine = r.errors.filter(e => e.stage === st.id), LV = FpFormLive;
   LV.apply(st, D.values, {}, document, DEF);
-  if (st.rows) { const sc0 = scopeNow(); D.rows.forEach((row, i) => (st.rows.fields || []).forEach(f => { if (!f.when) return; const c = document.querySelector('[data-rcell="' + i + '|' + f.name + '"]'); if (c) c.style.visibility = LV.hidden(f, { values: sc0.values, row }) ? 'hidden' : ''; })); }
+  if (st.rows) { const sc0 = scopeNow(); D.rows.forEach((row0, i) => { const row = S.rowCalcs(st.rows, sc0.values, row0); (st.rows.fields || []).forEach(f => { const c = document.querySelector('[data-rcell="' + i + '|' + f.name + '"]'); if (!c) return; if (f.when) c.style.visibility = LV.hidden(f, { values: sc0.values, row }) ? 'hidden' : ''; if (f.type === 'calc') { const b = c.querySelector('[data-calc]'); if (b) b.textContent = row[f.name] == null ? '\u2013' : row[f.name]; } }); }); }
   const b = $('btnSave'), nx = $('btnNext'); if (b) b.disabled = !r.ok; if (nx) nx.disabled = mine.length > 0;
   const shown = mine.length ? mine : (b && r.errors.length ? r.errors : []); const e0 = shown[0];
   $('errs') && ($('errs').textContent = e0 && D.touched ? (e0.stage !== st.id ? 'Back on "' + ((DEF.stages.find(x => x.id === e0.stage) || {}).title || '') + '": ' : '') + (e0.row ? 'Row ' + e0.row + ': ' : '') + e0.msg + (shown.length > 1 ? ' (+' + (shown.length - 1) + ' more)' : '') : '');
@@ -125,7 +145,7 @@ async function saveRecord() {
   if (state.busy) return; state.draft.touched = true; const input = recInput(), r = S.checkRecord(DEF, input);
   if (!r.ok) { const si = DEF.stages.findIndex(s => s.id === r.errors[0].stage); if (si >= 0 && si !== state.draft.step) { state.draft.step = si; draw(); } refreshRecord(); say('err', (r.errors[0].row ? 'Row ' + r.errors[0].row + ': ' : '') + r.errors[0].msg); return; }
   state.busy = true;
-  try { const out = S.buildRecord(DEF, input); for (const e of out) { e.term = TERM; e.at = e.at || now(); if (DEF.rev) e.rev = DEF.rev; await L.addEntry(e, DEF.stream); } state.entries = await L.entries(DEF.stream); state.draft = newDraft(); draw(); say('ok', out.length > 1 ? 'Saved ' + out.length + ' rows.' : 'Saved.'); }
+  try { const out = S.buildRecord(DEF, await uploadPhotos(input)); for (const e of out) { e.term = TERM; e.at = e.at || now(); if (DEF.rev) e.rev = DEF.rev; await L.addEntry(e, DEF.stream); } state.entries = await L.entries(DEF.stream); state.draft = newDraft(); draw(); say('ok', out.length > 1 ? 'Saved ' + out.length + ' rows.' : 'Saved.'); }
   catch (e) { say('err', 'Not saved: ' + (e && e.message || e)); } finally { state.busy = false; }
 }
 // ---------- all entries of a form: search, dates, latest per answer, CSV ----------
@@ -134,15 +154,37 @@ const evState = () => state.ev || (state.ev = { q: '', from: '', to: '', latest:
 const evList = () => FpEntriesView.select(state.entries, evState());
 function evTable() {
   const V = evState(), list = evList(), pages = Math.max(1, Math.ceil(list.length / EVPAGE)); if (V.page >= pages) V.page = pages - 1; const cols = allCols().slice(0, 7), rows = list.slice(V.page * EVPAGE, V.page * EVPAGE + EVPAGE);
-  return '<table class="g"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + (rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => { const v = (e.x || {})[f.name]; return '<td>' + esc(Array.isArray(v) ? v.join(', ') : v == null ? '' : v) + '</td>'; }).join('') + '</tr>').join('') || '<tr><td colspan="' + (cols.length + 2) + '" class="small">Nothing matches.</td></tr>') + '</table>' +
+  return '<table class="g"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + (rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => '<td>' + entryCell(f, (e.x || {})[f.name]) + '</td>').join('') + '</tr>').join('') || '<tr><td colspan="' + (cols.length + 2) + '" class="small">Nothing matches.</td></tr>') + '</table>' +
     '<div class="row" style="margin-top:6px"><button class="sm" data-evpage="-1"' + (V.page <= 0 ? ' disabled' : '') + '>&lsaquo; Newer</button><span class="small">' + list.length + (list.length === 1 ? ' entry' : ' entries') + (V.latest ? ' (newest per ' + esc(((allCols().find(f => f.name === V.latest) || {}).label) || V.latest) + ')' : '') + ' &middot; page ' + (V.page + 1) + ' of ' + pages + (allCols().length > 7 ? ' &middot; the CSV has every column' : '') + '</span><button class="sm" data-evpage="1"' + (V.page >= pages - 1 ? ' disabled' : '') + '>Older &rsaquo;</button></div>';
+}
+const CHARTABLE = ['text', 'lookup', 'choice', 'number', 'calc', 'yesno', 'multi', 'scan', 'person'];
+function chartSvg(sm, f) {
+  const W = 700, H = 250, pad = { l: 46, r: 14, t: 12, b: 34 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b, txt = (x, y, s, a, c) => '<text x="' + x + '" y="' + y + '" text-anchor="' + (a || 'middle') + '" font-size="12" fill="' + (c || 'var(--mute)') + '">' + esc(s) + '</text>';
+  if (sm.kind === 'numbers') {
+    if (!sm.count) return '<div class="small" style="padding:12px">No numbers to show.</div>';
+    const lo = Math.min(sm.min, sm.lowLimit == null ? sm.min : sm.lowLimit), hi = Math.max(sm.max, sm.highLimit == null ? sm.max : sm.highLimit), span = (hi - lo) || 1, y0 = lo - span * 0.08, y1 = hi + span * 0.08, Y = v => pad.t + ih - (v - y0) / (y1 - y0) * ih, X = i => pad.l + (sm.points.length === 1 ? iw / 2 : i / (sm.points.length - 1) * iw), fmt = v => String(Math.round(v * 1000) / 1000);
+    const line = sm.points.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' '), lim = (v, c) => v == null ? '' : '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + c + '" stroke-dasharray="5 4"/>' + txt(pad.l - 4, Y(v) + 4, fmt(v), 'end', c);
+    const dots = sm.points.map((p, i) => { const o = (sm.lowLimit != null && p.v < sm.lowLimit) || (sm.highLimit != null && p.v > sm.highLimit); return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (o ? 5 : 3.5) + '" fill="' + (o ? 'var(--bad)' : 'var(--brand)') + '"/>'; }).join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-height:250px" role="img" aria-label="' + esc(f.label || f.name) + ' over time"><line x1="' + pad.l + '" x2="' + pad.l + '" y1="' + pad.t + '" y2="' + (H - pad.b) + '" stroke="var(--line)"/>' + lim(sm.lowLimit, 'var(--bad)') + lim(sm.highLimit, 'var(--bad)') + '<path d="' + line + '" fill="none" stroke="var(--brand)" stroke-width="2"/>' + dots + txt(pad.l, H - 14, String(sm.points[0].at || '').slice(0, 10), 'start') + txt(W - pad.r, H - 14, String(sm.points[sm.points.length - 1].at || '').slice(0, 10), 'end') + txt(pad.l - 4, Y(sm.max) + 4, fmt(sm.max), 'end', 'var(--ink)') + txt(pad.l - 4, Y(sm.min) + 4, fmt(sm.min), 'end', 'var(--ink)') + '</svg>';
+  }
+  if (!sm.bars.length) return '<div class="small" style="padding:12px">Nothing to count.</div>';
+  const mx = Math.max.apply(null, sm.bars.map(b => b.value)) || 1;
+  if (sm.kind === 'days') { const bw = iw / sm.bars.length; return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-height:250px" role="img" aria-label="Entries per day">' + sm.bars.map((b, i) => { const h = b.value / mx * ih; return '<rect x="' + (pad.l + i * bw + 3).toFixed(1) + '" y="' + (pad.t + ih - h).toFixed(1) + '" width="' + Math.max(2, bw - 6).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="var(--brand)" rx="3"/>' + txt(pad.l + i * bw + bw / 2, pad.t + ih - h - 4, b.value, 'middle', 'var(--ink)') + txt(pad.l + i * bw + bw / 2, H - 14, b.label); }).join('') + '</svg>'; }
+  const rh = Math.min(30, (H - 8) / sm.bars.length), lw = 150;
+  return '<svg viewBox="0 0 ' + W + ' ' + (sm.bars.length * rh + 8) + '" style="width:100%" role="img" aria-label="Counts">' + sm.bars.map((b, i) => '<text x="' + (lw - 6) + '" y="' + (i * rh + rh * 0.65 + 4) + '" text-anchor="end" font-size="13" fill="var(--ink)">' + esc(String(b.label).slice(0, 22)) + '</text><rect x="' + lw + '" y="' + (i * rh + 5) + '" width="' + Math.max(2, b.value / mx * (W - lw - 50)).toFixed(1) + '" height="' + (rh - 8) + '" fill="var(--brand)" rx="3"/><text x="' + (lw + Math.max(2, b.value / mx * (W - lw - 50)) + 6) + '" y="' + (i * rh + rh * 0.65 + 4) + '" font-size="13" fill="var(--ink)">' + b.value + '</text>').join('') + '</svg>';
+}
+function summaryHtml() {
+  const V = evState(), fl = allCols().filter(f => CHARTABLE.includes(f.type)), f = fl.find(x => x.name === V.chart) || null, sm = FpEntriesView.summarize(evList(), f);
+  const facts = sm.kind === 'numbers' && sm.count ? '<div class="row" style="gap:18px;margin:6px 0"><span><span class="small">Entries</span> <b>' + sm.count + '</b></span><span><span class="small">Lowest</span> <b>' + Math.round(sm.min * 1000) / 1000 + '</b></span><span><span class="small">Average</span> <b>' + Math.round(sm.mean * 1000) / 1000 + '</b></span><span><span class="small">Highest</span> <b>' + Math.round(sm.max * 1000) / 1000 + '</b></span><span><span class="small">Latest</span> <b>' + Math.round(sm.last * 1000) / 1000 + '</b></span>' + (sm.lowLimit != null || sm.highLimit != null ? '<span><span class="small">Outside the limits</span> <b style="color:' + (sm.outside ? 'var(--bad)' : 'var(--ok)') + '">' + sm.outside + '</b></span>' : '') + '</div>' : sm.kind === 'counts' ? '<div class="small" style="margin:6px 0">' + sm.total + ' answers counted (the same filters as the list).</div>' : '<div class="small" style="margin:6px 0">' + sm.total + ' entries, last 14 days with entries.</div>';
+  return '<div class="row" style="margin:6px 0"><label class="small">Chart <select data-ev="chart"><option value="">entries per day</option>' + fl.map(x => '<option value="' + esc(x.name) + '"' + (V.chart === x.name ? ' selected' : '') + '>' + esc(x.label || x.name) + '</option>').join('') + '</select></label></div>' + facts + chartSvg(sm, f || { label: 'Entries per day' });
 }
 function entriesViewHtml() {
   const V = evState(), keys = allCols().filter(f => ['text', 'lookup', 'choice', 'number', 'person'].includes(f.type));
   return '<div class="panel"><div class="row"><h2 style="margin:0">All entries</h2><span class="sp"></span><button class="sm" id="btnEvCsv">Download this list as CSV</button><button id="btnEvBack">&lsaquo; Back to the form</button></div>' +
     '<div class="row" style="margin:8px 0"><input data-ev="q" placeholder="Search" value="' + esc(V.q) + '" style="width:220px"><label class="small">From <input type="date" data-ev="from" value="' + esc(V.from) + '"></label><label class="small">To <input type="date" data-ev="to" value="' + esc(V.to) + '"></label>' +
-    '<label class="small">Show <select data-ev="latest"><option value="">every entry</option>' + keys.map(f => '<option value="' + esc(f.name) + '"' + (V.latest === f.name ? ' selected' : '') + '>newest per ' + esc(f.label || f.name) + '</option>').join('') + '</select></label></div><div id="evBody">' + evTable() + '</div></div>';
+    '<label class="small">Show <select data-ev="latest"><option value="">every entry</option>' + keys.map(f => '<option value="' + esc(f.name) + '"' + (V.latest === f.name ? ' selected' : '') + '>newest per ' + esc(f.label || f.name) + '</option>').join('') + '</select></label></div><div class="row" style="margin:0 0 6px"><button class="sm" data-evtab="list">List</button><button class="sm" data-evtab="chart">Chart</button></div><div id="evBody">' + evBody() + '</div></div>';
 }
+const evBody = () => evState().tab === 'chart' ? summaryHtml() : evTable();
 function csv(list) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + FpEntriesView.csv(list || state.entries, allCols())], { type: 'text/csv' })); a.download = DEF.id + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -191,6 +233,8 @@ document.addEventListener('click', ev => {
   if (d.open) { location.href = 'form-page.html?form=' + encodeURIComponent(d.open) + keep(); return; } if (d.href) { location.href = d.href + (DEMO ? '?demo=1' : ''); return; }
   if (b.id === 'btnSave') return DEF.kind === 'docs' ? saveList() : saveRecord(); if (b.id === 'btnCsv') return csv();
   if (b.id === 'btnAll') { state.view = 'entries'; state.ev = null; return draw(); } if (b.id === 'btnEvBack') { state.view = null; return draw(); } if (b.id === 'btnEvCsv') return csv(evList());
+  if (d.photo) { const f = document.querySelector('[data-photofile="' + d.photo.replace(/"/g, '\\"') + '"]'); if (f) f.click(); return; } if (d.photoclear) { setVal(d.photoclear, null); return draw(); } if (d.viewphoto) return showPhoto(d.viewphoto);
+  if (d.evtab) { evState().tab = d.evtab; $('evBody').innerHTML = evBody(); return; }
   if (d.evpage) { evState().page += +d.evpage; $('evBody').innerHTML = evTable(); return; }
   if (d.tog) { const p = d.tog.split('|'); FpFormLive.toggle(p[0] === 'v' ? state.draft.values : (state.draft.rows[+p[1]] = state.draft.rows[+p[1]] || {}), p[0] === 'v' ? p[1] : p[2], d.v); state.draft.touched = true; return draw(); }
   if (d.step != null) { state.draft.step = +d.step; return draw(); } if (b.id === 'btnNext') { state.draft.touched = true; state.draft.step++; return draw(); } if (b.id === 'btnBack') { state.draft.step--; return draw(); }
@@ -209,9 +253,11 @@ document.addEventListener('input', ev => {
   if (e.dataset.person) { const v = A.personOf(e.value, state), w = document.querySelector('[data-who="' + e.dataset.in + '"]'); if (w) w.textContent = v.raw ? (v.id ? v.name : 'ID not found') : ''; setVal(name, v.raw ? v : null); } else setVal(name, e.value);
   refreshRecord();
 });
-document.addEventListener('input', ev => { const e = ev.target; if (!e.dataset || !e.dataset.ev) return; const V = evState(); V[e.dataset.ev] = e.value; V.page = 0; $('evBody').innerHTML = evTable(); });
+document.addEventListener('change', async ev => { const e = ev.target; if (!e.dataset || !e.dataset.photofile || !e.files || !e.files[0]) return; const id = e.dataset.photofile, p = id.split('|'), fl = DEF.stages.reduce((a, s) => a.concat(s.fields || [], s.rows ? s.rows.fields || [] : []), []).find(x => x.name === p[p.length - 1]); try { setVal(id, await FpPhoto.shrink(e.files[0], { maxKB: (fl && fl.maxKB) || 40 })); state.draft.touched = true; draw(); } catch (err) { say('err', err.message || 'The picture could not be used.'); } });
+document.addEventListener('keydown', ev => { const e = ev.target; if (ev.key === 'Enter' && e && e.dataset && e.dataset.scan) { ev.preventDefault(); const all = Array.from(document.querySelectorAll('input[data-in], textarea[data-in], select[data-in]')), i = all.indexOf(e); if (all[i + 1]) all[i + 1].focus(); else e.blur(); } });
+document.addEventListener('input', ev => { const e = ev.target; if (!e.dataset || !e.dataset.ev) return; const V = evState(); V[e.dataset.ev] = e.value; V.page = 0; $('evBody').innerHTML = evBody(); });
 document.addEventListener('change', ev => {
-  const e = ev.target; if (e.dataset && e.dataset.ev) { const V = evState(); V[e.dataset.ev] = e.value; V.page = 0; $('evBody').innerHTML = evTable(); return; } if (e.tagName === 'SELECT' && e.dataset.row != null) { const st = stage(), r = state.rows[st.id][+e.dataset.row]; r[e.dataset.col] = e.value; if (st.fields.some(f => f.onlyWhen && f.onlyWhen.field === e.dataset.col)) draw(); return; }
+  const e = ev.target; if (e.dataset && e.dataset.ev) { const V = evState(); V[e.dataset.ev] = e.value; V.page = 0; $('evBody').innerHTML = evBody(); return; } if (e.tagName === 'SELECT' && e.dataset.row != null) { const st = stage(), r = state.rows[st.id][+e.dataset.row]; r[e.dataset.col] = e.value; if (st.fields.some(f => f.onlyWhen && f.onlyWhen.field === e.dataset.col)) draw(); return; }
   if (e.tagName === 'SELECT' && e.dataset.in) { setVal(e.dataset.in, e.value); state.draft.touched = true; refreshRecord(); }
 });
 // badge scanners type FP + the ID quickly, then Enter: fill the box that has focus (ID box, supervisor box) or the first person box
