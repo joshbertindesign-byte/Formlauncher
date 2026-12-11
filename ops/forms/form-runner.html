@@ -27,7 +27,7 @@
 <div id="msg"></div>
 <main id="main"><div class="panel">Opening&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-numpad.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-runner.html - draws a staged form definition (see docs/roadmap/staged-forms.md). All rules are in the engine and the adapter; this page only draws and saves.
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -92,9 +92,9 @@ function fieldHtml(f, scope, where, st, dieKey) {
     ctl = '<select data-in="' + esc(id) + '">' + optionsOf(f).map(o => '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.t) + '</option>').join('') + '</select>';
   } else if (f.type === 'number') {
     const n = f.count ? (+S.resolve(f.count, scope) || 1) : 1, arr = f.count ? (Array.isArray(v) ? v : []) : [v];
-    ctl = '<span class="row">' + Array.from({ length: n }, (_, i) => '<input type="number" inputmode="decimal" step="' + (f.step || 'any') + '"' + (f.min != null ? ' min="' + f.min + '"' : '') + ' data-in="' + esc(id) + '"' + (f.count ? ' data-i="' + i + '"' : '') + ' value="' + esc(arr[i] == null ? '' : arr[i]) + '">').join('') + '</span>';
+    ctl = '<span class="row">' + Array.from({ length: n }, (_, i) => '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '"' + (f.count ? ' data-i="' + i + '"' : '') + ' value="' + esc(arr[i] == null ? '' : arr[i]) + '">').join('') + '</span>';
   } else if (f.type === 'person') {
-    const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" autocomplete="off" placeholder="scan or type" style="width:140px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name + (p.role === 'trainee' ? ' (trainee)' : '') : 'ID not found') : '') + '</b></span>';
+    const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" data-pad="1" inputmode="none" autocomplete="off" placeholder="scan or type" style="width:140px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name + (p.role === 'trainee' ? ' (trainee)' : '') : 'ID not found') : '') + '</b></span>';
   } else if (f.type === 'hour') {
     const c = A.contextFor(st.id, state, D), hours = c.hours || 13, hr = Math.max(0, Math.min(hours - 1, v == null ? c.nowHour : +v)), sd = c.shiftDef || { start: '06:00' }, sh = P.hm(sd.start) / 60, label = h => { const x = (Math.floor(sh) + h) % 24; return (x % 12 || 12) + (x < 12 ? 'a' : 'p'); };
     ctl = '<span class="row"><button data-hour="-1">&lsaquo;</button><b style="min-width:110px;text-align:center;font-size:19px">Hour ' + label(hr) + (hr === c.nowHour ? ' (now)' : '') + '</b><button data-hour="1">&rsaquo;</button></span>';
@@ -170,7 +170,7 @@ function refresh() {   // updates the Save button, the problems list and the sig
   if (btn) btn.disabled = !r.ok;
   const own = r.errors.filter(e => e.field !== 'signoff'); $('errs') && ($('errs').textContent = own.length && state.draft.touched ? (own[0].row ? 'Die ' + own[0].row + ': ' : '') + own[0].msg + (own.length > 1 ? ' (+' + (own.length - 1) + ' more)' : '') : '');
   const so = $('signoff'); if (!so) return;
-  if (r.signoff.length) { if (!so.firstChild) so.innerHTML = '<div class="card"><b>Out of range:</b> <span id="soWhy"></span><div class="row" style="margin-top:4px">Supervisor ID <input id="sup" style="width:130px" autocomplete="off"> PIN <input id="supin" type="password" style="width:100px" autocomplete="off"> <b id="supstat"></b></div></div>'; $('soWhy').textContent = r.signoff.join(', '); $('sup').value = state.draft.sup; $('supin').value = state.draft.supin; $('supstat').textContent = state.draft.supText; }
+  if (r.signoff.length) { if (!so.firstChild) so.innerHTML = '<div class="card"><b>Out of range:</b> <span id="soWhy"></span><div class="row" style="margin-top:4px">Supervisor ID <input id="sup" data-pad="1" inputmode="none" style="width:130px" autocomplete="off"> PIN <input id="supin" data-pad="1" inputmode="none" type="password" style="width:100px" autocomplete="off"> <b id="supstat"></b></div></div>'; $('soWhy').textContent = r.signoff.join(', '); $('sup').value = state.draft.sup; $('supin').value = state.draft.supin; $('supstat').textContent = state.draft.supText; }
   else { so.innerHTML = ''; state.draft.signoff = null; }
 }
 async function checkSignoff() { const D = state.draft, v = await A.verifySignoff(state, D.sup, D.supin); D.signoff = v.ok ? v.who : null; D.supText = v.text; if ($('supstat')) $('supstat').textContent = v.text; refresh(); }
@@ -238,6 +238,7 @@ setInterval(async () => { if (state.screen !== 'cover' || !L) return; try { stat
   if (!DEF) { $('main').innerHTML = '<div class="panel"><b>This form is not available.</b> No definition named "' + esc(FORM_ID) + '".</div>'; return; }
   if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, choose Line terminal, finish the steps, then reload this page.</div>'; return; }
   $('title').textContent = DEF.title; document.title = DEF.title; $('term').textContent = 'This terminal: ' + TERM;
+  window.FpNumpad && FpNumpad.attach({ main: $('main') });
   L.start && L.start();
   try { const cd = await L.getDoc('form:' + DEF.id); if (cd && cd.fp === 'staged' && cd.stages) DEF = cd; } catch (_) { }   // a published definition in the cloud replaces the shipped one
   await Promise.race([Promise.allSettled([L.pull(DEF.stream), L.pullRacks(), L.getDoc('schedule')]), new Promise(ok => setTimeout(ok, 6000))]);
