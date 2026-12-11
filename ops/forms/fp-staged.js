@@ -64,6 +64,7 @@
   }
   function checkOne(f, v, where, errors, suffix) {
     var label = (f.label || f.name) + suffix;
+    if (f.type === 'person' && v && v.raw && !v.id && !f.free) { errors.push({ field: f.name, row: where, msg: 'ID ' + v.raw + ' was not found.' }); return; }
     if (f.required && isBlank(v && typeof v === 'object' && !Array.isArray(v) ? v.id : v)) { errors.push({ field: f.name, row: where, msg: label + ' is needed.' }); return; }
     if (isBlank(v)) return;
     if (f.type === 'number') {
@@ -74,7 +75,7 @@
     if (f.type === 'choice' && f.options && f.options.indexOf(v) < 0) errors.push({ field: f.name, row: where, msg: label + ' is not one of the choices.' });
     if (f.type === 'person' && f.role && v && v.role !== f.role) errors.push({ field: f.name, row: where, msg: (v.name || v.raw) + ' is not a ' + f.role + '.' });
   }
-  function signoffReasons(stage, input, helpers) {
+  function signoffReasons(stage, input, helpers, plain) {
     var out = [], rules = stage.signoffWhen || [];
     function scan(scope, where) {
       rules.forEach(function (r) {
@@ -82,7 +83,7 @@
         else if (holds(r.if, scope) && visible({ when: r.when }, scope)) out.push((where ? where + ': ' : '') + r.text);
       });
     }
-    if (stage.repeat) rowsOf(stage, input).forEach(function (r) { scan({ values: input.values, row: r.row, item: r.item, ctx: input.ctx }, r.id); });
+    if (stage.repeat) rowsOf(stage, input).forEach(function (r) { scan({ values: input.values, row: r.row, item: r.item, ctx: input.ctx }, plain ? '' : r.id); });
     else scan({ values: input.values, ctx: input.ctx }, '');
     return out;
   }
@@ -134,7 +135,7 @@
         var coll = (ctx.collections || {})[s.per] || [];
         coll.forEach(function (it) {
           var row = (rowsByColl[s.per] || {})[it[s.id || 'letter']] || {}, sc = Object.assign({}, base, { row: row, item: it });
-          sc.discrepancy = signoffReasons({ signoffWhen: stage.signoffWhen, repeat: stage.repeat }, { values: input.values, rows: { [s.per]: { [it[s.id || 'letter']]: row } }, ctx: Object.assign({}, ctx, { collections: Object.assign({}, ctx.collections, { [s.per]: [it] }) }) }, helpers);
+          sc.discrepancy = signoffReasons({ signoffWhen: stage.signoffWhen, repeat: stage.repeat }, { values: input.values, rows: { [s.per]: { [it[s.id || 'letter']]: row } }, ctx: Object.assign({}, ctx, { collections: Object.assign({}, ctx.collections, { [s.per]: [it] }) }) }, helpers, true);
           if (s.onlyIf && !holds(s.onlyIf, sc)) return;
           var e = buildMap(s.map, sc); e.t = s.t; if (!e.at) e.at = ctx.now; if (s.withDiscrepancy) e.discrepancy = sc.discrepancy; out.push(e);
         });
