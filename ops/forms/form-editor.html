@@ -92,7 +92,7 @@ function drawFields() {
 }
 function drawProps() {
   const st = selStage(), c = $('cProps');
-  if (!S.sel || !S.sel.name) { c.innerHTML = '<h2>Settings</h2><div class="small">Pick a field in the middle to change its label, hint and limits.</div><h2>Form</h2><div class="small">Id: ' + esc(S.def.id) + '<br>Saves into the stream: ' + esc(S.def.stream) + '</div><h2>Who can change what</h2><div class="small"><span class="chip core">fixed</span> feeds the reports: only the label and hint change.<br><span class="chip tunable">adjustable</span> also required and limits.<br><span class="chip custom">yours</span> fields you add: anything, and they can be removed. They are saved inside the entry, so nothing else has to change.</div>' + sourcesPanel(); return; }
+  if (!S.sel || !S.sel.name) { c.innerHTML = '<h2>Settings</h2><div class="small">Pick a field in the middle to change its label, hint and limits.</div><h2>Form</h2><div class="small">Id: ' + esc(S.def.id) + '<br>Saves into the stream: ' + esc(S.def.stream) + '</div><h2>Who can change what</h2><div class="small"><span class="chip core">fixed</span> feeds the reports: only the label and hint change.<br><span class="chip tunable">adjustable</span> also required and limits.<br><span class="chip custom">yours</span> fields you add: anything, and they can be removed. They are saved inside the entry, so nothing else has to change.</div>' + showOnPanel() + sourcesPanel(); return; }
   const arr = garr(st, S.sel.group), f = (arr || []).find(x => x.name === S.sel.name); if (!f) { c.innerHTML = ''; return; }
   const lock = O.lockOf(f), can = k => ({ core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text'] }[lock].includes(k)), dis = k => can(k) ? '' : ' disabled';
   let h = '<h2>' + esc(f.label || f.name) + ' <span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span></h2>';
@@ -165,6 +165,11 @@ function lookupProps(f, st) {
   h += fillProps(f, st, ds);
   h += '<label for="lkFree">Not in the list</label><span><input type="checkbox" id="lkFree" data-lkp="free"' + (f.free ? ' checked' : '') + ' style="min-height:20px"> <span class="small">Let the operator type a value that is not found (saved as typed)</span></span>';
   return h;
+}
+function showOnPanel() {
+  if (!(S.def.kind === 'record')) return '';
+  const on = S.def.showOn || [], names = { line: 'Line terminals', planner: 'Planner PCs', hub: 'The hub' };
+  return '<h2>Show on</h2><div class="small" style="margin-bottom:4px">Which PCs offer this form in their Forms list. Nothing ticked means all of them. (The hub always sees every form. This chooses what is offered; it is not a security setting.)</div>' + O.SHOW_ON.map(k => '<label class="small" style="display:flex;gap:6px;align-items:center;margin-bottom:2px"><input type="checkbox" data-showon="' + k + '"' + (on.includes(k) ? ' checked' : '') + ' style="min-height:20px"> ' + names[k] + '</label>').join('');
 }
 function sourcesPanel() {
   const src = S.def.sources || {}, names = Object.keys(src), forms = (S.known || []).filter(x => x.id !== S.def.id && !(window.FP_FORMS || {})[x.id]);
@@ -252,6 +257,7 @@ function ruleChange(e) {
   else if (t.dataset.fl) { patch = { fill: Array.from(document.querySelectorAll('[data-fr]')).map(r => ({ from: r.querySelector('[data-fl=from]').value, to: r.querySelector('[data-fl=to]').value })) }; }
   if (!patch) return; if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, patch), 'rule:' + S.sel.name + ':' + (t.dataset.rl || t.dataset.fl))) afterChange(redraw);
 }
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.showon) { const on = Array.from(document.querySelectorAll('[data-showon]:checked')).map(x => x.dataset.showon); if (commit(O.updateForm(S.def, { showOn: on }))) afterChange(true); return; } });
 document.addEventListener('change', e => { if (e.target.dataset && (e.target.dataset.rl || e.target.dataset.fl)) ruleChange(e); });
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rl === 'val' && e.target.tagName === 'INPUT') ruleChange(e); });
 document.addEventListener('change', e => { if (e.target.dataset && (e.target.dataset.lkp || e.target.dataset.lkw)) lkChange(e); });
@@ -303,7 +309,7 @@ async function publish() {
 async function updateIndex(def) {   // the list of published forms that terminals show (document 'form:index'); the shipped forms need no entry; a retired form is taken off the list
   if (!(def.kind === 'record' || def.kind === 'docs') || (window.FP_FORMS || {})[def.id]) return;
   let ix = null; try { ix = await L.getDoc('form:index', { maxAgeMs: 1 }); } catch (_) { }
-  const forms = ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat(def.retired ? [] : [{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }]).sort((a, b) => a.title.localeCompare(b.title));
+  const forms = ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat(def.retired ? [] : [{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }].map(x => def.showOn ? Object.assign(x, { showOn: def.showOn }) : x)).sort((a, b) => a.title.localeCompare(b.title));
   await L.putDoc('form:index', { version: 1, forms: forms });
 }
 // ---------- opening and creating forms ----------

@@ -20,7 +20,7 @@
 <div id="msg"></div>
 <main id="main"><div class="panel">Loading&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="fp-entries-view.js"></script>
 <script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-page.html - the page that opens every form that is not the Shift sheet:
@@ -61,11 +61,15 @@ const RD = { describe: (...a) => rd().describe(...a), get: (...a) => rd().get(..
 const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: Object.assign({}, state.draft.values) }), onSet: (id, v) => { setVal(id, v); state.draft.touched = true; const name = id.split('|')[1], f = id[0] === 'v' && DEF && DEF.stages.reduce((a, s) => a.concat(s.fields || []), []).find(x => x.name === name); if (f && f.fill && f.fill.length) { f.fill.forEach(m => { state.draft.values[m.to] = v && v.row && v.row[m.from] != null ? String(v.row[m.from]) : ''; }); draw(); return; } if (typeof refreshRecord === 'function') refreshRecord(); } }); LK.bind(document);
 
 // ---------- the list of forms ----------
+// which kinds of PC a published form is meant for (def.showOn / the index entry): line terminals, planners, the hub. The hub (and host) sees every form; a form with no choice is for everyone. This only decides what is OFFERED.
+const myRoles = () => String((window.FP_DEVICE && window.FP_DEVICE.profile) || '').split('+').map(x => x === 'hosthub' || x === 'host' || x === 'admin' ? 'hub' : x);
+const forMe = f => { const on = f && f.showOn; if (!on || !on.length || DEMO && !window.FP_DEVICE) return true; const r = myRoles(); return r.includes('hub') || on.some(x => r.includes(x)); };
 function homeHtml() {
   const seen = {}, tiles = [];
   Object.keys(SHIPPED).filter(id => SHIPPED[id].kind === 'docs').forEach(id => { seen[id] = 1; tiles.push(SHIPPED[id]); });
   (state.index || []).forEach(f => { if (!seen[f.id] && !SHIPPED[f.id]) { seen[f.id] = 1; tiles.push(f); } });
   const kindText = f => f.kind === 'docs' ? 'Site setup' : 'Form';
+  const mine = tiles.filter(forMe); tiles.length = 0; mine.forEach(f => tiles.push(f));
   return '<div class="tiles">' + tiles.map(f => '<button class="tile" data-open="' + esc(f.id) + '"><b>' + esc(f.title) + '</b><span class="small">' + kindText(f) + '</span></button>').join('') + '<button class="tile" data-href="form-runner.html"><b>Shift sheet (trial)</b><span class="small">The shift sheet as a form</span></button></div>' + (tiles.length ? '' : '<div class="panel">No forms have been published yet.</div>');
 }
 
@@ -107,7 +111,7 @@ function recordHtml() {
   const cols = allCols(), rows = state.entries.slice(-10).reverse();
   const steps = multi ? '<div class="tabs" style="margin-bottom:6px">' + DEF.stages.map((s, i) => '<button data-step="' + i + '" class="' + (i === step ? 'on' : '') + '">' + (i + 1) + '. ' + esc(s.title) + '</button>').join('') + '</div>' : '';
   return '<div class="panel">' + steps + '<h2>' + esc(st.title) + '</h2><div class="grid">' + (st.fields || []).map(fieldHtml).join('') + '</div>' + (st.rows ? rowsHtml(st) : '') + '<div class="errs" id="errs"></div><div class="row">' + (step > 0 ? '<button id="btnBack">&lsaquo; Back</button>' : '') + (last ? '<button class="primary" id="btnSave">' + esc(DEF.stages[0].saveLabel || st.saveLabel || 'Save') + '</button>' : '<button class="primary" id="btnNext">Next &rsaquo;</button>') + '</div></div>' +
-    '<div class="panel"><div class="row"><h2 style="margin:0">Recent entries</h2><span class="sp"></span><button class="sm" id="btnCsv"' + (state.entries.length ? '' : ' disabled') + '>Download all as CSV</button></div>' + (rows.length ? '<table class="g" style="margin-top:6px"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => '<td>' + esc(((e.x || {})[f.name]) == null ? '' : (e.x || {})[f.name]) + '</td>').join('') + '</tr>').join('') + '</table>' : '<div class="small">Nothing saved yet.</div>') + '</div>';
+    '<div class="panel"><div class="row"><h2 style="margin:0">Recent entries</h2><span class="sp"></span><button class="sm" id="btnAll"' + (state.entries.length ? '' : ' disabled') + '>All entries&hellip;</button><button class="sm" id="btnCsv"' + (state.entries.length ? '' : ' disabled') + '>Download all as CSV</button></div>' + (rows.length ? '<table class="g" style="margin-top:6px"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => '<td>' + esc(((e.x || {})[f.name]) == null ? '' : (e.x || {})[f.name]) + '</td>').join('') + '</tr>').join('') + '</table>' : '<div class="small">Nothing saved yet.</div>') + '</div>';
 }
 function refreshRecord() {
   const D = state.draft, step = Math.min(D.step || 0, DEF.stages.length - 1), st = DEF.stages[step], r = S.checkRecord(DEF, recInput()), mine = r.errors.filter(e => e.stage === st.id), LV = FpFormLive;
@@ -124,12 +128,24 @@ async function saveRecord() {
   try { const out = S.buildRecord(DEF, input); for (const e of out) { e.term = TERM; e.at = e.at || now(); if (DEF.rev) e.rev = DEF.rev; await L.addEntry(e, DEF.stream); } state.entries = await L.entries(DEF.stream); state.draft = newDraft(); draw(); say('ok', out.length > 1 ? 'Saved ' + out.length + ' rows.' : 'Saved.'); }
   catch (e) { say('err', 'Not saved: ' + (e && e.message || e)); } finally { state.busy = false; }
 }
-function csv() {
-  const cols = allCols(), q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const lines = [['When', 'By ID', 'By', 'Terminal', 'Row'].concat(cols.map(f => f.label || f.name)).map(q).join(',')].concat(state.entries.map(e => [e.at, e.operatorId, e.operatorName, e.term, e.row || ''].concat(cols.map(f => (e.x || {})[f.name])).map(q).join(',')));
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })); a.download = DEF.id + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+// ---------- all entries of a form: search, dates, latest per answer, CSV ----------
+const EVPAGE = 8;
+const evState = () => state.ev || (state.ev = { q: '', from: '', to: '', latest: '', page: 0 });
+const evList = () => FpEntriesView.select(state.entries, evState());
+function evTable() {
+  const V = evState(), list = evList(), pages = Math.max(1, Math.ceil(list.length / EVPAGE)); if (V.page >= pages) V.page = pages - 1; const cols = allCols().slice(0, 7), rows = list.slice(V.page * EVPAGE, V.page * EVPAGE + EVPAGE);
+  return '<table class="g"><tr><th>When</th><th>By</th>' + cols.map(f => '<th>' + esc(f.label || f.name) + '</th>').join('') + '</tr>' + (rows.map(e => '<tr><td>' + esc(String(e.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(e.operatorName || '') + '</td>' + cols.map(f => { const v = (e.x || {})[f.name]; return '<td>' + esc(Array.isArray(v) ? v.join(', ') : v == null ? '' : v) + '</td>'; }).join('') + '</tr>').join('') || '<tr><td colspan="' + (cols.length + 2) + '" class="small">Nothing matches.</td></tr>') + '</table>' +
+    '<div class="row" style="margin-top:6px"><button class="sm" data-evpage="-1"' + (V.page <= 0 ? ' disabled' : '') + '>&lsaquo; Newer</button><span class="small">' + list.length + (list.length === 1 ? ' entry' : ' entries') + (V.latest ? ' (newest per ' + esc(((allCols().find(f => f.name === V.latest) || {}).label) || V.latest) + ')' : '') + ' &middot; page ' + (V.page + 1) + ' of ' + pages + (allCols().length > 7 ? ' &middot; the CSV has every column' : '') + '</span><button class="sm" data-evpage="1"' + (V.page >= pages - 1 ? ' disabled' : '') + '>Older &rsaquo;</button></div>';
 }
-
+function entriesViewHtml() {
+  const V = evState(), keys = allCols().filter(f => ['text', 'lookup', 'choice', 'number', 'person'].includes(f.type));
+  return '<div class="panel"><div class="row"><h2 style="margin:0">All entries</h2><span class="sp"></span><button class="sm" id="btnEvCsv">Download this list as CSV</button><button id="btnEvBack">&lsaquo; Back to the form</button></div>' +
+    '<div class="row" style="margin:8px 0"><input data-ev="q" placeholder="Search" value="' + esc(V.q) + '" style="width:220px"><label class="small">From <input type="date" data-ev="from" value="' + esc(V.from) + '"></label><label class="small">To <input type="date" data-ev="to" value="' + esc(V.to) + '"></label>' +
+    '<label class="small">Show <select data-ev="latest"><option value="">every entry</option>' + keys.map(f => '<option value="' + esc(f.name) + '"' + (V.latest === f.name ? ' selected' : '') + '>newest per ' + esc(f.label || f.name) + '</option>').join('') + '</select></label></div><div id="evBody">' + evTable() + '</div></div>';
+}
+function csv(list) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + FpEntriesView.csv(list || state.entries, allCols())], { type: 'text/csv' })); a.download = DEF.id + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 // ---------- document forms (People, Settings) ----------
 const stage = () => DEF.stages.find(s => s.id === state.tab) || DEF.stages[0];
 const ctxOf = st => ({ options: { [st.id]: st.optionsFrom === 'lines' ? linesList() : (st.options || []) }, now: now() });
@@ -167,13 +183,15 @@ async function saveList() {
 function draw() {
   $('bHome').style.display = DEF ? '' : 'none'; $('title').textContent = DEF ? DEF.title : 'Forms'; document.title = DEF ? DEF.title : 'Forms'; const m = $('main');
   if (!DEF) { m.innerHTML = FORM_ID ? '<div class="panel"><b>This form is not available.</b> ' + (state.retired ? 'It has been retired.' : 'No published form named "' + esc(FORM_ID) + '".') + '</div>' : homeHtml(); return; }
-  m.innerHTML = DEF.kind === 'docs' ? listHtml() : recordHtml(); if (DEF.kind !== 'docs') refreshRecord();
+  m.innerHTML = DEF.kind === 'docs' ? listHtml() : state.view === 'entries' ? entriesViewHtml() : recordHtml(); if (DEF.kind !== 'docs') refreshRecord();
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
   if (b.id === 'bHome') { location.href = 'form-page.html' + (DEMO ? '?demo=1' : ''); return; }
   if (d.open) { location.href = 'form-page.html?form=' + encodeURIComponent(d.open) + keep(); return; } if (d.href) { location.href = d.href + (DEMO ? '?demo=1' : ''); return; }
   if (b.id === 'btnSave') return DEF.kind === 'docs' ? saveList() : saveRecord(); if (b.id === 'btnCsv') return csv();
+  if (b.id === 'btnAll') { state.view = 'entries'; state.ev = null; return draw(); } if (b.id === 'btnEvBack') { state.view = null; return draw(); } if (b.id === 'btnEvCsv') return csv(evList());
+  if (d.evpage) { evState().page += +d.evpage; $('evBody').innerHTML = evTable(); return; }
   if (d.tog) { const p = d.tog.split('|'); FpFormLive.toggle(p[0] === 'v' ? state.draft.values : (state.draft.rows[+p[1]] = state.draft.rows[+p[1]] || {}), p[0] === 'v' ? p[1] : p[2], d.v); state.draft.touched = true; return draw(); }
   if (d.step != null) { state.draft.step = +d.step; return draw(); } if (b.id === 'btnNext') { state.draft.touched = true; state.draft.step++; return draw(); } if (b.id === 'btnBack') { state.draft.step--; return draw(); }
   if (d.rowadd) { const rs = rowStageOf(); if (!rs.rows.maxRows || state.draft.rows.length < rs.rows.maxRows) state.draft.rows.push({}); return draw(); } if (d.rowdel != null) { state.draft.rows.splice(+d.rowdel, 1); if (!state.draft.rows.length) state.draft.rows.push({}); return draw(); }
@@ -191,8 +209,9 @@ document.addEventListener('input', ev => {
   if (e.dataset.person) { const v = A.personOf(e.value, state), w = document.querySelector('[data-who="' + e.dataset.in + '"]'); if (w) w.textContent = v.raw ? (v.id ? v.name : 'ID not found') : ''; setVal(name, v.raw ? v : null); } else setVal(name, e.value);
   refreshRecord();
 });
+document.addEventListener('input', ev => { const e = ev.target; if (!e.dataset || !e.dataset.ev) return; const V = evState(); V[e.dataset.ev] = e.value; V.page = 0; $('evBody').innerHTML = evTable(); });
 document.addEventListener('change', ev => {
-  const e = ev.target; if (e.tagName === 'SELECT' && e.dataset.row != null) { const st = stage(), r = state.rows[st.id][+e.dataset.row]; r[e.dataset.col] = e.value; if (st.fields.some(f => f.onlyWhen && f.onlyWhen.field === e.dataset.col)) draw(); return; }
+  const e = ev.target; if (e.dataset && e.dataset.ev) { const V = evState(); V[e.dataset.ev] = e.value; V.page = 0; $('evBody').innerHTML = evTable(); return; } if (e.tagName === 'SELECT' && e.dataset.row != null) { const st = stage(), r = state.rows[st.id][+e.dataset.row]; r[e.dataset.col] = e.value; if (st.fields.some(f => f.onlyWhen && f.onlyWhen.field === e.dataset.col)) draw(); return; }
   if (e.tagName === 'SELECT' && e.dataset.in) { setVal(e.dataset.in, e.value); state.draft.touched = true; refreshRecord(); }
 });
 // badge scanners type FP + the ID quickly, then Enter: fill the box that has focus (ID box, supervisor box) or the first person box

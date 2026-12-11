@@ -108,4 +108,8 @@ t('screens and a table of rows: add, move, remove, unique keys across screens, l
   d = O.removeTable(d, 's1').def; assert.strictEqual(d.stages[1].rows, undefined);
   assert.ok(O.addStage(base, 'x').error);
 });
+t('show on: only line / planner / hub; all or none = everyone', () => {
+  let d = O.newRecordForm('so', 'Show'); d = O.updateForm(d, { showOn: ['hub', 'line'] }).def; assert.deepStrictEqual(d.showOn, ['line', 'hub']); assert.ok(O.updateForm(d, { showOn: ['bad'] }).error);
+  assert.strictEqual(O.updateForm(d, { showOn: ['line', 'planner', 'hub'] }).def.showOn, undefined); assert.strictEqual(O.updateForm(d, { showOn: [] }).def.showOn, undefined); assert.deepStrictEqual(O.updateForm(d, { title: 'X' }).def.showOn, ['line', 'hub']);
+});
 console.log(n + ' passed');
