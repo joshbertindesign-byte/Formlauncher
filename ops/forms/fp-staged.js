@@ -65,7 +65,8 @@
   function checkOne(f, v, where, errors, suffix) {
     var label = (f.label || f.name) + suffix;
     if (f.type === 'person' && v && v.raw && !v.id && !f.free) { errors.push({ field: f.name, row: where, msg: 'ID ' + v.raw + ' was not found.' }); return; }
-    if (f.required && isBlank(v && typeof v === 'object' && !Array.isArray(v) ? v.id : v)) { errors.push({ field: f.name, row: where, msg: label + ' is needed.' }); return; }
+    if (f.type === 'lookup' && v && v.raw && v.key == null && !f.free) { errors.push({ field: f.name, row: where, msg: label + ': "' + v.raw + '" was not found.' }); return; }
+    if (f.required && isBlank(v && typeof v === 'object' && !Array.isArray(v) ? (v.id != null ? v.id : v.key) : v)) { errors.push({ field: f.name, row: where, msg: label + ' is needed.' }); return; }
     if (isBlank(v)) return;
     if (f.type === 'number') {
       if (!NUM.test(String(v).trim())) { errors.push({ field: f.name, row: where, msg: label + ' must be a number.' }); return; }
@@ -124,10 +125,19 @@
     }); return row;
   }
   function customOf(fields) { return (fields || []).filter(function (f) { return f.custom && f.type !== 'note'; }); }
+  // one custom field's value into the entry's "x": numbers as numbers; a person as their name; a looked-up record as its KEY
+  // (never a copy of the record), plus the few columns the author asked to keep (f.keep) as <name>_<column> so a report still reads after the data changes
+  function putX(x, f, v) {
+    if (f.type === 'lookup') {
+      var key = v && typeof v === 'object' ? v.key : v; if (isBlank(key)) { if (v && v.raw && f.free) { x[f.name] = String(v.raw).trim(); return true; } return false; }
+      x[f.name] = key; (f.keep || []).forEach(function (c) { var kv = v && v.keep ? v.keep[c] : undefined; if (!isBlank(kv)) x[f.name + '_' + c] = kv; }); return true;
+    }
+    x[f.name] = f.type === 'number' && !isNaN(+v) ? +v : (v && typeof v === 'object' && !Array.isArray(v) ? (v.label || v.id || '') : v); return true;
+  }
   function extrasFor(stage, input, rowVals, first) {   // { name: value } for the custom fields a form author added
     var x = {}, any = false;
-    if (first) customOf(stage.fields).forEach(function (f) { var v = (input.values || {})[f.name]; if (!isBlank(v)) { x[f.name] = f.type === 'number' && !isNaN(+v) ? +v : (v && typeof v === 'object' && !Array.isArray(v) ? (v.label || v.id || '') : v); any = true; } });
-    if (rowVals) customOf(stage.repeat && stage.repeat.fields).forEach(function (f) { var v = rowVals[f.name]; if (!isBlank(v)) { x[f.name] = f.type === 'number' && !isNaN(+v) ? +v : v; any = true; } });
+    if (first) customOf(stage.fields).forEach(function (f) { var v = (input.values || {})[f.name]; if (!isBlank(v) && putX(x, f, v)) any = true; });
+    if (rowVals) customOf(stage.repeat && stage.repeat.fields).forEach(function (f) { var v = rowVals[f.name]; if (!isBlank(v) && putX(x, f, v)) any = true; });
     return any ? x : null;
   }
   function build(def, stage, input, helpers) {

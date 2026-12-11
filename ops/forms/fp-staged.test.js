@@ -78,4 +78,12 @@ t('end: caliper and every die count needed; writes endCounts like the old page',
   assert.deepStrictEqual(end, { t: 'shift-end', shiftId: 'T1-abc', line: 'Line 3', machineEnd: '812.5', caliperOff: 'Yes', handoverTo: 'Bo', at: '2026-12-11T08:00:00',
     endCounts: [{ key: 'k1', die: 'A', number: 'V816', length: '12 ft', colour: 'White', pieces: 40 }, { key: 'k2', die: 'B', number: 'V819', length: '12 ft', colour: 'White', pieces: 0 }] });
 });
+t('lookup field: saves the KEY (and only the kept columns), checks not-found and required', () => {
+  const O = require('./fp-form-ops.js'); let d = O.newRecordForm('rk', 'Rack check'); const r = O.addField(d, 'main', 'fields', 'lookup'); d = O.updateField(r.def, 'main', 'fields', r.name, { required: true, keep: ['number'], show: ['number'] }).def; const st = d.stages[0];
+  const input = v => ({ values: { who: { id: '1001', name: 'Ann', raw: '1001' }, [r.name]: v }, rows: {}, ctx: { now: '2026-12-11T08:00:00', term: 'T1', key: '', collections: {} }, case: null });
+  assert.ok(!S.check(d, st, input(null), {}).ok); assert.ok(!S.check(d, st, input({ raw: '999', key: null }), {}).ok);
+  assert.ok(/not found/.test(S.check(d, st, input({ raw: '999', key: null }), {}).errors[0].msg));
+  const ok = input({ raw: '501', key: '501', keep: { number: 'V816', colour: 'White' } }); assert.ok(S.check(d, st, ok, {}).ok);
+  const e = S.build(d, st, ok, {})[0]; assert.strictEqual(e.x[r.name], '501'); assert.strictEqual(e.x[r.name + '_number'], 'V816'); assert.ok(!(r.name + '_colour' in e.x));
+});
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));

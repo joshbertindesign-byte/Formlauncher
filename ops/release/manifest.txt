@@ -70,5 +70,7 @@ ops/forms/fp-form-ops.js|pages/fp-form-ops.js
 ops/forms/form-editor.html|pages/form-editor.html
 ops/forms/form-page.html|pages/form-page.html
 ops/forms/fp-doclist.js|pages/fp-doclist.js
+ops/forms/fp-sources.js|pages/fp-sources.js
+ops/forms/fp-lookup-ui.js|pages/fp-lookup-ui.js
 ops/forms/people.form.js|pages/people.form.js
 ops/forms/site-settings.form.js|pages/site-settings.form.js

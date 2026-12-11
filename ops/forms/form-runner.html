@@ -27,7 +27,7 @@
 <div id="msg"></div>
 <main id="main"><div class="panel">Opening&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-numpad.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-runner.html - draws a staged form definition (see docs/roadmap/staged-forms.md). All rules are in the engine and the adapter; this page only draws and saves.
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -100,6 +100,8 @@ function fieldHtml(f, scope, where, st, dieKey) {
     ctl = '<span class="row"><button data-hour="-1">&lsaquo;</button><b style="min-width:110px;text-align:center;font-size:19px">Hour ' + label(hr) + (hr === c.nowHour ? ' (now)' : '') + '</b><button data-hour="1">&rsaquo;</button></span>';
   } else if (f.type === 'note') {
     return '<span class="small" style="grid-column:1/-1;font-size:15px;color:var(--ink)">' + esc(f.text || '') + '</span>';
+  } else if (f.type === 'lookup') {
+    ctl = LK.html(f, id, v);
   } else if (f.type === 'longtext') {
     ctl = '<textarea data-in="' + esc(id) + '" rows="2" style="width:min(560px,100%);font:inherit;padding:6px 10px;border:1px solid #b6c1ce;border-radius:8px">' + esc(v == null ? '' : v) + '</textarea>';
   } else if (f.type === 'date' || f.type === 'time') {
@@ -197,6 +199,11 @@ async function save(extra) {
     say('ok', msg); state.draft = newDraft(); if (st.effect === 'close') { cover(); say('ok', msg); } else if (st.effect === 'open') { state.stageId = 'hourly'; draw(); } else draw();
   } catch (e) { say('err', 'Not saved: ' + e.message); } finally { state.busy = false; }
 }
+// ---------- linked data (lookup fields): one reader for racks, people, parts, entries of other forms ----------
+let _rd = null, _rdKey = null;
+function rd() { const k = JSON.stringify((DEF && DEF.sources) || {}); if (!_rd || k !== _rdKey) { _rdKey = k; _rd = FpSources.create(L, { sources: DEF && DEF.sources }); } return _rd; }
+const RD = { describe: (...a) => rd().describe(...a), get: (...a) => rd().get(...a), find: (...a) => rd().find(...a), rows: (...a) => rd().rows(...a) };
+const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: state.draft.values }), onSet: (id, v) => { setPath(id, v); state.draft.touched = true; refresh(); } }); LK.bind(document);
 function setPath(id, val, idx) {   // id: 'v|field' or 'r|die|field'
   const D = state.draft, p = id.split('|'), st = stageOf(state.stageId); let f;
   if (p[0] === 'v') { f = (st.fields || []).find(x => x.name === p[1]); D.values[p[1]] = val; }
@@ -232,6 +239,7 @@ document.addEventListener('change', ev => { const e = ev.target; if (e.tagName =
   }, true);
 })();
 function scanned(id) {
+  const fa = document.activeElement; if (fa && fa.dataset && fa.dataset.lk) { fa.value = id; LK.resolve(fa.dataset.lk, id); return; }   // a scan into a lookup box is looked up in that box's source
   const p = A.personOf(id, state); if (!p.id) { say('err', 'ID ' + id + ' not found: ask a supervisor to add it.'); return; }
   const f = document.activeElement;
   if (f && f.id === 'sup') { f.value = p.id; state.draft.sup = p.id; state.draft.supin = ''; checkSignoff(); const pin = $('supin'); pin && pin.focus(); return; }

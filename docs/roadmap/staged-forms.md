@@ -90,6 +90,18 @@ One new page, `ops/forms/form-page.html` (page id `forms`, offered to line, plan
 - The old Site setup page stays in place until these are checked on a real planner PC.
 - **Not built:** reports or charts of a new form's entries, retiring a published form, more than one screen for a new form, rules between questions (show only when), choosing a column's data source, history of old revisions.
 
+## Linked data: the reader and the Look-up field (11 Dec 2026)
+
+Forms must not record twice what already exists. A form now **reads** existing data through one reader and **saves only keys**.
+
+- **Where data lives** (unchanged): racks = table `racks`, key `serial`, written only by the host (ERP feed), read by everyone; operator entries = table `entries` (`stream` + `kind`, payload has the rest; append-only); settings, people, schedule, forms = documents by name. Forms never create tables.
+- **`ops/forms/fp-sources.js`** (14 tests): named, keyed, READ-ONLY sources. Built in: `racks`, `people` (the PIN is never exposed), `needs`, `parts`, `lines`, `shifts`. A form may declare more in `def.sources`: `entries` of any stream (`latest:true` = newest entry per key, which is how "where did the last step leave this rack" works on an append-only store) or a list inside a document. Calls: `rows` (filters, sort, limit), `get` (by key; case and a leading FP forgiven), `find` (key first, then every word). Never throws: an unreadable source returns an empty list and a sentence. A form cannot replace a built-in source.
+- **Filters**: eq ne in nin gt gte lt lte contains starts empty notempty yes no. A value `$values.<field>` means "what the operator already answered on this screen" (no answer yet = no rows, unless `ifBlank:"skip"`).
+- **Field type `lookup`**: `{source, where, show, keep, free}`. The operator scans/types the key or taps Pick (search, 7 rows a page, 48 px). Saved: `x.<field> = <key>` and, only if asked (`keep`), `x.<field>_<column>` as a frozen copy. Controls: `ops/forms/fp-lookup-ui.js`, used by `form-page.html` and `form-runner.html`.
+- **Editor**: the Look-up field has a source list, "show details", "also keep a copy of", filters (typed value or "what is in field X"), "not in the list"; the Form panel has "Data from other forms" (adds the entries of another published form, with the key chosen from its answers). Lint checks source, filters, columns.
+- **Writing**: a form never edits a rack row (the host owns the table). It saves its own entry that holds the rack serial, as the Shift sheet's rack-claim does. Writing back into the ERP is a separate, larger job.
+- **Not built yet**: a lookup that fills other fields of the same form from the chosen record (pre-fill), several pick lists on one screen cross-filtering live, record-level history view, reports joining racks to a form's entries.
+
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.
