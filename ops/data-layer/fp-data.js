@@ -216,13 +216,26 @@
     async function getRacks() { return (await store.all('racks')).map(function (r) { var o = Object.assign({}, r); delete o._u; return o; }); }    async function getFeed() {   // the same shape the pages read from erp-feed.json: the feed's meta fields plus racks[]
       var meta = (await getDoc('erp-feed-meta')) || {}; return Object.assign({}, meta, { racks: await getRacks() });
     }
+    // ----- site clock: ask the service what time it is (a few hundred bytes), hand the answer to fp-clock.js -----
+    async function syncClock() {
+      if (!root.FpClock || typeof performance === 'undefined') return null;
+      try {
+        var t0 = performance.now(), r = await api('clock', 'POST', '/rest/v1/rpc/fp_now', { body: {}, timeoutMs: 10000 }), t1 = performance.now();
+        if (r.status < 200 || r.status >= 300) return null;   // the service has no fp_now yet: this PC keeps its own clock
+        var j = r.json(); if (!j || typeof j.ms !== 'number' || t1 - t0 > 5000) return null;   // an answer that took over 5 s is not trusted
+        root.FpClock.set(j.ms, (t0 + t1) / 2, j.tz); return root.FpClock.status();
+      } catch (_) { return null; }
+    }
+    function clockInfo() { if (!root.FpClock) return {}; var s = root.FpClock.status(); return { clock: { synced: s.synced, skewS: Math.round(s.skewMs / 30000) * 30, tzMismatch: s.tzMismatch } }; }
+    if (!opts.store && typeof window !== 'undefined' && root.FpClock) { setTimeout(function () { syncClock(); }, 0); setInterval(function () { syncClock(); }, 600000); if (typeof addEventListener !== 'undefined') addEventListener('online', function () { syncClock(); }); }
+
     // ----- heartbeat -----
     async function status() {
       var ob = (await store.all('outbox')).length, fl = (await store.all('failed')).length;
       return { term: term, online: online, pending: ob, failed: fl, lastError: lastError, lastPullAt: lastPullAt, lastFlushAt: lastFlushAt, version: VERSION };
     }
     async function heartbeat(extra, force) {
-      var st = await status(), body = Object.assign({ pending: st.pending, failed: st.failed, online: st.online, lastError: st.lastError }, extra || {}), h = hash(JSON.stringify(body)), last = await store.get('meta', 'hb'), t = now();
+      var st = await status(), body = Object.assign({ pending: st.pending, failed: st.failed, online: st.online, lastError: st.lastError }, clockInfo(), extra || {}), h = hash(JSON.stringify(body)), last = await store.get('meta', 'hb'), t = now();
       if (!force && last && last.h === h && t - last.t < 15 * 60000) return { skipped: true };
       body.meter = meterReport();   // the byte totals change every call, so they ride along but do not by themselves trigger a send
       var r = await api('heartbeat', 'POST', '/rest/v1/heartbeats', { headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { term: term, at: new Date(t).toISOString(), version: (opts.version || VERSION), status: body } });
@@ -245,7 +258,7 @@
       setInterval(tick, 15000); setInterval(ptick, 30000); setInterval(function () { heartbeat().catch(function () { }); }, 300000); setInterval(function () { housekeeping().catch(function () { }); }, 6 * 3600000);
       if (typeof addEventListener !== 'undefined') addEventListener('online', tick); tick(); ptick();
     }
-    return { addEntry: addEntry, entries: entries, flush: flush, pull: pull, getDoc: getDoc, putDoc: putDoc, pullRacks: pullRacks, getRacks: getRacks, getFeed: getFeed, heartbeat: heartbeat, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
+    return { addEntry: addEntry, entries: entries, flush: flush, pull: pull, getDoc: getDoc, putDoc: putDoc, pullRacks: pullRacks, getRacks: getRacks, getFeed: getFeed, heartbeat: heartbeat, syncClock: syncClock, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
   }
 
   var api = { create: create, memoryStore: memoryStore, idbStore: idbStore, version: VERSION };

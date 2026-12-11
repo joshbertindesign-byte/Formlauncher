@@ -10,6 +10,7 @@ ops/hub-test/Check-Child.ps1|hub/Check-Child.ps1
 ops/hub-test/Launch-HubTest.cmd|hub/Launch-HubTest.cmd
 ops/release/README-RELEASE.txt|README.txt
 ops/supabase-draft/Test-SupabaseDevice.ps1|tools/Test-SupabaseDevice.ps1
+ops/data-layer/fp-clock.js|pages/fp-clock.js
 ops/data-layer/fp-data.js|pages/fp-data.js
 ops/data-layer/app.html|pages/app.html
 ops/data-layer/app-layouts.js|pages/app-layouts.js
