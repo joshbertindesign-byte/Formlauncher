@@ -1,4 +1,4 @@
--- RE-RUNNABLE. DRAFT 0015: lets the form editor publish. NOT APPLIED. The owner runs it in the SQL editor; nothing applies it automatically.
+-- RE-RUNNABLE. DRAFT 0016: lets the form editor publish. NOT APPLIED. The owner runs it in the SQL editor; nothing applies it automatically.
 -- A published form is one row in public.documents with the key 'form:<form id>' (for example 'form:shift-sheet'). No table is created or changed:
 -- forms never create SQL tables, and what a form saves still goes into public.entries as before (the rule entries_insert already lets a
 -- terminal add entries to any stream, so no change is needed there).
