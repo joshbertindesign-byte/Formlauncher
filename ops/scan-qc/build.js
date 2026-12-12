@@ -17,7 +17,16 @@ const html = S('index.tpl.html').replace('/*__CSS__*/', () => S('style.css')).re
 const out = process.argv[2] || path.join(__dirname, 'ScanQC.html');
 fs.writeFileSync(out, html);
 const spec = JSON.parse(S('v819.spec.json')); spec.outline = JSON.parse(outline);
-const lib = { version: 1, saved: new Date().toISOString(), parts: { V819: spec }, auto: auto, dims: dims };
+// profile identity (library/profiles.json from tools/buildlibrary.py): every known name -> permanent PL- ID. ERP names count only when the link is auto or confirmed.
+const profiles = { names: {}, info: {} }, catFile = path.join(__dirname, 'library', 'profiles.json');
+if (fs.existsSync(catFile)) for (const p of JSON.parse(fs.readFileSync(catFile, 'utf8')).profiles) {
+  const e = p.erp.find(x => x.erp.toUpperCase() === p.name.toUpperCase()) || p.erp.find(x => x.active) || p.erp[0];
+  profiles.info[p.id] = { name: p.name, title: e ? e.label : '', status: p.status };
+  for (const n of [p.name].concat(p.aliases.map(a => a.name))) { const k = n.toUpperCase().trim(); if (profiles.names[k] && profiles.names[k] !== p.id) throw new Error('name ' + n + ' belongs to two profiles: ' + profiles.names[k] + ' and ' + p.id); profiles.names[k] = p.id; }
+}
+const noId = ['V819'].concat(Object.keys(auto)).filter(k => !profiles.names[k.toUpperCase()]);
+const lib = { version: 1, saved: new Date().toISOString(), parts: { V819: spec }, auto: auto, dims: dims, profiles: profiles };
 const libOut = process.argv[3] || path.join(path.dirname(out), 'scanqc-library.json');
 fs.writeFileSync(libOut, JSON.stringify(lib));
+console.log('profile IDs:', Object.keys(profiles.info).length, 'profiles,', Object.keys(profiles.names).length, 'names;', noId.length ? 'PARTS WITH NO ID: ' + noId.join(', ') : 'every part with an outline has an ID');
 console.log('wrote', out, html.length, 'bytes (no plant data); library', libOut, fs.statSync(libOut).size, 'bytes; dims:', Object.keys(dims).map(k => k + ' ' + dims[k].length).join(', '));

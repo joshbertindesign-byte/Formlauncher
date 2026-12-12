@@ -99,7 +99,7 @@ function renderReport() {
   var showMap = !!lib; if (lib) RP.map.setPart(p);
   $('rp-map-wrap').style.display = showMap ? '' : 'none'; $('rp-ctl').style.display = showMap ? '' : 'none'; $('rp-stats').style.display = showMap ? '' : 'none'; $('rp-leg').style.display = showMap ? '' : 'none';
   $('rp-tb').innerHTML = body;
-  $('rp-title').textContent = p + (lib ? '' : '');
+  var pi = profileInfo(p); $('rp-title').textContent = p + (profileTag(p) ? ' · ' + profileTag(p) : '') + (pi && pi.name !== p ? ' (' + pi.name + ')' : '');
   $('rp-hdr').innerHTML = 'Date/time: <b>' + s.ts.replace('T', ' ') + '</b> &nbsp; Scanner: <b>MV-09</b>' + (lib && lib.material ? ' &nbsp; Material: ' + lib.material : '') + (lib ? ' &nbsp; Drawing: ' + esc(lib.drawing) : '') + '<br>Operator comment: ' + esc(s.c) + (s.line ? ' &nbsp;<span class="dim">(line ' + s.line + ')</span>' : '') + '<br><span class="dim">Scan file: ' + esc(s.image) + '</span>';
   $('rp-verdict').innerHTML = verdict;
   $('rp-foot').innerHTML = lib && lib.items ? 'Method: the drawing outline (read from the ' + esc(p) + ' inspection sheet) is fitted to the scan picture at 600 pixels per inch; edges are measured in the part’s own frame, from the median of each face. Item 4 and the scanner’s exact wall-station positions are not reproduced; Dim06 follows the scanner on average but not scan to scan. Independent check: not a release record until validated.' : 'Scanner values and limits as recorded in the scanner export. Grey ticks show the previous 60 scans.';
