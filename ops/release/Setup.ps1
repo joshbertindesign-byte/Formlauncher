@@ -219,8 +219,8 @@ $Steps['plant'] = @{
 }
 $Steps['restore'] = @{
   title = 'Restore the plant data'
-  help = "Fills the plant data folder: first from the service (schedule, goals, settings, people, W/S list), then, only if you name one, from an old install folder ON THIS PC (rack-note history, ledger, profile snapshot, saved ERP login). Files that already exist are never overwritten. Nothing is read over the network."
-  fields = { $old = ''; foreach ($c in (Get-ChildItem -LiteralPath ([IO.Path]::GetPathRoot($script:Root)) -Directory -ErrorAction SilentlyContinue)) { if ($c.FullName -ne $script:Root -and (Test-Path (Join-Path $c.FullName 'GoalTracker'))) { $old = $c.FullName; break } }; @(@{ name = 'old'; label = 'Old install folder on this PC to copy leftovers from (empty = skip)'; value = $old }) }
+  help = "Fills the plant data folder from the service (schedule, goals, settings, people, W/S list). That is all it does unless you ask for more. Old leftovers are opt-in: type an old install folder ON THIS PC to copy its rack-note history, ledger and profile snapshot, and choose Yes to also copy the saved ERP login from the old per-user folder. Files that already exist are never overwritten. Nothing is read over the network."
+  fields = { @(@{ name = 'old'; label = 'Old install folder to copy leftovers from (empty = none)'; value = '' }, @{ name = 'erplogin'; label = 'Copy the saved ERP login from the old per-user folder'; choices = @('No', 'Yes'); value = 'No' }) }
   check = { $p = ReadPlant; if (-not $p) { return $null }; [bool](Test-Path (Join-Path $p.dataDir 'schedule.json')) }
   run = { param($v)
     $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; $dd = $p.dataDir; $got = 0; $kept = 0
@@ -236,9 +236,13 @@ $Steps['restore'] = @{
       $pairs = @(@((Join-Path $o 'GoalTracker'), $dd), @((Join-Path $o 'DataForms'), $p.dataForms))
       foreach ($pr in $pairs) { if (Test-Path -LiteralPath $pr[0]) { $n = (& robocopy $pr[0] $pr[1] /E /XC /XN /XO /XF *.html *.cmd *.ps1 feed-log.txt /NFL /NDL /NJH /NJS /NP | Out-Null); $copied++ } }
       $snap = Join-Path $o 'ErpSnapshot\erp-profiles.json'; if ((Test-Path -LiteralPath $snap) -and -not (Test-Path -LiteralPath $p.snapshot)) { New-Item -ItemType Directory -Force (Split-Path $p.snapshot) | Out-Null; Copy-Item -LiteralPath $snap -Destination $p.snapshot; $copied++ }
-      $erp = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'; if ((Test-Path $erp) -and -not (Test-Path (ErpFile))) { New-Item -ItemType Directory -Force (Split-Path (ErpFile)) | Out-Null; Copy-Item $erp (ErpFile); $copied++ }
     }
-    "Restored $got file(s) from the service, kept $kept that were already here" + $(if ($o) { ", copied from $o ($copied part(s))" } else { '' }) + '.' }
+    if ([string]$v.erplogin -eq 'Yes') {
+      $erp = Join-Path $env:LOCALAPPDATA 'FpErp\connection.xml'
+      if (-not (Test-Path $erp)) { throw "There is no saved ERP login to copy at $erp" }
+      if (-not (Test-Path (ErpFile))) { New-Item -ItemType Directory -Force (Split-Path (ErpFile)) | Out-Null; Copy-Item $erp (ErpFile); $copied++ }
+    }
+    "Restored $got file(s) from the service, kept $kept that were already here" + $(if ($o -or $copied) { ", copied $copied leftover part(s)" + $(if ($o) { " from $o" } else { '' }) } else { '' }) + '.' }
 }
 function OpsFile { $p = ReadPlant; if (-not $p) { return $null }; Join-Path $p.dataDir 'shift-data\operators.json' }
 function ReadOps { $f = OpsFile; if ($f -and (Test-Path -LiteralPath $f)) { try { return (Get-Content -LiteralPath $f -Raw | ConvertFrom-Json) } catch { } }; return $null }
