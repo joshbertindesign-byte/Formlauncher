@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Multiscan</title>
+<style>
+:root{--surface:#e7e9eb;--panel:#d8dbde;--box:#f3f4f5;--text:#1b1e21;--text2:#474c52;--line:#b4b9be;--accent:#3f6f9e;--good:#4d7c5a;--warn:#a8842c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:14px "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+#app{display:grid;grid-template-rows:30px minmax(0,1fr);grid-auto-rows:auto;height:100vh}
+header{display:flex;align-items:center;gap:16px;padding:0 14px;background:#2a2d30;color:#fff}
+header h1{font-size:17px;margin:0;font-weight:650;white-space:nowrap;letter-spacing:.02em}
+header h1 small{font-weight:400;color:#aab4bf;font-size:12px;margin-left:8px;letter-spacing:0}
+#steps{display:flex;align-items:center;gap:4px;margin:0 auto}
+#steps button{font:inherit;font-size:13px;border:1px solid #45525f;background:transparent;color:#aab4bf;padding:5px 12px;border-radius:2px;cursor:pointer;white-space:nowrap}
+#steps button.done{color:#fff;border-color:#8795a3}
+#steps button.now{background:var(--box);color:#2a2d30;border-color:#fff;font-weight:600}
+#steps i{width:14px;height:1px;background:#45525f;display:block}
+#play{margin-left:10px;color:#fff!important;border-color:#fff!important}
+#scanSel,.hb{font:inherit;font-size:13px;border:1px solid #8795a3;background:transparent;color:#fff;padding:4px 8px;border-radius:2px;cursor:pointer;white-space:nowrap}#scanSel{max-width:190px;background:#2a2d30}#bScan{background:var(--box);color:#2a2d30;border-color:#fff;font-weight:600;padding:4px 14px}
+footer select,.fb{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--box);border-radius:2px;padding:1px 4px;color:var(--text)}.fb{cursor:pointer}#selDev{max-width:220px}#fNote{flex:1;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis}#fLib,#fScn{flex:none;color:var(--text)}
+#busy{display:none;position:fixed;left:0;right:0;top:30px;bottom:0;background:rgba(255,255,255,0.86);align-items:center;justify-content:center;z-index:20}#busyBox{background:var(--box);border:1px solid #8a8a8a;border-radius:3px;padding:20px 26px;width:min(520px,90vw);box-shadow:0 6px 24px rgba(0,0,0,0.18)}#busyT{font-size:19px;font-weight:650}#busyS{color:var(--text2);margin-top:6px;line-height:1.4}#busyBarBox{height:6px;background:#e3e3e3;margin-top:12px}#busyBar{height:100%;width:0;background:var(--accent)}#busyAlt{display:none;margin:14px 0 0 8px;font:inherit;padding:5px 14px;border:1px solid #2a2d30;background:var(--box);color:#2a2d30;border-radius:2px;cursor:pointer}#busyOk{display:none;margin-top:14px;font:inherit;padding:5px 18px;border:1px solid #2a2d30;background:#2a2d30;color:#fff;border-radius:2px;cursor:pointer}
+body.drop #sheetBox{outline:3px dashed var(--accent);outline-offset:-3px}
+#tourBtn{margin-left:6px;background:#fff!important;color:#2a2d30!important;border-color:#fff!important;font-weight:600}
+#tour{display:none;position:relative;align-items:center;gap:20px;background:#2a2d30;color:#fff;padding:10px 14px 8px;height:92px}
+#tBarBox{position:absolute;left:0;right:0;top:0;height:3px;background:#45525f}#tBar{height:100%;width:0;background:#5aa2f2}
+#tTxt{flex:1;min-width:0}#tN{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#aab4bf}#tT{font-size:17px;font-weight:650;line-height:1.2}#tX{font-size:13.5px;color:#dfe5ea;line-height:1.35;margin-top:2px;max-width:1150px}
+#tBtns{flex:none;display:flex;gap:6px}#tBtns button{font:inherit;font-size:13px;background:transparent;color:#fff;border:1px solid #8795a3;border-radius:2px;padding:5px 12px;cursor:pointer;white-space:nowrap}#tNext{background:#fff!important;color:#2a2d30!important;font-weight:600}
+#sum{white-space:nowrap;color:#aab4bf;font-size:13px}#sum b{color:#fff}
+main{display:grid;grid-template-columns:max-content minmax(270px,340px) minmax(0,1fr);gap:10px;padding:10px;min-height:0}
+#sheetBox{height:100%;background:#000;border-radius:3px;overflow:hidden;position:relative}
+#sheet{display:block;height:100%;cursor:pointer}
+#list{display:flex;flex-direction:column;gap:8px;min-height:0}
+.card{flex:1;min-height:0;max-height:104px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:3px;padding:6px 10px;cursor:pointer;background:var(--surface);text-align:left;font:inherit;color:inherit}
+.card.sel{border-color:var(--accent);background:#f4f8fd;box-shadow:inset 4px 0 0 var(--accent)}
+.card canvas{width:64px;height:64px;flex:none}
+.card .num{width:24px;height:24px;border-radius:2px;border:1px solid #666;color:var(--text);display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
+.card .nm{font-size:18px;font-weight:650;line-height:1.15}
+.card .sub{color:var(--text2);font-size:12px;margin-top:2px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;margin-top:3px}
+.chip b{width:16px;height:16px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
+.chip.ok b{background:var(--good)}.chip.cf b{background:var(--warn);color:#191919}.chip.un b{background:#9a9a9a}
+#detail{display:flex;flex-direction:column;min-height:0;min-width:0;border:1px solid var(--line);border-radius:3px;padding:10px 12px;position:relative}
+#dhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#dttl{font-size:18px;font-weight:650}#dsub{color:var(--text2);font-size:12px;order:3;flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+#views{margin-left:auto;display:flex;gap:4px}
+#views button,#ask button{font:inherit;border:1px solid var(--line);background:var(--panel);padding:4px 11px;border-radius:2px;cursor:pointer;color:var(--text)}
+#views button.on{background:var(--text);color:#fff;border-color:var(--text)}
+#ask{display:none;align-items:center;gap:8px;background:#fff7df;border:1px solid var(--warn);border-radius:3px;padding:6px 10px;margin-top:6px}
+#askBtns{white-space:nowrap;flex:none}#ask button{font-size:17px;font-weight:650;padding:5px 16px;background:var(--box)}
+#ask button.on{background:var(--text);color:#fff;border-color:var(--text)}
+#cvBox{flex:1;min-height:0;position:relative;margin-top:6px}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#tiles{display:flex;gap:8px;margin-top:6px}
+.tile{flex:1;border:1px solid var(--line);border-radius:3px;padding:5px 10px}
+.tile .v{font-size:20px;font-weight:650;line-height:1.15}.tile .k{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:.04em}
+#legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);margin-top:6px;white-space:nowrap}
+.sw{flex:none;width:14px;height:14px;border-radius:3px;margin-left:6px}.sw:first-child{margin-left:0}
+#story{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:0 9%;background:var(--surface);border-radius:3px}
+#story .kick{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-bottom:6px}#story .big{font-size:24px;font-weight:650;line-height:1.2}#story .small{font-size:14px;color:var(--text2);margin-top:8px;line-height:1.45;max-width:640px}#sKV{margin-top:16px;border-collapse:collapse;max-width:640px;width:100%;font-size:14px}#sKV td{border-top:1px solid var(--line);padding:6px 4px}#sKV tr:last-child td{border-bottom:1px solid var(--line)}#sKV td:first-child{color:var(--text2)}#sKV td:last-child{text-align:right;font-weight:600}
+#dimList{position:absolute;right:0;top:0;bottom:0;width:47%;display:none;flex-direction:column;justify-content:space-between;padding-left:8px}
+.drow{flex:1;min-height:0;max-height:30px;display:flex;align-items:center;gap:6px;font-size:13px;border-radius:5px;padding:0 4px;cursor:default}
+.drow.hot{background:#eef4fd}
+.drow .bid{flex:none;min-width:24px;height:18px;border-radius:9px;border:1.5px solid #9a9a9a;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;padding:0 3px}
+.drow.in .bid{border-color:var(--good)}.drow.out .bid{background:#b4483f;border-color:#b4483f;color:#fff}
+.drow .g{flex:1;min-width:40px;height:10px;position:relative;background:#ececec;border-radius:3px}
+.drow .g i{position:absolute;top:0;bottom:0;left:25%;width:50%;background:#cfe9d4;border-left:1.5px solid #666;border-right:1.5px solid #666}
+.drow .g u{position:absolute;top:-2px;bottom:-2px;left:50%;width:1px;background:#666}
+.drow .g b{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:5px;border:2px solid #fff;background:var(--good)}
+.drow.out .g b{background:#b4483f}
+.drow .lim{flex:none;color:var(--text2);font-size:12px;white-space:nowrap}
+.drow .av{flex:none;width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.drow .st{flex:none;width:66px;white-space:nowrap;color:var(--text2);font-size:12px}
+.dhd{flex:none;display:flex;gap:6px;font-size:11px;color:var(--text2);padding:0 4px}
+@media (max-width:1500px){#sum{display:none}#scanSel{max-width:150px}header h1 small{display:none}header{gap:10px}#steps button{padding:5px 9px}#steps i{width:8px}.drow .lim{display:none}main{grid-template-columns:max-content 270px minmax(0,1fr)!important}.card canvas{width:50px;height:50px}.card .nm{font-size:20px}#dimList{width:50%}.drow .st{width:62px}}
+#tip{position:absolute;pointer-events:none;background:#191919;color:#fff;padding:4px 8px;border-radius:5px;font-size:12px;display:none;white-space:nowrap;z-index:5}
+footer{display:flex;align-items:center;gap:14px;height:28px;padding:2px 14px;font-size:12px;color:var(--text2);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main.cmp{grid-template-columns:172px minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto}main.cmp #list{grid-column:1;grid-row:1;gap:0}main.cmp #sheetBox{grid-column:1;grid-row:2;height:auto;align-self:end}main.cmp #detail{grid-column:2;grid-row:1/3}
+.phd{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text2);border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:8px}.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.pbtn{position:relative;height:36px;border:1px solid #8a9199;border-radius:2px;background:var(--surface);font:600 15px Consolas,monospace;color:var(--text);cursor:pointer;padding:0}.pbtn.sel{background:#2a2d30;color:#fff;border-color:#2a2d30}.pbtn i{position:absolute;right:2px;top:1px;font:600 10px Consolas,monospace;font-style:normal;color:#a8842c}.pbtn.sel i{color:#f0c96a}.pnote{margin-top:10px;font-size:12px;color:var(--text2);line-height:1.4}.pnote b{color:var(--text);font-size:15px;display:block}
+#hist{position:absolute;inset:0;background:var(--surface);display:none;z-index:6;padding:10px}#histBox{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--box);border:1px solid var(--line);border-top:3px solid #2a2d30;padding:14px 18px;overflow:hidden}#histHd{display:flex;align-items:center;gap:10px;margin-bottom:10px}#histHd h2{margin:0;font-size:19px;flex:none}#histPg{flex:1;color:var(--text2);font-size:12px}#histHd button,.hr button{font:inherit;font-size:13px;padding:3px 12px;border:1px solid #8a9199;border-radius:2px;background:var(--box);color:var(--text);cursor:pointer}#histHd button:disabled{opacity:.4;cursor:default}.hr{display:flex;align-items:center;gap:14px;height:30px;border-bottom:1px solid #e6e9ec;cursor:pointer;white-space:nowrap;font-size:13px}.hr:hover{background:var(--panel)}.hr.hh{cursor:default;background:none;color:var(--text2);text-transform:uppercase;font-size:10.5px;letter-spacing:.05em;height:22px;border-bottom:1px solid var(--line)}.hr span{overflow:hidden;text-overflow:ellipsis}.hr .c1{width:128px;font-family:Consolas,monospace}.hr .c2{width:26%}.hr .c3{width:60px;text-align:right}.hr .c4{flex:1;min-width:0}.hr .c5{width:64px;text-align:right}
+#cvBox{background:#12161a}#dimList{background:#12161a;color:#dfe4e8;padding:6px 8px 6px 10px}.dhd{color:#8d99a5!important}.drow.hot{background:#232c35!important}.drow .bid{border-color:#6b7884;color:#dfe4e8}.drow .g{background:#232b33!important}.drow .g i{background:#2f4a3b!important;border-color:#8d99a5!important}.drow .g u{background:#8d99a5!important}.drow .g b{border-color:#12161a!important;background:#7fc79a}.drow.out .g b{background:#e8766b!important}.drow .lim,.drow .st{color:#8d99a5!important}.drow.in .bid{border-color:#7fc79a}
+#hisPane .hmsg,#hisPane .hmore{color:#8d99a5}.hh1{display:flex;gap:16px;align-items:center;padding-bottom:10px;border-bottom:1px solid #2b343d;flex:none}.hsc{flex:none;width:104px;border:2px solid;border-radius:2px;padding:6px 8px;text-align:center}.hsc b{display:block;font:600 28px Consolas,monospace;line-height:1.05}.hsc span{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#8d99a5}.hsm{min-width:0}.hvw{font:600 17px Consolas,monospace;letter-spacing:.06em}.hpt{font-size:12px;color:#8d99a5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hse{font-size:13px;line-height:1.4;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#hisPane .hbody{padding-top:8px}.hmap{flex:0 0 32%;min-width:0;display:flex;flex-direction:column}.hmap canvas{flex:1;min-height:0;width:100%}.hcap{font-size:11px;color:#8d99a5;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hrows{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}#hisPane .hsub{display:flex;gap:8px;border-bottom-color:#2b343d;color:#8d99a5;flex:none}.tr{display:flex;align-items:center;gap:8px;border-bottom:1px solid #1d242b;font-size:12px}.tr canvas{flex:1;min-width:0;height:100%}.tn{flex:none;width:86px;font:600 12px Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.tl{flex:none;width:36%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hisPane .hsub .tn{font:inherit}
+header{gap:10px!important;padding:0 10px!important}header h1{font-size:13px!important;letter-spacing:.08em!important}#sum{margin-left:auto;font-size:12px}#scanSel,.hb{font-size:12px!important;padding:2px 8px!important}
+#fileWrap{position:relative}#fileBtn{border-color:transparent}#fileBtn:hover,#fileBtn.open{background:#474b50}#fileMenu{display:none;position:absolute;left:0;top:25px;z-index:30;min-width:170px;background:var(--box);border:1px solid #6d7278;box-shadow:0 3px 8px rgba(0,0,0,.3);padding:3px 0}#fileMenu.open{display:block}#fileMenu .hb{display:block;width:100%;border:0;border-radius:0;background:transparent;color:var(--text);text-align:left;padding:6px 16px!important;font-size:13px!important;font-weight:400}#fileMenu .hb:hover{background:#2a2d30;color:#fff}#fileMenu hr{border:0;border-top:1px solid var(--line);margin:3px 0}
+#views{margin:6px 0 0 0!important;display:flex;gap:2px;flex:none}#views button{border:1px solid var(--line)!important;border-bottom:0!important;border-radius:3px 3px 0 0!important;background:var(--panel)!important;color:var(--text2)!important;padding:5px 18px!important;font-size:13px}#views button:hover{color:var(--text)!important}#views button.on{background:#12161a!important;border-color:#12161a!important;color:#fff!important;font-weight:600}#cvBox{margin-top:0!important}
+main.cmp{grid-template-columns:240px minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr) auto!important}main.cmp #list{grid-row:1}main.cmp #info{grid-column:1;grid-row:2}main.cmp #sheetBox{grid-row:3!important;justify-self:center}main.cmp #detail{grid-row:1/4!important;border:0;padding:0}
+#info{display:none;flex-direction:column;gap:6px;min-height:0;min-width:0;overflow:hidden}main.cmp #info{display:flex}main.cmp .pnote{display:none}.pgrid{grid-template-columns:repeat(5,1fr)!important}.pbtn{height:32px!important}
+#info #dhead{display:block;border-top:1px solid var(--line);padding-top:8px}#info #dttl{display:block;font-size:16px;line-height:1.2}#info #dsub{display:block;white-space:pre-line;border:0;margin-top:4px;padding:0;line-height:1.35;font-size:11.5px}
+#info #tiles{flex-direction:column;gap:4px;margin:0}#info .tile{flex:none;display:flex;align-items:baseline;gap:8px;padding:2px 8px}#info .tile .v{font-size:16px;flex:none;min-width:70px}#info .tile .k{font-size:10px;line-height:1.2}
+#info #legend{display:grid;grid-template-columns:12px minmax(0,1fr);gap:4px 6px;align-items:center;white-space:normal;margin:0;line-height:1.25}#info #legend label{grid-column:1/3;order:-1;margin-left:0!important}#info .sw{margin:0!important;width:12px;height:12px}#info #legend2{white-space:normal!important;margin:0!important}
+#xPane{position:absolute;inset:0;background:#12161a;color:#dfe4e8;display:none;flex-direction:column;font-size:12px;overflow:hidden}#xPane .hmsg{color:#8d99a5;padding:14px}.xtip{position:absolute;pointer-events:none;background:#f2f4f5;color:#111417;padding:3px 8px;font:12px Consolas,monospace;display:none;white-space:nowrap;z-index:5}
+.xbar{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #2b343d;white-space:nowrap}.xbar select,.xbar button{font:inherit;background:#1d242b;color:#dfe4e8;border:1px solid #4c5965;border-radius:2px;padding:3px 8px;max-width:46%}.xbar button{cursor:pointer;margin-left:auto}.xbar button:hover{background:#2b343d}.xdim{color:#8d99a5}
+.xbody{flex:1;min-height:0;display:flex}.xleft{flex:1;min-width:0;position:relative}.xleft canvas{position:absolute;inset:0;width:100%;height:100%}#xList{flex:0 0 36%;min-width:0;padding:6px 12px;overflow:hidden;border-left:1px solid #2b343d}.xr{display:flex;align-items:center;gap:8px;border-bottom:1px solid #1d242b;font:12px Consolas,monospace}.xr.xh{height:24px;color:#8d99a5;font:11px "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.04em;border-bottom-color:#2b343d}.xr .c1{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.xr .c2{flex:none;width:58px;text-align:right}.xr .c2.bad{color:#e8766b}.xr .c3{flex:none;width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#verd{font-size:12px;line-height:1.3;padding:4px 8px;border:1px solid var(--line);border-left:5px solid #7c8289;color:var(--text2)}#verd b{color:var(--text);letter-spacing:.04em;margin-right:4px}#verd.pass{border-left-color:#3f7a52}#verd.pass b{color:#2c5f3d}#verd.fail{border-left-color:#b4483f}#verd.fail b{color:#9c352d}
+.pbtn.vpass{box-shadow:inset 0 -4px 0 #4d8a62}.pbtn.vfail{box-shadow:inset 0 -4px 0 #c0554b}.phd span{float:right;text-transform:none;letter-spacing:0}
+#recBtn{border-color:#5d6369;max-width:46vw;overflow:hidden;text-overflow:ellipsis}#recBtn.unset{color:#f0c96a;border-color:#8a7434}
+#rec{display:none;position:fixed;left:0;right:0;top:30px;bottom:0;background:rgba(60,64,68,0.55);align-items:center;justify-content:center;z-index:25}#recBox{background:var(--box);border:1px solid #6d7278;border-top:3px solid #2a2d30;padding:18px 24px;width:min(420px,90vw);box-shadow:0 6px 24px rgba(0,0,0,0.25)}#recBox h2{margin:0 0 4px;font-size:18px}#recBox p{margin:0 0 12px;color:var(--text2);font-size:12.5px;line-height:1.4}#recBox label{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:13px}#recBox input,#recBox select{flex:1;margin-left:auto;max-width:260px;font:inherit;padding:4px 6px;border:1px solid #8a9199;border-radius:2px;background:#eef0f1;color:var(--text)}.rbt{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}.rbt button{font:inherit;padding:5px 16px;border:1px solid #6d7278;border-radius:2px;background:var(--panel);cursor:pointer}#rOk{background:#2a2d30;color:#fff;border-color:#2a2d30}
+#report{display:none}
+@media print{@page{size:letter portrait;margin:0.5in}html,body{background:#fff!important;height:auto!important;overflow:visible!important}#app,#busy,#rec{display:none!important}#report{display:block;color:#000;font:9.5pt "Segoe UI",sans-serif}
+.rp-top{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:3px;font-size:9pt;letter-spacing:.06em}.rp-ttl{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:8px 0}.rp-ttl h1{margin:0;font-size:22pt;line-height:1.1}.rp-v{border:2px solid #000;padding:5px 12px;text-align:center;min-width:1.8in}.rp-v b{display:block;font-size:15pt;letter-spacing:.08em}.rp-v span{font-size:8pt}.rp-v.fail{border-color:#a02c23;color:#a02c23}.rp-v.pass{border-color:#1f5c38;color:#1f5c38}
+.rp-kv{display:grid;grid-template-columns:repeat(3,1fr);gap:3px 14px;margin:6px 0;border-top:1px solid #999;border-bottom:1px solid #999;padding:5px 0}.rp-kv span{display:block;font-size:7.5pt;text-transform:uppercase;letter-spacing:.04em;color:#444}.rp-kv b{font-size:10pt}#report img{display:block;width:100%;max-height:3.9in;object-fit:contain;margin:4px 0}
+.rp-tb{display:flex;gap:14px;align-items:flex-start}.rp-tb table{flex:1;border-collapse:collapse;font-size:8pt}.rp-tb th,.rp-tb td{border:1px solid #777;padding:1.5px 5px;text-align:right}.rp-tb th{background:#e4e4e4;font-weight:600}.rp-tb td:first-child,.rp-tb th:first-child{text-align:left}.rp-tb tr.out td{color:#a02c23;font-weight:600}.rp-note{font-size:7.5pt;color:#333;margin:6px 0}
+.rp-sign{display:grid;grid-template-columns:2fr 1fr 2fr 1fr;gap:18px;margin-top:0.35in;font-size:8.5pt}.rp-sign i{display:block;border-bottom:1px solid #000;height:0.3in}}
+main.empty{grid-template-columns:minmax(0,1fr)!important}main.empty #sheetBox,main.empty #list,main.empty #detail,main.empty #info{display:none}
+main{position:relative}#start{position:absolute;inset:0;background:var(--surface);display:none;align-items:center;justify-content:center;z-index:5}#stBox{max-width:520px;background:var(--box);border:1px solid var(--line);border-top:3px solid #2a2d30;padding:26px 30px}#stBox h2{margin:0 0 8px;font-size:22px}#stBox p{margin:0 0 18px;line-height:1.45;color:var(--text2)}#stBox button{font:inherit;font-size:15px;padding:8px 22px;border:1px solid #2a2d30;border-radius:2px;cursor:pointer;margin-right:10px;background:var(--box);color:#2a2d30}#stScan{background:#2a2d30!important;color:#fff!important}#stScn{margin-top:16px;font-size:12px;color:var(--text2)}
+#hisPane{position:absolute;inset:0;background:#12161a;color:#dfe4e8;padding:10px 14px;display:none;flex-direction:column;font-size:12px;overflow:hidden}.hhd{height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}.hbody{flex:1;min-height:0;display:flex;gap:16px}.hcol{flex:1.35;min-width:0;display:flex;flex-direction:column}.hnotes{flex:1}.hsub{height:20px;line-height:20px;color:var(--text2);border-bottom:1px solid var(--line);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;font-size:10.5px;letter-spacing:.04em}.hsub .mk{display:inline-block;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:7px solid #6fa8dc}.hgrid{display:grid;column-gap:14px}.hrow{display:flex;align-items:center;gap:6px;min-width:0;border-bottom:1px solid #eef0f2}.hrow canvas{flex:1;min-width:0;height:calc(100% - 3px)}.hn{width:74px;white-space:nowrap;overflow:hidden;font-weight:600}.hn.nar{width:auto;max-width:86px;text-overflow:ellipsis;font-weight:600}.hn small{font-weight:400;color:var(--text2);margin-left:4px}.hl{width:78px;color:var(--text2);font-variant-numeric:tabular-nums}.hv,.hm{width:40px;text-align:right;font-variant-numeric:tabular-nums}.hv.bad{color:#b3261e;font-weight:600}.hm.good{color:#3f6f9e;font-weight:600}.hm.bad{color:#b3261e;font-weight:600}.hmore{color:var(--text2);font-size:11px;padding-top:2px}.hnote{border-left:3px solid #b8c0c8;padding:3px 0 3px 8px;margin-bottom:5px;line-height:1.35}.hnote.s2{border-left-color:#b4483f}.hnote.s1{border-left-color:#d99a00}.hnone,.hmsg{color:var(--text2);line-height:1.5;padding:6px 0}.hmsg{padding:24px 8px}
+</style></head><body><div id="app">
+<header><h1>MULTISCAN</h1><div id="fileWrap"><button id="fileBtn" class="hb">File</button><div id="fileMenu"><button id="bScan" class="hb" title="Scan the glass with the connected scanner">Scan</button><button id="bOpen" class="hb" title="Open one or more scan pictures">Open file…</button><button id="bHist" class="hb" title="Scans processed earlier, kept on this PC">Scan history</button><button id="bPrint" class="hb" title="One-page report of the sample on screen">Print report…</button><hr><button id="bExit" class="hb">Exit</button></div></div><select id="scanSel" title="Scans in this session"></select><button id="recBtn" class="hb" title="Operator, line, shift and work order recorded with each scan. Scan a badge at any time to set the operator."></button><input type="file" id="fIn" accept="image/*" multiple style="display:none">
+<div id="sum"></div></header>
+<main><div id="sheetBox"><canvas id="sheet"></canvas></div><div id="list"></div>
+<div id="info"><div id="dhead"><span id="dttl"></span><span id="dsub"></span></div><div id="verd"></div><div id="tiles"><div class="tile"><div class="v" id="t1"></div><div class="k" id="k1"></div></div><div class="tile"><div class="v" id="t2"></div><div class="k" id="k2"></div></div><div class="tile"><div class="v" id="t3"></div><div class="k" id="k3"></div></div></div><div id="legend"><span class="sw" style="background:#9aa1a8"></span><span id="lgM"></span><span class="sw" style="background:#b4483f"></span><span id="lgE"></span><span class="sw" style="background:#3f6f9e"></span><span id="lgX"></span><label id="pxL" style="margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--text)" title="Show the scan picture of this sample under the drawing instead of its traced shape"><input type="checkbox" id="px" checked>Scan picture</label><label id="dmL" style="display:flex;align-items:center;gap:4px;color:var(--text)"><input type="checkbox" id="dm" checked>Dimensions</label><label id="msL" style="display:flex;align-items:center;gap:4px;color:var(--text)" title="Click two points on the 2D overlay to measure the distance between them"><input type="checkbox" id="ms">Measure</label></div><div id="legend2" style="display:none;font-size:12px;color:var(--text2);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
+<div id="detail">
+<div id="ask"><span id="askTxt"></span><span id="askBtns"></span></div>
+<div id="views"><button id="vEnd" class="on">2D overlay</button><button id="v3d">3D</button><button id="vDim">Dimensions</button><button id="vWall" title="Wall thickness all the way round, against the drawing">Walls</button><button id="vCmp" title="This sample against an earlier scan of the same part or the reference sample">Compare</button><button id="vHis" title="This part in the scanner feed: dimension health and drift">Trends</button></div>
+<div id="cvBox"><canvas id="cv"></canvas><div id="dimList"></div><div id="hisPane"></div><div id="xPane"></div><div id="tip"></div></div>
+<div id="story"><div class="kick" id="sKick"></div><div class="big" id="sBig"></div><div class="small" id="sSmall"></div><table id="sKV"></table></div></div><div id="hist"><div id="histBox"><div id="histHd"><h2>Scan history</h2><span id="histPg"></span><button id="histNew">Newer</button><button id="histOld">Older</button><button id="histX">Close</button></div><div id="histBody"></div></div></div><div id="start"><div id="stBox"><h2>Ready for a scan</h2><p>Lay the cut samples on the scanner glass, cut face down and not touching each other, then press Scan. Several different profiles can go on the glass together.</p><div><button id="stScan">Scan</button><button id="stOpen">Open a picture&hellip;</button></div><div id="stScn"></div></div></div></main><div id="tour"><div id="tBarBox"><div id="tBar"></div></div><div id="tTxt"><div id="tN"></div><div id="tT"></div><div id="tX"></div></div><div id="tBtns"><button id="tBack">Back</button><button id="tPause">Pause</button><button id="tNext">Next</button><button id="tEnd">End tour</button></div></div>
+<footer><span id="fLib"></span><button id="bLib" class="fb" title="Read the profile library and the scanner feed again">Reload</button><input type="file" id="fLibIn" accept=".json" multiple style="display:none"><span id="fScn">Scanner <select id="selDev"></select> <select id="selDpi"><option>200</option><option selected>300</option><option>400</option><option>600</option></select> dpi</span><span id="fFeed"></span><span id="fNote">Multiscan 0.7 · not validated for acceptance decisions · colour threshold ±0.010 in is a placeholder · dimension readings are illustrative</span></footer><div id="rec"><div id="recBox"><h2>Scan details</h2><p>Scan an operator badge, or type. <span id="rNote"></span></p><label>Operator<input id="rOp" autocomplete="off"></label><label>Line<input id="rLine" list="rLines" autocomplete="off"><datalist id="rLines"></datalist></label><label>Shift<select id="rShift"></select></label><label>Work order<input id="rWo" autocomplete="off"></label><div class="rbt"><button id="rOk">Save</button><button id="rX">Cancel</button></div></div></div><div id="busy"><div id="busyBox"><div id="busyT"></div><div id="busyBarBox"><div id="busyBar"></div></div><div id="busyS"></div><button id="busyOk">OK</button><button id="busyAlt">Open a picture instead</button></div></div></div><div id="report"></div>
+<script id="engineSrc" type="text/plain">// Multiscan engine: clean -> separate -> identify -> trace -> read dimensions.
+// One file, no dependencies. Runs in a Web Worker (self.MultiscanEngine) and in node (module.exports).
+// Ported from tools/multiscan clean.js, split.js and build-data.js; see tools/multiscan/README.md for the method.
+(function (root) {
+'use strict';
+var T = 128, NEAR = 0.03, KEEP = 12;
+
+// ---------- 1. clean (fixed procedure, every number from the picture itself) ----------
+function clean(G, W, H) {
+  var N = W * H, R = new Float32Array(N), rowMed = new Float32Array(H), hist = new Uint32Array(256), y, x, i, m, c;
+  for (y = 0; y < H; y++) { hist.fill(0); var o = y * W; for (x = 0; x < W; x++) hist[G[o + x]]++;
+    c = 0; var half = W >> 1; for (m = 0; m < 256; m++) { c += hist[m]; if (c > half) break; } rowMed[y] = m;
+    var head = Math.max(1, 255 - m); for (x = 0; x < W; x++) { var d = G[o + x] - m; R[o + x] = d > 0 ? d * 255 / head : 0; } }
+  var samp = new Float32Array(Math.ceil(N / 7)), k = 0;
+  for (i = 0; i < N; i += 7) { var bg = rowMed[(i / W) | 0]; samp[k++] = Math.abs(G[i] - bg) * 255 / Math.max(1, 255 - bg); }
+  samp = samp.subarray(0, k); samp.sort(); var mad = samp[k >> 1], floor = Math.max(4, 4 * 1.4826 * mad);
+  var h2 = new Float64Array(256), n = 0; for (i = 0; i < N; i++) if (R[i] > floor) { h2[Math.min(255, Math.round(R[i]))]++; n++; }
+  var sum = 0, v; for (v = 0; v < 256; v++) sum += v * h2[v]; var wB = 0, sB = 0, best = -1, Th = floor;
+  for (v = 0; v < 256; v++) { wB += h2[v]; if (!wB) continue; var wF = n - wB; if (!wF) break; sB += v * h2[v]; var mB = sB / wB, mF = (sum - sB) / wF, bt = wB * wF * (mB - mF) * (mB - mF); if (bt > best) { best = bt; Th = v; } }
+  var ab = new Float32Array(Math.ceil(N / 3)), na = 0; for (i = 0; i < N; i += 3) if (R[i] > Th) ab[na++] = R[i]; ab = ab.subarray(0, na); ab.sort(); var F = na ? ab[na >> 1] : 255;
+  var C = new Uint8Array(N); for (i = 0; i < N; i++) { var r = R[i], q = r <= Th ? 128 * r / (Th + 0.5) : 128 + 127 * Math.min(1, (r - Th) / Math.max(1, F - Th)); C[i] = Math.max(0, Math.min(255, Math.round(q))); }
+  var rs = Float32Array.from(rowMed).sort(), mn = rs[0], mx = rs[H - 1];
+  return { C: C, info: { backgroundMedian: rs[H >> 1], rowBackgroundRange: [mn, mx], noiseSpread: +(1.4826 * mad).toFixed(1), noiseFloor: +floor.toFixed(1), otsuThreshold: Th, materialLevel: F } };
+}
+
+// ---------- 2. separate ----------
+function label(C, W, H) {
+  var lab = new Int32Array(W * H), blobs = [];
+  for (var i = 0; i < W * H; i++) { if (C[i] < T || lab[i]) continue;
+    var id = blobs.length + 1, st = [i], n = 0, x0 = W, y0 = H, x1 = 0, y1 = 0; lab[i] = id;
+    while (st.length) { var q = st.pop(), x = q % W, y = (q / W) | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; var k = yy * W + xx; if (C[k] >= T && !lab[k]) { lab[k] = id; st.push(k); } } }
+    blobs.push({ id: id, n: n, x0: x0, y0: y0, x1: x1, y1: y1 }); }
+  return { lab: lab, blobs: blobs };
+}
+function masks(b, lab, W, H) { // raw material mask + hole-filled silhouette inside a padded box
+  var pad = 6, bx = Math.max(0, b.x0 - pad), by = Math.max(0, b.y0 - pad), bw = Math.min(W, b.x1 + pad + 1) - bx, bh = Math.min(H, b.y1 + pad + 1) - by, m = new Uint8Array(bw * bh), x, y, i;
+  for (y = 0; y < bh; y++) for (x = 0; x < bw; x++) if (lab[(by + y) * W + bx + x] === b.id) m[y * bw + x] = 1;
+  var out = new Uint8Array(bw * bh), st = [], push = function (i) { if (!m[i] && !out[i]) { out[i] = 1; st.push(i); } };
+  for (x = 0; x < bw; x++) { push(x); push((bh - 1) * bw + x); } for (y = 0; y < bh; y++) { push(y * bw); push(y * bw + bw - 1); }
+  while (st.length) { var q = st.pop(); x = q % bw; y = (q / bw) | 0; if (x > 0) push(q - 1); if (x < bw - 1) push(q + 1); if (y > 0) push(q - bw); if (y < bh - 1) push(q + bw); }
+  var f = new Uint8Array(bw * bh), a = 0, sx = 0, sy = 0; for (i = 0; i < bw * bh; i++) if (!out[i]) { f[i] = 1; a++; sx += i % bw; sy += (i / bw) | 0; }
+  return { id: b.id, bx: bx, by: by, bw: bw, bh: bh, m: m, f: f, area: a, cx: sx / a, cy: sy / a };
+}
+function shrink(mk, k) { var w = Math.ceil(mk.bw / k), h = Math.ceil(mk.bh / k), o = new Uint8Array(w * h), c = new Uint16Array(w * h), x, y, i, a = 0;
+  for (y = 0; y < mk.bh; y++) for (x = 0; x < mk.bw; x++) if (mk.f[y * mk.bw + x]) c[((y / k) | 0) * w + ((x / k) | 0)]++;
+  for (i = 0; i < w * h; i++) if (c[i] * 2 >= k * k) { o[i] = 1; a++; } return { bw: w, bh: h, f: o, area: a }; }
+
+// ---------- 3. library ----------
+function raster(loops, w, h, out) { out.fill(0);
+  // scanline fill, even-odd per loop. Each edge is visited once and only on the rows it crosses (same crossings,
+  // same arithmetic and same result as testing every edge on every row, which is what this replaced).
+  var cnt = new Int32Array(h + 1);
+  for (var li = 0; li < loops.length; li++) { var pts = loops[li], n = pts.length, i, y, k, a, b, lo, hi, ya, yb; cnt.fill(0);
+    for (i = 0; i < n; i++) { a = pts[i]; b = pts[(i + 1) % n]; if (a[1] === b[1]) continue; lo = a[1] < b[1] ? a[1] : b[1]; hi = a[1] < b[1] ? b[1] : a[1];
+      ya = Math.max(0, Math.ceil(lo - .5)); yb = Math.min(h - 1, Math.ceil(hi - .5) - 1); for (y = ya; y <= yb; y++) cnt[y + 1]++; }
+    for (y = 0; y < h; y++) cnt[y + 1] += cnt[y];
+    var xs = new Float64Array(cnt[h]), pos = cnt.slice(0, h);
+    for (i = 0; i < n; i++) { a = pts[i]; b = pts[(i + 1) % n]; if (a[1] === b[1]) continue; lo = a[1] < b[1] ? a[1] : b[1]; hi = a[1] < b[1] ? b[1] : a[1];
+      ya = Math.max(0, Math.ceil(lo - .5)); yb = Math.min(h - 1, Math.ceil(hi - .5) - 1); var sl = (b[0] - a[0]) / (b[1] - a[1]);
+      for (y = ya; y <= yb; y++) xs[pos[y]++] = a[0] + (y + .5 - a[1]) * (b[0] - a[0]) / (b[1] - a[1]); }
+    for (y = 0; y < h; y++) { var s0 = cnt[y], s1 = cnt[y + 1]; if (s1 - s0 < 2) continue;
+      for (i = s0 + 1; i < s1; i++) { var v = xs[i]; k = i - 1; while (k >= s0 && xs[k] > v) { xs[k + 1] = xs[k]; k--; } xs[k + 1] = v; }
+      for (k = s0; k + 1 < s1; k += 2) { var xa = Math.max(0, Math.ceil(xs[k] - .5)), xb = Math.min(w - 1, Math.floor(xs[k + 1] - .5)), row = y * w; for (var x = xa; x <= xb; x++) out[row + x] ^= 1; } } }
+  return out; }
+function rasterOr(loops, w, h, out, tmp) { if (loops.length === 1) return raster(loops, w, h, out); out.fill(0); for (var l = 0; l < loops.length; l++) { raster([loops[l]], w, h, tmp); for (var i = 0; i < w * h; i++) out[i] |= tmp[i]; } return out; }
+function pose(pts, mir, th, s, tx, ty) { var c = Math.cos(th), sn = Math.sin(th), o = new Array(pts.length); for (var i = 0; i < pts.length; i++) { var x = pts[i][0], y = pts[i][1]; if (mir) x = -x; o[i] = [s * (c * x - sn * y) + tx, s * (sn * x + c * y) + ty]; } return o; }
+function iou(a, b, n) { var i = 0, u = 0; for (var k = 0; k < n; k++) { i += a[k] & b[k]; u += a[k] | b[k]; } return u ? i / u : 0; }
+var libCache = null, libFor = null;
+function prepLib(LIB) { if (libFor === LIB) return libCache;
+  var out = []; Object.keys(LIB).forEach(function (name) { var p = LIB[name]; if (!p || !p.loops || !p.loops.length) return;
+    var outer = p.loops.filter(function (l) { return l.depth === 0; }).map(function (l) { return l.pts; }), all = p.loops.map(function (l) { return l.pts; }); if (!outer.length) return;
+    var R = 150, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; outer.forEach(function (l) { l.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }); });
+    var w = Math.ceil((x1 - x0) * R) + 2, h = Math.ceil((y1 - y0) * R) + 2; if (!(w > 2 && h > 2) || w * h > 4e7) return;
+    var o = new Uint8Array(w * h), t = new Uint8Array(w * h); rasterOr(outer.map(function (l) { return l.map(function (q) { return [(q[0] - x0) * R + 1, (q[1] - y0) * R + 1]; }); }), w, h, o, t);
+    var a = 0, sx = 0, sy = 0; for (var i = 0; i < w * h; i++) if (o[i]) { a++; sx += i % w; sy += (i / w) | 0; } if (!a) return;
+    out.push({ name: name, outer: outer, all: all, area: a / R / R, cx: (sx / a - 1) / R + x0, cy: (sy / a - 1) / R + y0 }); });
+  libFor = LIB; libCache = out; return out; }
+
+// ---------- 4. identify ----------
+function placer(P, mir) { var ccx = mir ? -P.cx : P.cx; return function (th, s, cx, cy) { var c = Math.cos(th), sn = Math.sin(th); return [cx - s * (c * ccx - sn * P.cy), cy - s * (sn * ccx + c * P.cy)]; }; }
+function coarseFit(mk, P, mir, s0) { var K = 4, sm = mk.sm || (mk.sm = shrink(mk, K)), n = sm.bw * sm.bh, o = new Uint8Array(n), t = new Uint8Array(n), place = placer(P, mir), res = [];
+  for (var d = 0; d < 360; d += 5) { var th = d * Math.PI / 180, tt = place(th, s0 / K, mk.cx / K, mk.cy / K); rasterOr(P.outer.map(function (l) { return pose(l, mir, th, s0 / K, tt[0], tt[1]); }), sm.bw, sm.bh, o, t); res.push({ th: th, v: iou(o, sm.f, n) }); }
+  res.sort(function (a, b) { return b.v - a.v; }); return res.slice(0, 2); }
+function fineFit(mk, P, mir, s0, coarse, free) { var N = mk.bw * mk.bh, O = new Uint8Array(N), Tm = new Uint8Array(N), place = placer(P, mir), best = null;
+  var f = function (x) { var tt = place(x[0], x[1], x[2], x[3]); rasterOr(P.outer.map(function (l) { return pose(l, mir, x[0], x[1], tt[0], tt[1]); }), mk.bw, mk.bh, O, Tm); return iou(O, mk.f, N); };
+  coarse.forEach(function (c) { var x = [c.th, s0, mk.cx, mk.cy], v = f(x), step = [0.04, s0 * 0.02, 3, 3];
+    for (var it = 0; it < 6; it++) { for (var k = 0; k < 4; k++) for (var sg = 1; sg >= -1; sg -= 2) for (;;) { var y = x.slice(); y[k] += sg * step[k]; if (k === 1 && Math.abs(y[1] / s0 - 1) > (free ? 0.15 : 0.04)) break; var vy = f(y); if (vy > v + 1e-5) { x = y; v = vy; } else break; }
+      step = step.map(function (q) { return q / 2; }); }
+    if (!best || v > best.v) best = { v: v, x: x }; });
+  var tt = place(best.x[0], best.x[1], best.x[2], best.x[3]); raster(P.all.map(function (l) { return pose(l, mir, best.x[0], best.x[1], tt[0], tt[1]); }), mk.bw, mk.bh, O);
+  return { part: P.name, P: P, mir: mir, iou: best.v, wall: iou(O, mk.m, N), th: best.x[0], s: best.x[1], tx: tt[0], ty: tt[1] }; }
+function refineWalls(mk, c) { var P = c.P, N = mk.bw * mk.bh, O = new Uint8Array(N);
+  var f = function (x) { raster(P.all.map(function (l) { return pose(l, c.mir, x[0], x[1], x[2], x[3]); }), mk.bw, mk.bh, O); return iou(O, mk.m, N); };
+  var x = [c.th, c.s, c.tx, c.ty], v = f(x), step = [0.01, c.s * 0.004, 1.5, 1.5];
+  for (var it = 0; it < 5; it++) { for (var k = 0; k < 4; k++) for (var sg = 1; sg >= -1; sg -= 2) for (var g = 0; g < 8; g++) { var y = x.slice(); y[k] += sg * step[k]; var vy = f(y); if (vy > v + 1e-5) { x = y; v = vy; } else break; } step = step.map(function (q) { return q / 2; }); }
+  return { part: c.part, P: P, mir: c.mir, iou: c.iou, wall: v, th: x[0], s: x[1], tx: x[2], ty: x[3] }; }
+function identify(mk, lib, ppi, free, tick) {
+  var aIn = mk.area / ppi / ppi, combos = [];
+  lib.forEach(function (P, pi) { if (!free) { var r = aIn / P.area; if (r < 0.8 || r > 1.25) { tick(pi + 1, lib.length); return; } } var s0 = free ? Math.sqrt(mk.area / P.area) : ppi;
+    [0, 1].forEach(function (mir) { combos.push({ P: P, mir: mir, s0: s0, coarse: coarseFit(mk, P, mir, s0) }); }); tick(pi + 1, lib.length); });
+  combos.sort(function (a, b) { return b.coarse[0].v - a.coarse[0].v; });
+  var cands = combos.slice(0, KEEP).map(function (c) { return fineFit(mk, c.P, c.mir, c.s0, c.coarse, free); });
+  cands.sort(function (a, c) { return c.iou - a.iou; }); cands = cands.slice(0, 6).map(function (c) { return refineWalls(mk, c); });
+  cands.sort(function (a, c) { return (c.iou + c.wall) - (a.iou + a.wall); });
+  var byPart = []; cands.forEach(function (c) { if (!byPart.some(function (q) { return q.part === c.part; })) byPart.push(c); });
+  return { tried: combos.length / 2, top: byPart.slice(0, 3) }; }
+
+// ---------- 5. trace ----------
+function area(p) { var a = 0; for (var i = 0; i < p.length; i++) { var q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return a / 2; }
+function contours(mk, C, lab, W, H) { // sub-pixel marching squares on the sample's own region only
+  var OWN = mk.id, G = function (x, y) { if (x < 0 || y < 0 || x >= W || y >= H) return 0; var l = lab[y * W + x]; return l && l !== OWN ? 0 : C[y * W + x]; };
+  var segs = [], ept = new Map(), bx = mk.bx, by = mk.by, bw = mk.bw, bh = mk.bh;
+  var E = function (key, ax, ay, bx2, by2) { if (!ept.has(key)) { var a = G(ax, ay), b = G(bx2, by2), f = (T - a) / (b - a); ept.set(key, [ax + (bx2 - ax) * f, ay + (by2 - ay) * f]); } return key; };
+  for (var y = by - 1; y < by + bh; y++) for (var x = bx - 1; x < bx + bw; x++) {
+    var g00 = G(x, y), g10 = G(x + 1, y), g11 = G(x + 1, y + 1), g01 = G(x, y + 1), k = (g00 >= T) | (g10 >= T) << 1 | (g11 >= T) << 2 | (g01 >= T) << 3; if (k === 0 || k === 15) continue;
+    var KT = 'h' + x + ',' + y, KB = 'h' + x + ',' + (y + 1), KL = 'v' + x + ',' + y, KR = 'v' + (x + 1) + ',' + y;
+    var Tp = function () { return E(KT, x, y, x + 1, y); }, B = function () { return E(KB, x, y + 1, x + 1, y + 1); }, L = function () { return E(KL, x, y, x, y + 1); }, Rr = function () { return E(KR, x + 1, y, x + 1, y + 1); };
+    var mid = (g00 + g10 + g11 + g01) / 4 >= T, add = function (p, q) { segs.push([p, q]); };
+    switch (k) { case 1: case 14: add(L(), Tp()); break; case 2: case 13: add(Tp(), Rr()); break; case 4: case 11: add(Rr(), B()); break; case 8: case 7: add(B(), L()); break; case 3: case 12: add(L(), Rr()); break; case 6: case 9: add(Tp(), B()); break;
+      case 5: if (mid) { add(L(), B()); add(Tp(), Rr()); } else { add(L(), Tp()); add(Rr(), B()); } break; case 10: if (mid) { add(L(), Tp()); add(Rr(), B()); } else { add(L(), B()); add(Tp(), Rr()); } break; } }
+  var adj = new Map(); segs.forEach(function (s, i) { s.forEach(function (e) { if (!adj.has(e)) adj.set(e, []); adj.get(e).push(i); }); });
+  var used = new Uint8Array(segs.length), loops = [];
+  for (var i = 0; i < segs.length; i++) { if (used[i]) continue; var loop = [], cur = i, e = segs[i][0];
+    for (;;) { used[cur] = 1; loop.push(ept.get(e)); var o = segs[cur][0] === e ? segs[cur][1] : segs[cur][0], nx = (adj.get(o) || []).find(function (j) { return !used[j]; }); if (nx === undefined) break; cur = nx; e = o; }
+    if (loop.length > 8) loops.push(loop); }
+  return loops; }
+function dpIdx(pts, tol) { var keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1; var st = [[0, pts.length - 1]];
+  while (st.length) { var ab = st.pop(), a = ab[0], b = ab[1], m = -1, md = tol, x1 = pts[a][0], y1 = pts[a][1], x2 = pts[b][0], y2 = pts[b][1], L = Math.hypot(x2 - x1, y2 - y1) || 1e-9;
+    for (var i = a + 1; i < b; i++) { var d = Math.abs((pts[i][0] - x1) * (y2 - y1) - (pts[i][1] - y1) * (x2 - x1)) / L; if (d > md) { md = d; m = i; } } if (m > 0) { keep[m] = 1; st.push([a, m], [m, b]); } }
+  var out = []; for (var j = 0; j < keep.length; j++) if (keep[j]) out.push(j); return out; }
+function segsOf(loops) { var s = []; loops.forEach(function (l) { for (var i = 0; i < l.length; i++) s.push([l[i], l[(i + 1) % l.length]]); }); return s; }
+function nearest(p, segs) { var bd = Infinity, bq = null; for (var i = 0; i < segs.length; i++) { var a = segs[i][0], b = segs[i][1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, u = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u; var qx = a[0] + u * dx, qy = a[1] + u * dy, d = Math.hypot(p[0] - qx, p[1] - qy); if (d < bd) { bd = d; bq = [qx, qy]; } } return { d: bd, q: bq }; }
+function inside(p, loops) { var n = 0; loops.forEach(function (l) { for (var i = 0, j = l.length - 1; i < l.length; j = i++) { var a = l[i], b = l[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) n++; } }); return n & 1; }
+function matArea(L) { var s = L.map(function (l) { return Math.abs(area(l)); }).sort(function (a, b) { return b - a; }); return s.length ? s[0] - s.slice(1).reduce(function (a, b) { return a + b; }, 0) : 0; }
+function r4(v) { return +v.toFixed(4); }
+
+// ---------- 6. simplified dimension reader ----------
+var D8 = [function (x, y) { return [x, y]; }, function (x, y) { return [-x, y]; }, function (x, y) { return [x, -y]; }, function (x, y) { return [-x, -y]; }, function (x, y) { return [y, x]; }, function (x, y) { return [-y, x]; }, function (x, y) { return [y, -x]; }, function (x, y) { return [-y, -x]; }], D8INV = [0, 1, 2, 3, 4, 6, 5, 7];
+function readDims(SPECS, part, loops) { var sp = SPECS && SPECS[part]; if (!sp || !sp.registration || !sp.items) return null;
+  var samples = []; loops.forEach(function (l) { for (var i = 0; i < l.length; i++) { var a = l[i], b = l[(i + 1) % l.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue; var n = Math.max(1, Math.round(L / 0.004)); for (var k = 0; k < n; k++) { var u = (k + .5) / n; samples.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, (b[0] - a[0]) / L, (b[1] - a[1]) / L]); } } });
+  var out = [];
+  sp.items.forEach(function (it) {
+    var base = { id: String(it.item), nominal: r4(+it.nominal), lo: it.printed && it.printed.lo != null ? +it.printed.lo : null, hi: it.printed && it.printed.hi != null ? +it.printed.hi : null, tier: it.tier };
+    var key = Object.keys(sp.registration).find(function (k) { return Math.abs(+k / it.sheet_scale - 1) < 0.01; }), reg = key && sp.registration[key];
+    if (!reg || !it.measure_dir || !it.p13 || !it.p14 || !it.level) { base.status = 'unplaced'; out.push(base); return; }
+    var D = D8[reg.dihedral], Di = D8[D8INV[reg.dihedral]], s = reg.scale, m = it.measure_dir, nS = [-m[1], m[0]], off = [reg.tx / s, reg.ty / s];
+    var lev = function (q) { var d = D(q[0], q[1]); return m[0] * (d[0] + off[0]) + m[1] * (d[1] + off[1]); }, acr = function (q) { var d = D(q[0], q[1]); return nS[0] * (d[0] + off[0]) + nS[1] * (d[1] + off[1]); };
+    var toOut = function (p) { return Di((p[0] - reg.tx) / s, (p[1] - reg.ty) / s); }, qa = toOut(it.p13), qb = toOut(it.p14), mo = Di(m[0], m[1]);
+    var ca = lev(qa), cb = lev(qb), tol = Math.min(0.035, 0.45 * Math.abs(cb - ca));
+    var end = function (c, sup, q) { var v = [], i, sm;
+      if (sup && sup.kind === 'face' && sup.across) for (i = 0; i < samples.length; i++) { sm = samples[i]; var d = D(sm[2], sm[3]); if (Math.abs(d[0] * m[0] + d[1] * m[1]) > 0.42) continue; var l = lev(sm); if (Math.abs(l - c) > tol) continue; var a = acr(sm); if (a < sup.across[0] - 0.02 || a > sup.across[1] + 0.02) continue; v.push(l); }
+      if (v.length >= 3) { v.sort(function (x, y) { return x - y; }); return v[v.length >> 1]; }
+      var bd = 0.05, bl = null; for (i = 0; i < samples.length; i++) { sm = samples[i]; var dd = Math.hypot(sm[0] - q[0], sm[1] - q[1]); if (dd < bd && Math.abs(lev(sm) - c) <= tol) { bd = dd; bl = lev(sm); } } return bl; };
+    var la = end(ca, it.level.a, qa), lb = end(cb, it.level.b, qb);
+    base.a = qa.map(r4); base.b = [r4(qa[0] + mo[0] * (cb - ca)), r4(qa[1] + mo[1] * (cb - ca))]; base.ref = qb.map(r4);
+    if (la == null || lb == null) { base.status = 'unread'; out.push(base); return; }
+    base.actual = r4(Math.abs(lb - la));
+    base.status = base.lo == null ? 'nolimit' : Math.round(base.actual * 1000) >= Math.round(base.lo * 1000) && Math.round(base.actual * 1000) <= Math.round(base.hi * 1000) ? 'in' : 'out'; out.push(base); });
+  return out; }
+
+function trace(mk, t, pxLoops, SPECS) {
+  var nominal = t.P.all, nseg = segsOf(nominal), bx = mk.bx, by = mk.by, c = Math.cos(t.th), s = Math.sin(t.th);
+  var toIn = function (p) { var X = (p[0] - t.tx - bx) / t.s, Y = (p[1] - t.ty - by) / t.s, u = c * X + s * Y, v = -s * X + c * Y; if (t.mir) u = -u; return [u, v]; };
+  var loops = pxLoops.map(function (l) { return { px: l, in: l.map(toIn) }; }).filter(function (l) { return Math.abs(area(l.in)) > 0.002; });
+  loops = loops.map(function (l) { var h = l.in.length >> 1, a = dpIdx(l.in.slice(0, h + 1), 0.0012), b = dpIdx(l.in.slice(h), 0.0012).map(function (i) { return i + h; }), idx = a.concat(b.slice(1)); return { px: idx.map(function (i) { return l.px[i]; }), in: idx.map(function (i) { return l.in[i]; }) }; });
+  if (!loops.length) return null;
+  for (var it = 0; it < 15; it++) { var P = [], Q = []; loops.forEach(function (l) { l.in.forEach(function (p) { var n = nearest(p, nseg); if (n.d < 0.06) { P.push(p); Q.push(n.q); } }); });
+    var m = P.length; if (m < 10) break; var mp = [0, 0], mq = [0, 0], i; for (i = 0; i < m; i++) { mp[0] += P[i][0] / m; mp[1] += P[i][1] / m; mq[0] += Q[i][0] / m; mq[1] += Q[i][1] / m; }
+    var sxx = 0, sxy = 0; for (i = 0; i < m; i++) { var ax = P[i][0] - mp[0], ay = P[i][1] - mp[1], qx = Q[i][0] - mq[0], qy = Q[i][1] - mq[1]; sxx += ax * qx + ay * qy; sxy += ax * qy - ay * qx; }
+    var a = Math.atan2(sxy, sxx), ca = Math.cos(a), sa = Math.sin(a);
+    loops.forEach(function (l) { l.in = l.in.map(function (q) { return [ca * (q[0] - mp[0]) - sa * (q[1] - mp[1]) + mq[0], sa * (q[0] - mp[0]) + ca * (q[1] - mp[1]) + mq[1]]; }); });
+    if (Math.abs(a) < 2e-6 && Math.hypot(mq[0] - mp[0], mq[1] - mp[1]) < 2e-6) break; }
+  var scan = loops.map(function (l) { return l.in; }), sseg = segsOf(scan);
+  var dev = scan.map(function (l) { return l.map(function (p) { var n = nearest(p, nseg); return r4(inside(p, nominal) ? -n.d : n.d); }); });
+  var cover = function (A, B) { var tot = 0, ok = 0; A.forEach(function (sg) { var a = sg[0], b = sg[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.01)); for (var i = 0; i < n; i++) { var u = (i + .5) / n; tot += L / n; if (nearest([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], B).d <= NEAR) ok += L / n; } }); return tot ? ok / tot : 0; };
+  var drawnFound = cover(nseg, sseg), scanExplained = cover(sseg, nseg), all = [], pts = [];
+  scan.forEach(function (l, li) { l.forEach(function (p, i) { if (Math.abs(dev[li][i]) <= 0.06) { all.push(dev[li][i]); pts.push(p); } }); });
+  if (!all.length) return null;
+  var abs = all.map(Math.abs).sort(function (a, b) { return a - b; }), wi = 0; all.forEach(function (v, i) { if (Math.abs(v) > Math.abs(all[wi])) wi = i; });
+  var dims = readDims(SPECS, t.part, scan), dn = readDims(SPECS, t.part, nominal);
+  if (dims) dims.forEach(function (x, k) { var g = dn[k]; if ((x.status === 'in' || x.status === 'out' || x.status === 'nolimit') && (!g || g.actual == null || Math.abs(g.actual - g.nominal) > 0.003)) { x.status = 'unread'; x.why = 'reader does not reproduce the nominal on the drawing'; } });
+  return { part: t.part, mirrored: !!t.mir, silhouette: +t.iou.toFixed(3), walls: +t.wall.toFixed(3), pxPerIn: +t.s.toFixed(1), drawnFound: +drawnFound.toFixed(3), scanExplained: +scanExplained.toFixed(3), agree: +Math.min(drawnFound, scanExplained).toFixed(3),
+    meanAbs: r4(abs.reduce(function (a, b) { return a + b; }, 0) / abs.length), p95Abs: r4(abs[Math.floor(abs.length * .95)]), maxAbs: r4(abs[abs.length - 1]), worst: { at: pts[wi].map(r4), dev: all[wi] },
+    areaScan: r4(matArea(scan)), areaDrawn: r4(matArea(nominal)),
+    nominal: nominal.map(function (l) { return l.map(function (p) { return p.map(r4); }); }), scan: scan.map(function (l) { return l.map(function (p) { return p.map(r4); }); }), scanPx: loops.map(function (l) { return l.px.map(function (p) { return [+p[0].toFixed(1), +p[1].toFixed(1)]; }); }), dev: dev,
+    pose: { th: t.th, s: t.s, tx: t.tx + bx, ty: t.ty + by, mir: t.mir }, dims: dims };
+}
+
+// ---------- run ----------
+// G: Uint8Array grey picture. opt.dpi: scan resolution if known (then size counts and the scale is not fitted).
+function run(G, W, H, opt, LIB, SPECS, progress) {
+  opt = opt || {}; progress = progress || function () {};
+  progress({ phase: 'clean' }); var cl = clean(G, W, H), C = cl.C;
+  progress({ phase: 'separate' }); var lb = label(C, W, H), lab = lb.lab, known = opt.dpi > 0, ppi = known ? opt.dpi : W / 8.5;
+  var parts = lb.blobs.filter(function (b) { return b.n >= 0.02 * ppi * ppi; }), lib = prepLib(LIB);
+  var sl = opt.slice, profiles = parts.map(function (b, i) { if (sl && i % sl[1] !== sl[0]) return null;   // one of several workers sharing the samples
+    var mk = masks(b, lab, W, H), px = null;
+    var one = function (free) { var id = identify(mk, lib, ppi, free, function (d, n) { progress({ phase: 'identify', sample: i + 1, of: parts.length, done: d, total: n }); });
+      if (!px) px = contours(mk, C, lab, W, H);
+      var cands = id.top.map(function (t) { return trace(mk, t, px, SPECS); }).filter(Boolean).sort(function (a, b) { return b.agree - a.agree || a.meanAbs - b.meanAbs; });
+      if (!cands.length) return null; var best = cands[0], rivals = cands.slice(1).filter(function (c) { return c.agree >= best.agree - 0.05 && c.meanAbs <= best.meanAbs * 1.5; }).slice(0, 1);
+      return { status: best.agree < 0.85 ? 'unknown' : rivals.length ? 'confirm' : 'ok', candidates: [best].concat(rivals), scale: free ? 'fitted' : 'known', tried: id.tried }; };
+    var r = one(!known);
+    if (known && (!r || r.status === 'unknown')) { var r2 = one(true); if (r2 && (!r || r2.candidates[0].agree > r.candidates[0].agree)) r = r2; }
+    if (!r) return null; r.box = [mk.bx, mk.by, mk.bw, mk.bh]; r.i = i; return r; }).filter(Boolean);
+  profiles.forEach(function (p, i) { p.n = i + 1; });
+  return { sheet: { w: W, h: H }, profiles: profiles, info: cl.info, regions: lb.blobs.length, specks: lb.blobs.length - parts.length, library: lib.length, dpi: known ? opt.dpi : null, clean: C };
+}
+root.MultiscanEngine = { run: run, clean: clean, version: '0.1' };
+})(typeof self !== 'undefined' ? self : globalThis);
+if (typeof module !== 'undefined') module.exports = globalThis.MultiscanEngine;
+</script>
+<script id="feedSrc" type="text/plain">// Reads the scanner's feed (samples-*.csv, scans-*.csv, handed over by the helper) off the main thread and
+// indexes it per part and tool. Read only. Same row rules as ScanQC's data layer: rows are de-duplicated by rowId,
+// Overlay tools are left out, the newest row that carries limits sets a tool's limits, the line comes from the comment.
+var KEEP = 300;
+function lineOf(c) { var m = /(?:^|[^A-Za-z0-9])L\s?([1-9])\s?([A-Da-d])?(?![A-Za-z0-9])/.exec(c || ''); return m ? ('L' + m[1] + (m[2] || '')).toUpperCase() : ''; }
+function fields(l) { if (l.charCodeAt(l.length - 1) === 13) l = l.slice(0, -1); if (l.length < 2 || l.charAt(0) !== '"') return null; return l.slice(1, -1).split('","'); }
+function index(scansText, samplesText) {
+  var parts = {}, scans = {}, newest = '', nScans = 0, nRows = 0, seen = new Set(), i, f, L;
+  function part(p) { return parts[p] || (parts[p] = { n: 0, last: '', lines: {}, tools: {} }); }
+  L = scansText.split('\n');
+  for (i = 0; i < L.length; i++) {
+    f = fields(L[i]); if (!f || f.length < 7 || f[0] === 'scanId' || scans[f[0]] != null) continue;
+    var ln = lineOf(f[6]); scans[f[0]] = ln; var P = part(f[1]); P.n++; nScans++;
+    if (f[3] > P.last) { P.last = f[3]; P.lastLine = ln; P.lastComment = f[6]; } if (f[3] > newest) newest = f[3];
+    if (ln) P.lines[ln] = (P.lines[ln] || 0) + 1;
+  }
+  L = samplesText.split('\n');
+  for (i = 0; i < L.length; i++) {
+    f = fields(L[i]); if (!f || f.length < 12 || f[0] === 'rowId' || seen.has(f[0])) continue; seen.add(f[0]);
+    var t = f[4]; if (/^Overlay/i.test(t)) continue;
+    var v = parseFloat(f[6]); if (isNaN(v)) continue;
+    var T = part(f[2]).tools, e = T[t] || (T[t] = { n: 0, lim: null, pts: [] }), lo = parseFloat(f[9]), hi = parseFloat(f[10]);
+    if (!isNaN(lo) && !isNaN(hi) && (!e.lim || f[5] >= e.lim.ts)) e.lim = { lo: lo, hi: hi, nom: parseFloat(f[7]), ts: f[5] };
+    e.n++; nRows++; e.pts.push([f[5], v, scans[f[1]] || '']);
+  }
+  Object.keys(parts).forEach(function (p) { var T = parts[p].tools; Object.keys(T).forEach(function (t) { var a = T[t].pts; a.sort(function (x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0; }); if (a.length > KEEP) T[t].pts = a.slice(-KEEP); }); });
+  return { parts: parts, newest: newest, scans: nScans, rows: nRows };
+}
+onmessage = function (e) {
+  var m = e.data, h = { headers: { 'X-Multiscan-Token': m.token } }, files = 0;
+  function get(kind) { return fetch(m.base + '/api/feed?kind=' + kind + '&src=scanner', h).then(function (r) { if (!r.ok) throw new Error('feed request failed (' + r.status + ')'); files += +r.headers.get('X-Files') || 0; return r.text(); }); }
+  get('scans').then(function (a) { return get('samples').then(function (b) { var out = index(a, b); out.files = files; postMessage({ ok: true, feed: out }); }); })
+    .catch(function (err) { postMessage({ ok: false, message: String(err && err.message || err) }); });
+};
+</script>
+<script>
+var TOKEN=/*TOKEN*/"",EMB={"modified":"2026-12-12 10:43","outlines":{},"specs":{}};
+var SCANS=[],NOSC={label:'',note:'',specks:0,info:{},library:0,data:{sheet:{w:10,h:10},profiles:[]}},scanI=0,DATA=NOSC.data,wipe=1,wipeT=null;
+var P=DATA.profiles,S=NOSC,stage=5,sel=0,mode='end',hotDim=-1,dimHot=[],EX=1,dmOn=true,pxOn=true,yaw=-0.6,pitch=0.35,LIM=0.015,LEN=2.5,hot=[],timer=null;
+function initScan(sc){sc.data.profiles.forEach(function(p){p.pick=0;p.confirmed=false});sc.imgA=new Image();sc.imgB=new Image();sc.imgA.onload=sc.imgB.onload=function(){drawAll()};sc.imgA.src=sc.before;sc.imgB.src=sc.after}SCANS.forEach(initScan);
+var $=function(id){return document.getElementById(id)};
+function setScan(i){scanI=i;S=SCANS[i];DATA=S.data;P=DATA.profiles;sel=0;hotDim=-1;wipe=1;drawAll()}
+function fillScans(){var e=$('scanSel');e.innerHTML=SCANS.length?'':'<option>No scans yet</option>';SCANS.forEach(function(sc,i){var o=document.createElement('option');o.value=i;o.textContent=sc.label;e.appendChild(o)});if(SCANS.length)e.value=scanI}fillScans();$('scanSel').onchange=function(){if(!SCANS.length)return;setScan(+this.value);setStage(5)};
+function nm(p){return statusOf(p)==='un'?'Unknown':cand(p).part}
+function cand(p){return p.candidates[p.pick]}
+var TOL=0.010,ZM={k:1,cx:null,cy:null,anim:null},callOn=false,spin=false,TOUR=null;function zoomReset(){ZM.k=1;ZM.cx=null;ZM.cy=null;ZM.anim=null}
+function col(d){return d>TOL?'#b4483f':d<-TOL?'#3f6f9e':'#9aa1a8'}
+function fit(c){var r=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}var g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return{g:g,w:w,h:h}}
+function statusOf(p){return p.confirmed?'ok':p.status==='confirm'?'cf':p.status==='unknown'?'un':'ok'}
+function chip(p){var s=statusOf(p);return s==='ok'?'<span class="chip ok"><b>&#10003;</b>'+(p.confirmed?'Confirmed by operator':'Identified')+'</span>':s==='cf'?'<span class="chip cf"><b>!</b>Confirmation required</span>':'<span class="chip un"><b>?</b>Not in the library</span>'}
+function pct(v){return (v*100).toFixed(v>=0.995?0:1)+'%'}
+
+function drawSheet(){var c=$('sheet'),box=$('sheetBox'),sm=stage>=5,h=box.clientHeight,w=Math.round(h*DATA.sheet.w/DATA.sheet.h),mw=Math.round(document.querySelector('main').clientWidth*0.42);if(sm){w=236;h=Math.round(w*DATA.sheet.h/DATA.sheet.w);var mh=Math.round(document.querySelector('main').clientHeight*0.30);if(h>mh){h=mh;w=Math.round(h*DATA.sheet.w/DATA.sheet.h)}}else if(w>mw){w=mw;h=Math.round(w*DATA.sheet.h/DATA.sheet.w)}c.style.width=w+'px';c.style.height=h+'px';var f=fit(c),g=f.g,k=w/DATA.sheet.w;
+ var ia=S.imgA,ib=S.imgB;if(ia.complete&&ia.naturalWidth)g.drawImage(ia,0,0,w,h);if(stage>=2&&ib.complete&&ib.naturalWidth){g.save();g.beginPath();g.rect(0,0,w,h*wipe);g.clip();g.drawImage(ib,0,0,w,h);g.restore();if(wipe<1){g.fillStyle='#5aa2f2';g.fillRect(0,h*wipe-1.5,w,3)}}if(stage<3)return;
+ P.forEach(function(p,i){var b=p.box,c0=cand(p),on=i===sel;
+  if(sm){g.strokeStyle=on?'#ffffff':'rgba(255,255,255,0.4)';g.lineWidth=on?1.5:1;g.strokeRect((b[0]-4)*k,(b[1]-4)*k,(b[2]+8)*k,(b[3]+8)*k);g.font='600 11px Consolas,monospace';g.textBaseline='middle';var nt=String(p.n),nw=g.measureText(nt).width+6,nx=(b[0]-4)*k,ny=Math.max(0,(b[1]-4)*k-13);g.fillStyle=on?'#ffffff':'rgba(255,255,255,0.75)';g.fillRect(nx,ny,nw,13);g.fillStyle='#111417';g.fillText(nt,nx+3,ny+7);return}
+  if(stage>=4){g.lineJoin='round';if(stage===4){g.strokeStyle='#ffffff';g.lineWidth=1.2;var po=c0.pose,cs=Math.cos(po.th),sn=Math.sin(po.th);c0.nominal.forEach(function(l){g.beginPath();l.forEach(function(q,j){var x=po.mir?-q[0]:q[0],X=(po.s*(cs*x-sn*q[1])+po.tx)*k,Y=(po.s*(sn*x+cs*q[1])+po.ty)*k;j?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.stroke()})}
+   else{g.lineWidth=on?3:2;g.lineCap='round';c0.scanPx.forEach(function(l,li){for(var j=0;j<l.length;j++){var n=(j+1)%l.length;g.strokeStyle=col((c0.dev[li][j]+c0.dev[li][n])/2);g.beginPath();g.moveTo(l[j][0]*k,l[j][1]*k);g.lineTo(l[n][0]*k,l[n][1]*k);g.stroke()}})}}
+  g.strokeStyle=on?'#5aa2f2':'rgba(255,255,255,0.55)';g.lineWidth=on?2.5:1;g.setLineDash(on?[]:[5,4]);if(on||stage<5)g.strokeRect((b[0]-4)*k,(b[1]-4)*k,(b[2]+8)*k,(b[3]+8)*k);g.setLineDash([]);
+  var lx=(b[0]-4)*k,ly=(b[1]-4)*k-22;if(ly<2)ly=(b[1]+b[3]+6)*k;var txt=stage>=4?(p.n+'  '+nm(p)+(statusOf(p)==='cf'?' ?':'')):String(p.n);g.font='600 14px Segoe UI';var tw=g.measureText(txt).width+12;
+  g.fillStyle=on?'#3f6f9e':'#ffffff';g.fillRect(lx,ly,tw,20);g.fillStyle=on?'#ffffff':'#191919';g.textBaseline='middle';g.fillText(txt,lx+6,ly+10.5)})}
+
+function buildList(){var L=$('list');L.innerHTML='';if(stage<3){L.innerHTML='<div class="card" style="cursor:default;justify-content:center;color:#666;border-style:dashed">Samples appear here once the scan is separated</div>';return}
+ if(stage>=5){var hd=document.createElement('div');hd.className='phd';hd.innerHTML='Parts on this scan<span>'+verdictHead()+'</span>';L.appendChild(hd);var gr=document.createElement('div');gr.className='pgrid';L.appendChild(gr);P.forEach(function(p,i){var st=statusOf(p),b=document.createElement('button');var vd=verdict(p);b.className='pbtn'+(i===sel?' sel':'')+' v'+vd.v;b.title='Sample '+p.n+': '+nm(p)+(st==='cf'?' (to confirm)':'')+' · '+vd.word+', '+vd.why;b.innerHTML=p.n+(st==='cf'?'<i>?</i>':st==='un'?'<i>&times;</i>':'');b.onclick=function(){sel=i;drawAll()};gr.appendChild(b)});var q=P[sel],sq=statusOf(q),nt=document.createElement('div');nt.className='pnote';nt.innerHTML='<b>'+q.n+' &middot; '+nm(q)+'</b>'+(sq==='cf'?'part to confirm':sq==='un'?'not identified':'identified')+'<br>'+P.length+' sample'+(P.length>1?'s':'')+' on the glass';L.appendChild(nt);return}
+ P.forEach(function(p,i){var c0=cand(p),b=document.createElement('button');b.className='card'+(i===sel?' sel':'');
+  var info=stage<4?'<div class="nm">Sample '+p.n+'</div><div class="sub">'+(p.box[2]/c0.pxPerIn).toFixed(1)+' x '+(p.box[3]/c0.pxPerIn).toFixed(1)+' in on the glass</div>'
+   :'<div class="nm">'+nm(p)+(statusOf(p)==='un'?' <span style="color:#666;font-weight:400;font-size:13px">closest: '+c0.part+'</span>':'')+(statusOf(p)==='cf'?' <span style="color:#666;font-weight:400">or '+p.candidates[p.pick?0:1].part+'</span>':'')+'</div>'+chip(p)+(stage>=5?'<div class="sub">'+pct(c0.agree)+' agrees'+dimSum(c0)+'</div>':'');
+  b.innerHTML='<span class="num">'+p.n+'</span><canvas></canvas><span>'+info+'</span>';b.onclick=function(){sel=i;drawAll()};L.appendChild(b);thumb(b.querySelector('canvas'),c0)})}
+function dimCount(c0){var d=c0.dims||[],n=function(k){return d.filter(function(x){return x.status===k}).length};return{all:d.length,inn:n('in'),out:n('out'),un:d.length-n('in')-n('out')}}
+function dimSum(c0){var k=dimCount(c0);return k.all?' &middot; '+k.inn+' of '+(k.inn+k.out)+' specs in':''}
+function exScan(c0){if(EX===1)return c0.scan;if(c0._ex&&c0._ex.M===EX)return c0._ex.L;var L=c0.scan.map(function(l,li){return l.map(function(p,j){var q=c0.near[li][j],vx=p[0]-q[0],vy=p[1]-q[1],d=Math.sqrt(vx*vx+vy*vy);if(d<1e-6)return p;var f=Math.min(d,0.03)*(EX-1)/d;return[p[0]+vx*f,p[1]+vy*f]})});c0._ex={M:EX,L:L};return L}
+function exWorst(c0,SC){if(!c0._w){var bd=1e9;c0.scan.forEach(function(l,li){l.forEach(function(p,j){var d=Math.abs(p[0]-c0.worst.at[0])+Math.abs(p[1]-c0.worst.at[1]);if(d<bd){bd=d;c0._w=[li,j]}})})}return SC[c0._w[0]][c0._w[1]]}
+function bbOf(c0){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;c0.nominal.concat(c0.scan).forEach(function(l){l.forEach(function(q){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])})});return{x0:x0,y0:y0,x1:x1,y1:y1,cx:(x0+x1)/2,cy:(y0+y1)/2,w:x1-x0,h:y1-y0}}
+function thumb(c,c0){var f=fit(c),g=f.g,b=bbOf(c0),k=Math.min(f.w/b.w,f.h/b.h)*0.9;g.beginPath();c0.scan.forEach(function(l){l.forEach(function(q,j){var X=f.w/2+(q[0]-b.cx)*k,Y=f.h/2-(q[1]-b.cy)*k;j?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath()});g.fillStyle='#191919';g.fill('evenodd')}
+
+function drawDetail(){var p=P[sel],c0=cand(p),story=$('story');
+ if(stage<5){story.style.display='flex';var n=P.length,inf=S.info,okN=P.filter(function(q){return statusOf(q)==='ok'}).length,T=[
+  ['One scan of the glass',S.note,[['Picture',DATA.sheet.w+' \u00d7 '+DATA.sheet.h+' px'],['Background level',inf.backgroundMedian+' of 255'],['Background range across scan rows',inf.rowBackgroundRange[0]+' to '+inf.rowBackgroundRange[1]]]],
+  ['The picture is cleaned by a fixed procedure','The background of every scan row is measured and removed, then the cut between glare and material is chosen from the picture\u2019s own brightness statistics. The same procedure runs on every scan. No AI is involved and nothing is adjusted by hand.',[['Background level before cleaning',inf.backgroundMedian+' of 255'],['Background range across scan rows',inf.rowBackgroundRange[0]+' to '+inf.rowBackgroundRange[1]],['Noise floor (4 \u00d7 robust spread)',inf.noiseFloor.toFixed(0)],['Material threshold (Otsu, automatic)',String(inf.otsuThreshold)],['Background level after cleaning','0']]],
+  ['Samples are separated from dust','Each connected bright region is measured. Regions too small to be a profile are discarded.',[['Bright regions found',String(n+S.specks)],['Kept as samples',String(n)],['Discarded as specks (under 0.02 sq in)',String(S.specks)]]],
+  ['Samples are named from the drawings','Each sample is laid over every drawn profile in the library, turned and flipped until it fits best. Where two parts fit almost equally, the operator must confirm.',[['Drawn profiles compared',String(S.library)],['Orientations tried per profile','every 5\u00b0, both faces'],['Identified without help',okN+' of '+n],['Operator confirmation required',String(n-okN)]]]][stage-1];$('sKick').textContent='Step '+stage+' of 5';$('sKV').innerHTML=T[2].map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'}).join('');$('sBig').textContent=T[0];$('sSmall').textContent=T[1];return}
+ story.style.display='none';$('dttl').textContent='Sample '+p.n+': '+nm(p)+(statusOf(p)==='un'?' (closest drawing: '+c0.part+')':'');$('dsub').textContent=S.label+'\nscale '+c0.pxPerIn.toFixed(1)+' px/in ('+(p.scale==='known'?'scan resolution '+Math.round(S.dpi)+' dpi':'fitted to drawing')+')\npixel '+(1/c0.pxPerIn).toFixed(4)+' in\n'+(c0.mirrored?'opposite end to drawing, flipped to match':'same end as drawing')+'\ncolour threshold \u00b1'+TOL.toFixed(3)+' in (placeholder)';
+ var ask=$('ask');if(p.status==='confirm'){ask.style.display='flex';$('askTxt').textContent=p.confirmed?'Confirmed by operator:':'Two parts fit this sample. Which one is it?';var bt=$('askBtns');bt.innerHTML='';p.candidates.forEach(function(cd,ci){var b=document.createElement('button');b.textContent=cd.part;b.className=(p.confirmed&&p.pick===ci)?'on':'';b.style.marginRight='6px';b.onclick=function(){p.pick=ci;p.confirmed=true;drawAll();if(S.live)saveResult(S)};bt.appendChild(b)})}else ask.style.display='none';
+ var isDim=mode==='dim',dc=dimCount(c0);
+ if(isDim){$('t1').textContent=dc.inn;$('k1').textContent='spec items inside limits';$('t2').textContent=dc.out;$('k2').textContent='outside limits';$('t3').textContent=dc.un;$('k3').textContent='not read'}
+ else{$('t1').textContent=pct(c0.agree);$('k1').textContent='of the outline agrees with the drawing';$('t2').textContent=c0.meanAbs.toFixed(3)+' in';$('k2').textContent='average difference';$('t3').textContent=c0.maxAbs.toFixed(3)+' in';$('k3').textContent='largest difference (circled)'}
+ $('legend').style.display=isDim?'none':'grid';$('legend2').style.display=isDim?'block':'none';$('legend2').textContent='Illustrative readings: the picture scale was fitted to the drawing and one pixel is '+(1/c0.pxPerIn).toFixed(4)+' in. Labels are the scanner\u2019s dimension names where the limits match, otherwise the item number on the QC sheet.';
+ $('cv').style.width=isDim?'53%':'100%';$('dimList').style.display=isDim?'flex':'none';if(isDim){drawDims(p,c0);return}
+ if(!c0._sh){var tot=0,ex=0,mi=0;c0.scan.forEach(function(l,li){for(var j=0;j<l.length;j++){var n=(j+1)%l.length,L=Math.hypot(l[n][0]-l[j][0],l[n][1]-l[j][1]),d=(c0.dev[li][j]+c0.dev[li][n])/2;tot+=L;if(d>TOL)ex+=L;else if(d<-TOL)mi+=L}});c0._sh=[1-(ex+mi)/tot,ex/tot,mi/tot]}
+ var sh=c0._sh,pc=function(v){return Math.round(v*100)+'%'},e2=mode==='end',sw=document.querySelectorAll('#legend .sw'),sc=e2?['#a3c9b1','#d9dde0','#1d4a33']:['#9aa1a8','#b4483f','#3f6f9e'];sw[0].style.background=sc[0];sw[1].style.background=sc[1];sw[2].style.background=sc[2];$('lgM').textContent=(e2?'sample under the drawing ':'matches the drawing ')+pc(sh[0]);$('lgE').textContent=(e2?'sample outside it: extra ':'extra ')+pc(sh[1]);$('lgX').textContent=(e2?'drawing with no sample: missing ':'missing ')+pc(sh[2]);$('px').disabled=!e2;$('pxL').style.opacity=e2?1:0.4;
+ var f=fit($('cv')),g=f.g,b=bbOf(c0),SC=exScan(c0);hot=[];dimHot=[];$('dm').disabled=mode!=='end';$('dmL').style.opacity=mode==='end'?1:0.4;
+ if(mode==='end'){var kb=Math.min(f.w/b.w,f.h/b.h)*0.88,k=kb*ZM.k,zx=ZM.cx==null?b.cx:ZM.cx,zy=ZM.cx==null?b.cy:ZM.cy;ZM.kb=kb;ZM.w=f.w;ZM.h=f.h;ZM.bx=b.cx;ZM.by=b.cy;var X=function(q){return f.w/2+(q[0]-zx)*k},Y=function(q){return f.h/2-(q[1]-zy)*k};
+  drawGrid(g,f,k,zx,zy,b.cx-b.w/2,b.cy-b.h/2,true);var im=S.imgB,pm=pxOn&&im&&im.complete&&im.naturalWidth?pxMap(c0):null;
+  if(pm){var r=window.devicePixelRatio||1,bq=p.box,pad=6,x0=Math.max(0,bq[0]-pad),y0=Math.max(0,bq[1]-pad),x1=Math.min(im.naturalWidth,bq[0]+bq[2]+pad),y1=Math.min(im.naturalHeight,bq[1]+bq[3]+pad);g.save();g.setTransform(r*k*pm[0],-r*k*pm[3],r*k*pm[1],-r*k*pm[4],r*(f.w/2+(pm[2]-zx)*k),r*(f.h/2-(pm[5]-zy)*k));g.globalCompositeOperation='lighten';g.imageSmoothingEnabled=k*Math.hypot(pm[0],pm[3])<3;var pc=picOf(c0,p,im);g.drawImage(pc.c,pc.x0,pc.y0);g.restore()}
+  else{g.beginPath();SC.forEach(function(l){l.forEach(function(q,j){j?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q))});g.closePath()});g.fillStyle='#d9dde0';g.fill('evenodd')}
+  g.beginPath();c0.nominal.forEach(function(l){l.forEach(function(q,j){j?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q))});g.closePath()});g.fillStyle='rgba(40,200,110,0.30)';g.fill('evenodd');
+  SC.forEach(function(l,li){for(var j=0;j<l.length;j++)hot.push([X(l[j]),Y(l[j]),c0.dev[li][j]])});
+  var wq=exWorst(c0,SC),wx=X(wq),wy=Y(wq);if(dmOn)dimMarks(g,c0,X,Y,true);[['#0b0e11',7.5],['#ffffff',3.5]].forEach(function(st){g.strokeStyle=st[0];g.lineWidth=st[1];g.lineCap='butt';g.beginPath();g.arc(wx,wy,15,0,6.2832);[[1,0],[-1,0],[0,1],[0,-1]].forEach(function(u){g.moveTo(wx+u[0]*15,wy+u[1]*15);g.lineTo(wx+u[0]*25,wy+u[1]*25)});g.stroke()});callout(g,c0,X(wq),Y(wq),f);drawMeasure(g,c0,X,Y,f);g.font='12px Segoe UI';g.textAlign='left';g.textBaseline='alphabetic';var zt=ZM.k>1.01?'Zoom '+ZM.k.toFixed(1)+'\u00d7 \u00b7 drag to move \u00b7 double-click to reset':'Scroll to zoom';g.fillStyle='rgba(18,22,26,0.85)';g.fillRect(0,0,g.measureText(zt).width+12,20);g.fillStyle='#97a3ae';g.fillText(zt,6,14);if(EX>1){g.fillStyle='#666';g.font='12px Segoe UI';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Differences drawn '+EX+'\u00d7 larger than real',6,14)}return}
+ g.fillStyle='#12161a';g.fillRect(0,0,f.w,f.h);var kk=Math.min(f.w,f.h)/(Math.max(b.w,b.h,LEN)*1.45),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ function pr(x,y,z){x-=b.cx;y-=b.cy;z-=LEN/2;var x1=cy*x+sy*z,z1=-sy*x+cy*z;return[f.w/2+x1*kk,f.h/2-(cp*y-sp*z1)*kk,sp*y+cp*z1]}
+ var fz=pr(b.cx,b.cy,LEN)[2]>pr(b.cx,b.cy,0)[2]?LEN:0,bz=LEN-fz;
+ function cap(z,front){g.beginPath();SC.forEach(function(l){l.forEach(function(q,j){var s=pr(q[0],q[1],z);j?g.lineTo(s[0],s[1]):g.moveTo(s[0],s[1])});g.closePath()});g.fillStyle=front?'#dfe3e6':'#8d969e';g.fill('evenodd');
+  if(!front){g.strokeStyle='rgba(25,25,25,0.45)';g.lineWidth=0.8;c0.nominal.forEach(function(l){g.beginPath();l.forEach(function(q,j){var s=pr(q[0],q[1],z);j?g.lineTo(s[0],s[1]):g.moveTo(s[0],s[1])});g.closePath();g.stroke()});return}g.lineWidth=3;g.lineCap='round';SC.forEach(function(l,li){for(var j=0;j<l.length;j++){var n=(j+1)%l.length,a=pr(l[j][0],l[j][1],z),d=pr(l[n][0],l[n][1],z);g.strokeStyle=col((c0.dev[li][j]+c0.dev[li][n])/2);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(d[0],d[1]);g.stroke();hot.push([a[0],a[1],c0.dev[li][j]])}});
+  g.strokeStyle='#191919';g.lineWidth=1;c0.nominal.forEach(function(l){g.beginPath();l.forEach(function(q,j){var s=pr(q[0],q[1],z);j?g.lineTo(s[0],s[1]):g.moveTo(s[0],s[1])});g.closePath();g.stroke()})}
+ cap(bz,false);var qs=[];SC.forEach(function(l,li){for(var j=0;j<l.length;j++){var n=(j+1)%l.length,a=pr(l[j][0],l[j][1],0),d=pr(l[n][0],l[n][1],0),e=pr(l[n][0],l[n][1],LEN),h=pr(l[j][0],l[j][1],LEN);qs.push({z:(a[2]+d[2]+e[2]+h[2])/4,p:[a,d,e,h],f:col((c0.dev[li][j]+c0.dev[li][n])/2)})}});
+ qs.sort(function(a,d){return a.z-d.z});qs.forEach(function(q){g.beginPath();g.moveTo(q.p[0][0],q.p[0][1]);for(var j=1;j<4;j++)g.lineTo(q.p[j][0],q.p[j][1]);g.closePath();g.fillStyle=q.f;g.fill();g.strokeStyle='rgba(0,0,0,0.10)';g.lineWidth=0.5;g.stroke()});cap(fz,true);
+ g.fillStyle='#97a3ae';g.font='12px Segoe UI';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Drag to turn'+(EX>1?' \u00b7 differences drawn '+EX+'\u00d7 larger than real':''),6,14)}
+
+function drawDims(p,c0){var d=c0.dims||[],L=$('dimList');
+ var h='<div class="dhd"><span style="min-width:24px">ID</span><span style="flex:1;white-space:nowrap;overflow:hidden">low | nominal | high</span><span style="width:44px;text-align:right">actual</span><span style="width:66px"></span></div>';
+ d.forEach(function(x,i){var cls=x.status==='in'?'in':x.status==='out'?'out':'un',g='<span class="g"></span>',av='&ndash;',st=x.status==='unplaced'?'not placed':x.status==='nolimit'?'no limits':'not read';
+  if(x.actual!=null&&x.lo!=null){var w=(x.hi-x.lo)||0.001,pos=Math.max(0,Math.min(1,(x.actual-(x.lo-w/2))/(2*w)));g='<span class="g"><i></i><u style="left:'+(25+50*(x.nominal-x.lo)/w).toFixed(1)+'%"></u>'+(cls==='un'?'':'<b style="left:'+(pos*100).toFixed(1)+'%"></b>')+'</span>'}
+  if(cls!=='un'){av=x.actual.toFixed(3);st=cls==='in'?'&#10003; in':'&#10007; out '+((x.actual>x.hi?'+':'-')+Math.abs(x.actual>x.hi?x.actual-x.hi:x.lo-x.actual).toFixed(3))}
+  h+='<div class="drow '+cls+(i===hotDim?' hot':'')+'" data-i="'+i+'"><span class="bid">'+x.id+'</span>'+g+'<span class="lim">'+(x.lo!=null?x.lo.toFixed(3)+'&ndash;'+x.hi.toFixed(3):'')+'</span><span class="av">'+av+'</span><span class="st">'+st+'</span></div>'});
+ if(!d.length)h='<div style="color:#666;padding:20px 8px">No spec sheet has been read in for this part yet.</div>';
+ L.innerHTML=h;Array.prototype.forEach.call(L.querySelectorAll('.drow'),function(r){r.onmouseenter=function(){hotDim=+r.getAttribute('data-i');paintDims(c0);Array.prototype.forEach.call(L.querySelectorAll('.drow'),function(o){o.className=o.className.replace(' hot','')+(o===r?' hot':'')})};r.onmouseleave=function(){hotDim=-1;r.className=r.className.replace(' hot','');paintDims(c0)}});
+ paintDims(c0)}
+function paintDims(c0){var f=fit($('cv')),g=f.g,b=bbOf(c0),k=Math.min(f.w/b.w,f.h/b.h)*0.8,X=function(q){return f.w/2+(q[0]-b.cx)*k},Y=function(q){return f.h/2-(q[1]-b.cy)*k};hot=[];dimHot=[];
+ drawGrid(g,f,k,b.cx,b.cy,b.cx-b.w/2,b.cy-b.h/2,true);g.beginPath();c0.scan.forEach(function(l){l.forEach(function(q,j){j?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q))});g.closePath()});g.fillStyle='#c9ced2';g.fill('evenodd');
+ dimMarks(g,c0,X,Y,true)}
+function dimMarks(g,c0,X,Y,dk){dimHot=[];var placed=[],d=c0.dims||[],order=d.map(function(_,i){return i}).filter(function(i){return d[i].a});order.sort(function(i,j){return (i===hotDim)-(j===hotDim)||(d[i].status==='out')-(d[j].status==='out')});
+ order.forEach(function(i){var x=d[i],on=i===hotDim,colr=x.status==='in'?(dk?'#eef1f3':'#4d7c5a'):x.status==='out'?(dk?'#e8766b':'#b4483f'):'#8a8a8a',ax=X(x.a),ay=Y(x.a),bx=X(x.b),by=Y(x.b),L=Math.hypot(bx-ax,by-ay)||1,ux=(bx-ax)/L,uy=(by-ay)/L,nx=-uy,ny=ux;
+  g.globalAlpha=hotDim<0||on?1:0.25;g.strokeStyle=colr;g.lineWidth=on?3:x.status==='out'?2.2:1.6;g.setLineDash(x.status==='in'||x.status==='out'?[]:[4,3]);
+  g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.moveTo(ax-nx*5,ay-ny*5);g.lineTo(ax+nx*5,ay+ny*5);g.moveTo(bx-nx*5,by-ny*5);g.lineTo(bx+nx*5,by+ny*5);g.stroke();
+  g.setLineDash([2,3]);g.lineWidth=0.8;g.strokeStyle='#8a8a8a';g.beginPath();g.moveTo(bx,by);g.lineTo(X(x.ref),Y(x.ref));g.stroke();g.setLineDash([]);
+  var nmD=dimName(c0,i)+(on&&x.actual!=null?' '+x.actual.toFixed(3):'');g.font='600 10px Consolas,monospace';var tw=g.measureText(nmD).width+8,th=on?17:14,mx=(ax+bx)/2+nx*(th/2+7),my=(ay+by)/2+ny*(th/2+7);[0,0.22,-0.22,0.4,-0.4,0.3,-0.3].some(function(t){var cx=mx+ux*L*t,cy=my+uy*L*t;if(placed.some(function(q){return Math.abs(q[0]-cx)<(q[2]+tw)/2+2&&Math.abs(q[1]-cy)<(q[3]+th)/2+2}))return false;mx=cx;my=cy;return true});placed.push([mx,my,tw,th]);g.fillStyle=x.status==='out'?'#b4483f':'#ffffff';g.fillRect(mx-tw/2,my-th/2,tw,th);g.lineWidth=1.2;g.strokeStyle=colr;g.strokeRect(mx-tw/2,my-th/2,tw,th);
+  g.fillStyle=x.status==='out'?'#ffffff':'#1e2328';g.textAlign='center';g.textBaseline='middle';g.fillText(nmD,mx,my+0.5);g.globalAlpha=1;dimHot.push([mx,my,i])});g.textAlign='left';g.textBaseline='alphabetic'}
+function drawHead(){Array.prototype.forEach.call(document.querySelectorAll('#steps [data-s]'),function(b){var s=+b.getAttribute('data-s');b.className=s===stage?'now':s<stage?'done':''});
+ var ok=P.filter(function(p){return statusOf(p)==='ok'}).length,cf=P.filter(function(p){return statusOf(p)==='cf'}).length;
+ var sm='<b>'+P.length+'</b> sample'+(P.length>1?'s':'');$('scanSel').value=scanI;$('sum').innerHTML=stage<3?'<b>1</b> scan':stage<4?'<b>1</b> scan &middot; '+sm:'<b>1</b> scan &middot; '+sm+' &middot; <b>'+ok+'</b> identified'+(cf?' &middot; <b>'+cf+'</b> to confirm':'');
+ $('vEnd').className=mode==='end'?'on':'';$('v3d').className=mode==='3d'?'on':'';$('vDim').className=mode==='dim'?'on':'';$('views').style.visibility=stage<5?'hidden':'visible'}
+function drawGrid(g,f,k,zx,zy,ox,oy,dk){var T=[[0.01,0.05],[0.02,0.1],[0.05,0.25],[0.1,0.5],[0.25,1],[0.5,2],[1,5],[2,10]],st=T[T.length-1],i;for(i=0;i<T.length;i++)if(T[i][0]*k>=9){st=T[i];break}
+ var x0=zx-f.w/2/k,x1=zx+f.w/2/k,y0=zy-f.h/2/k,y1=zy+f.h/2/k,dec=st[1]<0.1?2:st[1]<1?(st[1]===0.25?2:1):0;g.fillStyle=dk?'#12161a':'#fbfbfb';g.fillRect(0,0,f.w,f.h);
+ [0,1].forEach(function(mj){var s=st[mj];g.strokeStyle=dk?(mj?'#2d3741':'#1d242b'):(mj?'#c3c9cf':'#e6e9ec');g.lineWidth=1;g.beginPath();for(var a=Math.ceil((x0-ox)/s);a<=Math.floor((x1-ox)/s);a++){var sx=Math.round(f.w/2+(ox+a*s-zx)*k)+0.5;g.moveTo(sx,0);g.lineTo(sx,f.h)}for(var b=Math.ceil((y0-oy)/s);b<=Math.floor((y1-oy)/s);b++){var sy=Math.round(f.h/2-(oy+b*s-zy)*k)+0.5;g.moveTo(0,sy);g.lineTo(f.w,sy)}g.stroke()});
+ g.font='10px Consolas,monospace';g.fillStyle=dk?'#76838f':'#7b838b';g.textBaseline='alphabetic';g.textAlign='center';var s=st[1];for(var a=Math.ceil((x0-ox)/s);a<=Math.floor((x1-ox)/s);a++){var sx=f.w/2+(ox+a*s-zx)*k;if(sx>34&&sx<f.w-118)g.fillText((a*s).toFixed(dec),sx,f.h-4)}
+ g.textAlign='left';g.textBaseline='middle';for(var b=Math.ceil((y0-oy)/s);b<=Math.floor((y1-oy)/s);b++){var sy=f.h/2-(oy+b*s-zy)*k;if(sy>26&&sy<f.h-16)g.fillText((b*s).toFixed(dec),3,sy)}
+ g.textAlign='right';g.textBaseline='alphabetic';g.fillText('grid '+st[0]+' / '+st[1]+' in',f.w-4,f.h-4);g.textAlign='left'}
+function pxMap(c0){if(c0._pm)return c0._pm;var n=0,mx=0,my=0,P0=[],Q0=[];c0.scanPx.forEach(function(l,li){l.forEach(function(q,j){var t=c0.scan[li]&&c0.scan[li][j];if(!t)return;P0.push(q);Q0.push(t);mx+=q[0];my+=q[1];n++})});if(n<6)return null;mx/=n;my/=n;
+ var sxx=0,sxy=0,syy=0,ux=0,uy=0,vx=0,vy=0,mu=0,mv=0;for(var i=0;i<n;i++){var x=P0[i][0]-mx,y=P0[i][1]-my;sxx+=x*x;sxy+=x*y;syy+=y*y;ux+=x*Q0[i][0];uy+=y*Q0[i][0];vx+=x*Q0[i][1];vy+=y*Q0[i][1];mu+=Q0[i][0]/n;mv+=Q0[i][1]/n}
+ var det=sxx*syy-sxy*sxy;if(Math.abs(det)<1e-9)return null;var a0=(ux*syy-uy*sxy)/det,a1=(uy*sxx-ux*sxy)/det,b0=(vx*syy-vy*sxy)/det,b1=(vy*sxx-vx*sxy)/det;
+ return c0._pm=[a0,a1,mu-a0*mx-a1*my,b0,b1,mv-b0*mx-b1*my]}
+function dimName(c0,i){var fd=typeof FEED==='object'?FEED.data:null;if(!c0._map||c0._map[0]!==fd)c0._map=[fd,typeof mapDims==='function'?mapDims(c0.dims||[],feedPart(c0.part)):{byDim:{}}];return c0._map[1].byDim[i]||('Item '+c0.dims[i].id)}
+function callout(g,c0,x,y,f){
+ var t1='LARGEST DIFFERENCE',t2=(c0.worst.dev>0?'+':'\u2212')+c0.maxAbs.toFixed(3)+' in, '+(c0.worst.dev>0?'extra material':'material missing');g.font='600 12px Consolas,monospace';var w=Math.max(g.measureText(t1).width,g.measureText(t2).width)+18,left=x+52+w>f.w,bx=left?x-52-w:x+52,by=Math.max(20,Math.min(f.h-46,y-62));
+ g.strokeStyle='#f2f4f5';g.lineWidth=1.5;g.beginPath();g.moveTo(x+(left?-12:12),y-10);g.lineTo(left?bx+w:bx,by+42);g.stroke();g.fillStyle='#f2f4f5';g.fillRect(bx,by,w,42);g.fillStyle='#111417';g.textAlign='left';g.textBaseline='middle';g.fillText(t1,bx+9,by+13);g.font='12px Consolas,monospace';g.fillText(t2,bx+9,by+30);g.textBaseline='alphabetic'}
+function drawAll(){$('start').style.display=SCANS.length?'none':'flex';if(!SCANS.length){$('views').style.visibility='hidden';document.querySelector('main').className='empty';return}document.querySelector('main').className=stage>=5?'cmp':'';zoomReset();drawHead();drawSheet();buildList();drawDetail()}
+function setStage(s){if(!SCANS.length)return;var was=stage;stage=s;if(wipeT){clearInterval(wipeT);wipeT=null}wipe=1;if(s===2&&was===1){var t0=Date.now();wipe=0;wipeT=setInterval(function(){wipe=Math.min(1,(Date.now()-t0)/1100);if(wipe>=1){clearInterval(wipeT);wipeT=null}drawSheet()},33)}drawAll()}
+Array.prototype.forEach.call(document.querySelectorAll('#steps [data-s]'),function(b){b.onclick=function(){setStage(+b.getAttribute('data-s'))}});
+$('vEnd').onclick=function(){mode='end';hotDim=-1;drawAll()};$('v3d').onclick=function(){mode='3d';hotDim=-1;drawAll()};$('vDim').onclick=function(){mode='dim';hotDim=-1;drawAll()};
+$('sheet').onclick=function(e){if(stage<3)return;var r=this.getBoundingClientRect(),k=DATA.sheet.w/r.width,x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k;P.forEach(function(p,i){var b=p.box;if(x>=b[0]-8&&x<=b[0]+b[2]+8&&y>=b[1]-8&&y<=b[1]+b[3]+8)sel=i});drawAll()};
+var cv=$('cv'),tip=$('tip'),drag=null;
+cv.onpointerdown=function(e){if(mode==='end'&&ZM.k>1.01&&stage>=5){drag=[e.clientX,e.clientY,ZM.cx,ZM.cy,1];cv.setPointerCapture(e.pointerId);return}if(mode!=='3d')return;drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId)};cv.onpointerup=function(){drag=null};
+cv.onpointermove=function(e){if(drag&&drag[4]){var kz=ZM.kb*ZM.k;ZM.cx=drag[2]-(e.clientX-drag[0])/kz;ZM.cy=drag[3]+(e.clientY-drag[1])/kz;tip.style.display='none';drawDetail();return}if(drag){yaw=drag[2]+(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,drag[3]+(e.clientY-drag[1])*0.01));tip.style.display='none';drawDetail();return}
+ var r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,best=null,bd=196;
+ if((mode==='dim'||(mode==='end'&&dmOn))&&stage>=5){var hit=-1,hd=170;dimHot.forEach(function(h){var d=(h[0]-x)*(h[0]-x)+(h[1]-y)*(h[1]-y);if(d<hd){hd=d;hit=h[2]}});if(hit!==hotDim){hotDim=hit;var c0=cand(P[sel]);if(mode==='end'){drawDetail()}else paintDims(c0);Array.prototype.forEach.call(document.querySelectorAll('#dimList .drow'),function(o){o.className=o.className.replace(' hot','')+(+o.getAttribute('data-i')===hit?' hot':'')})}
+  if(hit>=0){var q=cand(P[sel]).dims[hit];tip.style.display='block';tip.style.left=Math.min(x+14,r.width-150)+'px';tip.style.top=Math.max(y-30,0)+'px';tip.textContent=dimName(cand(P[sel]),hit)+' (item '+q.id+' on the QC sheet): '+(q.lo!=null?q.lo.toFixed(3)+' to '+q.hi.toFixed(3):'no limits')+(q.actual!=null&&(q.status==='in'||q.status==='out')?', actual '+q.actual.toFixed(3):', not read')}else if(mode==='dim'){tip.style.display='none';return}if(hit>=0)return}
+ hot.forEach(function(h){var d=(h[0]-x)*(h[0]-x)+(h[1]-y)*(h[1]-y);if(d<bd){bd=d;best=h}});
+ if(best&&stage>=5){tip.style.display='block';tip.style.left=Math.min(best[0]+12,r.width-190)+'px';tip.style.top=Math.max(best[1]-28,0)+'px';tip.textContent=(best[2]>=0?'+':'')+best[2].toFixed(4)+' in, '+(Math.abs(best[2])<=TOL?'matches the drawing':best[2]>0?'extra material':'material missing')}else tip.style.display='none'};
+cv.onpointerleave=function(){tip.style.display='none';if(hotDim>=0){hotDim=-1;drawDetail()}};
+$('dm').onchange=function(){dmOn=this.checked;hotDim=-1;drawDetail()};$('px').onchange=function(){pxOn=this.checked;drawDetail()};
+cv.onwheel=function(e){if(mode!=='end'||stage<5)return;e.preventDefault();var r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,k0=ZM.kb*ZM.k,cx=ZM.cx==null?ZM.bx:ZM.cx,cy=ZM.cx==null?ZM.by:ZM.cy,px=cx+(x-ZM.w/2)/k0,py=cy-(y-ZM.h/2)/k0,nk=Math.max(1,Math.min(14,ZM.k*(e.deltaY<0?1.25:0.8)));ZM.anim=null;if(nk<=1.01)zoomReset();else{var k1=ZM.kb*nk;ZM.k=nk;ZM.cx=px-(x-ZM.w/2)/k1;ZM.cy=py+(y-ZM.h/2)/k1}tip.style.display='none';drawDetail()};
+cv.ondblclick=function(){if(mode==='end'){zoomReset();drawDetail()}};
+
+// ================= program: library, scanner, files, processing =================
+var SERVED=!!TOKEN,LIBS={outlines:EMB.outlines,specs:EMB.specs||{},label:'built-in copy, '+EMB.modified},workers=[],job=null,jobSeq=0,fileQ=[];
+function api(path,opt){opt=opt||{};opt.headers={'X-Multiscan-Token':TOKEN};return fetch(path,opt)}
+function libCount(){return Object.keys(LIBS.outlines).filter(function(k){var p=LIBS.outlines[k];return p&&p.loops&&p.loops.length}).length}
+function showLib(){$('fLib').textContent='Library: '+libCount()+' profiles ('+LIBS.label+')'}
+function sendLib(){workers.forEach(function(w){w.postMessage({type:'lib',outlines:LIBS.outlines,specs:LIBS.specs})})}
+function loadLib(){if(!SERVED){showLib();return}api('/api/library').then(function(r){return r.json()}).then(function(j){if(j.outlines){LIBS.outlines=j.outlines;LIBS.specs=j.specs||{};LIBS.label='live file, changed '+j.modified}showLib();sendLib()}).catch(function(){showLib()})}
+$('bLib').onclick=function(){if(SERVED){loadLib();loadFeed()}else $('fLibIn').click()};if(!SERVED)$('bLib').textContent='Load library\u2026';
+$('fLibIn').onchange=function(){var fs=Array.prototype.slice.call(this.files),n=0;this.value='';fs.forEach(function(f){f.text().then(function(t){var j=JSON.parse(t),k=Object.keys(j)[0],v=j[k];if(v&&v.loops){LIBS.outlines=j;LIBS.label='loaded from '+f.name}else if(v&&v.items){LIBS.specs=j}else throw new Error('not a library file')}).catch(function(e){msg('That file is not a profile library',f.name+': '+e.message)}).then(function(){if(++n===fs.length){showLib();sendLib()}})})};
+function busy(t,x,frac){$('busy').style.display='flex';$('busyT').textContent=t;$('busyS').textContent=x||'';$('busyBarBox').style.display=frac==null?'none':'block';if(frac!=null)$('busyBar').style.width=(100*frac).toFixed(0)+'%';$('busyOk').style.display='none';$('busyAlt').style.display='none'}
+function busyOff(){$('busy').style.display='none'}
+function msg(t,x){busy(t,x);$('busyOk').style.display='inline-block'}
+$('busyOk').onclick=function(){busyOff();nextFile()};var scanCtl=null;function altOn(){$('busyAlt').style.display='inline-block'}
+$('busyAlt').onclick=function(){if(scanCtl){scanCtl.abort();scanCtl=null}busyOff();$('fIn').click()};
+// the samples of one scan are shared between several engine workers (one per spare processor core, 4 at most)
+function getWorkers(n){while(workers.length<n){
+ var src=$('engineSrc').textContent+'\nvar LIB=null,SPECS=null;onmessage=function(e){var m=e.data;if(m.type==="lib"){LIB=m.outlines;SPECS=m.specs;return}try{var r=MultiscanEngine.run(new Uint8Array(m.G),m.W,m.H,{dpi:m.dpi,slice:m.slice},LIB,SPECS,function(p){p.type="progress";p.id=m.id;postMessage(p)});var c=r.clean;r.clean=null;postMessage({type:"done",id:m.id,result:r,clean:c.buffer},[c.buffer])}catch(err){postMessage({type:"error",id:m.id,message:String(err&&err.message||err)})}};';
+ var w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));w.onmessage=onWorker;w.onerror=function(e){job=null;msg('The scan could not be processed',e.message||'engine error')};w.postMessage({type:'lib',outlines:LIBS.outlines,specs:LIBS.specs});workers.push(w)}return workers.slice(0,n)}
+function readDpi(blob){return blob.slice(0,262144).arrayBuffer().then(function(ab){var b=new Uint8Array(ab),v=new DataView(ab),d=0,p;
+  if(b[0]===0x89&&b[1]===0x50){p=8;while(p+12<=b.length){var len=v.getUint32(p),ty=String.fromCharCode(b[p+4],b[p+5],b[p+6],b[p+7]);if(ty==='pHYs'&&p+17<=b.length){if(b[p+16]===1)d=v.getUint32(p+8)*0.0254;break}if(ty==='IDAT')break;p+=12+len}}
+  else if(b[0]===0xFF&&b[1]===0xD8){p=2;while(p+4<=b.length&&b[p]===0xFF){var mk=b[p+1],ln=v.getUint16(p+2);if(mk===0xE0&&p+14<=b.length&&b[p+4]===0x4A&&b[p+5]===0x46){var u=b[p+11],xd=v.getUint16(p+12);d=u===1?xd:u===2?xd*2.54:0;break}if(mk===0xDA)break;p+=2+ln}}
+  d=Math.round(d);return d>=150&&d<=1200?d:0}).catch(function(){return 0})}
+function processImage(blob,name,dpi,how,scanner){busy('Reading the picture',name);
+ createImageBitmap(blob).then(function(bm){var W=bm.width,H=bm.height,f=Math.min(1,2600/Math.max(W,H));W=Math.round(W*f);H=Math.round(H*f);var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,W,H);
+  var d=g.getImageData(0,0,W,H).data,G=new Uint8Array(W*H);for(var i=0;i<W*H;i++)G[i]=d[i*4+1];
+  var nw=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));job={id:++jobSeq,name:name,dpi:dpi?dpi*f:0,dpi0:dpi,how:how,scanner:scanner,before:c.toDataURL('image/jpeg',0.85),t0:Date.now(),nw:nw,got:[],prog:{}};
+  busy('Cleaning the picture',name);getWorkers(nw).forEach(function(w,k){var b=k<nw-1?G.buffer.slice(0):G.buffer;w.postMessage({type:'run',id:job.id,G:b,W:W,H:H,dpi:job.dpi,slice:[k,nw]},[b])})}).catch(function(e){job=null;msg('This picture could not be read',name+': '+(e.message||e))})}
+function onWorker(e){var m=e.data;if(!job||m.id!==job.id)return;
+ if(m.type==='progress'){if(m.phase==='clean')busy('Cleaning the picture',job.name);else if(m.phase==='separate')busy('Separating samples from dust',job.name);else{job.prog[m.sample]=m.done/m.total;var sum=0;Object.keys(job.prog).forEach(function(k){sum+=job.prog[k]});busy('Identifying '+m.of+' sample'+(m.of>1?'s':''),'Comparing with the drawn profiles in the library',sum/m.of)}return}
+ if(m.type==='error'){job=null;msg('The scan could not be processed',m.message);return}
+ job.got.push(m);if(job.got.length<job.nw)return;
+ var j=job,r=j.got[0].result;job=null;r.profiles=[].concat.apply([],j.got.map(function(q){return q.result.profiles})).sort(function(a,b){return a.i-b.i});r.profiles.forEach(function(p,i){p.n=i+1});m=j.got[0];
+ if(!r.profiles.length){msg('No samples found in this scan',r.specks+' small bright specks were ignored. Check that the samples are on the glass and the picture shows light material on a dark background.');return}
+ var C=new Uint8Array(m.clean),c=document.createElement('canvas');c.width=r.sheet.w;c.height=r.sheet.h;var g=c.getContext('2d'),im=g.createImageData(c.width,c.height),q=im.data;for(var i=0;i<C.length;i++){q[i*4]=q[i*4+1]=q[i*4+2]=C[i];q[i*4+3]=255}g.putImageData(im,0,0);
+ var when=new Date(),n=r.profiles.length,note=(j.how==='scanner'?'Scanned at '+j.dpi0+' dpi on '+j.scanner+'.':'Opened from the file '+j.name+'. '+(j.dpi0?'Resolution '+j.dpi0+' dpi was read from the file.':'The file carries no usable resolution, so the scale is fitted to each drawing.'))+' '+n+' sample'+(n>1?'s':'')+' found, processed in '+((Date.now()-j.t0)/1000).toFixed(0)+' s.';
+ var sc={label:j.name,note:note,specks:r.specks,info:r.info,library:r.library,dpi:r.dpi,live:true,when:when.toISOString(),data:{sheet:r.sheet,profiles:r.profiles},before:j.before,after:c.toDataURL('image/jpeg',0.85)};
+ initScan(sc);SCANS.push(sc);fillScans();busyOff();setScan(SCANS.length-1);mode='end';setStage(5);saveResult(sc);nextFile()}
+function saveResult(sc){if(!SERVED)return;var out={file:sc.label,when:sc.when,dpi:sc.dpi,library:sc.library,libraryFile:LIBS.label,cleaning:sc.info,specks:sc.specks,samples:sc.data.profiles.map(function(p){var c0=cand(p);return{n:p.n,status:p.confirmed?'confirmed by operator':p.status,part:statusOf(p)==='un'?null:c0.part,closest:c0.part,alternatives:p.candidates.map(function(x){return{part:x.part,agree:x.agree}}),scale:p.scale,pxPerIn:c0.pxPerIn,agree:c0.agree,meanAbs:c0.meanAbs,maxAbs:c0.maxAbs,dims:(c0.dims||[]).map(function(d){return{id:d.id,nominal:d.nominal,lo:d.lo,hi:d.hi,actual:d.actual==null?null:d.actual,status:d.status}})}})};
+ api('/api/result?name='+encodeURIComponent(sc.label.replace(/\.[a-z]+$/i,'').replace(/[^\w\-. ]/g,'_').slice(0,70)),{method:'POST',body:JSON.stringify(out,null,1)}).catch(function(){})}
+function nextFile(){if(job||!fileQ.length)return;var f=fileQ.shift();readDpi(f).then(function(d){processImage(f,f.name,d,'file')})}
+function addFiles(list){Array.prototype.forEach.call(list,function(f){if(/^image\//.test(f.type)||/\.(png|jpe?g|bmp|gif|webp)$/i.test(f.name))fileQ.push(f)});if(!fileQ.length){msg('No picture files','Open PNG, JPEG or BMP scan pictures.');return}nextFile()}
+$('bOpen').onclick=function(){if(!job)$('fIn').click()};$('fIn').onchange=function(){addFiles(this.files);this.value=''};
+document.ondragover=function(e){e.preventDefault();document.body.className='drop'};document.ondragleave=function(){document.body.className=''};document.ondrop=function(e){e.preventDefault();document.body.className='';if(!job&&e.dataTransfer&&e.dataTransfer.files.length)addFiles(e.dataTransfer.files)};
+function fillDev(list,note){var e=$('selDev');e.innerHTML='';if(!list.length){var o=document.createElement('option');o.value='';o.textContent=note;e.appendChild(o)}list.forEach(function(d){var o=document.createElement('option');o.value=d.id;o.textContent=d.name;e.appendChild(o)})}
+function refreshScanners(tell){if(!SERVED){fillDev([],'helper not running');return Promise.resolve([])}return api('/api/scanners').then(function(r){return r.json()}).then(function(j){var l=j.scanners||[];fillDev(l,'no scanner found');if(tell&&!l.length)msg('No scanner found','Windows reports no connected scanner. Check that the scanner is switched on and its driver is installed, then press Scan again.');return l}).catch(function(e){fillDev([],'helper not answering');if(tell)msg('The helper is not answering','Close this window and start Multiscan again from Multiscan.cmd.');return[]})}
+$('bScan').onclick=function(){if(job||scanCtl)return;if(!SERVED){msg('Scanning needs the Multiscan helper','Start Multiscan from Multiscan.cmd to use a scanner. Opened by itself, this page can only open picture files.');altOn();return}
+ var ctl=scanCtl=new AbortController(),mine=function(){return scanCtl===ctl};busy('Contacting the scanner','');altOn();
+ refreshScanners(false).then(function(l){if(!mine())return;if(!l.length){scanCtl=null;msg('No scanner found','Windows reports no connected scanner. Check that the scanner is switched on and its driver is installed, then press Scan again, or open a picture of the scan.');altOn();return}
+  var dev=$('selDev').value,dpi=+$('selDpi').value;busy('Scanning at '+dpi+' dpi','The scanner is running. This can take a minute.');altOn();
+  api('/api/scan?dpi='+dpi+'&device='+encodeURIComponent(dev),{method:'POST',signal:ctl.signal}).then(function(r){if(!r.ok)return r.json().then(function(j){throw new Error(j.error||('error '+r.status))});var nmF=decodeURIComponent(r.headers.get('X-File')||'scan.png'),sn=decodeURIComponent(r.headers.get('X-Scanner')||'the scanner');return r.blob().then(function(b){if(!mine())return;scanCtl=null;processImage(b,nmF,dpi,'scanner',sn)})})
+  .catch(function(e){if(!mine())return;scanCtl=null;msg('The scan did not work','Windows reported: '+e.message+' Check that the scanner is switched on, connected and not in use by another program, then press Scan again, or open a picture of the scan.');altOn()})})};
+// Drift analysis taken unchanged from ScanQC (src/view-drift.js analyzeSeries and its helpers, src/data.js helpers),
+// so Multiscan's drift notes say what ScanQC's Drift watch says. Regenerate with make-drift.py when ScanQC changes.
+var DRIFT = (function () {
+function itemName() { return ''; }
+var msOf = function (ts) { return Date.parse(ts + 'Z'); };         // timestamps are plant-local; treat as a plain clock
+function fmt(x, d) { return (x == null || isNaN(x)) ? '-' : x.toFixed(d == null ? 3 : d); }
+function mean(a) { var s = 0, i; for (i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : NaN; }
+function sdev(a) { if (a.length < 2) return 0; var m = mean(a), s = 0, i; for (i = 0; i < a.length; i++) s += (a[i] - m) * (a[i] - m); return Math.sqrt(s / (a.length - 1)); }
+function dur(h) { if (h < 1) return Math.round(h * 60) + ' min'; if (h < 48) return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' h'; return Math.round(h / 24) + ' days'; }
+function tstat(a, b) { var se = Math.sqrt(Math.pow(sdev(a), 2) / a.length + Math.pow(sdev(b), 2) / b.length); return se > 0 ? (mean(a) - mean(b)) / se : 0; }
+function linreg(x, y) {
+  var n = x.length, mx = mean(x), my = mean(y), sxx = 0, sxy = 0, i; for (i = 0; i < n; i++) { sxx += (x[i] - mx) * (x[i] - mx); sxy += (x[i] - mx) * (y[i] - my); }
+  var b = sxx ? sxy / sxx : 0, a = my - b * mx, sse = 0; for (i = 0; i < n; i++) { var e = y[i] - (a + b * x[i]); sse += e * e; }
+  var se = n > 2 && sxx ? Math.sqrt(sse / (n - 2) / sxx) : 0; return { a: a, b: b, sse: sse, t: se ? b / se : 0 };
+}
+function sseSplit(v, k) { var A = v.slice(0, k), B = v.slice(k), ma = mean(A), mb = mean(B), s = 0, i; for (i = 0; i < A.length; i++) s += Math.pow(A[i] - ma, 2); for (i = 0; i < B.length; i++) s += Math.pow(B[i] - mb, 2); return s; }
+function findStep(v) { var n = v.length, best = null, k; for (k = 8; k <= n - 8; k++) { var t = tstat(v.slice(k), v.slice(0, k)); if (!best || Math.abs(t) > Math.abs(best.t)) best = { k: k, t: t, shift: mean(v.slice(k)) - mean(v.slice(0, k)) }; } return best; }
+function toolLabel(p, t) { var n = itemName(p, t); return n ? n.toLowerCase() + ' (' + t + ')' : t; }
+function dayTime(ts) { var d = new Date(ts + 'Z'), mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]; return mo + ' ' + d.getUTCDate() + ' ' + ts.slice(11, 16); }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function medianOf(a) { if (!a.length) return NaN; var b = a.slice().sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
+function robustSd(a) { var m = medianOf(a), d = a.map(function (x) { return Math.abs(x - m); }); return medianOf(d) * 1.4826; }
+function winsor(a) { var m = medianOf(a), s = robustSd(a) || sdev(a) || 1e-6; return a.map(function (x) { return Math.min(m + 6 * s, Math.max(m - 6 * s, x)); }); }
+
+function analyzeSeries(S, L, p, t) {
+  var out = [], band = L.hi - L.lo, n0 = S.length, endT = S[n0 - 1].t, name = t;
+  var Sw = S.filter(function (x) { return endT - x.t <= 5 * 864e5; }); if (Sw.length < 14) Sw = S.slice(-Math.min(n0, 24));
+  var n = Sw.length, W = Sw.slice(-80), raw = W.map(function (x) { return x.v; }), v = winsor(raw), hrs = W.map(function (x) { return x.t / 36e5; });
+  var nr = Math.min(20, Math.floor(n / 2)), Rraw = Sw.slice(-nr).map(function (x) { return x.v; }), Braw = Sw.slice(Math.max(0, n - nr - 60), n - nr).map(function (x) { return x.v; });
+  var all = winsor(Sw.map(function (x) { return x.v; })), R = all.slice(-nr), B = all.slice(Math.max(0, n - nr - 60), n - nr);
+  var mR = mean(Rraw), mB = mean(Braw), spark = { vals: S.slice(-60).map(function (x) { return x.v; }), lo: L.lo, hi: L.hi, mark: -1 };
+  function push(sev, score, text, kind, short) { out.push({ sev: sev, score: score, text: text, kind: kind, short: short || t, spark: spark, tool: t }); }
+  var st = findStep(v), moved = false, outside = function (x) { return x < L.lo - 1e-9 || x > L.hi + 1e-9; };
+  // ramp: only over the last two days, where the scans are close together
+  var W2 = S.filter(function (x) { return endT - x.t <= 48 * 36e5; }).slice(-30), lin = null, ramp = false;
+  if (W2.length >= 14) { var h2 = W2.map(function (x) { return x.t / 36e5; }), v2 = winsor(W2.map(function (x) { return x.v; })); lin = linreg(h2, v2); lin.span = h2[h2.length - 1] - h2[0]; lin.total = lin.b * lin.span; ramp = lin.span >= 3 && Math.abs(lin.t) > 5 && Math.abs(lin.total) > .15 * band; lin.h2 = h2; lin.v2 = v2; }
+  if (st && Math.abs(st.t) > 6 && Math.abs(st.shift) > .12 * band && Math.abs(st.shift) > 1.5 * Math.sqrt(sseSplit(v, st.k) / v.length) && !(ramp && lin.sse < .8 * sseSplit(lin.v2, Math.min(lin.v2.length - 8, Math.max(8, lin.v2.length >> 1))))) {
+    var after = mean(v.slice(st.k)), before = mean(v.slice(0, st.k)), ageH = (endT - W[st.k].t) / 36e5, towards = st.shift > 0 ? L.hi - after : after - L.lo, frac = Math.abs(st.shift) / band;
+    var sev = (towards < .1 * band || after < L.lo || after > L.hi) ? 2 : (ageH < 36 ? 1 : 0);
+    spark.mark = Math.max(0, spark.vals.length - (v.length - st.k));
+    push(sev, frac + (sev ? 1 : 0), name + ' ' + (st.shift > 0 ? 'jumped up' : 'dropped') + ' by ' + fmt(Math.abs(st.shift)) + ' in at about ' + dayTime(W[st.k].ts) + ' and has stayed there (before ' + fmt(before) + ', since ' + fmt(after) + '; limits ' + fmt(L.lo) + '\u2013' + fmt(L.hi) + '). That is ' + Math.round(frac * 100) + '% of the tolerance band' + (sev === 2 ? ', and it is now ' + (after < L.lo || after > L.hi ? 'outside' : 'close to') + ' the limit' : '') + '.', 'step'); moved = true;
+  } else if (ramp) {
+    var nowFit = lin.a + lin.b * lin.h2[lin.h2.length - 1], lim = lin.b > 0 ? L.hi : L.lo, toLim = (lim - nowFit) / lin.b, sev2 = (toLim > 0 && toLim <= 8) ? 2 : ((toLim > 0 && toLim <= 48) ? 1 : 0);
+    push(sev2, Math.abs(lin.total) / band + (sev2 ? 1 : 0), name + ' is ' + (lin.b > 0 ? 'creeping up' : 'sliding down') + ': about ' + fmt(Math.abs(lin.total)) + ' in over the last ' + dur(lin.span) + ' (' + fmt(Math.abs(lin.b), 4) + ' in per hour)' + (toLim > 0 && toLim <= 72 ? '. At this pace it reaches the ' + (lin.b > 0 ? 'upper' : 'lower') + ' limit (' + fmt(lim) + ') in about ' + dur(toLim) : (toLim <= 0 ? '. It is already past the ' + (lin.b > 0 ? 'upper' : 'lower') + ' limit' : '')) + '.', 'ramp'); moved = true;
+  } else {
+    var z = tstat(R, B), sh = mean(R) - mean(B);
+    if (B.length >= 10 && Math.abs(z) > 3.5 && Math.abs(sh) > .12 * band) { push(Math.abs(sh) > .3 * band ? 1 : 0, Math.abs(sh) / band, name + ' is averaging ' + fmt(Math.abs(sh)) + ' in ' + (sh > 0 ? 'higher' : 'lower') + ' over the last ' + nr + ' scans than over the ' + B.length + ' before (now ' + fmt(mean(R)) + ', before ' + fmt(mean(B)) + '; ' + Math.round(Math.abs(sh) / band * 100) + '% of the tolerance band).', 'level'); moved = true; }
+  }
+  // limits: one statement per series
+  var fR = Rraw.filter(outside).length, fB = Braw.filter(outside).length, fAll = S.filter(function (x) { return outside(x.v); }).length / n0;
+  if (fR / nr >= .3 && Braw.length >= 10 && fB / Braw.length < .15) push(2, 3 + fR / nr, name + ' has started failing: ' + fR + ' of the last ' + nr + ' scans are out of limit (before: ' + fB + ' of ' + Braw.length + ').', 'fail', t + ' ' + fR + '/' + nr);
+  else if (fAll >= .5 && fR / nr >= .5 && (!Braw.length || fB / Braw.length >= .4)) push(1, 1.5, name + ' fails on ' + Math.round(fAll * 100) + '% of all scans (' + fR + ' of the last ' + nr + '). It has been like this from the start, so this looks like a steady offset (setup or limit) rather than drift.', 'chronic', t + ' ' + Math.round(fAll * 100) + '%');
+  else if (medianOf(Rraw) < L.lo || medianOf(Rraw) > L.hi) push(2, 2.5, name + ' is averaging ' + fmt(mR) + ', which is ' + (mR > L.hi ? 'above the upper' : 'below the lower') + ' limit (' + fmt(mR > L.hi ? L.hi : L.lo) + '). ' + fR + ' of the last ' + nr + ' scans fail.', 'out', t + ' ' + fmt(mR) + ' vs ' + fmt(mR > L.hi ? L.hi : L.lo));
+  else if (Math.min(L.hi - mR, mR - L.lo) < .1 * band && !moved) push(1, 1, name + ' is running close to the ' + (L.hi - mR < mR - L.lo ? 'upper' : 'lower') + ' limit: average ' + fmt(mR) + ' against ' + fmt(L.hi - mR < mR - L.lo ? L.hi : L.lo) + '.', 'near');
+  // scatter, from the robust spread so one stray reading does not count
+  if (Braw.length >= 10) { var sR = robustSd(Rraw), sB = robustSd(Braw); if (sB > 0 && sR / sB > 1.7 && sR > .04 * band) push(1, Math.min(sR / sB, 8) / 2, name + ' is more scattered than before: scan-to-scan spread is ' + (sR / sB > 8 ? 'far' : (sR / sB).toFixed(1) + ' times') + ' larger (now \u00b1' + fmt(sR, 4) + ' in).', 'spread', t + (sR / sB > 8 ? '' : ' \u00d7' + (sR / sB).toFixed(1))); }
+  // stray readings
+  var mm = medianOf(Rraw), sAll = Math.max(robustSd(Sw.map(function (x) { return x.v; })), .03 * band), strays = Sw.slice(-nr).filter(function (x) { return Math.abs(x.v - mm) > 8 * sAll && Math.abs(x.v - mm) > .4 * band; });
+  if (strays.length) push(strays.length >= 3 ? 1 : 0, strays.length / 4, name + ': ' + strays.length + ' of the last ' + nr + ' readings are far from the rest (for example ' + fmt(strays[strays.length - 1].v) + ' at ' + dayTime(strays[strays.length - 1].ts) + ', typical ' + fmt(mm) + '). Often a part lying crooked, a dirty scan or a wrong part name.', 'stray', t + ' ' + strays.length);
+  return out;
+}
+return { analyze: analyzeSeries, msOf: msOf };
+})();
+
+// ================= feeds: the scanner's dimension history, drift notes, and Multiscan's own feed =================
+// Reads the same files ScanQC reads (through the helper, read only). Writes only to Multiscan's own feed folder.
+var FEED = { state: 'off', data: null, alias: {}, cfg: {}, wrote: 0, lastStamp: '', worker: null };
+function feedName(part) { return FEED.alias[part] || part; }
+function feedPart(part) { return FEED.data && FEED.data.parts[feedName(part)] || null; }
+function niceTs(ts) { return ts ? ts.slice(5, 10).replace('-', '/') + ' ' + ts.slice(11, 16) : ''; }
+function showFeed() {
+  var e = $('fFeed'), d = FEED.data, t;
+  if (FEED.state === 'off') t = 'Scanner feed: needs the helper';
+  else if (FEED.state === 'none') t = 'Scanner feed: not set (feed= in multiscan.ini)';
+  else if (FEED.state === 'loading') t = 'Scanner feed: reading…';
+  else if (FEED.state === 'error') t = 'Scanner feed: could not be read';
+  else t = 'Scanner feed: ' + d.scans.toLocaleString('en-US') + ' scans to ' + niceTs(d.newest);
+  if (FEED.wrote) t += ' · ' + FEED.wrote + ' recorded';
+  e.textContent = t; e.title = FEED.cfg.feed ? 'Read only from ' + FEED.cfg.feed + '. Multiscan records its own readings in ' + FEED.cfg.ownfeed : '';
+}
+function loadFeed() {
+  if (!SERVED) { FEED.state = 'off'; showFeed(); return; }
+  api('/api/status').then(function (r) { return r.json(); }).then(function (st) {
+    FEED.cfg = st; FEED.alias = {};
+    String(st.alias || '').split(',').forEach(function (kv) { var a = kv.split(':'); if (a.length === 2 && a[0].trim()) FEED.alias[a[0].trim()] = a[1].trim(); });
+    if (!st.feedFound) { FEED.state = 'none'; showFeed(); return; }
+    FEED.state = FEED.data ? 'ok' : 'loading'; showFeed();
+    if (!FEED.worker) {
+      FEED.worker = new Worker(URL.createObjectURL(new Blob([$('feedSrc').textContent], { type: 'text/javascript' })));
+      FEED.worker.onmessage = function (e) { if (e.data.ok) { FEED.data = e.data.feed; FEED.state = 'ok'; } else if (!FEED.data) FEED.state = 'error'; showFeed(); if (SCANS.length && mode === 'his') drawDetail(); };
+      FEED.worker.onerror = function () { if (!FEED.data) FEED.state = 'error'; showFeed(); };
+    }
+    FEED.worker.postMessage({ token: TOKEN, base: location.origin });
+  }).catch(function () { FEED.state = 'error'; showFeed(); });
+}
+// a Multiscan spec item and a scanner tool are taken as the same dimension only when their limits are equal and
+// no other item or tool of that part has those limits
+function mapDims(dims, fp) {
+  var m = { byTool: {}, byDim: {} }; if (!fp) return m;
+  var tools = Object.keys(fp.tools).filter(function (t) { return fp.tools[t].lim; }), same = function (d, l) { return d.lo != null && Math.abs(d.lo - l.lo) < 0.0015 && Math.abs(d.hi - l.hi) < 0.0015; };
+  tools.forEach(function (t) {
+    var l = fp.tools[t].lim, ds = []; dims.forEach(function (d, i) { if (same(d, l)) ds.push(i); });
+    if (ds.length !== 1) return;
+    if (tools.filter(function (u) { return same(dims[ds[0]], fp.tools[u].lim); }).length !== 1) return;
+    m.byTool[t] = ds[0]; m.byDim[ds[0]] = t;
+  });
+  return m;
+}
+function natTool(a, b) { var g = function (s) { return /^dim/i.test(s) ? 0 : /^wall/i.test(s) ? 1 : 2; }, d = g(a) - g(b); return d || a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }); }
+// drift notes for one part: per line, as ScanQC's Drift watch does, for the lines that ran in the part's last 36 h
+function driftNotes(fp) {
+  var out = [], last = DRIFT.msOf(fp.last), lines = {};
+  Object.keys(fp.tools).forEach(function (t) { fp.tools[t].pts.forEach(function (q) { (lines[q[2]] || (lines[q[2]] = {}))[t] = 1; }); });
+  Object.keys(lines).forEach(function (ln) {
+    Object.keys(lines[ln]).forEach(function (t) {
+      var e = fp.tools[t]; if (!e.lim) return;
+      var S = e.pts.filter(function (q) { return q[2] === ln; }).map(function (q) { return { t: DRIFT.msOf(q[0]), ts: q[0], v: q[1] }; });
+      if (S.length < 14 || last - S[S.length - 1].t > 36 * 36e5) return;
+      DRIFT.analyze(S, e.lim, '', t).forEach(function (f) { f.line = ln; out.push(f); });
+    });
+  });
+  out.sort(function (a, b) { return b.sev - a.sev || b.score - a.score; });
+  return out;
+}
+var HIS = { key: '', notes: [] };
+// plain words for ScanQC's drift findings, and how serious each kind is for the part's health (2 out, 1 watch)
+var KIND = { fail: [2, 'started failing'], out: [2, 'outside the limit'], chronic: [2, 'always outside the limit'], step: [1, 'jumped'], ramp: [1, 'creeping'], level: [1, 'running'], near: [1, 'close to the limit'], spread: [1, 'more scattered'], stray: [0, 'stray readings'] };
+function medOf(a) { var b = a.slice().sort(function (x, y) { return x - y; }); return b.length ? b[b.length >> 1] : NaN; }
+// one dimension of a part on one line: where it sits in its tolerance now, where it was, and what ScanQC says about it
+function toolHealth(fp, t, ln, notes) {
+  var e = fp.tools[t], l = e.lim; if (!l) return null;
+  var pts = e.pts.filter(function (q) { return q[2] === ln; }); if (pts.length < 8) pts = e.pts;
+  var vals = pts.map(function (q) { return q[1]; }), failed = l.lo > 0.005 ? vals.filter(function (v) { return v === 0; }).length : 0; if (failed) vals = vals.filter(function (v) { return v !== 0; });
+  if (vals.length < 3) return null;
+  var rec = vals.slice(-10), bef = vals.slice(-40, -10), now = medOf(rec), prev = bef.length >= 6 ? medOf(bef) : null, sd = medOf(rec.map(function (v) { return Math.abs(v - now); })) * 1.4826;
+  var l20 = vals.slice(-20), ok = l20.filter(function (v) { return v >= l.lo - 1e-9 && v <= l.hi + 1e-9; }).length, band = l.hi - l.lo || 0.001, mid = (l.lo + l.hi) / 2;
+  var ns = notes.filter(function (f) { return f.tool === t && (f.line === ln || pts === e.pts); }), top = ns[0], st = 0, words, up = prev != null ? now > prev : now > mid;
+  if (top && KIND[top.kind]) { st = KIND[top.kind][0]; words = KIND[top.kind][1];
+    if (top.kind === 'step') words = (up ? 'jumped up' : 'dropped') + (prev != null ? ' ' + Math.abs(now - prev).toFixed(3) + ' in' : '');
+    else if (top.kind === 'ramp') words = up ? 'creeping up' : 'sliding down';
+    else if (top.kind === 'level') words = up ? 'running higher than before' : 'running lower than before';
+    else if (top.kind === 'out' || top.kind === 'chronic' || top.kind === 'fail') words = (top.kind === 'chronic' ? 'always ' : top.kind === 'fail' ? 'started failing, ' : '') + (now > l.hi ? 'above the upper limit' : now < l.lo ? 'below the lower limit' : 'out of limit on ' + (l20.length - ok) + ' of ' + l20.length);
+    else if (top.kind === 'near') words = 'close to the ' + (now > mid ? 'upper' : 'lower') + ' limit'; }
+  if (now < l.lo || now > l.hi) { st = 2; if (!top || KIND[top.kind][0] < 2) words = now > l.hi ? 'above the upper limit' : 'below the lower limit'; }
+  if (!words) { var off = (now - mid) / (band / 2); words = Math.abs(off) < 0.5 ? 'steady, centred' : off > 0 ? 'steady, on the high side' : 'steady, on the low side'; }
+  return { t: t, lim: l, now: now, prev: prev, sd: sd, ok: ok, n: l20.length, st: st, words: words, failed: failed, note: top ? top.text : '', drift: !!top && (top.kind === 'step' || top.kind === 'ramp' || top.kind === 'level'), off: Math.abs(now - mid) / band };
+}
+var HC = ['#9aa6b1', '#d9a93a', '#e8766b'];
+function drawHist() {
+  var pane = $('hisPane'), on = mode === 'his' && stage >= 5 && SCANS.length; $('vHis').className = mode === 'his' ? 'on' : '';
+  pane.style.display = on ? 'flex' : 'none'; if (!on) return;
+  var p = P[sel], c0 = cand(p), part = c0.part, fn = feedName(part), fp = feedPart(part);
+  if (statusOf(p) === 'un') { pane.innerHTML = '<div class="hmsg">This sample is not identified, so there is no history to show.</div>'; return; }
+  if (FEED.state !== 'ok') { pane.innerHTML = '<div class="hmsg">' + esc($('fFeed').textContent) + '.</div>'; return; }
+  if (!fp || !Object.keys(fp.tools).length) { pane.innerHTML = '<div class="hmsg"><b>' + esc(fn) + '</b> has no measurements in the scanner feed' + (fn !== part ? ' (library name ' + esc(part) + ')' : '') + '.<br>Parts in the feed: ' + esc(Object.keys(FEED.data.parts).filter(function (k) { return k !== 'part'; }).sort().join(', ')) + '.</div>'; return; }
+  var dims = c0.dims || [], map = mapDims(dims, fp), ln = fp.lastLine || '';
+  var key = fn + '|' + fp.last + '|' + fp.n; if (HIS.key !== key) { HIS.key = key; HIS.notes = driftNotes(fp); }
+  var rows = Object.keys(fp.tools).sort(natTool).map(function (t) { return toolHealth(fp, t, ln, HIS.notes); }).filter(Boolean);
+  if (!rows.length) { pane.innerHTML = '<div class="hmsg"><b>' + esc(fn) + '</b> has too few readings with limits in the scanner feed to judge (' + fp.n + ' scans).</div>'; return; }
+  var okSum = 0, nSum = 0; rows.forEach(function (r) { okSum += r.ok; nSum += r.n; });
+  var out = rows.filter(function (r) { return r.st === 2; }), drift = rows.filter(function (r) { return r.st < 2 && r.drift; }), watch = rows.filter(function (r) { return r.st === 1 && !r.drift; }), steady = rows.length - out.length - drift.length - watch.length;
+  var verdict = out.length ? 2 : (drift.length || watch.length) ? 1 : 0, vw = out.length ? 'OUT OF LIMIT' : drift.length ? 'DRIFTING' : watch.length ? 'WATCH' : 'STEADY', pc = Math.round(100 * okSum / nSum);
+  var names = function (a) { return a.slice(0, 4).map(function (r) { return esc(r.t); }).join(', ') + (a.length > 4 ? ' and ' + (a.length - 4) + ' more' : ''); }, sent = [];
+  sent.push(steady + ' of ' + rows.length + ' dimensions are steady and in limit.');
+  if (out.length) sent.push('<b style="color:' + HC[2] + '">' + out.length + ' out of limit:</b> ' + names(out) + '.');
+  if (drift.length) sent.push('<b style="color:' + HC[1] + '">' + drift.length + ' drifting:</b> ' + drift.slice(0, 3).map(function (r) { return esc(r.t) + ' (' + esc(r.words) + ')'; }).join(', ') + (drift.length > 3 ? ' and ' + (drift.length - 3) + ' more' : '') + '.');
+  if (watch.length) sent.push('<b style="color:' + HC[1] + '">' + watch.length + ' to watch:</b> ' + names(watch) + '.');
+  var idle = DRIFT.msOf(FEED.data.newest) - DRIFT.msOf(fp.last) > 36 * 36e5;
+  var h = '<div class="hh1"><div class="hsc" style="border-color:' + HC[verdict] + '"><b>' + pc + '%</b><span>of readings in limit</span></div><div class="hsm"><div class="hvw" style="color:' + (verdict ? HC[verdict] : '#8fcfa6') + '">' + vw + '</div><div class="hpt">' + esc(fn) + (ln ? ' on ' + esc(ln) : '') + ' \u00b7 last ' + Math.max.apply(0, rows.map(function (r) { return r.n; })) + ' scans to ' + niceTs(fp.last) + (idle ? ' (not running now)' : '') + ' \u00b7 ' + fp.n.toLocaleString('en-US') + ' scans in the feed</div><div class="hse">' + sent.join(' ') + '</div></div></div>';
+  var placed = Object.keys(map.byTool).filter(function (t) { return dims[map.byTool[t]].a; });
+  h += '<div class="hbody">' + (placed.length ? '<div class="hmap"><canvas id="hMap"></canvas><div class="hcap">' + placed.length + ' of ' + rows.length + ' dimensions can be placed on the drawing</div></div>' : '') + '<div class="hrows"><div class="hsub"><span class="tn">dimension</span><span class="tt">position in its tolerance: \u25cb before \u2192 \u25cf now' + (Object.keys(map.byTool).length ? ' \u00b7 <i class="mk"></i> this sample' : '') + '</span><span class="tl">what it is doing</span></div><div id="hRows"></div></div></div>';
+  pane.innerHTML = h;
+  rows.sort(function (a, b) { return b.st - a.st || (b.drift - a.drift) || b.off - a.off; });
+  var rb = $('hRows'), room = rb.parentNode.clientHeight - 26, rh = Math.max(17, Math.min(26, Math.floor(room / rows.length))), fitN = Math.max(1, Math.floor(room / rh)), shown = rows.length > fitN ? rows.slice(0, Math.max(1, Math.floor((room - 16) / rh))) : rows, hh = '';
+  shown.forEach(function (r, i) { hh += '<div class="tr" style="height:' + rh + 'px" title="' + esc(r.note || (r.t + ': ' + r.words)) + '"><span class="tn" style="color:' + (r.st ? HC[r.st] : '#dfe4e8') + '">' + esc(r.t) + '</span><canvas data-i="' + i + '"></canvas><span class="tl" style="color:' + (r.st ? HC[r.st] : '#9aa6b1') + '">' + esc(r.words) + (r.failed ? ' \u00b7 ' + r.failed + ' unread' : '') + '</span></div>'; });
+  if (shown.length < rows.length) hh += '<div class="hmore">' + (rows.length - shown.length) + ' more dimensions, all ' + (rows.slice(shown.length).every(function (r) { return !r.st; }) ? 'steady' : 'less serious') + ', are not shown</div>';
+  rb.innerHTML = hh;
+  Array.prototype.forEach.call(rb.querySelectorAll('canvas'), function (cv) {
+    var r = shown[+cv.getAttribute('data-i')], l = r.lim, bx = cv.getBoundingClientRect(), dp = window.devicePixelRatio || 1, w = Math.max(40, bx.width), ht = Math.max(10, bx.height); cv.width = w * dp; cv.height = ht * dp; var g = cv.getContext('2d'); g.scale(dp, dp);
+    var band = l.hi - l.lo || 0.001, a = l.lo - band * 0.5, b = l.hi + band * 0.5, X = function (v) { return 6 + (w - 12) * (Math.max(a, Math.min(b, v)) - a) / (b - a); }, cy = ht / 2, c = HC[r.st];
+    g.fillStyle = '#1b2228'; g.fillRect(6, cy - 2, w - 12, 4); g.fillStyle = '#34414c'; g.fillRect(X(l.lo), cy - 5, X(l.hi) - X(l.lo), 10); g.fillStyle = '#6b7884'; g.fillRect(X(l.lo) - 1, cy - 7, 2, 14); g.fillRect(X(l.hi) - 1, cy - 7, 2, 14); g.fillStyle = '#4c5965'; g.fillRect(X((l.lo + l.hi) / 2), cy - 5, 1, 10);
+    g.strokeStyle = c; g.globalAlpha = 0.55; g.lineWidth = 2; g.beginPath(); g.moveTo(X(r.now - r.sd), cy); g.lineTo(X(r.now + r.sd), cy); g.stroke(); g.globalAlpha = 1;
+    if (r.prev != null && Math.abs(X(r.now) - X(r.prev)) > 7) { var x0 = X(r.prev), x1 = X(r.now), d = x1 > x0 ? 1 : -1; g.strokeStyle = c; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0 + d * 4, cy); g.lineTo(x1 - d * 6, cy); g.stroke(); g.beginPath(); g.moveTo(x1 - d * 6, cy); g.lineTo(x1 - d * 10, cy - 3.5); g.lineTo(x1 - d * 10, cy + 3.5); g.closePath(); g.fillStyle = c; g.fill(); g.beginPath(); g.arc(x0, cy, 3.5, 0, 6.3); g.fillStyle = '#12161a'; g.fill(); g.lineWidth = 1.5; g.stroke(); }
+    g.beginPath(); g.arc(X(r.now), cy, 4.5, 0, 6.3); g.fillStyle = c; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#12161a'; g.stroke();
+    var di = map.byTool[r.t]; if (di != null && dims[di].actual != null) { var mx = X(dims[di].actual); g.fillStyle = '#6fa8dc'; g.beginPath(); g.moveTo(mx, cy - 3); g.lineTo(mx - 4, cy - 9); g.lineTo(mx + 4, cy - 9); g.closePath(); g.fill(); }
+  });
+  // where on the part: the dimensions whose position on the drawing is known, in their health colour
+  var mc = $('hMap'); if (!mc) return;
+  var bx2 = mc.getBoundingClientRect(), dp2 = window.devicePixelRatio || 1, W = Math.max(60, bx2.width), H = Math.max(60, bx2.height); mc.width = W * dp2; mc.height = H * dp2; var g2 = mc.getContext('2d'); g2.scale(dp2, dp2);
+  var bb = bbOf(c0), k = Math.min(W / bb.w, H / bb.h) * 0.78, MX = function (q) { return W / 2 + (q[0] - bb.cx) * k; }, MY = function (q) { return H / 2 - (q[1] - bb.cy) * k; }, byT = {}; rows.forEach(function (r) { byT[r.t] = r; });
+  g2.beginPath(); c0.nominal.forEach(function (l) { l.forEach(function (q, j) { j ? g2.lineTo(MX(q), MY(q)) : g2.moveTo(MX(q), MY(q)); }); g2.closePath(); }); g2.fillStyle = 'rgba(255,255,255,0.10)'; g2.fill('evenodd'); g2.strokeStyle = '#5d6975'; g2.lineWidth = 1; g2.stroke();
+  placed.sort(function (a, b) { return (byT[a] ? byT[a].st : 0) - (byT[b] ? byT[b].st : 0); }).forEach(function (t) {
+    var d = dims[map.byTool[t]], r = byT[t], st = r ? r.st : 0, col = HC[st], ax = MX(d.a), ay = MY(d.a), bx = MX(d.b), by = MY(d.b), L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
+    g2.strokeStyle = col; g2.lineWidth = st ? 3 : 1.5; g2.beginPath(); g2.moveTo(ax, ay); g2.lineTo(bx, by); g2.moveTo(ax - nx * 4, ay - ny * 4); g2.lineTo(ax + nx * 4, ay + ny * 4); g2.moveTo(bx - nx * 4, by - ny * 4); g2.lineTo(bx + nx * 4, by + ny * 4); g2.stroke();
+    g2.font = '600 10px Consolas,monospace'; var tw = g2.measureText(t).width + 6, mx = (ax + bx) / 2 + nx * 13, my = (ay + by) / 2 + ny * 13; g2.fillStyle = st ? col : '#12161a'; g2.fillRect(mx - tw / 2, my - 7, tw, 14); if (!st) { g2.strokeStyle = '#6b7884'; g2.lineWidth = 1; g2.strokeRect(mx - tw / 2, my - 7, tw, 14); } g2.fillStyle = st ? '#12161a' : '#dfe4e8'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(t, mx, my + 0.5);
+  });
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+var drawDetail0 = drawDetail; drawDetail = function () { drawDetail0(); drawHist(); };
+$('vHis').onclick = function () { mode = 'his'; hotDim = -1; drawAll(); };
+
+// ---- Multiscan's own feed: one scans row and one samples row per reading, in the scanner's file format
+function clockNow() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19); }
+function csvRow(a) { return a.map(function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; }).join(','); }
+function feedRecord(sc) {
+  if (!SERVED || !sc.live) return;
+  var ts = clockNow(), scans = [], samples = [];
+  sc.data.profiles.forEach(function (p) {
+    if (p.fed || statusOf(p) === 'un' || (p.status === 'confirm' && !p.confirmed)) return;
+    p.fed = true; var c0 = cand(p), fn = feedName(c0.part), id = fn + '|' + ts + '|' + p.n, dims = c0.dims || [], map = mapDims(dims, feedPart(c0.part));
+    scans.push(csvRow([id, fn, '', ts, 'Multiscan', '', 'Multiscan ' + sc.label + ' sample ' + p.n + (p.confirmed ? ' (part confirmed by operator)' : '') + (sc.rec ? (lineCode(sc.rec.line) ? ' ' + lineCode(sc.rec.line) : '') + (sc.rec.operator ? ' operator ' + sc.rec.operator : '') + (sc.rec.wo ? ' WO ' + sc.rec.wo : '') : ''), '', '']));
+    dims.forEach(function (d, i) {
+      if (d.actual == null || d.lo == null) return; var tool = map.byDim[i] || ('Item' + d.id);
+      samples.push(csvRow([fn + '|' + tool + '|' + ts + '|' + p.n, id, fn, '', tool, ts, d.actual.toFixed(4), d.nominal.toFixed(3), (d.actual - d.nominal).toFixed(4), d.lo.toFixed(3), d.hi.toFixed(3), d.actual < d.lo || d.actual > d.hi ? 'Fail' : 'Pass', '1']));
+    });
+  });
+  if (!scans.length) return;
+  var st = ts.replace(/[-:]/g, '').replace('T', '-'); while (st <= FEED.lastStamp) st = st.slice(0, 9) + String(+st.slice(9) + 1).padStart(6, '0'); FEED.lastStamp = st;
+  var nm = ts.slice(0, 10) + '-' + st + '.csv', post = function (kind, head, rows) { return api('/api/feed/write?name=' + kind + '-' + nm, { method: 'POST', body: head + '\r\n' + rows.join('\r\n') + '\r\n' }).then(function (r) { if (!r.ok) throw new Error('not saved'); }); };
+  post('scans', '"scanId","part","variant","timestamp","scanner","infoActual","comment","imageFile","tlsFile"', scans)
+    .then(function () { return samples.length ? post('samples', '"rowId","scanId","part","variant","tool","timestamp","actual","nominal","delta","lowerLimit","upperLimit","passFail","countInStats"', samples) : null; })
+    .then(function () { FEED.wrote += scans.length; showFeed(); }).catch(function () { $('fFeed').textContent = 'Multiscan feed: could not be written'; });
+}
+// ---- scan history: every processed scan is kept whole (pictures, outlines, readings) so it can be opened again
+function scanId(sc) { return sc.id || (sc.id = (function (d) { return new Date(d - d.getTimezoneOffset() * 60000).toISOString(); })(new Date(sc.when)).slice(0, 19).replace(/[-:]/g, '').replace('T', '-') + ' ' + sc.label.replace(/\.[a-z]+$/i, '').replace(/[^\w\-. ]/g, '_').slice(0, 60)); }
+function keepScan(sc) {
+  if (!SERVED) return; var id = scanId(sc);
+  var meta = { id: id, label: sc.label, when: sc.when, dpi: sc.dpi || 0, rec: sc.rec || null, samples: sc.data.profiles.map(function (p) { var st = statusOf(p); return { n: p.n, part: st === 'un' ? null : cand(p).part, status: p.confirmed ? 'confirmed' : st === 'cf' ? 'confirm' : st === 'un' ? 'unknown' : 'ok', agree: cand(p).agree, verdict: verdict(p).v }; }) };
+  var whole = JSON.stringify({ id: id, label: sc.label, note: sc.note, specks: sc.specks, info: sc.info, library: sc.library, dpi: sc.dpi, when: sc.when, rec: sc.rec || null, data: sc.data, before: sc.before, after: sc.after }, function (k, v) { return k.charAt(0) === '_' ? undefined : v; });
+  api('/api/saved?kind=scan&name=' + encodeURIComponent(id), { method: 'POST', body: whole }).then(function (r) { if (!r.ok) throw 0; return api('/api/saved?kind=meta&name=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(meta) }); }).catch(function () { $('fFeed').textContent = 'This scan could not be saved to the scan history'; });
+}
+var HL = { rows: [], page: 0 };
+function histDraw() {
+  var box = $('histBody'), per = Math.max(3, Math.floor(($('hist').clientHeight - 120) / 30)), pages = Math.max(1, Math.ceil(HL.rows.length / per)); HL.page = Math.max(0, Math.min(pages - 1, HL.page));
+  var h = '<div class="hr hh"><span class="c1">Scanned</span><span class="c2">Scan</span><span class="c3">Samples</span><span class="c4">Parts found</span><span class="c5"></span></div>';
+  HL.rows.slice(HL.page * per, HL.page * per + per).forEach(function (m, i) {
+    var d = new Date(m.when), when = isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    var parts = (m.samples || []).map(function (x) { return x.part ? esc(x.part) + (x.status === 'confirm' ? '?' : '') + (x.verdict === 'fail' ? ' <b style="color:#9c352d">fail</b>' : '') : 'unknown'; }).join(', ');
+    h += '<div class="hr" data-i="' + (HL.page * per + i) + '"><span class="c1">' + when + '</span><span class="c2">' + esc(m.label) + (m.dpi ? ' \u00b7 ' + Math.round(m.dpi) + ' dpi' : '') + (m.rec && m.rec.operator ? ' \u00b7 ' + esc(m.rec.operator) : '') + (m.rec && m.rec.line ? ' \u00b7 ' + esc(m.rec.line) : '') + '</span><span class="c3">' + (m.samples || []).length + '</span><span class="c4">' + parts + '</span><span class="c5"><button>Open</button></span></div>';
+  });
+  if (!HL.rows.length) h += '<div class="hmsg">' + (SERVED ? 'No saved scans yet. Every scan you process is kept here automatically.' : 'Scan history needs the helper (start Multiscan.cmd).') + '</div>';
+  box.innerHTML = h; $('histPg').textContent = HL.rows.length ? 'Page ' + (HL.page + 1) + ' of ' + pages + ' \u00b7 ' + HL.rows.length + ' saved scans' : '';
+  $('histNew').disabled = HL.page <= 0; $('histOld').disabled = HL.page >= pages - 1;
+  Array.prototype.forEach.call(box.querySelectorAll('.hr[data-i]'), function (r) { r.onclick = function () { histOpen(HL.rows[+r.getAttribute('data-i')]); }; });
+}
+function histShow() { $('hist').style.display = 'flex'; HL.rows = []; HL.page = 0; histDraw(); if (!SERVED) return; api('/api/saved').then(function (r) { return r.json(); }).then(function (a) { HL.rows = a.sort(function (x, y) { return x.when < y.when ? 1 : -1; }); histDraw(); }).catch(function () { $('histBody').innerHTML = '<div class="hmsg">The saved scans could not be read. Restart Multiscan from Multiscan.cmd.</div>'; }); }
+function histOpen(m) {
+  for (var i = 0; i < SCANS.length; i++) if (SCANS[i].id === m.id) { $('hist').style.display = 'none'; setScan(i); mode = 'end'; setStage(5); return; }
+  busy('Opening the saved scan', m.label);
+  api('/api/saved/get?name=' + encodeURIComponent(m.id)).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error(j.error || 'not found'); }); return r.json(); }).then(function (sc) {
+    sc.live = true; sc.data.profiles.forEach(function (p) { p.pick = p.pick || 0; p.confirmed = !!p.confirmed; });
+    sc.imgA = new Image(); sc.imgB = new Image(); sc.imgA.onload = sc.imgB.onload = function () { drawAll(); }; sc.imgA.src = sc.before; sc.imgB.src = sc.after;
+    SCANS.push(sc); fillScans(); busyOff(); $('hist').style.display = 'none'; setScan(SCANS.length - 1); mode = 'end'; setStage(5);
+  }).catch(function (e) { msg('That saved scan could not be opened', String(e.message || e)); });
+}
+$('bHist').onclick = histShow; $('histX').onclick = function () { $('hist').style.display = 'none'; }; $('histNew').onclick = function () { HL.page--; histDraw(); }; $('histOld').onclick = function () { HL.page++; histDraw(); };
+var saveResult0 = saveResult; saveResult = function (sc) { saveResult0(sc); feedRecord(sc); keepScan(sc); };
+loadFeed();
+
+// ===== QC record and comparison tools: verdicts, scan details, measure, wall map, scan-to-scan comparison, report =====
+// ---------- small geometry helpers (drawing coordinates, inches) ----------
+function gSegs(loops) { var s = []; loops.forEach(function (l) { for (var i = 0; i < l.length; i++) { var a = l[i], b = l[(i + 1) % l.length]; if (a[0] !== b[0] || a[1] !== b[1]) s.push([a[0], a[1], b[0], b[1]]); } }); return s; }
+function gNear(px, py, segs) { var bd = Infinity, bx = px, by = py; for (var i = 0; i < segs.length; i++) { var s = segs[i], dx = s[2] - s[0], dy = s[3] - s[1], t = ((px - s[0]) * dx + (py - s[1]) * dy) / (dx * dx + dy * dy); t = t < 0 ? 0 : t > 1 ? 1 : t; var qx = s[0] + t * dx, qy = s[1] + t * dy, d = (px - qx) * (px - qx) + (py - qy) * (py - qy); if (d < bd) { bd = d; bx = qx; by = qy; } } return [bx, by, Math.sqrt(bd)]; }
+function gInside(px, py, segs) { var n = 0; for (var i = 0; i < segs.length; i++) { var s = segs[i]; if ((s[1] > py) !== (s[3] > py) && px < s[0] + (py - s[1]) * (s[2] - s[0]) / (s[3] - s[1])) n++; } return n & 1; }
+function blend(d, lim) { var t = Math.min(1, Math.abs(d) / lim), a = [154, 161, 168], b = d > 0 ? [216, 84, 72] : [70, 140, 214]; return 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * t) + ',' + Math.round(a[1] + (b[1] - a[1]) * t) + ',' + Math.round(a[2] + (b[2] - a[2]) * t) + ')'; }
+function sg(v, n) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(n == null ? 3 : n); }
+
+// ---------- scan picture limited to the selected sample ----------
+function picOf(c0, p, im) {
+  if (c0._pic && c0._pic.im === im) return c0._pic;
+  var pad = 6, b = p.box, x0 = Math.max(0, b[0] - pad), y0 = Math.max(0, b[1] - pad), x1 = Math.min(im.naturalWidth, b[0] + b[2] + pad), y1 = Math.min(im.naturalHeight, b[1] + b[3] + pad), w = x1 - x0, h = y1 - y0;
+  var c = document.createElement('canvas'), m = document.createElement('canvas'); c.width = m.width = w; c.height = m.height = h;
+  var g = c.getContext('2d'), mg = m.getContext('2d'); g.drawImage(im, x0, y0, w, h, 0, 0, w, h);
+  mg.beginPath(); c0.scanPx.forEach(function (l) { l.forEach(function (q, j) { j ? mg.lineTo(q[0] - x0, q[1] - y0) : mg.moveTo(q[0] - x0, q[1] - y0); }); mg.closePath(); });
+  mg.fillStyle = mg.strokeStyle = '#fff'; mg.fill('evenodd'); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.stroke();   // the sample's own traced shape, widened a little so its soft edge is kept
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0);
+  return c0._pic = { im: im, c: c, x0: x0, y0: y0 };
+}
+
+// ---------- pass / fail ----------
+function verdict(p) {
+  if (statusOf(p) === 'un') return { v: 'none', word: 'NOT JUDGED', why: 'the sample is not identified' };
+  var dc = dimCount(cand(p)), read = dc.inn + dc.out;
+  if (dc.out) return { v: 'fail', word: 'FAIL', why: dc.out + ' of ' + read + ' read dimensions outside limits' };
+  if (dc.inn) return { v: 'pass', word: 'PASS', why: 'all ' + read + ' read dimensions inside limits' + (dc.un ? ', ' + dc.un + ' not read' : '') };
+  return { v: 'none', word: 'NOT JUDGED', why: dc.all ? 'no dimension could be read' : 'no spec sheet for this part' };
+}
+function scanVerdict(sc) { var c = { pass: 0, fail: 0, none: 0 }; sc.data.profiles.forEach(function (p) { c[verdict(p).v]++; }); return c; }
+function verdictHead() { var c = scanVerdict(S), a = []; if (c.pass) a.push(c.pass + ' pass'); if (c.fail) a.push(c.fail + ' fail'); if (c.none) a.push(c.none + ' not judged'); return a.join(' · '); }
+
+// ---------- scan details: operator, line, shift, work order ----------
+var PEOPLE = { operators: {}, shifts: [], lines: [] }, REC0 = { operator: '', badge: '', line: '', shift: '', wo: '' };
+try { var _r = JSON.parse(localStorage.getItem('multiscan.rec') || 'null'); if (_r) REC0 = _r; } catch (e) { }
+function shiftNow() { var d = new Date(), m = d.getHours() * 60 + d.getMinutes(), hm = function (s) { var a = String(s).split(':'); return (+a[0]) * 60 + (+a[1] || 0); }; for (var i = 0; i < PEOPLE.shifts.length; i++) { var s = PEOPLE.shifts[i], a = hm(s.start), b = hm(s.end); if (a < b ? (m >= a && m < b) : (m >= a || m < b)) return s.name; } return ''; }
+function opFrom(text) { var t = String(text || '').trim(), m = /^FP(\w+)$/i.exec(t), id = m ? m[1] : (PEOPLE.operators[t] ? t : ''); if (id) return { operator: PEOPLE.operators[id] || ('Badge ' + id), badge: id }; return { operator: t, badge: '' }; }
+function recOf(sc) { return sc && sc.rec || null; }
+function recText(r) { if (!r) return ''; var a = []; if (r.operator) a.push(r.operator); if (r.line) a.push(r.line); if (r.shift) a.push(r.shift + ' shift'); if (r.wo) a.push('WO ' + r.wo); return a.join(' · '); }
+function lineCode(l) { var m = /(\d)\s*([A-Da-d])?\s*$/.exec(l || ''); return m ? 'L' + m[1] + (m[2] || '').toUpperCase() : ''; }
+function recStamp(sc) { if (!sc.rec) { sc.rec = { operator: REC0.operator, badge: REC0.badge, line: REC0.line, shift: shiftNow() || REC0.shift, wo: REC0.wo }; } }
+function recShow() { var r = SCANS.length ? recOf(S) : REC0, t = recText(r), b = $('recBtn'); b.textContent = t || 'Scan details: not set'; b.className = 'hb' + (r && r.operator ? '' : ' unset'); }
+function recOpen() {
+  var r = (SCANS.length && recOf(S)) || REC0; $('rOp').value = r.operator || ''; $('rOp').setAttribute('data-badge', r.badge || ''); $('rLine').value = r.line || ''; $('rWo').value = r.wo || '';
+  var sh = $('rShift'), names = PEOPLE.shifts.map(function (s) { return s.name; }); if (r.shift && names.indexOf(r.shift) < 0) names.push(r.shift);
+  sh.innerHTML = '<option value="">–</option>' + names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join(''); sh.value = r.shift || shiftNow() || '';
+  var fl = []; if (FEED.data) Object.keys(FEED.data.parts).forEach(function (k) { Object.keys(FEED.data.parts[k].lines || {}).forEach(function (l) { if (fl.indexOf(l) < 0) fl.push(l); }); }); fl.sort(); $('rLines').innerHTML = PEOPLE.lines.concat(fl).map(function (l) { return '<option value="' + esc(l) + '">'; }).join('');
+  $('rNote').textContent = SCANS.length ? 'Applies to the scan on screen and to the scans that follow.' : 'Applies to the scans that follow.';
+  $('rec').style.display = 'flex'; $('rOp').focus(); $('rOp').select();
+}
+function recSave() {
+  var o = opFrom($('rOp').value); if (!o.badge) o.badge = $('rOp').getAttribute('data-badge') || '';
+  REC0 = { operator: o.operator, badge: o.badge, line: $('rLine').value.trim(), shift: $('rShift').value, wo: $('rWo').value.trim() };
+  try { localStorage.setItem('multiscan.rec', JSON.stringify(REC0)); } catch (e) { }
+  if (SCANS.length) { S.rec = JSON.parse(JSON.stringify(REC0)); if (S.live) keepScan(S); }
+  $('rec').style.display = 'none'; recShow(); if (SCANS.length) drawAll();
+}
+function badgeScanned(id) {   // a badge read anywhere in the window sets the operator
+  var o = opFrom('FP' + id); REC0.operator = o.operator; REC0.badge = o.badge; try { localStorage.setItem('multiscan.rec', JSON.stringify(REC0)); } catch (e) { }
+  if ($('rec').style.display === 'flex') { $('rOp').value = o.operator; $('rOp').setAttribute('data-badge', o.badge); $('rOp').setAttribute('data-name', o.operator); return; }
+  if (SCANS.length) { recStamp(S); S.rec.operator = o.operator; S.rec.badge = o.badge; if (S.live) keepScan(S); drawAll(); } recShow();
+}
+(function () {
+  var buf = '', last = 0;
+  document.addEventListener('keydown', function (e) {
+    var now = Date.now(), inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') && e.target.id !== 'rOp';
+    if (inField) { buf = ''; return; }
+    if (now - last > 120) buf = ''; last = now;
+    if (e.key === 'Enter') { var m = /FP(\w{1,14})$/i.exec(buf); buf = ''; if (m) { e.preventDefault(); badgeScanned(m[1]); } else if (e.target && e.target.id === 'rOp') recSave(); return; }
+    if (e.key.length === 1) buf += e.key;
+  }, true);
+  $('recBtn').onclick = recOpen; $('rOk').onclick = recSave; $('rX').onclick = function () { $('rec').style.display = 'none'; };
+  ['rLine', 'rWo'].forEach(function (id) { $(id).onkeydown = function (e) { if (e.key === 'Enter') recSave(); }; });
+  $('rOp').oninput = function () { this.setAttribute('data-badge', ''); };
+  if (SERVED) api('/api/people').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { PEOPLE = { operators: j.operators || {}, shifts: j.shifts || [], lines: j.lines || [] }; } }).catch(function () { });
+})();
+
+// ---------- click to measure (2D overlay) ----------
+var MS = { on: false, pts: [], key: '', down: null };
+function msWorld(x, y) { var k = ZM.kb * ZM.k, zx = ZM.cx == null ? ZM.bx : ZM.cx, zy = ZM.cx == null ? ZM.by : ZM.cy; return [zx + (x - ZM.w / 2) / k, zy - (y - ZM.h / 2) / k, k]; }
+function drawMeasure(g, c0, X, Y, f) {
+  var key = scanI + '|' + sel + '|' + c0.part; if (MS.key !== key) { MS.key = key; MS.pts = []; }
+  if (!MS.on) return;
+  var hint = MS.pts.length === 0 ? 'Measure: click the first point' : MS.pts.length === 1 ? 'Measure: click the second point' : 'Measure: click to start again';
+  g.font = '12px Segoe UI'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; var hw = g.measureText(hint).width + 12; g.fillStyle = 'rgba(18,22,26,0.85)'; g.fillRect(0, f.h - 22, hw, 22); g.fillStyle = '#f0c96a'; g.fillText(hint, 6, f.h - 7);
+  if (!MS.pts.length) return;
+  var a = MS.pts[0], b = MS.pts[1], ax = X(a), ay = Y(a), dot = function (x, y) { g.strokeStyle = '#12161a'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 7, y); g.lineTo(x + 7, y); g.moveTo(x, y - 7); g.lineTo(x, y + 7); g.stroke(); g.strokeStyle = '#f0c96a'; g.lineWidth = 1.6; g.stroke(); };
+  if (b) {
+    var bx = X(b), by = Y(b), d = Math.hypot(b[0] - a[0], b[1] - a[1]); g.strokeStyle = '#12161a'; g.lineWidth = 4; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.strokeStyle = '#f0c96a'; g.lineWidth = 1.6; g.stroke(); dot(bx, by);
+    var t1 = d.toFixed(4) + ' in', t2 = 'Δx ' + Math.abs(b[0] - a[0]).toFixed(4) + '  Δy ' + Math.abs(b[1] - a[1]).toFixed(4); g.font = '600 13px Consolas,monospace'; var w = Math.max(g.measureText(t1).width, g.measureText(t2).width) + 16, mx = (ax + bx) / 2, my = (ay + by) / 2, lx = Math.max(4, Math.min(f.w - w - 4, mx + 12)), ly = Math.max(4, Math.min(f.h - 44, my - 50));
+    g.fillStyle = '#f0c96a'; g.fillRect(lx, ly, w, 38); g.fillStyle = '#12161a'; g.textBaseline = 'middle'; g.fillText(t1, lx + 8, ly + 12); g.font = '11px Consolas,monospace'; g.fillText(t2, lx + 8, ly + 28); g.textBaseline = 'alphabetic';
+  }
+  dot(ax, ay);
+}
+(function () {
+  cv.addEventListener('pointerdown', function (e) { MS.down = [e.clientX, e.clientY]; });
+  cv.addEventListener('pointerup', function (e) {
+    if (!MS.on || mode !== 'end' || !MS.down || !SCANS.length || Math.hypot(e.clientX - MS.down[0], e.clientY - MS.down[1]) > 4) return;
+    var r = cv.getBoundingClientRect(), w = msWorld(e.clientX - r.left, e.clientY - r.top), c0 = cand(P[sel]), n = gNear(w[0], w[1], c0._sg || (c0._sg = gSegs(c0.scan)));
+    var pt = n[2] * w[2] <= 8 ? [n[0], n[1]] : [w[0], w[1]]; if (MS.pts.length >= 2) MS.pts = []; MS.pts.push(pt); drawDetail();
+  });
+  $('ms').onchange = function () { MS.on = this.checked; MS.pts = []; cv.style.cursor = MS.on ? 'crosshair' : ''; drawDetail(); };
+})();
+
+// ---------- wall thickness, all the way round ----------
+var WLIM = 0.012;
+function wallOf(c0) {
+  if (c0._wall) return c0._wall;
+  var S0 = gSegs(c0.scan), N0 = gSegs(c0.nominal), out = [], STEP = 0.008;
+  c0.scan.forEach(function (l) {
+    if (l.length < 3) return; var flip = 0, best = 0, bi = 0, i;
+    for (i = 0; i < l.length; i++) { var a = l[i], b = l[(i + 1) % l.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) { best = L; bi = i; } }
+    var a0 = l[bi], b0 = l[(bi + 1) % l.length], ux0 = (b0[0] - a0[0]) / best, uy0 = (b0[1] - a0[1]) / best; flip = gInside((a0[0] + b0[0]) / 2 - uy0 * 0.004, (a0[1] + b0[1]) / 2 + ux0 * 0.004, S0) ? 1 : -1;   // which side of this loop is material
+    for (i = 0; i < l.length; i++) {
+      var a = l[i], b = l[(i + 1) % l.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue;
+      var ux = dx / L, uy = dy / L, nx = -uy * flip, ny = ux * flip, n = Math.max(1, Math.round(L / STEP));
+      for (var k = 0; k < n; k++) {
+        var t0 = (k + 0.5) / n, px = a[0] + dx * t0, py = a[1] + dy * t0, bt = Infinity, par = 0, j;
+        for (j = 0; j < S0.length; j++) { var s = S0[j], ex = s[2] - s[0], ey = s[3] - s[1], den = nx * ey - ny * ex; if (Math.abs(den) < 1e-12) continue; var wx = s[0] - px, wy = s[1] - py, t = (wx * ey - wy * ex) / den, u = (wx * ny - wy * nx) / den; if (t > 0.006 && t < bt && u >= 0 && u <= 1) { bt = t; par = Math.abs(ux * ex + uy * ey) / Math.hypot(ex, ey); } }
+        if (!(bt < 0.25) || bt < 0.012 || par < 0.94) continue;   // only where the far side is a roughly parallel face, i.e. a wall
+        var hits = []; for (j = 0; j < N0.length; j++) { var s2 = N0[j], ex2 = s2[2] - s2[0], ey2 = s2[3] - s2[1], den2 = nx * ey2 - ny * ex2; if (Math.abs(den2) < 1e-12) continue; var wx2 = s2[0] - px, wy2 = s2[1] - py, t2 = (wx2 * ey2 - wy2 * ex2) / den2, u2 = (wx2 * ny - wy2 * nx) / den2; if (t2 > -0.06 && t2 < 0.4 && u2 >= 0 && u2 <= 1) hits.push([t2, Math.abs(ux * ex2 + uy * ey2) / Math.hypot(ex2, ey2)]); }
+        hits.sort(function (p, q) { return p[0] - q[0]; }); var en = -1, ed = 0.05; hits.forEach(function (h, hi) { if (Math.abs(h[0]) < ed) { ed = Math.abs(h[0]); en = hi; } });
+        if (en < 0 || en + 1 >= hits.length || hits[en][1] < 0.94 || hits[en + 1][1] < 0.94) continue; var tn = hits[en + 1][0] - hits[en][0]; if (tn < 0.015 || tn > 0.2 || Math.abs(bt - tn) > Math.max(0.02, tn * 0.4)) continue;   // both faces of the drawn wall parallel too, and the two thicknesses plausibly the same wall
+        out.push([px, py, nx, ny, bt, tn]);
+      }
+    }
+  });
+  var w = { pts: out, n: out.length, thin: null, minD: null, maxD: null, mean: 0 };
+  if (out.length) { var sum = 0; out.forEach(function (q) { var d = q[4] - q[5]; sum += d; if (!w.thin || q[4] < w.thin[4]) w.thin = q; if (!w.minD || d < w.minD[4] - w.minD[5]) w.minD = q; if (!w.maxD || d > w.maxD[4] - w.maxD[5]) w.maxD = q; }); w.mean = sum / out.length; }
+  return c0._wall = w;
+}
+var XP = { hot: [] };
+function xFit(cv2) { var r = window.devicePixelRatio || 1, w = cv2.clientWidth, h = cv2.clientHeight; cv2.width = Math.round(w * r); cv2.height = Math.round(h * r); var g = cv2.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return { g: g, w: w, h: h }; }
+function xLegend(a, b, c) { var sw = document.querySelectorAll('#legend .sw'); sw[0].style.background = '#9aa1a8'; sw[1].style.background = '#d85448'; sw[2].style.background = '#468cd6'; $('lgM').textContent = a; $('lgE').textContent = b; $('lgX').textContent = c; $('legend').style.display = 'grid'; $('legend2').style.display = 'none'; }
+function xMark(g, x, y, label, col) { g.strokeStyle = '#0b0e11'; g.lineWidth = 6; g.beginPath(); g.arc(x, y, 12, 0, 6.2832); g.stroke(); g.strokeStyle = col; g.lineWidth = 2.5; g.stroke(); g.font = '600 11px Consolas,monospace'; var w = g.measureText(label).width + 10; g.fillStyle = col; g.fillRect(x + 16, y - 9, w, 18); g.fillStyle = '#0b0e11'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(label, x + 21, y + 0.5); g.textBaseline = 'alphabetic'; }
+function drawWall() {
+  var pane = $('xPane'), on = mode === 'wall' && SCANS.length; $('vWall').className = mode === 'wall' ? 'on' : ''; if (mode !== 'wall') return; pane.style.display = on ? 'flex' : 'none'; if (!on) return;
+  var p = P[sel], c0 = cand(p), w = wallOf(c0);
+  pane.innerHTML = '<canvas id="xCv" style="flex:1;min-width:0;height:100%"></canvas><div id="xTip" class="xtip"></div>';
+  $('t1').textContent = w.thin ? w.thin[4].toFixed(3) + ' in' : '–'; $('k1').textContent = 'thinnest wall measured'; $('t2').textContent = w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '–'; $('k2').textContent = 'largest thinning against the drawing'; $('t3').textContent = w.n ? sg(w.mean) + ' in' : '–'; $('k3').textContent = 'average wall against the drawing';
+  xLegend('wall as drawn', 'thicker than drawn', 'thinner than drawn');
+  var f = xFit($('xCv')), g = f.g, b = bbOf(c0), k = Math.min(f.w / b.w, f.h / b.h) * 0.88, X = function (q) { return f.w / 2 + (q[0] - b.cx) * k; }, Y = function (q) { return f.h / 2 - (q[1] - b.cy) * k; };
+  drawGrid(g, f, k, b.cx, b.cy, b.cx - b.w / 2, b.cy - b.h / 2, true);
+  g.beginPath(); c0.scan.forEach(function (l) { l.forEach(function (q, j) { j ? g.lineTo(X(q), Y(q)) : g.moveTo(X(q), Y(q)); }); g.closePath(); }); g.fillStyle = '#4a525a'; g.fill('evenodd');
+  XP.hot = []; g.lineCap = 'butt'; g.lineWidth = Math.max(2, 0.008 * k + 1.2);
+  w.pts.forEach(function (q) { var x0 = X(q), y0 = Y(q), x1 = X([q[0] + q[2] * q[4], q[1] + q[3] * q[4]]), y1 = Y([q[0] + q[2] * q[4], q[1] + q[3] * q[4]]); g.strokeStyle = blend(q[4] - q[5], WLIM); g.beginPath(); g.moveTo(x0, y0); g.lineTo((x0 + x1) / 2, (y0 + y1) / 2); g.stroke(); XP.hot.push([(x0 * 3 + x1) / 4, (y0 * 3 + y1) / 4, 'wall ' + q[4].toFixed(3) + ' in · drawing ' + q[5].toFixed(3) + ' in · ' + sg(q[4] - q[5]) + ' in']); });
+  if (!w.n) { g.fillStyle = '#97a3ae'; g.font = '13px Segoe UI'; g.fillText('No wall could be measured on this sample.', 12, 24); return; }
+  if (w.minD) xMark(g, X(w.minD), Y(w.minD), 'thinnest against drawing ' + sg(w.minD[4] - w.minD[5]), '#7fb2ea');
+  if (w.maxD && w.maxD !== w.minD && w.maxD[4] - w.maxD[5] > 0.003) xMark(g, X(w.maxD), Y(w.maxD), 'thickest against drawing ' + sg(w.maxD[4] - w.maxD[5]), '#ee8a80');
+  g.fillStyle = 'rgba(18,22,26,0.85)'; g.font = '12px Segoe UI'; var cap = 'Wall thickness measured across every wall, coloured by its difference from the drawing (full colour at ±' + WLIM.toFixed(3) + ' in). Point at a wall for its value.'; g.fillRect(0, 0, g.measureText(cap).width + 12, 20); g.fillStyle = '#97a3ae'; g.fillText(cap, 6, 14);
+  xHover();
+}
+function xHover() { var c = $('xCv'), tip = $('xTip'); if (!c) return; c.onpointermove = function (e) { var r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, bd = 144, best = null; XP.hot.forEach(function (h) { var d = (h[0] - x) * (h[0] - x) + (h[1] - y) * (h[1] - y); if (d < bd) { bd = d; best = h; } }); if (best) { tip.style.display = 'block'; tip.textContent = best[2]; tip.style.left = Math.min(x + 14, r.width - 300) + 'px'; tip.style.top = Math.max(y - 30, 0) + 'px'; } else tip.style.display = 'none'; }; c.onpointerleave = function () { tip.style.display = 'none'; }; }
+
+// ---------- compare with an earlier scan of the same part, or with the reference sample ----------
+var CTOL = 0.006, CMP = { refs: {}, metas: null, loading: false, loaded: {}, pick: {}, busy: '' };
+function snapOf(sc, p) { var c0 = cand(p); return { part: c0.part, when: sc.when, label: sc.label, n: p.n, rec: sc.rec || null, scan: c0.scan, dims: (c0.dims || []).map(function (d) { return { id: d.id, actual: d.actual, lo: d.lo, hi: d.hi, nominal: d.nominal, status: d.status }; }), agree: c0.agree, meanAbs: c0.meanAbs, maxAbs: c0.maxAbs }; }
+function whenTxt(w) { var d = new Date(w); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function cmpOptions(part) {
+  var o = []; if (CMP.refs[part]) o.push({ v: 'ref', t: 'Reference sample (' + whenTxt(CMP.refs[part].when) + ')', get: function () { return Promise.resolve(CMP.refs[part]); } });
+  SCANS.forEach(function (sc, si) { sc.data.profiles.forEach(function (q) { if (sc === S && q === P[sel]) return; if (statusOf(q) === 'un' || cand(q).part !== part) return; o.push({ v: 's|' + si + '|' + q.n, w: sc.when, t: whenTxt(sc.when) + ' · ' + sc.label + ' sample ' + q.n, get: function () { return Promise.resolve(snapOf(sc, q)); } }); }); });
+  (CMP.metas || []).forEach(function (m) { if (SCANS.some(function (sc) { return sc.id === m.id; })) return; (m.samples || []).forEach(function (x) { if (x.part !== part) return; o.push({ v: 'h|' + m.id + '|' + x.n, w: m.when, t: whenTxt(m.when) + ' · ' + m.label + ' sample ' + x.n, get: function () { var have = CMP.loaded[m.id]; var pr = have ? Promise.resolve(have) : api('/api/saved/get?name=' + encodeURIComponent(m.id)).then(function (r) { if (!r.ok) throw new Error('not found'); return r.json(); }).then(function (sc) { sc.data.profiles.forEach(function (q) { q.pick = q.pick || 0; q.confirmed = !!q.confirmed; }); CMP.loaded[m.id] = sc; return sc; }); return pr.then(function (sc) { var q = sc.data.profiles.filter(function (z) { return z.n === x.n; })[0]; if (!q) throw new Error('sample missing'); return snapOf(sc, q); }); } }); }); });
+  var rest = o.filter(function (x) { return x.v !== 'ref'; }).sort(function (a, b) { return a.w < b.w ? 1 : -1; }).slice(0, 14); return o.filter(function (x) { return x.v === 'ref'; }).concat(rest);
+}
+function cmpChange(c0, o) {
+  var key = o.when + '|' + o.n + '|' + o.label; if (c0._cmp && c0._cmp.key === key) return c0._cmp;
+  var os = gSegs(o.scan), ch = c0.scan.map(function (l) { return l.map(function (q) { var n = gNear(q[0], q[1], os); return gInside(q[0], q[1], os) ? -n[2] : n[2]; }); });
+  var tot = 0, sum = 0, big = 0, worst = null, moved = 0; c0.scan.forEach(function (l, li) { for (var j = 0; j < l.length; j++) { var n = (j + 1) % l.length, L = Math.hypot(l[n][0] - l[j][0], l[n][1] - l[j][1]), d = (ch[li][j] + ch[li][n]) / 2; tot += L; sum += Math.abs(d) * L; if (Math.abs(d) > CTOL) moved += L; if (Math.abs(ch[li][j]) > big) { big = Math.abs(ch[li][j]); worst = [l[j][0], l[j][1], ch[li][j]]; } } });
+  return c0._cmp = { key: key, ch: ch, mean: tot ? sum / tot : 0, worst: worst, moved: tot ? moved / tot : 0 };
+}
+function drawCmp() {
+  var pane = $('xPane'), on = mode === 'cmp' && SCANS.length; $('vCmp').className = mode === 'cmp' ? 'on' : ''; if (mode !== 'cmp') { if (mode !== 'wall') pane.style.display = 'none'; return; } pane.style.display = on ? 'flex' : 'none'; if (!on) return;
+  var p = P[sel], c0 = cand(p), part = c0.part;
+  if (statusOf(p) === 'un') { pane.innerHTML = '<div class="hmsg">This sample is not identified, so there is nothing to compare it with.</div>'; return; }
+  if (SERVED && !CMP.metas && !CMP.loading) { CMP.loading = true; api('/api/saved').then(function (r) { return r.json(); }).then(function (a) { CMP.metas = a; }).catch(function () { CMP.metas = []; }).then(function () { CMP.loading = false; if (mode === 'cmp') drawCmp(); }); }
+  var opts = cmpOptions(part), pk = CMP.pick[part]; if (!opts.some(function (x) { return x.v === pk; })) pk = opts.length ? opts[0].v : ''; CMP.pick[part] = pk;
+  var ref = CMP.refs[part], h = '<div class="xbar"><span>Compare this sample with</span><select id="xSel">' + (opts.length ? opts.map(function (x) { return '<option value="' + esc(x.v) + '">' + esc(x.t) + '</option>'; }).join('') : '<option value="">nothing to compare with yet</option>') + '</select><button id="xRef" title="Keep this sample as the reference that later samples of ' + esc(part) + ' are compared with">' + (ref ? 'Replace the reference for ' : 'Set as reference for ') + esc(part) + '</button>' + (CMP.loading ? '<span class="xdim">reading the scan history…</span>' : '') + '</div><div class="xbody"><div class="xleft"><canvas id="xCv"></canvas><div id="xTip" class="xtip"></div></div><div id="xList"></div></div>';
+  pane.innerHTML = h; $('xSel').value = pk; $('xSel').onchange = function () { CMP.pick[part] = this.value; drawCmp(); };
+  $('xRef').onclick = function () { if (ref && !window.confirm('Replace the reference sample for ' + part + ' (set ' + whenTxt(ref.when) + ') with this sample?')) return; CMP.refs[part] = snapOf(S, p); if (SERVED) api('/api/refs', { method: 'POST', body: JSON.stringify(CMP.refs) }).catch(function () { }); CMP.pick[part] = 'ref'; drawCmp(); };
+  $('t1').textContent = '–'; $('k1').textContent = 'largest change'; $('t2').textContent = '–'; $('k2').textContent = 'average change'; $('t3').textContent = '–'; $('k3').textContent = 'of the outline moved';
+  xLegend('unchanged (±' + CTOL.toFixed(3) + ' in)', 'more material than before', 'less material than before');
+  var opt = opts.filter(function (x) { return x.v === pk; })[0];
+  if (!opt) { $('xList').innerHTML = '<div class="hmsg">No earlier scan of ' + esc(part) + ' is saved and no reference sample is set. Scan this part again later, or set this sample as the reference.</div>'; var f0 = xFit($('xCv')); f0.g.fillStyle = '#12161a'; f0.g.fillRect(0, 0, f0.w, f0.h); return; }
+  var tok = CMP.busy = pk + '|' + scanI + '|' + sel;
+  opt.get().then(function (o) { if (CMP.busy !== tok || mode !== 'cmp' || !$('xCv')) return; cmpPaint(p, c0, o, opt.v === 'ref'); }).catch(function (e) { if ($('xList')) $('xList').innerHTML = '<div class="hmsg">That scan could not be read: ' + esc(String(e.message || e)) + '</div>'; });
+}
+function cmpPaint(p, c0, o, isRef) {
+  var c = cmpChange(c0, o), f = xFit($('xCv')), g = f.g, b = bbOf(c0), k = Math.min(f.w / b.w, f.h / b.h) * 0.86, X = function (q) { return f.w / 2 + (q[0] - b.cx) * k; }, Y = function (q) { return f.h / 2 - (q[1] - b.cy) * k; };
+  $('t1').textContent = c.worst ? sg(c.worst[2]) + ' in' : '–'; $('t2').textContent = c.mean.toFixed(4) + ' in'; $('t3').textContent = Math.round(c.moved * 100) + '%';
+  drawGrid(g, f, k, b.cx, b.cy, b.cx - b.w / 2, b.cy - b.h / 2, true);
+  g.beginPath(); o.scan.forEach(function (l) { l.forEach(function (q, j) { j ? g.lineTo(X(q), Y(q)) : g.moveTo(X(q), Y(q)); }); g.closePath(); }); g.fillStyle = 'rgba(240,201,106,0.30)'; g.fill('evenodd');
+  g.beginPath(); c0.scan.forEach(function (l) { l.forEach(function (q, j) { j ? g.lineTo(X(q), Y(q)) : g.moveTo(X(q), Y(q)); }); g.closePath(); }); g.fillStyle = 'rgba(217,221,224,0.55)'; g.fill('evenodd');
+  XP.hot = []; g.lineWidth = 2.5; g.lineCap = 'round'; c0.scan.forEach(function (l, li) { for (var j = 0; j < l.length; j++) { var n = (j + 1) % l.length, d = (c.ch[li][j] + c.ch[li][n]) / 2; g.strokeStyle = Math.abs(d) <= CTOL ? '#9aa1a8' : d > 0 ? '#d85448' : '#468cd6'; g.beginPath(); g.moveTo(X(l[j]), Y(l[j])); g.lineTo(X(l[n]), Y(l[n])); g.stroke(); XP.hot.push([X(l[j]), Y(l[j]), sg(c.ch[li][j], 4) + ' in against the ' + (isRef ? 'reference' : 'earlier scan') + (Math.abs(c.ch[li][j]) <= CTOL ? ', unchanged' : c.ch[li][j] > 0 ? ', more material' : ', less material')]); } });
+  if (c.worst && Math.abs(c.worst[2]) > CTOL) xMark(g, X(c.worst), Y(c.worst), 'largest change ' + sg(c.worst[2]), c.worst[2] > 0 ? '#ee8a80' : '#7fb2ea');
+  g.font = '12px Segoe UI'; var cap = 'Light: this sample · amber: ' + (isRef ? 'reference sample' : 'earlier scan') + ' of ' + whenTxt(o.when) + (o.rec && o.rec.operator ? ' (' + o.rec.operator + ')' : ''); g.fillStyle = 'rgba(18,22,26,0.85)'; g.fillRect(0, 0, g.measureText(cap).width + 12, 20); g.fillStyle = '#97a3ae'; g.textAlign = 'left'; g.fillText(cap, 6, 14);
+  var od = {}; (o.dims || []).forEach(function (d) { od[d.id] = d; });
+  var rows = (c0.dims || []).map(function (d, i) { var e = od[d.id], a = d.actual != null && (d.status === 'in' || d.status === 'out') ? d.actual : null, bfr = e && e.actual != null && (e.status === 'in' || e.status === 'out') ? e.actual : null; return { name: dimName(c0, i), now: a, was: bfr, ch: a != null && bfr != null ? a - bfr : null, st: d.status, was_st: e ? e.status : '' }; });
+  rows.sort(function (x, y) { return (y.ch == null ? -1 : Math.abs(y.ch)) - (x.ch == null ? -1 : Math.abs(x.ch)); });
+  var L = $('xList'), room = L.clientHeight - 30, rh = Math.max(17, Math.min(26, Math.floor(room / Math.max(1, rows.length)))), fitN = Math.max(1, Math.floor(room / rh)), shown = rows.length > fitN ? rows.slice(0, Math.max(1, Math.floor((room - 18) / rh))) : rows;
+  var h = '<div class="xr xh"><span class="c1">dimension</span><span class="c2">' + (isRef ? 'reference' : 'earlier') + '</span><span class="c2">now</span><span class="c3">change</span></div>';
+  shown.forEach(function (r) { var big = r.ch != null && Math.abs(r.ch) > CTOL, flip = r.st !== r.was_st && (r.st === 'out' || r.was_st === 'out'); h += '<div class="xr" style="height:' + rh + 'px"><span class="c1">' + esc(r.name) + '</span><span class="c2' + (r.was_st === 'out' ? ' bad' : '') + '">' + (r.was == null ? '–' : r.was.toFixed(3)) + '</span><span class="c2' + (r.st === 'out' ? ' bad' : '') + '">' + (r.now == null ? '–' : r.now.toFixed(3)) + '</span><span class="c3" style="color:' + (big ? (r.ch > 0 ? '#ee8a80' : '#7fb2ea') : '#9aa6b1') + '">' + (r.ch == null ? '' : sg(r.ch)) + (flip ? (r.st === 'out' ? ' · now out' : ' · back in') : '') + '</span></div>'; });
+  if (!rows.length) h += '<div class="hmsg">No spec sheet has been read in for this part, so only the outline is compared.</div>';
+  if (shown.length < rows.length) h += '<div class="hmore">' + (rows.length - shown.length) + ' more dimensions with smaller changes are not shown</div>';
+  L.innerHTML = h; xHover();
+}
+if (SERVED) api('/api/refs').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { CMP.refs = j || {}; }).catch(function () { });
+
+// ---------- printable one-page report for the selected sample ----------
+function reportPicture(c0) {
+  var W = 1500, H = 900, c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.scale(2, 2);
+  var f = { w: W / 2, h: H / 2 }, b = bbOf(c0), k = Math.min(f.w / b.w, f.h / b.h) * 0.84, X = function (q) { return f.w / 2 + (q[0] - b.cx) * k; }, Y = function (q) { return f.h / 2 - (q[1] - b.cy) * k; };
+  g.beginPath(); c0.scan.forEach(function (l) { l.forEach(function (q, j) { j ? g.lineTo(X(q), Y(q)) : g.moveTo(X(q), Y(q)); }); g.closePath(); }); g.fillStyle = '#c4c9cd'; g.fill('evenodd');
+  g.strokeStyle = '#17633a'; g.lineWidth = 1; c0.nominal.forEach(function (l) { g.beginPath(); l.forEach(function (q, j) { j ? g.lineTo(X(q), Y(q)) : g.moveTo(X(q), Y(q)); }); g.closePath(); g.stroke(); });
+  var hd = hotDim, dh = dimHot; hotDim = -1; dimMarks(g, c0, X, Y, false); hotDim = hd; dimHot = dh;
+  var wq = c0.worst && c0.worst.at; if (wq) { g.strokeStyle = '#b4483f'; g.lineWidth = 2; g.beginPath(); g.arc(X(wq), Y(wq), 13, 0, 6.2832); g.stroke(); }
+  return c.toDataURL('image/png');
+}
+function printReport() {
+  if (!SCANS.length) { msg('Nothing to print yet', 'Process a scan first.'); return; }
+  var p = P[sel], c0 = cand(p), v = verdict(p), r = recOf(S) || {}, dc = dimCount(c0), dims = c0.dims || [], w = null; try { w = wallOf(c0); } catch (e) { }
+  var kv = function (k, x) { return '<div><span>' + k + '</span><b>' + esc(x || '–') + '</b></div>'; };
+  var row = function (d, i) { var read = d.actual != null && (d.status === 'in' || d.status === 'out'); return '<tr class="' + (d.status === 'out' ? 'out' : '') + '"><td>' + esc(dimName(c0, i)) + '</td><td>' + esc(d.id) + '</td><td>' + (d.lo != null ? d.lo.toFixed(3) : '') + '</td><td>' + (d.nominal != null ? (+d.nominal).toFixed(3) : '') + '</td><td>' + (d.hi != null ? d.hi.toFixed(3) : '') + '</td><td>' + (read ? d.actual.toFixed(3) : '–') + '</td><td>' + (d.status === 'in' ? 'in' : d.status === 'out' ? 'OUT' : 'not read') + '</td></tr>'; };
+  var head = '<tr><th>Dimension</th><th>Item</th><th>Low</th><th>Nominal</th><th>High</th><th>Actual</th><th>Result</th></tr>', half = dims.length > 14 ? Math.ceil(dims.length / 2) : dims.length;
+  var tbl = function (a, off) { return '<table>' + head + a.map(function (d, i) { return row(d, i + off); }).join('') + '</table>'; };
+  var h = '<div class="rp-top"><b>MULTISCAN · SAMPLE REPORT</b><span>printed ' + whenTxt(new Date().toISOString()) + '</span></div>'
+    + '<div class="rp-ttl"><div><h1>' + esc(statusOf(p) === 'un' ? 'Unknown part (closest drawing ' + c0.part + ')' : c0.part) + '</h1><div>Sample ' + p.n + ' of ' + P.length + ' on scan ' + esc(S.label) + (p.confirmed ? ' · part confirmed by operator' : statusOf(p) === 'cf' ? ' · part not yet confirmed' : '') + '</div></div><div class="rp-v ' + v.v + '"><b>' + v.word + '</b><span>' + esc(v.why) + '</span></div></div>'
+    + '<div class="rp-kv">' + kv('Scanned', whenTxt(S.when)) + kv('Operator', r.operator) + kv('Line', r.line) + kv('Shift', r.shift) + kv('Work order', r.wo) + kv('Scale', c0.pxPerIn.toFixed(1) + ' px/in, ' + (p.scale === 'known' ? 'scan resolution' : 'fitted to drawing')) + '</div>'
+    + '<img src="' + reportPicture(c0) + '">'
+    + '<div class="rp-kv">' + kv('Outline agrees with drawing', pct(c0.agree)) + kv('Average difference', c0.meanAbs.toFixed(3) + ' in') + kv('Largest difference (circled)', c0.maxAbs.toFixed(3) + ' in') + kv('Dimensions in / out / not read', dc.inn + ' / ' + dc.out + ' / ' + dc.un) + kv('Thinnest wall measured', w && w.thin ? w.thin[4].toFixed(3) + ' in' : '') + kv('Largest thinning against drawing', w && w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '') + '</div>'
+    + (dims.length ? '<div class="rp-tb">' + tbl(dims.slice(0, half), 0) + (half < dims.length ? tbl(dims.slice(half), half) : '') + '</div>' : '<p>No spec sheet has been read in for this part.</p>')
+    + '<p class="rp-note">Grey: the sample as scanned. Green line: the drawing. ' + esc($('fNote').textContent) + '</p>'
+    + '<div class="rp-sign"><div>Inspected by<i></i></div><div>Date<i></i></div><div>Approved by<i></i></div><div>Date<i></i></div></div>';
+  $('report').innerHTML = h; var im = $('report').querySelector('img'), go = function () { window.print(); }; if (im.complete) setTimeout(go, 50); else im.onload = go;
+}
+$('bPrint').onclick = printReport;
+
+// ---------- wiring: tabs, verdict line, record on every scan ----------
+$('vWall').onclick = function () { mode = 'wall'; hotDim = -1; drawAll(); }; $('vCmp').onclick = function () { mode = 'cmp'; hotDim = -1; drawAll(); };
+var drawDetail1 = drawDetail; drawDetail = function () {
+  drawDetail1(); if (!SCANS.length) return;
+  var v = verdict(P[sel]), e = $('verd'); e.className = v.v; e.innerHTML = '<b>' + v.word + '</b> ' + esc(v.why);
+  $('msL').style.opacity = mode === 'end' ? 1 : 0.4; $('ms').disabled = mode !== 'end';
+  drawWall(); drawCmp(); recShow();
+};
+var saveResult1 = saveResult; saveResult = function (sc) { recStamp(sc); saveResult1(sc); recShow(); };
+recShow();
+
+loadLib();refreshScanners(false).then(function(l){$('stScn').textContent=SERVED?(l.length?'Scanner: '+l[0].name+(l.length>1?' and '+(l.length-1)+' more':''):'Scanner: none found by Windows'):'Scanner: needs the helper (start Multiscan.cmd)'});
+(function(){var b=$('fileBtn'),m=$('fileMenu'),set=function(o){m.className=o?'open':'';b.className='hb'+(o?' open':'')};b.onclick=function(e){e.stopPropagation();set(m.className!=='open')};document.addEventListener('click',function(){set(false)});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)});
+$('bExit').onclick=function(){var bye=function(){window.close();setTimeout(function(){msg('Multiscan has stopped','You can close this window.')},400)};if(SERVED)api('/api/quit',{method:'POST',body:''}).then(bye,bye);else bye()}})();
+$('stScan').onclick=function(){$('bScan').click()};$('stOpen').onclick=function(){$('bOpen').click()};
+window.onresize=drawAll;drawAll();
+</script></body></html>

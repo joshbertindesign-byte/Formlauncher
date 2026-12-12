@@ -44,12 +44,12 @@ $Roles = [ordered]@{
   goals   = @{ short = 'Goal Tracker display'; name = 'Goal Tracker display  (view only: supervisors)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   schedule = @{ short = 'Schedule display'; name = 'Schedule display  (Weekly Schedule, view only)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
-  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'autoupdate') }
+  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'multiscan', 'autoupdate') }
   hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'scannersync', 'shortcut', 'autoupdate') }
   host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'autoupdate') }
   backup  = @{ short = 'Backup host';     name = 'Backup host  (waits; takes over if the host goes quiet)'; acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'autoupdate') }
 }
-$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'scannersync', 'shortcut', 'autoupdate')
+$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'multiscan', 'scannersync', 'shortcut', 'autoupdate')
 function Get-Kind($spec) {   # 'hub+host', an older name such as 'hosthub', or an array of role keys  ->  what this PC is (null when nothing is ticked)
   $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($p -eq 'screen') { $want += 'goals', 'schedule' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
   $keys = @(); foreach ($k in $Roles.Keys) { if ($want -contains $k) { $keys += $k } }
@@ -372,6 +372,31 @@ $Steps['scannerupload'] = @{
     $prin = New-ScheduledTaskPrincipal -UserId "$($env:USERDOMAIN)\$($env:USERNAME)" -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName 'FP Scanner Upload' -Action $action -Trigger @($t1, $t2) -Settings $set -Principal $prin -Force | Out-Null
     Start-ScheduledTask -TaskName 'FP Scanner Upload'; 'Uploader installed and started. Log: ' + (Join-Path $script:Root 'config\upload-scanner-log.txt') }
+}
+function MsDir { Join-Path $script:Root 'multiscan' }
+function MsIniValue($key) { $f = Join-Path (MsDir) 'multiscan.ini'; if (Test-Path -LiteralPath $f) { foreach ($l in Get-Content -LiteralPath $f) { if ($l -match ('^\s*' + $key + '\s*=\s*(.+?)\s*$')) { return $matches[1] } } }; '' }
+function MsLooksLikeJson($f) { try { $t = [IO.File]::ReadAllText($f).Trim(); ($t.Length -gt 2) -and $t.StartsWith('{') -and $t.EndsWith('}') } catch { $false } }
+$Steps['multiscan'] = @{
+  title = 'Set up Multiscan'
+  help = "Multiscan separates the samples on one scan, names each from the profile library and compares it with its drawing. A page plus a small helper that only listens on this PC; nothing is compiled or sent anywhere. This step puts the profile library on this PC (the release never carries part drawings: name the folder holding outlines.json and parts.json, or leave the box empty to keep the library here), points Multiscan at the scan copier's outbox for the history, and puts a ""Multiscan"" icon on the desktop. Safe to repeat."
+  fields = { @(@{ name = 'library'; label = 'Folder with outlines.json and parts.json (empty = keep the library here)'; value = ''; browse = 'folder' }, @{ name = 'alias'; label = 'Names that differ between the library and the scanner software (library:scanner, comma separated; empty = none)'; value = (MsIniValue 'alias') }) }
+  check = { $d = MsDir; (Test-Path (Join-Path $d 'index.html')) -and (Test-Path (Join-Path $d 'library\outlines.json')) -and (Test-Path (Join-Path $d 'library\parts.json')) -and (Test-Path (Join-Path $d 'multiscan.ini')) -and (Test-Path (Join-Path (DeskDir) 'Multiscan.lnk')) }
+  run = { param($v)
+    $d = MsDir; if (-not (Test-Path (Join-Path $d 'Multiscan-Server.ps1'))) { throw 'The Multiscan folder is not in the install folder yet. Do the first step again (from the newest download).' }
+    $lib = Join-Path $d 'library'; $from = ([string]$v.library).Trim().TrimEnd('\'); $alias = ([string]$v.alias).Trim()
+    if ($alias) { foreach ($pair in ($alias -split ',')) { if ($pair.Trim() -notmatch '^[^:,]+:[^:,]+$') { throw "Each name pair must look like library:scanner (for example 818:818B). Check: $pair" } } }   # before anything is copied
+    if ($from) {   # check both files first, copy only when both are fine
+      foreach ($n in 'outlines.json', 'parts.json') { $f = Join-Path $from $n; if (-not (Test-Path -LiteralPath $f)) { throw "$n was not found in $from." }; if (-not (MsLooksLikeJson $f)) { throw "$n in $from does not look like a library file." } }
+      New-Item -ItemType Directory -Force $lib | Out-Null; foreach ($n in 'outlines.json', 'parts.json') { Copy-Item -LiteralPath (Join-Path $from $n) -Destination (Join-Path $lib $n) -Force }
+    } elseif (-not ((Test-Path (Join-Path $lib 'outlines.json')) -and (Test-Path (Join-Path $lib 'parts.json')))) { throw 'No library is on this PC yet. Press Browse and pick the folder that holds outlines.json and parts.json.' }
+    $ini = Join-Path $d 'multiscan.ini'; $keep = @(); if (Test-Path -LiteralPath $ini) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match '^\s*(\w+)\s*=' -and $matches[1].ToLower() -notin 'feed', 'alias') { $keep += $l } } }
+    $out = @('; written by Setup: Multiscan settings (other lines you added are kept)', ('feed=' + (OutboxDir))); if ($alias) { $out += ('alias=' + $alias) }; $out += $keep
+    Set-Content -LiteralPath $ini -Value $out -Encoding ASCII
+    $lnk = Join-Path (DeskDir) 'Multiscan.lnk'; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+    $s.TargetPath = Join-Path $d 'Multiscan.cmd'; $s.WorkingDirectory = $d; $s.WindowStyle = 7; $s.Description = 'Multiscan'
+    $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico }
+    $s.Save()
+    'Multiscan is set up: library in ' + $lib + ', measurement history from ' + (OutboxDir) + ', desktop icon "Multiscan" made. Open it from the icon.' }
 }
 $Steps['scannersync'] = @{
   title = 'Copy the scanner pictures here'

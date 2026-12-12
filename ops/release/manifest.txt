@@ -77,3 +77,7 @@ ops/forms/fp-photo.js|pages/fp-photo.js
 ops/forms/fp-entries-view.js|pages/fp-entries-view.js
 ops/forms/people.form.js|pages/people.form.js
 ops/forms/site-settings.form.js|pages/site-settings.form.js
+ops/multiscan/Multiscan-Server.ps1|multiscan/Multiscan-Server.ps1
+ops/multiscan/Multiscan.cmd|multiscan/Multiscan.cmd
+ops/multiscan/index.html|multiscan/index.html
+ops/multiscan/README.md|multiscan/README.md
