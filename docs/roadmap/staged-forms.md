@@ -90,6 +90,47 @@ One new page, `ops/forms/form-page.html` (page id `forms`, offered to line, plan
 - The old Site setup page stays in place until these are checked on a real planner PC.
 - **Not built:** reports or charts of a new form's entries, retiring a published form, more than one screen for a new form, rules between questions (show only when), choosing a column's data source, history of old revisions.
 
+## Linked data: the reader and the Look-up field (11 Dec 2026)
+
+Forms must not record twice what already exists. A form now **reads** existing data through one reader and **saves only keys**.
+
+- **Where data lives** (unchanged): racks = table `racks`, key `serial`, written only by the host (ERP feed), read by everyone; operator entries = table `entries` (`stream` + `kind`, payload has the rest; append-only); settings, people, schedule, forms = documents by name. Forms never create tables.
+- **`ops/forms/fp-sources.js`** (14 tests): named, keyed, READ-ONLY sources. Built in: `racks`, `people` (the PIN is never exposed), `needs`, `parts`, `lines`, `shifts`. A form may declare more in `def.sources`: `entries` of any stream (`latest:true` = newest entry per key, which is how "where did the last step leave this rack" works on an append-only store) or a list inside a document. Calls: `rows` (filters, sort, limit), `get` (by key; case and a leading FP forgiven), `find` (key first, then every word). Never throws: an unreadable source returns an empty list and a sentence. A form cannot replace a built-in source.
+- **Filters**: eq ne in nin gt gte lt lte contains starts empty notempty yes no. A value `$values.<field>` means "what the operator already answered on this screen" (no answer yet = no rows, unless `ifBlank:"skip"`).
+- **Field type `lookup`**: `{source, where, show, keep, free}`. The operator scans/types the key or taps Pick (search, 7 rows a page, 48 px). Saved: `x.<field> = <key>` and, only if asked (`keep`), `x.<field>_<column>` as a frozen copy. Controls: `ops/forms/fp-lookup-ui.js`, used by `form-page.html` and `form-runner.html`.
+- **Editor**: the Look-up field has a source list, "show details", "also keep a copy of", filters (typed value or "what is in field X"), "not in the list"; the Form panel has "Data from other forms" (adds the entries of another published form, with the key chosen from its answers). Lint checks source, filters, columns.
+- **Writing**: a form never edits a rack row (the host owns the table). It saves its own entry that holds the rack serial, as the Shift sheet's rack-claim does. Writing back into the ERP is a separate, larger job.
+- **Not built yet**: a lookup that fills other fields of the same form from the chosen record (pre-fill), several pick lists on one screen cross-filtering live, record-level history view, reports joining racks to a form's entries.
+
+## Rules, calculations, pre-fill, history (11 Dec 2026)
+
+- **Rules between questions.** Any field you add can have `when` (show only when; several conditions = all must hold) and `requiredWhen`. Tests: is, is not, is one of, is none of, above, at least, below, at most, contains, is filled in, is empty. A hidden question is not asked and not saved (a stale answer typed before it hid is dropped). Rules read people and looked-up records by their id / key, and several-choices answers as a list. Pages update in place while typing (`ops/forms/fp-form-live.js`).
+- **Calculated field** (`type: "calc"`): a formula over the screen's number fields (+ - * / ( ) round() min() max() abs(); no eval). Blank input or division by zero gives no value; a calculated field can have lowest/highest allowed and blocks Save when out of range; the result is saved as a number in `x`.
+- **New kinds**: Pass / Fail (a two-button choice), Several choices (`multi`, saved as a list).
+- **Pre-fill**: a Look-up field can fill other answers from the chosen record (`fill: [{from, to}]`, targets are text/number/choice fields you added); the operator can still edit them.
+- **History and retire**: every Publish also keeps a copy (`form:<id>@<rev>`, same SQL rule 0016); the editor's History opens an old revision (it goes live only when published again). Retire takes a form off the terminals' Forms list and blocks direct opening; Bring back reverses it. Saved entries are never touched.
+- Not built yet: more than one screen for a new form, repeating rows in a new form, reports/charts of a new form's entries, per-terminal-type visibility of a form, a photo/scan-capture field.
+
+## Several screens and a table of rows (11 Dec 2026)
+
+- **Screens.** A new form can have several screens (Add a screen / move / remove in the editor). The operator steps through them (Back, Next; the step buttons jump) and saves once, on the last. Next is greyed until the current screen is valid; Save checks everything and jumps to the first screen with a problem. Field keys are unique across the whole form, so rules, calculations and pre-fill can look across screens.
+- **Table of rows** (one per form, on any screen; `stage.rows = {title, addLabel, minRows, maxRows, fields}`). The operator adds rows (each row asks the table's questions again); blank rows are ignored. A submission saves ONE ENTRY PER ROW: the screens' answers plus that row's, with `row`, `rows` and a shared `sub` id, so a row that names a rack can be read back by rack (`entries` source, latest per key). With no rows the submission is one entry. Rows can use rules (`when`), look-ups and the other kinds, but not calculations.
+- Engine: `checkRecord` / `buildRecord` in `fp-staged.js` (errors carry the screen and row); editor operations `addStage`, `moveStage`, `removeStage`, `addTable`, `updateTable`, `removeTable` in `fp-form-ops.js`. Single-screen forms made earlier keep working (same entry shape).
+- CSV download gains a Row column. Not built: reports/charts of entries, a "show on" choice per terminal type, a photo/scan field, per-row pre-fill, calculations inside a table.
+
+## Who sees a form, and reading its entries (11 Dec 2026)
+
+- **Show on.** A form made in the editor can be offered only to some kinds of PC: Line terminals, Planner PCs, the hub (Form panel in the editor; saved as `showOn` on the form and in `form:index`). Nothing ticked (or all three) = every PC. The hub and host always see every form. This only decides what the Forms list OFFERS; it is not a security setting (a direct link still opens, the database rules decide who may read or write). The shipped People and Settings forms are unchanged (offered to every PC that has the Forms page).
+- **All entries** (button on a form made in the editor; `ops/forms/fp-entries-view.js`, 5 tests): newest first, a search box (every word, across names, terminal and answers), a From / To day range, "newest per <answer>" (the latest entry for each rack, line, ...), 8 per page, and a CSV of exactly the list on screen. Works on this PC's copy of the form's entries.
+- The Forms list also carries a "Shift sheet (trial)" tile. The trial Shift sheet (`shift-form`) now also has its own entry on the line, hub and host-hub menus (`app-layouts.js`).
+
+## Table calculations, scan and photo fields, charts (11 Dec 2026)
+
+- **Inside the table:** a Calculated field may now sit in the table of rows. Its formula can use the row's own numbers and the numbers on the other screens (for example weight / length); limits apply per row and an error names the row. A Look-up field in a row can fill other fields in the same row (for example the rack's colour). Each saved row entry holds the calculated number.
+- **Scan a code** (new field type): a box a barcode scanner types into (Enter moves on). Optional "Expected format": a pattern the whole answer must match (for example `RK[0-9]{3}`) with your own message; Short text can use the same pattern.
+- **Photo** (new field type, forms made in the editor only, not in repeating parts): the operator takes a picture (or picks a file); `fp-photo.js` shrinks it on the PC (default 40 KB, editor limit 10 to 150 KB). Each photo is saved as its own entry in the stream `form:<id>:photo`; the form's entry holds only that entry's id, so terminals filling forms in never download photos. The All entries list shows a View button that loads the photo. NOT tested on a real camera or a real database: only a picture picked as a file in the preview.
+- **Charts** in All entries (List / Chart): any number or calculated field over time (lowest, average, highest, latest, how many outside the limits, limit lines, red dots outside), a count per answer (choice, rack, colour, yes/no, several choices ...), or entries per day. It follows the same search and date filters as the list.
+
 ## Next steps (in order)
 
 1. Replay a real export from the cloud (owner makes it; nothing with plant names committed) and cover the paths listed above.

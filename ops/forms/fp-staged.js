@@ -24,16 +24,52 @@
     if (head === 'item' || head === 'values' || head === 'case' || head === 'ctx') return get(scope[head], parts);
     return undefined;
   }
-  function holds(cond, scope) {   // { field, eq|ne|in|notIn|gt|blank|filled }  field is looked up in row (inside a repeat) else values
-    var v = cond.field in (scope.row || {}) ? scope.row[cond.field] : (scope.values || {})[cond.field];
-    if ('eq' in cond) return v === cond.eq;
-    if ('ne' in cond) return v !== cond.ne;
-    if ('in' in cond) return cond.in.indexOf(v) >= 0;
-    if ('notIn' in cond) return cond.notIn.indexOf(v) < 0;
-    if ('gt' in cond) return +v > cond.gt;
+  // a person or looked-up record stands for its id / key when a rule compares it
+  function plain(v) { return v && typeof v === 'object' && !Array.isArray(v) ? (v.key != null ? v.key : v.id != null ? v.id : v.label) : v; }
+  function holds(cond, scope) {   // { field, eq|ne|in|notIn|gt|gte|lt|lte|contains|blank|filled }  field is looked up in row (inside a repeat) else values; an array of conditions = all of them
+    if (Array.isArray(cond)) return cond.every(function (c) { return holds(c, scope); });
+    var raw = cond.field in (scope.row || {}) ? scope.row[cond.field] : (scope.values || {})[cond.field], v = plain(raw), many = Array.isArray(raw);
+    var num = function (x) { return x !== '' && x != null && !isNaN(+x); };
+    if ('eq' in cond) return many ? raw.indexOf(cond.eq) >= 0 : v === cond.eq;
+    if ('ne' in cond) return many ? raw.indexOf(cond.ne) < 0 : v !== cond.ne;
+    if ('in' in cond) return many ? raw.some(function (x) { return cond.in.indexOf(x) >= 0; }) : cond.in.indexOf(v) >= 0;
+    if ('notIn' in cond) return many ? !raw.some(function (x) { return cond.notIn.indexOf(x) >= 0; }) : cond.notIn.indexOf(v) < 0;
+    if ('gt' in cond) return num(v) && +v > +cond.gt;
+    if ('gte' in cond) return num(v) && +v >= +cond.gte;
+    if ('lt' in cond) return num(v) && +v < +cond.lt;
+    if ('lte' in cond) return num(v) && +v <= +cond.lte;
+    if ('contains' in cond) return String(many ? raw.join(',') : v == null ? '' : v).toLowerCase().indexOf(String(cond.contains).toLowerCase()) >= 0;
     if (cond.blank) return isBlank(v);
     if (cond.filled) return !isBlank(v);
     return true;
+  }
+  // ---- calculated fields: a formula over the screen's other number fields. + - * / ( ) and round() min() max() abs(). No eval. ----
+  function tokens(src) { var t = [], re = /\s*(?:(\d+(?:\.\d+)?)|([a-z_][a-z0-9_]*)|([-+*\/(),]))/gy, m, last = 0; src = String(src || ''); while (last < src.length && (m = re.exec(src))) { last = re.lastIndex; t.push(m[1] != null ? { n: +m[1] } : m[2] ? { id: m[2] } : { op: m[3] }); } if (src.slice(last).trim()) throw new Error('bad'); return t; }
+  var FNS = { round: function (a) { var d = a.length > 1 ? +a[1] : 0, k = Math.pow(10, d); return Math.round(a[0] * k) / k; }, min: function (a) { return Math.min.apply(null, a); }, max: function (a) { return Math.max.apply(null, a); }, abs: function (a) { return Math.abs(a[0]); } };
+  function evalFormula(src, vals) {   // number, or null when an input is blank, not a number, or the formula divides by zero
+    try {
+      var t = tokens(src), i = 0, peek = function () { return t[i]; }, eat = function (o) { var x = t[i]; if (x && x.op === o) { i++; return true; } return false; };
+      var NB = new Error('blank');
+      function expr() { var a = term(); for (;;) { if (eat('+')) a += term(); else if (eat('-')) a -= term(); else return a; } }
+      function term() { var a = unary(); for (;;) { if (eat('*')) a *= unary(); else if (eat('/')) { var b = unary(); if (b === 0) throw NB; a /= b; } else return a; } }
+      function unary() { if (eat('-')) return -unary(); return prim(); }
+      function prim() {
+        var x = t[i++]; if (!x) throw new Error('end');
+        if (x.n != null) return x.n; if (x.op === '(') { var v = expr(); if (!eat(')')) throw new Error('paren'); return v; }
+        if (x.id) {
+          if (peek() && peek().op === '(') { i++; var args = []; if (!eat(')')) { do { args.push(expr()); } while (eat(',')); if (!eat(')')) throw new Error('paren'); } if (!FNS[x.id]) throw new Error('fn'); return FNS[x.id](args); }
+          var raw = vals[x.id]; if (raw === '' || raw == null || isNaN(+raw)) throw NB; return +raw;
+        }
+        throw new Error('syntax');
+      }
+      var r = expr(); if (i < t.length) throw new Error('extra'); return isFinite(r) ? r : null;
+    } catch (e) { return null; }
+  }
+  function formulaFields(src) { try { return tokens(src).filter(function (x, i, a) { return x.id && !(a[i + 1] && a[i + 1].op === '(' ); }).map(function (x) { return x.id; }); } catch (e) { return null; } }
+  function calcsOf(stage, values) {   // { name: number|null } for the stage's calculated fields (a later one may use an earlier one)
+    var vals = Object.assign({}, values || {}), out = {};
+    (stage.fields || []).forEach(function (f) { if (f.type !== 'calc') return; var r = evalFormula(f.formula, vals); if (r != null) { var d = f.decimals == null ? 3 : +f.decimals, k = Math.pow(10, d); r = Math.round(r * k) / k; } out[f.name] = r; vals[f.name] = r; });
+    return out;
   }
   function visible(field, scope) { return !field.when || holds(field.when, scope); }
 
@@ -59,19 +95,24 @@
   function checkField(f, scope, where, errors) {
     if (!visible(f, scope)) return;
     var v = scope.row && f.name in scope.row ? scope.row[f.name] : (scope.values || {})[f.name];
-    if (f.count) { var n = +resolve(f.count, scope) || 1; var arr = Array.isArray(v) ? v : []; for (var i = 0; i < n; i++) checkOne(f, arr[i], where, errors, n > 1 ? ' ' + (i + 1) : ''); return; }
-    checkOne(f, v, where, errors, '');
+    if (f.count) { var n = +resolve(f.count, scope) || 1; var arr = Array.isArray(v) ? v : []; for (var i = 0; i < n; i++) checkOne(f, arr[i], where, errors, n > 1 ? ' ' + (i + 1) : '', scope); return; }
+    checkOne(f, v, where, errors, '', scope);
   }
-  function checkOne(f, v, where, errors, suffix) {
+  function checkOne(f, v, where, errors, suffix, scope) {
     var label = (f.label || f.name) + suffix;
     if (f.type === 'person' && v && v.raw && !v.id && !f.free) { errors.push({ field: f.name, row: where, msg: 'ID ' + v.raw + ' was not found.' }); return; }
-    if (f.required && isBlank(v && typeof v === 'object' && !Array.isArray(v) ? v.id : v)) { errors.push({ field: f.name, row: where, msg: label + ' is needed.' }); return; }
+    if (f.type === 'lookup' && v && v.raw && v.key == null && !f.free) { errors.push({ field: f.name, row: where, msg: label + ': "' + v.raw + '" was not found.' }); return; }
+    var needed = f.required || (f.requiredWhen && holds(f.requiredWhen, scope));
+    if (f.type === 'calc') { if (v != null && v !== '') { if (f.min != null && +v < f.min) errors.push({ field: f.name, row: where, msg: label + ' is ' + v + ', below ' + f.min + '.' }); if (f.max != null && +v > f.max) errors.push({ field: f.name, row: where, msg: label + ' is ' + v + ', above ' + f.max + '.' }); } else if (needed) errors.push({ field: f.name, row: where, msg: label + ' cannot be worked out yet.' }); return; }
+    if (needed && isBlank(v && typeof v === 'object' && !Array.isArray(v) ? (v.id != null ? v.id : v.key) : v)) { errors.push({ field: f.name, row: where, msg: label + ' is needed.' }); return; }
     if (isBlank(v)) return;
     if (f.type === 'number') {
       if (!NUM.test(String(v).trim())) { errors.push({ field: f.name, row: where, msg: label + ' must be a number.' }); return; }
       if (f.min != null && +v < f.min) errors.push({ field: f.name, row: where, msg: label + ' cannot be below ' + f.min + '.' });
       if (f.max != null && +v > f.max) errors.push({ field: f.name, row: where, msg: label + ' cannot be above ' + f.max + '.' });
     }
+    if (f.type === 'multi' && Array.isArray(v) && f.options && v.some(function (x) { return f.options.indexOf(x) < 0; })) errors.push({ field: f.name, row: where, msg: label + ' has an answer that is not one of the choices.' });
+    if ((f.type === 'text' || f.type === 'scan') && f.pattern) { var re = null; try { re = new RegExp('^(?:' + f.pattern + ')$'); } catch (e) { } if (re && !re.test(String(v).trim())) { errors.push({ field: f.name, row: where, msg: f.patternHint ? label + ': ' + f.patternHint : label + ' is not in the expected format.' }); return; } }
     if (f.type === 'choice' && f.options && f.options.indexOf(v) < 0) errors.push({ field: f.name, row: where, msg: label + ' is not one of the choices.' });
     if (f.type === 'person' && f.role && v && v.role !== f.role) errors.push({ field: f.name, row: where, msg: (v.name || v.raw) + ' is not a ' + f.role + '.' });
   }
@@ -88,7 +129,7 @@
     return out;
   }
   function check(def, stage, input, helpers) {
-    var errors = [], scope = { values: input.values || {}, ctx: input.ctx || {} };
+    var errors = [], scope = { values: Object.assign({}, input.values || {}, calcsOf(stage, input.values)), ctx: input.ctx || {} };
     (stage.fields || []).forEach(function (f) { checkField(f, scope, null, errors); });
     if (stage.repeat) {
       var rs = rowsOf(stage, input);
@@ -124,11 +165,60 @@
     }); return row;
   }
   function customOf(fields) { return (fields || []).filter(function (f) { return f.custom && f.type !== 'note'; }); }
+  // one custom field's value into the entry's "x": numbers as numbers; a person as their name; a looked-up record as its KEY
+  // (never a copy of the record), plus the few columns the author asked to keep (f.keep) as <name>_<column> so a report still reads after the data changes
+  function putX(x, f, v) {
+    if (f.type === 'lookup') {
+      var key = v && typeof v === 'object' ? v.key : v; if (isBlank(key)) { if (v && v.raw && f.free) { x[f.name] = String(v.raw).trim(); return true; } return false; }
+      x[f.name] = key; (f.keep || []).forEach(function (c) { var kv = v && v.keep ? v.keep[c] : undefined; if (!isBlank(kv)) x[f.name + '_' + c] = kv; }); return true;
+    }
+    if (f.type === 'calc') { x[f.name] = +v; return true; }
+    x[f.name] = f.type === 'number' && !isNaN(+v) ? +v : (v && typeof v === 'object' && !Array.isArray(v) ? (v.label || v.id || '') : v); return true;
+  }
   function extrasFor(stage, input, rowVals, first) {   // { name: value } for the custom fields a form author added
     var x = {}, any = false;
-    if (first) customOf(stage.fields).forEach(function (f) { var v = (input.values || {})[f.name]; if (!isBlank(v)) { x[f.name] = f.type === 'number' && !isNaN(+v) ? +v : (v && typeof v === 'object' && !Array.isArray(v) ? (v.label || v.id || '') : v); any = true; } });
-    if (rowVals) customOf(stage.repeat && stage.repeat.fields).forEach(function (f) { var v = rowVals[f.name]; if (!isBlank(v)) { x[f.name] = f.type === 'number' && !isNaN(+v) ? +v : v; any = true; } });
+    if (first) { var vals = Object.assign({}, input.values || {}, calcsOf(stage, input.values)), sc = { values: vals, ctx: input.ctx || {} };
+      customOf(stage.fields).forEach(function (f) { if (!visible(f, sc)) return; var v = vals[f.name]; if (!isBlank(v) && putX(x, f, v)) any = true; }); }
+    if (rowVals) customOf(stage.repeat && stage.repeat.fields).forEach(function (f) { var v = rowVals[f.name]; if (!isBlank(v) && putX(x, f, v)) any = true; });
     return any ? x : null;
+  }
+  // ---- one-screen / several-screen forms made in the editor (kind 'record'): one submission, optional table of rows ----
+  // A form has several screens (def.stages); the answers share one list of names (unique across the form). One screen may carry a table of rows
+  // (stage.rows = { title, minRows, maxRows, fields }): each row is the same questions again. A submission saves ONE ENTRY PER ROW (or one entry
+  // when there is no table / no rows), each holding the screens' answers plus that row's, so a row that names a rack can be read back by rack.
+  function liveRows(stage, rows) { return (rows || []).filter(function (r) { return (stage.rows.fields || []).some(function (f) { return f.type !== 'note' && !isBlank(r && r[f.name]); }); }); }
+  function rowStageOf(def) { return (def.stages || []).filter(function (s) { return s.rows; })[0] || null; }
+  function valuesWithCalcs(def, values) { var v = Object.assign({}, values || {}); (def.stages || []).forEach(function (st) { Object.assign(v, calcsOf(st, v)); }); return v; }
+  // a row's calculated fields: the formula may use the row's own numbers and the screens' answers
+  function rowCalcs(rowsDef, vals, row) {
+    var out = Object.assign({}, row), all = Object.assign({}, vals, out);
+    (rowsDef.fields || []).forEach(function (f) { if (f.type !== 'calc') return; var r = evalFormula(f.formula, all); if (r != null) { var d = f.decimals == null ? 3 : +f.decimals, k = Math.pow(10, d); r = Math.round(r * k) / k; } out[f.name] = r; all[f.name] = r; });
+    return out;
+  }
+  function checkRecord(def, input) {
+    var errors = [], vals = valuesWithCalcs(def, input.values), ctx = input.ctx || {}, scope = { values: vals, ctx: ctx };
+    (def.stages || []).forEach(function (st) {
+      var add = function (errs) { errs.forEach(function (e) { e.stage = st.id; errors.push(e); }); };
+      var errs = []; (st.fields || []).forEach(function (f) { checkField(f, scope, null, errs); }); add(errs);
+      if (st.rows) {
+        var rows = liveRows(st, input.rows).map(function (r) { return rowCalcs(st.rows, vals, r); }), min = +st.rows.minRows || 0, max = +st.rows.maxRows || 0, nm = st.rows.title || 'The table';
+        if (rows.length < min) add([{ field: null, row: null, msg: nm + ' needs at least ' + min + (min === 1 ? ' row.' : ' rows.') }]);
+        if (max && rows.length > max) add([{ field: null, row: null, msg: nm + ' can have at most ' + max + (max === 1 ? ' row.' : ' rows.') }]);
+        rows.forEach(function (r, i) { var e2 = []; (st.rows.fields || []).forEach(function (f) { checkField(f, { values: vals, row: r, ctx: ctx }, i + 1, e2); }); add(e2); });
+      }
+    });
+    return { errors: errors, ok: errors.length === 0 };
+  }
+  function buildRecord(def, input) {
+    var ctx = input.ctx || {}, vals = valuesWithCalcs(def, input.values), st0 = def.stages[0], save = (st0.saves || [])[0], rs = rowStageOf(def), rows = rs ? liveRows(rs, input.rows).map(function (r) { return rowCalcs(rs.rows, vals, r); }) : [];
+    function one(row, i) {
+      var e = buildMap(save.map || {}, { values: vals, case: null, ctx: ctx, rowsByColl: {} }); e.t = save.t; if (!e.at) e.at = ctx.now;
+      var x = {}, sc = { values: vals, ctx: ctx };
+      (def.stages || []).forEach(function (st) { customOf(st.fields).forEach(function (f) { if (!visible(f, sc)) return; var v = vals[f.name]; if (!isBlank(v)) putX(x, f, v); }); });
+      if (row) { (rs.rows.fields || []).forEach(function (f) { if (f.type === 'note' || !visible(f, { values: vals, row: row, ctx: ctx })) return; var v = row[f.name]; if (!isBlank(v)) putX(x, f, v); }); e.row = i + 1; e.rows = rows.length; }
+      if (Object.keys(x).length) e.x = x; if (ctx.subId) e.sub = ctx.subId; return e;
+    }
+    return rows.length ? rows.map(one) : [one(null, 0)];
   }
   function build(def, stage, input, helpers) {
     var ctx = input.ctx, out = [], rowsByColl = {};
@@ -156,6 +246,6 @@
     return out;
   }
 
-  var api = { openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
+  var api = { rowCalcs: rowCalcs, valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpStaged = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -25,13 +25,13 @@ window.FP_LAYOUTS = {
     'scanqc': { title: 'ScanQC', file: 'ScanQC.html' }
   },
   profiles: {
-    line: { pages: ['shift-sheet', 'forms'] },
+    line: { pages: ['shift-sheet', 'shift-form', 'forms'] },
     goals: { pages: ['goals'] },
     schedule: { pages: ['schedule'] },
     screen: { pages: ['goals', 'schedule'] },
     planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards', 'forms', 'form-editor'] },
-    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
-    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
+    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
+    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
     host: { pages: [] },
     backup: { pages: [] },
     scanner: { pages: [] }
