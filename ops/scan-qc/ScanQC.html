@@ -761,6 +761,16 @@ async function loadLibrary() {
   if (lib && lib.parts) { applyLibrary(lib); return true; }
   return why || 'the part library has not been published yet';
 }
+/* ---------- profile identity: the scanner, the ERP and the drawings name the same profile differently. The library carries every known name -> one permanent
+   PL- ID (library/identity.json). A name the library does not know has no ID: it is shown as such, never guessed. ---------- */
+function profileId(name) { var P = LIB && LIB.profiles; return (P && P.names[String(name).toUpperCase().trim()]) || null; }
+function profileInfo(name) { var id = profileId(name); return id ? LIB.profiles.info[id] : null; }
+function profileTag(name) { var id = profileId(name); return id || (LIB && LIB.profiles ? 'no library ID' : ''); }
+// a scanner name with no outline of its own uses the outline filed under another name of the SAME profile ID
+function linkPartsById(names) {
+  var byId = {}; Object.keys(PARTS).forEach(function (k) { var id = profileId(k); if (id && !byId[id]) byId[id] = k; });
+  names.forEach(function (n) { var id = profileId(n); if (!PARTS[n] && id && byId[id]) PARTS[n] = PARTS[byId[id]]; });
+}
 function itemName(p, t) {
   var L = PARTS[p]; if (!L || !L.items) return '';
   for (var i = 0; i < L.items.length; i++) if (L.items[i].tool === t) return L.items[i].name;
@@ -992,7 +1002,7 @@ function renderReport() {
   var showMap = !!lib; if (lib) RP.map.setPart(p);
   $('rp-map-wrap').style.display = showMap ? '' : 'none'; $('rp-ctl').style.display = showMap ? '' : 'none'; $('rp-stats').style.display = showMap ? '' : 'none'; $('rp-leg').style.display = showMap ? '' : 'none';
   $('rp-tb').innerHTML = body;
-  $('rp-title').textContent = p + (lib ? '' : '');
+  var pi = profileInfo(p); $('rp-title').textContent = p + (profileTag(p) ? ' · ' + profileTag(p) : '') + (pi && pi.name !== p ? ' (' + pi.name + ')' : '');
   $('rp-hdr').innerHTML = 'Date/time: <b>' + s.ts.replace('T', ' ') + '</b> &nbsp; Scanner: <b>MV-09</b>' + (lib && lib.material ? ' &nbsp; Material: ' + lib.material : '') + (lib ? ' &nbsp; Drawing: ' + esc(lib.drawing) : '') + '<br>Operator comment: ' + esc(s.c) + (s.line ? ' &nbsp;<span class="dim">(line ' + s.line + ')</span>' : '') + '<br><span class="dim">Scan file: ' + esc(s.image) + '</span>';
   $('rp-verdict').innerHTML = verdict;
   $('rp-foot').innerHTML = lib && lib.items ? 'Method: the drawing outline (read from the ' + esc(p) + ' inspection sheet) is fitted to the scan picture at 600 pixels per inch; edges are measured in the part’s own frame, from the median of each face. Item 4 and the scanner’s exact wall-station positions are not reproduced; Dim06 follows the scanner on average but not scan to scan. Independent check: not a release record until validated.' : 'Scanner values and limits as recorded in the scanner export. Grey ticks show the previous 60 scans.';
@@ -1317,8 +1327,9 @@ function refreshActive() {
   updateStatus();
 }
 function fillParts() {
+  linkPartsById(Object.keys(DB.parts));
   var ps = Object.keys(DB.parts).sort(function (a, b) { return (PARTS[b] ? 1e6 : 0) + DB.parts[b].n - ((PARTS[a] ? 1e6 : 0) + DB.parts[a].n); });
-  $('part').innerHTML = ps.map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + ' (' + DB.parts[p].n + ')' + (PARTS[p] ? ' ✓' : '') + '</option>'; }).join('');
+  $('part').innerHTML = ps.map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + ' (' + DB.parts[p].n + ')' + (PARTS[p] ? ' ✓' : '') + (profileTag(p) ? ' · ' + profileTag(p) : '') + '</option>'; }).join('');
   if (!APP.part || !DB.parts[APP.part]) APP.part = ps[0];
   $('part').value = APP.part;
 }

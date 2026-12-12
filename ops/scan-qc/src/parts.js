@@ -29,6 +29,16 @@ async function loadLibrary() {
   if (lib && lib.parts) { applyLibrary(lib); return true; }
   return why || 'the part library has not been published yet';
 }
+/* ---------- profile identity: the scanner, the ERP and the drawings name the same profile differently. The library carries every known name -> one permanent
+   PL- ID (library/identity.json). A name the library does not know has no ID: it is shown as such, never guessed. ---------- */
+function profileId(name) { var P = LIB && LIB.profiles; return (P && P.names[String(name).toUpperCase().trim()]) || null; }
+function profileInfo(name) { var id = profileId(name); return id ? LIB.profiles.info[id] : null; }
+function profileTag(name) { var id = profileId(name); return id || (LIB && LIB.profiles ? 'no library ID' : ''); }
+// a scanner name with no outline of its own uses the outline filed under another name of the SAME profile ID
+function linkPartsById(names) {
+  var byId = {}; Object.keys(PARTS).forEach(function (k) { var id = profileId(k); if (id && !byId[id]) byId[id] = k; });
+  names.forEach(function (n) { var id = profileId(n); if (!PARTS[n] && id && byId[id]) PARTS[n] = PARTS[byId[id]]; });
+}
 function itemName(p, t) {
   var L = PARTS[p]; if (!L || !L.items) return '';
   for (var i = 0; i < L.items.length; i++) if (L.items[i].tool === t) return L.items[i].name;

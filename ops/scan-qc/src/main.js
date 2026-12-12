@@ -23,8 +23,9 @@ function refreshActive() {
   updateStatus();
 }
 function fillParts() {
+  linkPartsById(Object.keys(DB.parts));
   var ps = Object.keys(DB.parts).sort(function (a, b) { return (PARTS[b] ? 1e6 : 0) + DB.parts[b].n - ((PARTS[a] ? 1e6 : 0) + DB.parts[a].n); });
-  $('part').innerHTML = ps.map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + ' (' + DB.parts[p].n + ')' + (PARTS[p] ? ' ✓' : '') + '</option>'; }).join('');
+  $('part').innerHTML = ps.map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + ' (' + DB.parts[p].n + ')' + (PARTS[p] ? ' ✓' : '') + (profileTag(p) ? ' · ' + profileTag(p) : '') + '</option>'; }).join('');
   if (!APP.part || !DB.parts[APP.part]) APP.part = ps[0];
   $('part').value = APP.part;
 }
