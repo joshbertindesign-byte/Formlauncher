@@ -81,3 +81,5 @@ ops/multiscan/Multiscan-Server.ps1|multiscan/Multiscan-Server.ps1
 ops/multiscan/Multiscan.cmd|multiscan/Multiscan.cmd
 ops/multiscan/index.html|multiscan/index.html
 ops/multiscan/README.md|multiscan/README.md
+ops/multiscan/Sync-Multiscan.ps1|tools/Sync-Multiscan.ps1
+ops/multiscan/Make-LibraryDoc.ps1|multiscan/Make-LibraryDoc.ps1

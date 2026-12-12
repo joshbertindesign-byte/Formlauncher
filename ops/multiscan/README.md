@@ -26,15 +26,43 @@ Source: ScanQC2, branch `multiscan`, folder `multiscan/` (this copy: commit 561a
 where both `empty.json` files contain just `{}`. Never build this copy with the real library files: the guard in
 Make-Release only knows the words on the owner's private list.
 
+## Server: what is read and what is written
+
+Multiscan works from the server, through one quiet background task, `FP Multiscan Sync` (`tools\Sync-Multiscan.ps1`).
+The helper and the page are unchanged; they keep reading and writing the local files, and the sync keeps those files in step.
+
+| Direction | What | How |
+|---|---|---|
+| Read | Profile library -> `library\outlines.json` and `library\parts.json` | Cloud document `multiscan-library`. Downloaded only when it changed, both parts checked whole before either file is replaced. |
+| Read | People list (names, shifts, lines; never PINs) -> `people\operators.json`, `people\config.json` | Function `fp_multiscan_people()`, refreshed every 10 minutes. |
+| Write | Multiscan's own readings (`multiscan\scans\feed\samples-*.csv`, `scans-*.csv`) | Sent once each to the `scanner` bucket and the `scan_files` list, the same route the scanner uploader uses, so ScanQC sees them. Accounts that may not send (planner) skip this. |
+
+If the server cannot be reached, the copies already on the PC keep working and the sync tries again a minute later.
+Saved scans, references and pictures stay on the PC (too large, and nothing reads them elsewhere).
+
+Not offered on Line terminals, Goal Tracker displays or Schedule displays (they have no Multiscan step and no access to any of this).
+Offered on Scanner, Planner, Hub, Host and Backup host PCs.
+
+### Publishing the library (host, by hand, whenever it changes)
+
+    powershell -ExecutionPolicy Bypass -File Make-LibraryDoc.ps1 -Library <folder with outlines.json and parts.json> -Out C:\FormPlatform\data\GoalTracker\multiscan-library.json
+
+The host publisher sends that file within a minute as the document `multiscan-library` (key added in `Publish-Docs.ps1`).
+It holds plant drawings: it stays in the data folder and is never put in the repository or the release.
+
+### One-time database change
+
+`ops/supabase-draft/0017_multiscan.sql` (owner runs it in the Supabase SQL editor): lets the scanner account read that one document
+and call `fp_multiscan_people()`. Until it is run, the sync logs "problem: Library ... (403)" and the PC keeps its local copy.
 ## What the Config step writes on the Scanner PC (inside the install folder, under `multiscan\`)
 
-- `library\outlines.json`, `library\parts.json`: copied from the folder named in the step (kept when the step is repeated with that box empty).
-- `multiscan.ini`: `feed=` the scan copier's outbox (the CSV files the scanner software exports), optional `alias=`.
+- `library\outlines.json`, `library\parts.json`: fetched from the server by the sync; the step's optional folder box only seeds a PC that is offline or before the library is published.
+- `multiscan.ini`: `feed=` the scan copier's outbox (the CSV files the scanner software exports), `people=` the synced people folder, optional `alias=`.
 - A desktop icon "Multiscan" that runs `Multiscan.cmd`.
 - Scans, saved results and Multiscan's own readings live in `multiscan\scans\`; updates never touch that folder, the library or the ini.
 
 ## Known limits (as of the 0.7 build)
 
 - No real scan has been made through it yet (the Canon on the host was offline; the Epson on the scan PC was never tried).
-- The operator list (`people=` in the ini) is left empty on a Scanner PC: the shift sheet's people live on the host.
+- History shown in Multiscan is still read from this PC's own scan copier outbox and own readings; readings from other PCs are not read back yet.
 - Part-name aliases between the library and the scanner software (`alias=`) are plant details; they are typed in the step, never shipped.
