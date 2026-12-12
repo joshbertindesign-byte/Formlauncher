@@ -484,8 +484,12 @@ function Report-Update($dev, [string]$state, [string]$note, [string]$approved) {
 }
 function Ensure-PolicyTask {   # the second update task: every 10 minutes it asks the service whether an update has been approved (a few hundred bytes); exists only when this PC updates itself
   try {
-    if (-not (TaskExists 'FP Auto Update') -or (TaskExists 'FP Update Policy')) { return }
+    if (-not (TaskExists 'FP Auto Update')) { return }
     $f = Join-Path $script:Root 'Setup.ps1'; if (-not (Test-Path $f)) { return }
+    if (TaskExists 'FP Update Policy') {   # already there: leave it, unless it points at some other folder (then it is re-made to point here)
+      $cur = ''; try { $cur = (@((Get-ScheduledTask -TaskName 'FP Update Policy' -ErrorAction Stop).Actions) | ForEach-Object { [string]$_.Arguments }) -join ' ' } catch { }
+      if ($cur -like ('*"' + $f + '"*')) { return }
+    }
     $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Root "' + $script:Root + '" -AutoUpdate -PolicyOnly'
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
     $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650)
@@ -774,7 +778,7 @@ function Fill-Health {
   # feed
   $waiting = ((BackupOnly) -and -not (LeaseMine))
   if ($waiting) { Add-Row $lvHealth @('ERP feed', 'off on purpose: this backup host waits for the main host to go quiet') $gray }
-  $p = ReadPlant; if (-not $waiting -and $p -and $p.dataDir) { $fs = Join-Path $p.dataDir 'feed-status.json'; if (Test-Path -LiteralPath $fs) { try { $j = Get-Content -LiteralPath $fs -Raw | ConvertFrom-Json; $at = [datetime]$j.at; $age = ((Get-Date) - $at).TotalSeconds; if ($j.ok -and $age -lt 180) { Add-Row $lvHealth @('ERP feed', "updated $(Age $at), $($j.racks) racks") $ok } elseif ($j.ok) { Add-Row $lvHealth @('ERP feed', "last update $(Age $at): the feed looks stopped") $bad } else { Add-Row $lvHealth @('ERP feed', "last run failed: $($j.error)") $bad } } catch { Add-Row $lvHealth @('ERP feed', 'status file could not be read') $warn } } else { Add-Row $lvHealth @('ERP feed', 'no status yet (feed not started)') $gray } }
+  $p = ReadPlant; if (-not $waiting -and $p -and $p.dataDir) { $fs = Join-Path $p.dataDir 'feed-status.json'; if (Test-Path -LiteralPath $fs) { try { $j = Get-Content -LiteralPath $fs -Raw | ConvertFrom-Json; $at = [datetime]$j.at; $age = ((Get-Date) - $at).TotalSeconds; if ($j.ok -and $age -lt 180) { Add-Row $lvHealth @('ERP feed', "updated $(Age $at), $($j.racks) racks") $ok } elseif ($j.ok) { Add-Row $lvHealth @('ERP feed', "last update $(Age $at): the feed looks stopped") $bad } else { $since = ''; try { if ($j.outageSince) { $since = ", first failed $(Age ([datetime]$j.outageSince))" } } catch { }; if ([string]$j.error -match 'network-related|server was not found|transport-level|TCP Provider|timed out|timeout|actively refused') { Add-Row $lvHealth @('ERP feed', "cannot reach the ERP server (plant network or VPN?)$since") $bad } else { Add-Row $lvHealth @('ERP feed', "last run failed: $($j.error)") $bad } } } catch { Add-Row $lvHealth @('ERP feed', 'status file could not be read') $warn } } else { Add-Row $lvHealth @('ERP feed', 'no status yet (feed not started)') $gray } }
   foreach ($row in @(@('Publisher', 'publish-log.txt', 'FP Publisher'), @('Scanner sync', 'sync-scanner-log.txt', 'FP Scanner Sync'), @('Scanner uploader', 'upload-scanner-log.txt', 'FP Scanner Upload'))) {
     if (-not (TaskExists $row[2])) { continue }; if ($waiting -and $row[2] -eq 'FP Publisher') { Add-Row $lvHealth @($row[0], 'off on purpose: this backup host waits for the main host to go quiet') $gray; continue }; $ll = LastLog (Join-Path $cfg $row[1])
     if ($ll) { $col = $(if (((Get-Date) - $ll.At).TotalMinutes -lt 10) { $ok } else { $bad }); Add-Row $lvHealth @($row[0], ($(if ($ll.Text -like 'checked*') { 'last checked ' } else { 'last activity ' }) + (Age $ll.At) + ': ' + $ll.Text)) $col } else { Add-Row $lvHealth @($row[0], 'no log yet') $gray } }
