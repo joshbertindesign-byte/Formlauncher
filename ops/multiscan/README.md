@@ -37,6 +37,8 @@ The helper and the page are unchanged; they keep reading and writing the local f
 | Read | People list (names, shifts, lines; never PINs) -> `people\operators.json`, `people\config.json` | Function `fp_multiscan_people()`, refreshed every 10 minutes. |
 | Write | Multiscan's own readings (`multiscan\scans\feed\samples-*.csv`, `scans-*.csv`) | Sent once each to the `scanner` bucket and the `scan_files` list, the same route the scanner uploader uses, so ScanQC sees them. Accounts that may not send (planner) skip this. |
 
+| Read | Other PCs' reading files (scanner exports and Multiscan readings) -> `scans\remote` | Only on a PC with no scan copier (Setup then sets `feed=` to that folder). Files listed in `scan_files`, last 60 days on first run, then only new ones; this PC's own files are skipped. Needs an account that may read scanner files (hub, host, admin); a planner account skips it. |
+
 If the server cannot be reached, the copies already on the PC keep working and the sync tries again a minute later.
 Saved scans, references and pictures stay on the PC (too large, and nothing reads them elsewhere).
 
@@ -64,5 +66,6 @@ and call `fp_multiscan_people()`. Until it is run, the sync logs "problem: Libra
 ## Known limits (as of the 0.7 build)
 
 - No real scan has been made through it yet (the Canon on the host was offline; the Epson on the scan PC was never tried).
-- History shown in Multiscan is still read from this PC's own scan copier outbox and own readings; readings from other PCs are not read back yet.
+- On a PC with a scan copier (the Scanner PC) the history comes from that PC's own outbox, which is complete; on others it comes from the server copy in scans\remote. A planner account cannot read scanner files, so its history stays empty.
+- The scan copier's file names follow ops/scan-copier/CONTRACT.md (samples-<day>-<stamp>.csv, scans-...), which is what the helper reads; checked on paper only, no real file seen yet.
 - Part-name aliases between the library and the scanner software (`alias=`) are plant details; they are typed in the step, never shipped.

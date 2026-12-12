@@ -6,6 +6,7 @@
 #        download never replaces a working library. If the server cannot be reached the copies already here keep working.
 # WRITES Multiscan's own reading files (samples-*.csv, scans-*.csv in multiscan\scans\feed) to the cloud, each once, the same way the scanner
 #        uploader sends the scanner's files, so ScanQC sees them. Only accounts that may send scanner files do this; others just skip it.
+# READS BACK the reading files other PCs sent into multiscan\scans\remote (only on a PC with no scan copier; Setup points Multiscan at that folder there).
 # Uses this PC's sign-in (config\device-config.js beside the tools folder). ASCII only; PowerShell 5.1.
 param([string]$Root = '', [switch]$Loop, [switch]$Once, [int]$Seconds = 60, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
@@ -44,7 +45,7 @@ function Part([string]$field) {   # one field of the library document, as the se
 }
 function Pass-Library($st) {
   $r = Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/documents?key=eq.multiscan-library' + (SiteQ) + '&select=updated_at') -Headers (Hdr) -UseBasicParsing -TimeoutSec 40
-  $rows = @((Body $r) | ConvertFrom-Json); if (-not $rows.Count) { return 'library: not on the server yet (the host publishes it)' }
+  $rows = @((Body $r) | ConvertFrom-Json); if ($rows.Count -eq 1 -and $rows[0] -is [array]) { $rows = @($rows[0]) }; if (-not $rows.Count) { return 'library: not on the server yet (the host publishes it)' }
   $stamp = [string]$rows[0].updated_at; $have = (Test-Path (Join-Path $ms 'library\outlines.json')) -and (Test-Path (Join-Path $ms 'library\parts.json'))
   if ($have -and $st.libStamp -eq $stamp) { return $null }
   if ($DryRun) { return 'library: would download (server copy dated ' + $stamp + ')' }
@@ -89,9 +90,33 @@ function Pass-Send {
   }
   'readings: sent ' + $rows.Count + ' file(s)'
 }
+$script:noPull = $false
+function Pass-Pull($st) {   # READ BACK: reading files other PCs sent (scanner copier exports and Multiscan readings) -> multiscan\scans\remote, for PCs that have no scan copier of their own
+  if ($script:noPull -or (Test-Path (Join-Path $Root 'scanner\fp-scan-copy.exe'))) { return $null }
+  $dest = Join-Path $set.scans 'remote'; $own = $set.ownfeed
+  $cur = [long]0; if ($st.pullSeq) { $cur = [long]$st.pullSeq }
+  $since = ''; if (-not $st.pullSeq) { $since = '&received_at=gt.' + [Uri]::EscapeDataString((Get-Date).AddDays(-60).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) }
+  try { $r = Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/scan_files?select=name,path,seq&name=like.*.csv&seq=gt.' + $cur + $since + '&order=seq.asc&limit=40') -Headers (Hdr) -UseBasicParsing -TimeoutSec 40 }
+  catch { if ((Code $_) -eq 403) { $script:noPull = $true; return 'history: this PC''s account may not read other PCs'' readings (it shows its own)' }; throw }
+  $rows = @((Body $r) | ConvertFrom-Json); if ($rows.Count -eq 1 -and $rows[0] -is [array]) { $rows = @($rows[0]) }; if (-not $rows.Count) { return $null }
+  if ($DryRun) { return 'history: would fetch ' + $rows.Count + ' file(s)' }
+  New-Item -ItemType Directory -Force $dest | Out-Null; $got = 0; $max = $cur
+  foreach ($row in $rows) {
+    $n = [string]$row.name; if ($n -notmatch '^(samples|scans)-[\w.\-]+\.csv$') { $max = [math]::Max($max, [long]$row.seq); continue }
+    if (-not (Test-Path -LiteralPath (Join-Path $own $n))) {   # a file this PC wrote itself is already read from its own folder
+      $f = Join-Path $dest $n
+      if (-not (Test-Path -LiteralPath $f)) {
+        $rr = Invoke-WebRequest -Uri ($cfg.url + '/storage/v1/object/authenticated/scanner/' + [Uri]::EscapeDataString([string]$row.path)) -Headers (Hdr) -UseBasicParsing -TimeoutSec 60
+        $tmp = $f + '.new'; [IO.File]::WriteAllBytes($tmp, $rr.RawContentStream.ToArray()); Move-Item -LiteralPath $tmp -Destination $f; $got++
+      }
+    }
+    $max = [math]::Max($max, [long]$row.seq)
+  }
+  $st.pullSeq = [string]$max; 'history: fetched ' + $got + ' reading file(s) from other PCs'
+}
 function Run-Pass {
   $st = Load-State; $did = $false
-  foreach ($name in 'Pass-Library', 'Pass-People', 'Pass-Send') {
+  foreach ($name in 'Pass-Library', 'Pass-People', 'Pass-Send', 'Pass-Pull') {
     try { $m = if ($name -eq 'Pass-Send') { Pass-Send } else { & $name $st }; if ($m) { Log $m; $did = $true } } catch { Log ('problem: ' + $name.Replace('Pass-', '') + ' - ' + $_.Exception.Message) }
   }
   Save-State $st

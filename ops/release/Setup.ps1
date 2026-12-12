@@ -391,7 +391,8 @@ $Steps['multiscan'] = @{
       New-Item -ItemType Directory -Force $lib | Out-Null; foreach ($n in 'outlines.json', 'parts.json') { Copy-Item -LiteralPath (Join-Path $from $n) -Destination (Join-Path $lib $n) -Force }
     }
     $ini = Join-Path $d 'multiscan.ini'; $keep = @(); if (Test-Path -LiteralPath $ini) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match '^\s*(\w+)\s*=' -and $matches[1].ToLower() -notin 'feed', 'alias', 'people') { $keep += $l } } }
-    $out = @('; written by Setup: Multiscan settings (other lines you added are kept)', ('feed=' + (OutboxDir)), ('people=' + (Join-Path $d 'people'))); if ($alias) { $out += ('alias=' + $alias) }; $out += $keep
+    $hasCopier = Test-Path (Join-Path (ScanDir) 'fp-scan-copy.exe'); $feedDir = if ($hasCopier) { OutboxDir } else { Join-Path $d 'scans\remote' }   # no scan copier here: history = reading files other PCs sent, fetched by the sync
+    $out = @('; written by Setup: Multiscan settings (other lines you added are kept)', ('feed=' + $feedDir), ('people=' + (Join-Path $d 'people'))); if ($alias) { $out += ('alias=' + $alias) }; $out += $keep
     Set-Content -LiteralPath $ini -Value $out -Encoding ASCII
     $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $sync + '" -Root "' + $script:Root + '" -Loop -Seconds 60'
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
@@ -408,7 +409,7 @@ $Steps['multiscan'] = @{
     $log = Join-Path $script:Root 'config\multiscan-sync-log.txt'; $last = ''; if (Test-Path $log) { $last = (Get-Content -LiteralPath $log -Tail 3) -join ' | ' }
     Start-ScheduledTask -TaskName 'FP Multiscan Sync'
     if (-not ((Test-Path (Join-Path $lib 'outlines.json')) -and (Test-Path (Join-Path $lib 'parts.json')))) { throw ('Multiscan is set up, but there is no library yet: it is not on the server (publish it from the host, see the Multiscan notes) and none was given here. The background task keeps asking and fetches it by itself. Last notes: ' + $last) }
-    'Multiscan is set up: the library and people list come from the server (kept fresh by the background task "FP Multiscan Sync"), readings go back to it, history is read from ' + (OutboxDir) + ', desktop icon "Multiscan" made. Open it from the icon. Notes: ' + (Join-Path $script:Root 'config\multiscan-sync-log.txt') }
+    'Multiscan is set up: the library and people list come from the server (kept fresh by the background task "FP Multiscan Sync"), readings go back to it, history is read from ' + $feedDir + ', desktop icon "Multiscan" made. Open it from the icon. Notes: ' + (Join-Path $script:Root 'config\multiscan-sync-log.txt') }
 }
 $Steps['scannersync'] = @{
   title = 'Copy the scanner pictures here'
