@@ -61,4 +61,71 @@ t('a field key: lower case, unique; only custom fields can be renamed', () => {
   assert.ok(!O.updateField(a.def, 'main', 'fields', a.name, { name: 'serial' }).error);
 });
 t('the shipped People and Settings forms pass the checks', () => { ['people', 'site-settings'].forEach(id => assert.deepStrictEqual(O.lint(require('./' + id + '.form.json'), require('./' + id + '.form.json')).filter(x => x.level === 'error'), [])); });
+const errs2 = d => O.lint(d).filter(x => x.level === 'error');
+t('lookup field: add, point at a source, filters, lint', () => {
+  let d = O.newRecordForm('rk', 'Rack check'), r = O.addField(d, 'main', 'fields', 'lookup'); assert.ok(!r.error); d = r.def; const nm = r.name, f = () => d.stages[0].fields.find(x => x.name === nm);
+  assert.strictEqual(f().source, 'racks'); assert.deepStrictEqual(errs2(d), []);
+  d = O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'line', op: 'eq', v: '$values.who' }, { f: 'counted', op: 'no' }] }).def; assert.deepStrictEqual(errs2(d), []);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'nope', op: 'eq', v: 'x' }] }).def).length);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'line', op: 'eq', v: '' }] }).def).length);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { where: [{ f: 'line', op: 'eq', v: '$values.ghost' }] }).def).length);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { source: 'ghost' }).def).length);
+  const sw = O.updateField(d, 'main', 'fields', nm, { source: 'people' }).def; assert.deepStrictEqual(f.call(null) && sw.stages[0].fields.find(x => x.name === nm).show, ['id', 'name']); assert.strictEqual(sw.stages[0].fields.find(x => x.name === nm).where, undefined);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', nm, { show: ['colour', 'zzz'] }).def).length);
+});
+t('declared sources: add, name rules, cannot remove while used', () => {
+  let d = O.newRecordForm('rk', 'Rack check'); const decl = { type: 'entries', stream: 'form:qc', key: ['serial'], fields: [{ name: 'serial', label: 'Serial', type: 'text' }, { name: 'result', label: 'Result', type: 'text' }] };
+  assert.ok(O.addSource(d, 'racks', decl).error); assert.ok(O.addSource(d, 'Bad Name', decl).error); d = O.addSource(d, 'qc', decl).def; assert.ok(O.addSource(d, 'qc', decl).error);
+  let r = O.addField(d, 'main', 'fields', 'lookup'); d = O.updateField(r.def, 'main', 'fields', r.name, { source: 'qc' }).def; assert.deepStrictEqual(errs2(d), []); assert.ok(O.removeSource(d, 'qc').error);
+  d = O.removeField(d, 'main', 'fields', r.name).def; d = O.removeSource(d, 'qc').def; assert.strictEqual(d.sources, undefined);
+});
+t('new field kinds: pass/fail preset, several choices, calculated; checks on rules, calculations, pre-fill', () => {
+  let d = O.newRecordForm('nk', 'New kinds'); const add = ty => { const r = O.addField(d, 'main', 'fields', ty); d = r.def; return r.name; };
+  const pf = add('passfail'), mu = add('multi'), n1 = add('number'), n2 = add('number'), cc = add('calc'), tx = add('text');
+  const f = nm => d.stages[0].fields.find(x => x.name === nm), up = (nm, p) => { const r = O.updateField(d, 'main', 'fields', nm, p); assert.ok(!r.error, r.error); d = r.def; };
+  assert.strictEqual(f(pf).type, 'choice'); assert.deepStrictEqual(f(pf).options, ['Pass', 'Fail']); assert.strictEqual(f(mu).type, 'multi'); assert.strictEqual(f(cc).type, 'calc');
+  assert.ok(errs2(d).some(e => /calculation is empty/.test(e.msg)));
+  up(cc, { formula: n1 + ' * ' + n2 }); assert.deepStrictEqual(errs2(d), []);
+  up(cc, { formula: n1 + ' + ghost' }); assert.ok(errs2(d).some(e => /ghost/.test(e.msg))); up(cc, { formula: n1 + ' + ' + tx }); assert.ok(errs2(d).some(e => /not a number/.test(e.msg))); up(cc, { formula: cc + ' + 1' }); assert.ok(errs2(d).some(e => /itself/.test(e.msg))); up(cc, { formula: n1 + ' +' }); assert.ok(errs2(d).some(e => /cannot be read/.test(e.msg))); up(cc, { formula: n1 + ' / ' + n2 }); assert.deepStrictEqual(errs2(d), []);
+  up(tx, { when: [{ field: pf, eq: 'Fail' }], requiredWhen: { field: pf, eq: 'Fail' } }); assert.deepStrictEqual(errs2(d), []);
+  up(tx, { when: [{ field: 'ghost', eq: 'x' }] }); assert.ok(errs2(d).some(e => /not on this screen/.test(e.msg))); up(tx, { when: [{ field: tx, eq: 'x' }] }); assert.ok(errs2(d).some(e => /itself/.test(e.msg))); up(tx, { when: [{ field: pf, eq: '' }] }); assert.ok(errs2(d).some(e => /no value/.test(e.msg))); up(tx, { when: [{ field: pf, in: [] }] }); assert.ok(errs2(d).some(e => /no values/.test(e.msg))); up(tx, { when: null }); assert.strictEqual(f(tx).when, undefined);
+  up(mu, { options: ['A'] }); assert.ok(errs2(d).some(e => /at least two/.test(e.msg))); up(mu, { options: ['A', 'B'] });
+  const lk = add('lookup'); up(lk, { fill: [{ from: 'colour', to: tx }] }); assert.deepStrictEqual(errs2(d), []);
+  up(lk, { fill: [{ from: 'nope', to: tx }] }); assert.ok(errs2(d).some(e => /Pre-fill takes/.test(e.msg))); up(lk, { fill: [{ from: 'colour', to: 'who' }] }); assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg))); up(lk, { fill: [{ from: 'colour', to: lk }] }); assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg)));
+});
+t('screens and a table of rows: add, move, remove, unique keys across screens, lint', () => {
+  let d = O.newRecordForm('ms', 'Multi'); const r1 = O.addStage(d, 'Readings'); d = r1.def; assert.strictEqual(r1.id, 's1'); assert.ok(d.stages[1].custom); assert.deepStrictEqual(errs2(d), []);
+  const r2 = O.addStage(d, 'Sign-off'); d = r2.def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's1', 's2']);
+  d = O.moveStage(d, 's2', -1).def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's2', 's1']); assert.ok(O.moveStage(d, 'main', 1).error); assert.deepStrictEqual(O.moveStage(d, 's2', -1).def.stages.map(s => s.id), ['main', 's2', 's1']);
+  assert.ok(O.removeStage(d, 'main').error); d = O.removeStage(d, 's2').def; assert.deepStrictEqual(d.stages.map(s => s.id), ['main', 's1']);
+  assert.ok(O.addTable(d, 'nope').error); d = O.addTable(d, 's1').def; assert.ok(O.addTable(d, 'main').error); assert.strictEqual(d.stages[1].rows.minRows, 1);
+  let r = O.addField(d, 's1', 'rows', 'lookup'); d = r.def; r = O.addField(d, 's1', 'rows', 'number'); d = r.def; const nm = r.name; assert.ok(errs2(O.addField(d, 's1', 'rows', 'calc').def).some(e => /calculation is empty/.test(e.msg)));
+  // names are unique across screens and the table
+  const dup = O.addField(d, 'main', 'fields', 'text'); assert.ok(!errs2(dup.def).some(e => /used twice/.test(e.msg))); const dd = JSON.parse(JSON.stringify(dup.def)); dd.stages[1].fields = [{ name: nm, type: 'text', label: 'Dup', custom: true }]; assert.ok(errs2(dd).some(e => /used twice/.test(e.msg)));
+  // a rule in the table may look at a header answer or a sibling; a calculation may use any screen's numbers
+  const ok = O.updateField(d, 's1', 'rows', nm, { when: [{ field: 'notes', filled: true }] }); assert.ok(!ok.error); assert.ok(!errs2(ok.def).some(e => /not on this screen/.test(e.msg)));
+  const tb = O.updateTable(d, 's1', { title: 'Racks checked', minRows: '2', maxRows: 5, addLabel: 'Add rack' }).def.stages[1].rows; assert.strictEqual(tb.title, 'Racks checked'); assert.strictEqual(tb.minRows, 2); assert.strictEqual(tb.maxRows, 5); assert.strictEqual(O.updateTable(d, 's1', { minRows: -1 }).def.stages[1].rows.minRows, 1);
+  d = O.removeTable(d, 's1').def; assert.strictEqual(d.stages[1].rows, undefined);
+  assert.ok(O.addStage(base, 'x').error);
+});
+t('show on: only line / planner / hub; all or none = everyone', () => {
+  let d = O.newRecordForm('so', 'Show'); d = O.updateForm(d, { showOn: ['hub', 'line'] }).def; assert.deepStrictEqual(d.showOn, ['line', 'hub']); assert.ok(O.updateForm(d, { showOn: ['bad'] }).error);
+  assert.strictEqual(O.updateForm(d, { showOn: ['line', 'planner', 'hub'] }).def.showOn, undefined); assert.strictEqual(O.updateForm(d, { showOn: [] }).def.showOn, undefined); assert.deepStrictEqual(O.updateForm(d, { title: 'X' }).def.showOn, ['line', 'hub']);
+});
+t('table: calculations may use the row and the screens; pre-fill targets are the same row', () => {
+  let d = O.newRecordForm('tc', 'Table calc'); d = O.addStage(d, 'Rows').def; d = O.addTable(d, 's1').def; const mk = (g, ty, p) => { const r = O.addField(d, 's1', g, ty); d = O.updateField(r.def, 's1', g, r.name, p).def; return r.name; };
+  const hw = (() => { const r = O.addField(d, 'main', 'fields', 'number'); d = O.updateField(r.def, 'main', 'fields', r.name, { name: 'target', label: 'Target' }).def; return 'target'; })();
+  const w = mk('rows', 'number', { name: 'w', label: 'Weight' }), l = mk('rows', 'number', { name: 'l', label: 'Length' }), c = mk('rows', 'calc', { name: 'wpf', label: 'lb/ft', formula: 'w / l - target', decimals: 3 });
+  assert.deepStrictEqual(errs2(d), []); d = O.updateField(d, 's1', 'rows', 'wpf', { formula: 'w / ghost' }).def; assert.ok(errs2(d).some(e => /ghost/.test(e.msg))); d = O.updateField(d, 's1', 'rows', 'wpf', { formula: 'w / l' }).def;
+  const lk = mk('rows', 'lookup', { name: 'rk', label: 'Rack' }), tx = mk('rows', 'text', { name: 'col', label: 'Colour' });
+  d = O.updateField(d, 's1', 'rows', 'rk', { fill: [{ from: 'colour', to: 'col' }] }).def; assert.deepStrictEqual(errs2(d), []);
+  d = O.updateField(d, 's1', 'rows', 'rk', { fill: [{ from: 'colour', to: 'target' }] }).def; assert.ok(errs2(d).some(e => /cannot write into/.test(e.msg)));
+});
+t('scan and photo fields: format pattern, photo limits, photos only in forms made in the editor', () => {
+  let d = O.newRecordForm('sp', 'Scan'); let r = O.addField(d, 'main', 'fields', 'scan'); d = r.def; const sc = r.name; r = O.addField(d, 'main', 'fields', 'photo'); d = r.def; const ph = r.name;
+  assert.deepStrictEqual(errs2(d), []); d = O.updateField(d, 'main', 'fields', sc, { pattern: '[0-9]{6}', patternHint: 'Six digits' }).def; assert.deepStrictEqual(errs2(d), []);
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', sc, { pattern: '([0-9' }).def).some(e => /valid pattern/.test(e.msg)));
+  assert.ok(errs2(O.updateField(d, 'main', 'fields', ph, { maxKB: 500 }).def).some(e => /10 to 150/.test(e.msg))); assert.deepStrictEqual(errs2(O.updateField(d, 'main', 'fields', ph, { maxKB: 60 }).def), []);
+  const bad = JSON.parse(JSON.stringify(d)); bad.kind = 'staged'; assert.ok(errs2(bad).some(e => /only available in forms made in the editor/.test(e.msg)));
+});
 console.log(n + ' passed');
