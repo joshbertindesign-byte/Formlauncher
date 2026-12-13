@@ -27,6 +27,7 @@ $Source       = 'C:\BavarianApps'   # the shared folder on the host
 $Destination  = 'C:\FPBackups'      # where the dated copies go; a different disk is safer
 $UploadFolder = ''                  # a folder that OneDrive syncs to SharePoint; '' = local copies only
 $KeepDays     = 30
+$ExtraSources = @()                 # other folders to back up (see backup-settings.json "ExtraSources")
 # The program, not the data. Everything else is data. (From docs/share-manifest.json "program", plus the loose install files.)
 $PlatformPaths = @(
   'DataForms\launch.html', 'DataForms\runtime', 'DataForms\updates', 'DataForms\packs', 'DataForms\docs', 'DataForms\host-tools',
@@ -45,6 +46,7 @@ if (Test-Path -LiteralPath $SettingsFile) {
   if ($s.Destination)  { $Destination  = [string]$s.Destination }
   if ($null -ne $s.UploadFolder) { $UploadFolder = [string]$s.UploadFolder }
   if ($s.KeepDays)     { $KeepDays     = [int]$s.KeepDays }
+  if ($s.ExtraSources) { $ExtraSources = @($s.ExtraSources) }
   if ($s.PlatformPaths)      { $PlatformPaths      = @($s.PlatformPaths | ForEach-Object { [string]$_ }) }
   if ($null -ne $s.DataInsidePlatform) { $DataInsidePlatform = @($s.DataInsidePlatform | ForEach-Object { [string]$_ }) }
 }
@@ -112,6 +114,25 @@ try {
     $relDir = Split-Path $rel -Parent
     Robo (Split-Path $f -Parent) (Join-Path $platDir $relDir) @((Split-Path $f -Leaf)) '/LOG+'
   }
+  # EXTRA SOURCES (added 13 Dec 2026): folders outside the shared folder, each copied into its own folder of the dated copy and
+  # zipped as FormPlatform_<date>_<Name>.zip. Set in backup-settings.json: "ExtraSources": [ { "Name": "...", "Path": "...", "ExcludeDirs": [...], "ExcludeFiles": [...] } ]
+  # ExcludeFiles holds full paths. A missing folder or a failed copy is a WARNING for that source; the rest still runs.
+  foreach ($x in $ExtraSources) {
+    try {
+      $xn = [string]$x.Name; $xp = ([string]$x.Path).Trim().Trim('"')
+      if ($xn -notmatch '^[A-Za-z0-9_-]{1,40}$') { throw "extra source name not allowed: $xn" }
+      if (-not (Test-Path -LiteralPath $xp)) { throw "extra source not found: $xp" }
+      $xa = @('/E'); if ($x.ExcludeDirs) { $xa += @('/XD') + @($x.ExcludeDirs | ForEach-Object { [string]$_ }) }; if ($x.ExcludeFiles) { $xa += @('/XF') + @($x.ExcludeFiles | ForEach-Object { [string]$_ }) }
+      Robo $xp (Join-Path $target $xn) $xa '/LOG+'
+      $extra["files_$xn"] = CountFiles (Join-Path $target $xn)
+      Note "Extra source OK: $xn ($($extra["files_$xn"]) files from $xp)"
+    }
+    catch {
+      $w2 = "Extra source $([string]$x.Name) skipped: $($_.Exception.Message)"
+      $warning = if ($warning) { "$warning $w2" } else { $w2 }
+      Note "WARNING: $w2"
+    }
+  }
   $copyDir = $target
   $nData = CountFiles $dataDir; $nPlat = CountFiles $platDir; $nSrc = CountFiles $Source
   $extra['dataFiles'] = $nData; $extra['platformFiles'] = $nPlat; $extra['sourceFiles'] = $nSrc
@@ -126,7 +147,7 @@ try {
     try {
       if (-not (Test-Path -LiteralPath $UploadFolder)) { throw "upload folder not reachable: $UploadFolder" }
       $zips = @()
-      foreach ($part in @('DATA', 'PLATFORM')) {
+      foreach ($part in (@('DATA', 'PLATFORM') + @($ExtraSources | Where-Object { Test-Path -LiteralPath (Join-Path $target ([string]$_.Name)) } | ForEach-Object { [string]$_.Name }))) {
         $zip = Join-Path $UploadFolder "FormPlatform_${stamp}_$part.zip"; $zips += $zip
         Compress-Archive -Path (Join-Path $target "$part\*") -DestinationPath $zip -CompressionLevel Optimal
         Note "Zip placed for upload: $zip"

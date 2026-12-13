@@ -35,3 +35,17 @@ The platform's data folder lives on a shared drive on one PC (the host). These s
 - The host PC must be on and awake at the scheduled time, and (for the user-account task) signed in.
 - A backup on the same disk does not protect against that disk failing; the SharePoint zip is the off-site copy.
 - Power Automate cannot see the host's disk. It can watch the SharePoint folder (a flow that mails you when a new zip arrives, and one that mails you when none arrived in 24 hours).
+## Extra folders (added 13 Dec 2026)
+
+`backup-settings.json` may list folders outside the shared folder, for example the live platform folder and a private repository:
+
+```
+"ExtraSources": [
+  { "Name": "FormPlatform", "Path": "C:\\FormPlatform", "ExcludeFiles": [ "C:\\FormPlatform\\config\\device-config.js" ] },
+  { "Name": "QcLibrary", "Path": "C:\\path\\to\\private\\repo", "ExcludeDirs": [ "__pycache__" ] }
+]
+```
+
+Each one is copied into its own folder of the dated copy and zipped as `FormPlatform_<date>_<Name>.zip` next to the DATA and PLATFORM zips. `Name` may use letters, digits, `_` and `-`. A missing folder or a failed copy gives a warning for that folder; everything else still runs. `ExcludeFiles` takes full paths. Leave device sign-in files (`device-config.js`) out: they hold a device password and the zips go to SharePoint.
+
+The upload folder must be the one **OneDrive syncs** (its path contains `OneDrive - <company>`). A plain folder with a similar name under the user folder is not synced, and the zips never leave the PC. Check in File Explorer that the new zip shows the green tick.
