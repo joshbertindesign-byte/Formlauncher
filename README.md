@@ -1,5 +1,7 @@
 # Form Platform
 
+> **Read this first (December 2026).** The table below describes the first design (shared folder, `kernel/`, `dist/`), which is retired. The system in use is under `ops/`: pages and a data layer over a cloud database, set up on each PC by `ops/release/Setup.ps1` from the public release zip (`ops/release/README-RELEASE.txt`).
+
 A forms and data platform that runs from a shared Windows folder on an always-on host PC (see `docs/DEPLOYMENT.md`) with no application server. Today it is HTML and JavaScript in Edge; it is moving into a C# desktop shell that hosts it in WebView2 (`docs/roadmap/shell.md`). The web technology is a current choice, not a rule.
 
 | Folder | What it is |

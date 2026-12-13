@@ -1,5 +1,7 @@
 # Form Platform: notes for anyone (human or agent) working in this repository
 
+> **Read this first (December 2026).** Most of this file describes a design that is retired: the shared folder, the `kernel/` web layer and `dist/` packages, and the C# shell. What runs today is under `ops/`: browser pages that talk to a cloud database through `ops/data-layer/fp-data.js`, installed and updated on each PC by `ops/release/Setup.ps1` from a public release zip built by `ops/release/Make-Release.ps1` from `ops/release/manifest.txt`. Database scripts are in `ops/supabase-draft/` and are run by the owner by hand. Where this file and that disagree, `ops/` wins. Rules that still hold: plant data and plant names stay out of this public repository, never stage with `git add -A`, never claim a state you have not just read, plain language for the owner.
+
 A forms and data platform with no application server: today the program is HTML and JavaScript (the **web layer**, `kernel/`) over a shared folder of JSON files, and it is moving into a **C# desktop shell** that hosts it in Microsoft WebView2 and does the native Windows work (see "Shell" below and `docs/roadmap/shell.md`). The end-user package is `dist/`.
 
 ## Technology (decided 2 Dec 2026: nothing here is a fixed constraint)
