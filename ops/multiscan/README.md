@@ -63,17 +63,6 @@ and call `fp_multiscan_people()`. Until it is run, the sync logs "problem: Libra
 - A desktop icon "Multiscan" that runs `Multiscan.cmd`.
 - Scans, saved results and Multiscan's own readings live in `multiscan\scans\`; updates never touch that folder, the library or the ini.
 
-## Shared scans (saved scans visible on other terminals)
-
-Owner decision 12 Dec 2026: saved scans are too big for the server and live in a separate, **writable** SharePoint library for scans
-(`Library-Scans`; the main Library stays read-only), next to the evidence data. Each PC syncs that library with OneDrive.
-The step's "Shared scans folder" box takes the synced folder on that PC. Setup then makes `multiscan\scans\saved` a junction
-(folder shortcut, no admin rights) to `<shared>\saved`, so the page and helper are unchanged and every terminal sees the same saved scans.
-Scans already saved on the PC are copied across (never overwriting) and the old folder is kept beside it as `saved.before-share`.
-Repeating the step with the box empty keeps the junction; naming another folder re-points it (only the shortcut is removed, never files).
-Limits: a scan shows on another PC only after OneDrive has synced it; pictures and `references.json` stay local (one shared file would be overwritten by whichever PC saves last).
-The library, its permissions and the sync on each PC are the owner's to create; until then the box stays empty.
-
 ## Known limits (as of the 0.7 build)
 
 - No real scan has been made through it yet (the Canon on the host was offline; the Epson on the scan PC was never tried).

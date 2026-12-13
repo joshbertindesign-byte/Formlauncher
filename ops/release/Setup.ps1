@@ -376,13 +376,11 @@ $Steps['scannerupload'] = @{
 function MsDir { Join-Path $script:Root 'multiscan' }
 function MsIniValue($key) { $f = Join-Path (MsDir) 'multiscan.ini'; if (Test-Path -LiteralPath $f) { foreach ($l in Get-Content -LiteralPath $f) { if ($l -match ('^\s*' + $key + '\s*=\s*(.+?)\s*$')) { return $matches[1] } } }; '' }
 function MsLooksLikeJson($f) { try { $t = [IO.File]::ReadAllText($f).Trim(); ($t.Length -gt 2) -and $t.StartsWith('{') -and $t.EndsWith('}') } catch { $false } }
-function MsJunctionTarget($p) { try { $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { return ([string](@($i.Target)[0])).TrimEnd('\') } } catch { }; $null }
-function MsSharedOk { $s = MsIniValue 'shared'; if (-not $s) { return $true }; $j = MsJunctionTarget (Join-Path (MsDir) 'scans\saved'); [bool]($j -and ($j -eq (Join-Path $s 'saved').TrimEnd('\')) -and (Test-Path -LiteralPath $s)) }
 $Steps['multiscan'] = @{
   title = 'Set up Multiscan'
   help = "Multiscan separates the samples on one scan, names each from the profile library and compares it with its drawing. A page plus a small helper that only listens on this PC. This step starts a quiet background task that fetches the profile library and the people list from the server and sends Multiscan's readings to it (the release never carries part drawings), points Multiscan at the scan copier's outbox for the history, and puts a ""Multiscan"" icon on the desktop. Safe to repeat."
-  fields = { @(@{ name = 'library'; label = 'Optional start library: folder with outlines.json and parts.json (empty = get it from the server)'; value = ''; browse = 'folder' }, @{ name = 'alias'; label = 'Names that differ between the library and the scanner software (library:scanner, comma separated; empty = none)'; value = (MsIniValue 'alias') }, @{ name = 'shared'; label = 'Shared scans folder: the synced scans library on this PC (empty = keep scans only on this PC)'; value = (MsIniValue 'shared'); browse = 'folder' }) }
-  check = { $d = MsDir; (Test-Path (Join-Path $d 'index.html')) -and (Test-Path (Join-Path $d 'library\outlines.json')) -and (Test-Path (Join-Path $d 'library\parts.json')) -and (Test-Path (Join-Path $d 'multiscan.ini')) -and (Test-Path (Join-Path (DeskDir) 'Multiscan.lnk')) -and (TaskHere 'FP Multiscan Sync') -and (MsSharedOk) }
+  fields = { @(@{ name = 'library'; label = 'Optional start library: folder with outlines.json and parts.json (empty = get it from the server)'; value = ''; browse = 'folder' }, @{ name = 'alias'; label = 'Names that differ between the library and the scanner software (library:scanner, comma separated; empty = none)'; value = (MsIniValue 'alias') }) }
+  check = { $d = MsDir; (Test-Path (Join-Path $d 'index.html')) -and (Test-Path (Join-Path $d 'library\outlines.json')) -and (Test-Path (Join-Path $d 'library\parts.json')) -and (Test-Path (Join-Path $d 'multiscan.ini')) -and (Test-Path (Join-Path (DeskDir) 'Multiscan.lnk')) -and (TaskHere 'FP Multiscan Sync') }
   run = { param($v)
     $d = MsDir; if (-not (Test-Path (Join-Path $d 'Multiscan-Server.ps1'))) { throw 'The Multiscan folder is not in the install folder yet. Do the first step again (from the newest download).' }
     $sync = Join-Path (Join-Path $script:Root 'tools') 'Sync-Multiscan.ps1'; if (-not (Test-Path $sync)) { throw 'tools\Sync-Multiscan.ps1 was not found. Do the first step again (from the newest download).' }
@@ -392,24 +390,9 @@ $Steps['multiscan'] = @{
       foreach ($n in 'outlines.json', 'parts.json') { $f = Join-Path $from $n; if (-not (Test-Path -LiteralPath $f)) { throw "$n was not found in $from." }; if (-not (MsLooksLikeJson $f)) { throw "$n in $from does not look like a library file." } }
       New-Item -ItemType Directory -Force $lib | Out-Null; foreach ($n in 'outlines.json', 'parts.json') { Copy-Item -LiteralPath (Join-Path $from $n) -Destination (Join-Path $lib $n) -Force }
     }
-    $shared = ([string]$v.shared).Trim().TrimEnd('\')
-    if ($shared) {   # saved scans live in the shared (OneDrive-synced) scans library: scans\saved becomes a shortcut (junction) to <shared>\saved
-      if (-not (Test-Path -LiteralPath $shared)) { throw "The shared scans folder was not found: $shared. Press Browse and pick the scans library folder that is synced on this PC (wait until OneDrive has finished syncing it)." }
-      $target = Join-Path $shared 'saved'; $local = Join-Path $d 'scans\saved'; New-Item -ItemType Directory -Force $target, (Join-Path $d 'scans') | Out-Null
-      $cur = MsJunctionTarget $local
-      if ($cur -and $cur -ne $target) { & cmd.exe /c rmdir ('"' + $local + '"') | Out-Null; $cur = $null }   # a shortcut to somewhere else: remove only the shortcut
-      if (-not $cur) {
-        if (Test-Path -LiteralPath $local) {   # scans already saved on this PC: copy them over (never overwrite), keep the old folder aside
-          Get-ChildItem -LiteralPath $local -File -ErrorAction SilentlyContinue | ForEach-Object { $dst = Join-Path $target $_.Name; if (-not (Test-Path -LiteralPath $dst)) { Copy-Item -LiteralPath $_.FullName -Destination $dst } }
-          $aside = $local + '.before-share'; if (Test-Path -LiteralPath $aside) { $aside = $local + '.before-share-' + (Get-Date -Format 'yyyyMMddHHmmss') }
-          Rename-Item -LiteralPath $local -NewName (Split-Path -Leaf $aside)
-        }
-        New-Item -ItemType Junction -Path $local -Target $target | Out-Null
-      }
-    }
-    $ini = Join-Path $d 'multiscan.ini'; $keep = @();  if (Test-Path -LiteralPath $ini) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match '^\s*(\w+)\s*=' -and $matches[1].ToLower() -notin 'feed', 'alias', 'people', 'shared') { $keep += $l } } }
+    $ini = Join-Path $d 'multiscan.ini'; $keep = @(); if (Test-Path -LiteralPath $ini) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match '^\s*(\w+)\s*=' -and $matches[1].ToLower() -notin 'feed', 'alias', 'people') { $keep += $l } } }
     $hasCopier = Test-Path (Join-Path (ScanDir) 'fp-scan-copy.exe'); $feedDir = if ($hasCopier) { OutboxDir } else { Join-Path $d 'scans\remote' }   # no scan copier here: history = reading files other PCs sent, fetched by the sync
-    $out = @('; written by Setup: Multiscan settings (other lines you added are kept)', ('feed=' + $feedDir), ('people=' + (Join-Path $d 'people'))); if ($alias) { $out += ('alias=' + $alias) }; if ($shared) { $out += ('shared=' + $shared) }; $out += $keep
+    $out = @('; written by Setup: Multiscan settings (other lines you added are kept)', ('feed=' + $feedDir), ('people=' + (Join-Path $d 'people'))); if ($alias) { $out += ('alias=' + $alias) }; $out += $keep
     Set-Content -LiteralPath $ini -Value $out -Encoding ASCII
     $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $sync + '" -Root "' + $script:Root + '" -Loop -Seconds 60'
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
