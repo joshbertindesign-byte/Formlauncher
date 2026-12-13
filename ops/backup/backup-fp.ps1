@@ -26,7 +26,8 @@ param([string]$SettingsFile = '')
 $Source       = 'C:\BavarianApps'   # the shared folder on the host
 $Destination  = 'C:\FPBackups'      # where the dated copies go; a different disk is safer
 $UploadFolder = ''                  # a folder that OneDrive syncs to SharePoint; '' = local copies only
-$KeepDays     = 30
+$KeepDays     = 30            # days of zips kept in the upload folder (SharePoint)
+$LocalKeepDays = 7           # days of dated copies kept on this PC (C:\FPBackups)
 $ExtraSources = @()                 # other folders to back up (see backup-settings.json "ExtraSources")
 # The program, not the data. Everything else is data. (From docs/share-manifest.json "program", plus the loose install files.)
 $PlatformPaths = @(
@@ -46,6 +47,7 @@ if (Test-Path -LiteralPath $SettingsFile) {
   if ($s.Destination)  { $Destination  = [string]$s.Destination }
   if ($null -ne $s.UploadFolder) { $UploadFolder = [string]$s.UploadFolder }
   if ($s.KeepDays)     { $KeepDays     = [int]$s.KeepDays }
+  if ($s.LocalKeepDays) { $LocalKeepDays = [int]$s.LocalKeepDays }
   if ($s.ExtraSources) { $ExtraSources = @($s.ExtraSources) }
   if ($s.PlatformPaths)      { $PlatformPaths      = @($s.PlatformPaths | ForEach-Object { [string]$_ }) }
   if ($null -ne $s.DataInsidePlatform) { $DataInsidePlatform = @($s.DataInsidePlatform | ForEach-Object { [string]$_ }) }
@@ -163,7 +165,7 @@ try {
     }
   }
 
-  Get-ChildItem -LiteralPath $Destination -Directory | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}_\d{4}$' -and $_.LastWriteTime -lt (Get-Date).AddDays(-$KeepDays) } | Remove-Item -Recurse -Force
+  Get-ChildItem -LiteralPath $Destination -Directory | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}_\d{4}$' -and $_.LastWriteTime -lt (Get-Date).AddDays(-$LocalKeepDays) } | Remove-Item -Recurse -Force
   if ($warning -ne '') {
     Note 'Done with a warning.'
     Status 'warning' $warning $copyDir $uploaded $extra

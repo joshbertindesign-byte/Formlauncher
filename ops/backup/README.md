@@ -49,3 +49,7 @@ The platform's data folder lives on a shared drive on one PC (the host). These s
 Each one is copied into its own folder of the dated copy and zipped as `FormPlatform_<date>_<Name>.zip` next to the DATA and PLATFORM zips. `Name` may use letters, digits, `_` and `-`. A missing folder or a failed copy gives a warning for that folder; everything else still runs. `ExcludeFiles` takes full paths. Leave device sign-in files (`device-config.js`) out: they hold a device password and the zips go to SharePoint.
 
 The upload folder must be the one **OneDrive syncs** (its path contains `OneDrive - <company>`). A plain folder with a similar name under the user folder is not synced, and the zips never leave the PC. Check in File Explorer that the new zip shows the green tick.
+
+## Keep times (13 Dec 2026)
+
+"KeepDays" (default 30) is how long zips stay in the upload folder (SharePoint). "LocalKeepDays" (default 7) is how long the dated copies stay on this PC. The local copies are full copies, so a short local keep time saves disk; the zips in SharePoint are the longer history.
