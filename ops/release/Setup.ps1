@@ -124,7 +124,7 @@ $Steps['folder'] = @{
   run = { param($v)
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
-    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Config.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } }; if (Test-Path (Join-Path $r 'Config.cmd')) { Remove-Item (Join-Path $r 'Setup.cmd') -Force -ErrorAction SilentlyContinue } }   # the launcher is now Config.cmd: drop the old name
+    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner', 'multiscan') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Config.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } }; if (Test-Path (Join-Path $r 'Config.cmd')) { Remove-Item (Join-Path $r 'Setup.cmd') -Force -ErrorAction SilentlyContinue } }   # the launcher is now Config.cmd: drop the old name
     $script:Root = $r; 'Programs are in ' + $r }
 }
 $Steps['signin'] = @{
@@ -560,7 +560,7 @@ if (-not $SelfTest -and -not $AutoUpdate) {
 if (-not $SelfTest -and -not $NoUpdate -and -not $AutoUpdate) { $newer = Find-Newer; if ($newer) { if ($script:Once) { try { $script:Once.ReleaseMutex() } catch { } }; Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $newer + '"'), '-Root', ('"' + $script:Root + '"')) | Out-Null; return } }
 
 # ---- what Form Platform runs on a PC (used by the Manage tab) ----
-$FpTasks = @('FP Publisher', 'FP Scanner Sync', 'FP Scanner Upload', 'FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog', 'FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog', 'FP Host Lease')
+$FpTasks = @('FP Publisher', 'FP Scanner Sync', 'FP Scanner Upload', 'FP Tracker Feed - at sign-in', 'FP Tracker Feed - watchdog', 'FP Scan Copier - at sign-in', 'FP Scan Copier - watchdog', 'FP Host Lease', 'FP Multiscan Sync')
 $ProgPat = '-File\s+"?([^"]*\\(Publish-Docs|Sync-Scanner|Sync-Multiscan|Upload-Scanner|Update-Trackers|Watch-WsParts|Host-Lease|FP-Scan-Copier-Guard|FP-Scan-Copier-Window))\.ps1'
 function ProgLabel($key) { switch ($key) { 'Publish-Docs' { 'Publisher' } 'Sync-Scanner' { 'Scanner sync' } 'Sync-Multiscan' { 'Multiscan sync' } 'Upload-Scanner' { 'Scanner uploader' } 'Host-Lease' { 'Backup-host watcher' } 'Update-Trackers' { 'ERP feed (PowerShell version)' } 'Watch-WsParts' { 'W/S watcher' } 'FP-Scan-Copier-Guard' { 'Scan copier watchdog' } 'FP-Scan-Copier-Window' { 'Scan copier window' } 'FpTrackerFeed.exe' { 'ERP feed' } 'fp-scan-copy.exe' { 'Scan copier' } default { $key } } }
 function Get-FpProgs {   # every Form Platform program running now, from any install folder
@@ -580,7 +580,7 @@ function Stop-FpAll {   # switch the background tasks off (so watchdogs cannot r
   $left = Stop-FpProgs
   [pscustomobject]@{ Left = $left; Bad = $bad }
 }
-function Start-FpAll { $bad = @(); foreach ($n in $FpTasks) { if (TaskExists $n) { if ((BackupOnly) -and ($HostTasks -contains $n) -and -not (LeaseMine)) { continue }; try { Enable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Start-ScheduledTask -TaskName $n -ErrorAction Stop } catch { $bad += $n } } }; $bad }
+function Start-FpAll($Only) { $bad = @(); foreach ($n in $FpTasks) { if ($null -ne $Only -and $Only -notcontains $n) { continue }; if (TaskExists $n) { if ((BackupOnly) -and ($HostTasks -contains $n) -and -not (LeaseMine)) { continue }; try { Enable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Start-ScheduledTask -TaskName $n -ErrorAction Stop } catch { $bad += $n } } }; $bad }
 function Apply-Update($newSetup) {
   # Installs the release that $newSetup belongs to over this PC's install folder, restarts the background programs and returns a message.
   # Order: stop the programs (so no file is locked and no watchdog restarts anything) > copy the new files > rebuild the feed program only if its source changed > start everything.
@@ -588,6 +588,7 @@ function Apply-Update($newSetup) {
   $feedCs = Join-Path $root 'feed\csharp\FpTrackerFeed.cs'; $csBefore = $(if (Test-Path $feedCs) { (Get-FileHash $feedCs).Hash } else { '' })
   $feedHad = Test-Path (Join-Path $root 'feed\FpTrackerFeed.exe')
   $wasOn = @($FpTasks | Where-Object { TaskExists $_ })
+  $wasEnabled = @($wasOn | Where-Object { try { (Get-ScheduledTask -TaskName $_ -ErrorAction Stop).State -ne 'Disabled' } catch { $true } })   # a task someone switched off on purpose stays off after the update
   if (-not $env:FP_TEST_NOSTOP) { [void](Stop-FpAll) }
   $err = $null; $note = ''
   try {
@@ -604,7 +605,7 @@ function Apply-Update($newSetup) {
         $o2 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do shortcut -ValuesJson $vj2 2>&1 | ForEach-Object { "$_" }
         if ($LASTEXITCODE -ne 0) { throw (($o2 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') }; $note += ' Desktop shortcut refreshed.' } } catch { $note += ' The desktop shortcut could not be refreshed (' + $_.Exception.Message + ').' } }
   } catch { $err = $_.Exception.Message }
-  $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll) }
+  $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll $wasEnabled) }
   if ($err) { Log ('Update failed: ' + $err); throw $err }
   $m = "Updated from $from to $new." + $note + $(if ($wasOn.Count) { ' Background programs restarted.' } else { '' }) + $(if ($bad.Count) { ' Could not restart: ' + ($bad -join ', ') + '.' } else { '' })
   Log $m; $m
@@ -616,6 +617,7 @@ if ($AutoUpdate) {   # started by the tasks 'FP Auto Update' (nightly) and 'FP U
     $kt = ''; try { $kt = [string]((Get-Content (Join-Path $script:Root 'config\setup.json') -Raw | ConvertFrom-Json).kind) } catch { }
     if ($kt) { try { $script:KindInfo = Get-Kind $kt; $script:KindKey = $script:KindInfo.Key } catch { } }
     $inst = InstalledVersion; $dev = DevLogin; $pol = $null; $reach = $true
+    if (-not $dev) { if (-not $PolicyOnly) { Log 'Automatic update: this PC could not sign in to the service, so the approved version is not known and no update was attempted. (Config, Update now, still works.)' }; return }   # the hold must hold: a PC that cannot read the rollout never installs on its own
     if ($dev) { try { $pol = Get-ReleasePolicy $dev.tok } catch { $reach = $false } }
     if ($dev -and -not $reach) { if (-not $PolicyOnly) { Log 'Automatic update: the service could not be reached, so no update was attempted.' }; return }
     if (-not $pol) {
