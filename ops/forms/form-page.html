@@ -33,7 +33,7 @@ const S = window.FpStaged, A = window.FpShiftAdapter, P = window.FpShiftPure, DL
 const FORM_ID = Q.get('form') || '', SHIPPED = window.FP_FORMS || {};
 let DEF = FORM_ID ? SHIPPED[FORM_ID] || null : null;
 const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : 'TRK-????');
-const L = DEMO && window.FpDemoLayer ? window.FpDemoLayer() : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-page' }) : null);
+const L = DEMO ? (window.FpDemoLayer ? window.FpDemoLayer() : null) : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-page' }) : null);
 const state = { ops: { operators: {} }, needs: [], docs: {}, tab: null, rows: {}, unlocked: 0, draft: { values: {}, rows: [{}], step: 0 }, busy: false, entries: [], index: [] };
 const say = (kind, t) => { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; };
 const now = () => P.isoLocal(new Date());
@@ -277,6 +277,7 @@ if (PREVIEW) window.addEventListener('message', async ev => {
   state.entries = []; draw();
 });
 (async () => {
+  if (!L && DEMO) { $('main').innerHTML = '<div class="panel"><b>The sample data for previews is not on this PC.</b> Nothing was opened and nothing was saved. Update this PC to the newest release, then try again.</div>'; return; }
   if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, finish the steps, then reload this page.</div>'; return; }
   $('term').textContent = 'This terminal: ' + TERM; window.FpNumpad && FpNumpad.attach({ main: $('main') }); L.start && L.start();
   try { const ix = await L.getDoc('form:index'); state.index = (ix && ix.forms) || []; } catch (_) { }

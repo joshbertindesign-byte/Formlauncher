@@ -35,7 +35,7 @@ const S = window.FpStaged, A = window.FpShiftAdapter, P = window.FpShiftPure;
 const FORM_ID = new URLSearchParams(location.search).get('form') || 'shift-sheet', DEMO = new URLSearchParams(location.search).get('demo') === '1';
 let DEF = (window.FP_FORMS || {})[FORM_ID];
 const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : 'TRK-????');
-const L = DEMO && window.FpDemoLayer ? window.FpDemoLayer() : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [DEF ? DEF.stream : 'shift'], racks: true, version: 'form-runner' }) : null);
+const L = DEMO ? (window.FpDemoLayer ? window.FpDemoLayer() : null) : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [DEF ? DEF.stream : 'shift'], racks: true, version: 'form-runner' }) : null);
 const state = { term: TERM, line: '', lines: [], needs: [], feed: null, ledger: null, raw: null, cust: null, cfg: { shifts: P.DEFAULT_SHIFTS, weightLimits: {}, nominals: {} }, ops: { operators: {} }, entries: [], screen: 'cover', stageId: null, draft: newDraft(), busy: false };
 function newDraft() { return { values: {}, rows: {}, carry: {}, claims: {}, signoff: null, sup: '', supin: '', supText: '', die: null, caseId: null }; }
 function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
@@ -252,6 +252,7 @@ function scanned(id) {
 }
 // the form editor shows a live preview by posting its working definition here (demo data only; never the cloud)
 if (DEMO && new URLSearchParams(location.search).get('preview') === '1') window.addEventListener('message', async ev => {
+  if (!L) return;   // no sample data layer: never preview against the cloud
   const m = ev.data; if (!m || m.type !== 'fp-form-preview' || !m.def || !m.def.stages) return;
   DEF = m.def; $('title').textContent = DEF.title;
   if (!state.entries.some(e => e.t === 'shift-start' && e.line === 'Line 3')) { await seedPreview(); }
@@ -265,6 +266,7 @@ async function seedPreview() {   // an open shift on Line 3 so every stage after
 setInterval(async () => { if (state.screen !== 'cover' || !L) return; try { state.feed = await L.getFeed(); state.entries = await L.entries(DEF.stream); draw(); stamp(); } catch (_) { } }, 15000);
 (async () => {
   if (!DEF) { $('main').innerHTML = '<div class="panel"><b>This form is not available.</b> No definition named "' + esc(FORM_ID) + '".</div>'; return; }
+  if (!L && DEMO) { $('main').innerHTML = '<div class="panel"><b>The sample data for previews is not on this PC.</b> Nothing was opened and nothing was saved. Update this PC to the newest release, then try again.</div>'; return; }
   if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, choose Line terminal, finish the steps, then reload this page.</div>'; return; }
   $('title').textContent = DEF.title; document.title = DEF.title; $('term').textContent = 'This terminal: ' + TERM;
   window.FpNumpad && FpNumpad.attach({ main: $('main') });

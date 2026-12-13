@@ -1,4 +1,4 @@
-/* form-runner-demo.js - sample data for trying form-runner.html without a cloud sign-in (open it with ?demo=1). NOT shipped in the release zip. Made-up data only. */
+/* form-runner-demo.js - sample data for trying form-runner.html without a cloud sign-in (open it with ?demo=1). Shipped in the release zip since 0.1.51 so the form editor's Preview has sample data on a real PC: with ?demo=1 the pages use ONLY this layer, never the cloud. Made-up data only. */
 window.FpDemoLayer = function () {
   var entries = [], seq = 0, now = Date.now(), iso = function (d) { var p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
   var need = function (pri, n, x) { return Object.assign({ line: 'Line 3', priority: pri, number: n, length: '12 ft', colour: 'White', cuts: 1 }, x || {}); };

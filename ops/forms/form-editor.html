@@ -42,7 +42,7 @@ const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : 
 const O = window.FpFormOps, Q = new URLSearchParams(location.search), FORM_ID = Q.get('form') || 'shift-sheet', DEMO = Q.get('demo') === '1';
 let BASE = (window.FP_FORMS || {})[FORM_ID] || null;   // the shipped definition: fixed fields are protected against it. A form made in the editor has none.
 const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : '');
-const L = DEMO && window.FpDemoLayer ? window.FpDemoLayer() : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-editor' }) : null);
+const L = DEMO ? (window.FpDemoLayer ? window.FpDemoLayer() : null) : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-editor' }) : null);
 const S = { def: null, published: null, undo: [], redo: [], sel: null, lastKey: '', lastAt: 0, pvSize: [1366, 768], pvStage: null };
 const DRAFT_KEY = 'fp-form-draft:' + FORM_ID;
 function say(kind, t) { $('msg').innerHTML = t ? '<div class="st ' + kind + '">' + esc(t) + '</div>' : ''; }
