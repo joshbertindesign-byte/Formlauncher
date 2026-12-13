@@ -76,6 +76,7 @@ function RackPass {
     if ($r.code -lt 200 -or $r.code -ge 300) { throw "server refused the feed meta (status $($r.code)) $($r.body)" }
     $hashes['_meta'] = $mh; $hashes['_metaAt'] = (Get-Date).ToString('s')
   } else { $hashes['_meta'] = $st['_meta']; $hashes['_metaAt'] = $st['_metaAt'] }
+  $hashes['_pruned'] = $st['_pruned']   # carried over BEFORE the file is written: written after, it was lost on every pass that did not prune, so the clean-up ran on every second pass instead of once a day
   ($hashes | ConvertTo-Json -Compress) | Set-Content -LiteralPath $rackFile -Encoding UTF8
   # once a day: remove racks older than 21 days from the table (the page keeps its own history in the shift records)
   $day = (Get-Date).ToString('yyyy-MM-dd'); if ($st['_pruned'] -ne $day -and $sess.token) { $cut = (Get-Date).AddDays(-21).ToString('s'); [void](Api 'DELETE' ('/rest/v1/racks?at=lt.' + $cut) $null @{ Prefer = 'return=minimal' }); $hashes['_pruned'] = $day; ($hashes | ConvertTo-Json -Compress) | Set-Content -LiteralPath $rackFile -Encoding UTF8 } else { $hashes['_pruned'] = $st['_pruned'] }
