@@ -55,7 +55,7 @@
     var store = opts.store || (typeof indexedDB !== 'undefined' ? idbStore() : memoryStore());
     var doFetch = opts.fetch || (typeof fetch !== 'undefined' ? fetch.bind(root) : null);
     var now = opts.now || function () { return Date.now(); };
-    var session = null, lastError = '', online = true, lastPullAt = 0, lastFlushAt = 0, flushing = null, lock = Promise.resolve();
+    var session = null, lastError = '', online = true, lastPullAt = 0, lastFlushAt = 0, flushing = null, lock = Promise.resolve(), held = {};   // held: outbox ids the server refused (403) > the time they may be tried again
     var meter = { day: dayKey(new Date(now())), kinds: {} }, meterDirty = 0;
     var streams = opts.streams || ['shift'];
 
@@ -119,7 +119,7 @@
       if (flushing) return flushing;
       flushing = (async function () {
         try {
-          var rows = await store.all('outbox'); if (!rows.length) { return { sent: 0, pending: 0 }; }
+          var rows = (await store.all('outbox')).filter(function (x) { return !(held[x.id] > now()); }); if (!rows.length) { return { sent: 0, pending: (await store.all('outbox')).length }; }
           rows.sort(function (a, b) { return a.id < b.id ? -1 : 1; }); var sent = 0;
           for (var i = 0; i < rows.length; i += 100) { sent += await sendBatch(rows.slice(i, i + 100)); }
           lastFlushAt = now(); await saveMeter();
@@ -132,7 +132,10 @@
     async function sendBatch(batch) {
       var r = await api('entries', 'POST', '/rest/v1/entries', { headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: batch });
       if (r.status >= 200 && r.status < 300) { await confirm(batch); return batch.length; }
-      if (r.status === 401 || r.status === 403 || r.status === 429 || r.status >= 500) { lastError = 'entries not accepted yet (' + r.status + ')'; throw new Error(lastError); }
+      if (r.status === 401 || r.status === 429 || r.status >= 500) { lastError = 'entries not accepted yet (' + r.status + ')'; throw new Error(lastError); }
+      if (r.status === 403 && batch.length === 1) {   // refused for this sign-in: it STAYS in the outbox (nothing is dropped), rests 10 minutes, and no longer holds the entries behind it back
+        held[batch[0].id] = now() + 600000; lastError = 'an entry was refused (403); it stays in the outbox and is tried again later'; return 0;
+      }
       if (batch.length > 1) { var n = 0; for (var i = 0; i < batch.length; i++) n += await sendBatch([batch[i]]); return n; }   // one bad row must not hold the others back
       await store.put('failed', batch[0].id, { row: batch[0], status: r.status, why: r.text.slice(0, 300), at: new Date(now()).toISOString() }); await store.del('outbox', batch[0].id);
       lastError = 'one entry was rejected (' + r.status + ') and kept in the failed list'; return 0;

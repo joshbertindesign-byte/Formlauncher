@@ -3,7 +3,7 @@ const FpData = require('./fp-data.js');
 let fails = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if (!c) fails++; };
 
 function fakeServer() {
-  const s = { entries: [], docs: {}, hb: {}, racks: {}, tokens: new Set(), down: false, calls: 0, badKind: 'bad', now: () => new Date().toISOString(), tick: 0 };
+  const s = { entries: [], docs: {}, hb: {}, racks: {}, tokens: new Set(), down: false, calls: 0, badKind: 'bad', forbidKind: 'forbidden', now: () => new Date().toISOString(), tick: 0 };
   s.fetch = async (u, o) => {
     s.calls++; if (s.down) throw new TypeError('network down');
     const url = new URL(u), p = url.pathname, q = url.searchParams, m = o.method, body = o.body ? JSON.parse(o.body) : null, auth = (o.headers.Authorization || '').replace('Bearer ', '');
@@ -11,6 +11,7 @@ function fakeServer() {
     if (p === '/auth/v1/token') { const t = 'tok' + (++s.tick); s.tokens.add(t); return R(200, { access_token: t, expires_in: 3600, refresh_token: 'ref' + s.tick }); }
     if (!s.tokens.has(auth)) return R(401, { message: 'bad token' });
     if (p === '/rest/v1/entries' && m === 'POST') {
+      if (body.some(r => r.kind === s.forbidKind)) return R(403, { message: 'row-level security' });
       if (body.some(r => r.kind === s.badKind)) return R(400, { message: 'bad row' });
       const at = s.now() + String(++s.tick).padStart(3, '0'); for (const r of body) if (!s.entries.some(e => e.id === r.id)) s.entries.push(Object.assign({}, r, { received_at: new Date(Date.now() + s.tick).toISOString() })); return R(201);
     }
@@ -92,5 +93,16 @@ const dev = (srv, term) => FpData.create({ config: { url: 'https://x.test', key:
   const bR2 = C.meterReport().kinds.racks.recv; const swept = await C.pullRacks({ sweep: true }); const sweepBytes = C.meterReport().kinds.racks.recv - bR2;
   ok(swept === 1 && (await C.getRacks()).some(r => r.serial === '999') && sweepBytes < 1500, 'sweep found it: ' + swept + ' row downloaded, ' + sweepBytes + ' bytes in total');
   ok(!('_u' in (await C.getRacks())[0]), 'the local bookkeeping field is not handed to the pages');  srv.docs['erp-feed-meta'] = { value: { location: 'Plant', weekStart: '2026-12-07', generated: '2026-12-09T12:00:00' }, updated_at: '2026-12-09T12:00:00.000Z' };
-  const feed = await C.getFeed(); ok(feed.location === 'Plant' && feed.racks.length === 301 && feed.generated, 'getFeed gives the meta fields plus racks[] like erp-feed.json');  console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED'); process.exit(fails ? 1 : 0);
+  const feed = await C.getFeed(); ok(feed.location === 'Plant' && feed.racks.length === 301 && feed.generated, 'getFeed gives the meta fields plus racks[] like erp-feed.json');
+  // a refused entry (403) stays in the outbox, is not dropped, and does not hold the entries around it back
+  srv = fakeServer(); const F = dev(srv, 'T9');
+  srv.down = true; await F.addEntry({ t: 'hourly', n: 1, at: '2026-12-09T11:00:00' }); await F.addEntry({ t: 'forbidden', at: '2026-12-09T11:00:01' }); await F.addEntry({ t: 'hourly', n: 2, at: '2026-12-09T11:00:02' });
+  await F.flush(); srv.down = false; const f1 = await F.flush(), s1 = await F.status();   // the first flush only lets the offline attempts finish
+  ok(f1.sent === 2 && s1.pending === 1 && s1.failed === 0 && srv.entries.length === 2, 'refused entry: the two good ones went, the refused one waits (sent=' + f1.sent + ', pending=' + s1.pending + ', failed=' + s1.failed + ')');
+  ok(/refused \(403\)/.test(s1.lastError), 'refused entry: the status says so (' + s1.lastError + ')');
+  const c0 = srv.calls; const f2 = await F.flush(); ok(f2.sent === 0 && f2.pending === 1 && srv.calls === c0, 'refused entry: it rests, so the next flush does not hammer the server (calls +' + (srv.calls - c0) + ')');
+  await F.addEntry({ t: 'hourly', n: 3, at: '2026-12-09T11:00:03' }); const f3 = await F.flush(); ok(f3.pending === 1 && srv.entries.length === 3, 'refused entry: a later entry still goes through (server rows=' + srv.entries.length + ')');
+  const realNow = Date.now; Date.now = () => realNow() + 11 * 60000; srv.forbidKind = 'none'; const f4 = await F.flush(); Date.now = realNow;
+  ok(f4.sent === 1 && f4.pending === 0 && srv.entries.length === 4, 'refused entry: tried again after the rest and sent once the server allows it (sent=' + f4.sent + ', pending=' + f4.pending + ')');
+  console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERROR ' + e.stack); process.exit(1); });
