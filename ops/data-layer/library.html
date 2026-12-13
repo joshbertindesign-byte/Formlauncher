@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><script src="fp-clock.js"></script><title>Library</title><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{height:100%;margin:0}
+body{font:16px/1.35 Segoe UI,Arial,sans-serif;background:#f3f5f7;color:#14202b;display:flex;flex-direction:column;overflow:hidden}
+#bar{flex:none;display:flex;gap:8px;align-items:center;padding:6px 10px;background:#0b223a;color:#fff;min-height:48px;box-sizing:border-box}
+#bar b{font-size:17px;white-space:nowrap}
+#q{flex:1;min-width:120px;height:40px;font:inherit;padding:0 12px;border:0;border-radius:6px}
+button{font:inherit;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#dfe6ec;color:#14202b;cursor:pointer}
+button.on{background:#ffd54a}
+#bar button{background:#24476b;color:#fff}#bar button.on{background:#ffd54a;color:#14202b}
+#note{flex:none;font-size:13px;padding:3px 12px;background:#e6ebf0;color:#44505c}
+#list{flex:1;overflow:auto;padding:6px 10px}
+.row{display:flex;gap:10px;align-items:center;min-height:52px;padding:4px 10px;margin:0 0 5px;background:#fff;border-radius:6px;border:1px solid #d5dce3}
+.row .main{flex:1;min-width:0;cursor:pointer}.row .main b{font-size:18px}.row .sub{font-size:13px;color:#55616d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;background:#e6ebf0;white-space:nowrap}.chip.High{background:#cdeccd}.chip.Medium{background:#ffe9a8}.chip.Low{background:#ffc9c2}.chip.draft{background:#fff0a0}
+.row button{min-height:40px;padding:0 10px;font-size:14px}
+#msg{margin:auto;max-width:80vw;text-align:center;font-size:20px}#msg .small{font-size:14px;opacity:.75;margin-top:8px}
+#fr{flex:1;border:0;width:100%;background:#fff;display:none}
+</style>
+<script src="../config/device-config.js" onerror="void 0"></script>
+<script src="fp-data.js" onerror="void 0"></script>
+</head><body>
+<div id="bar"><button id="back" style="display:none">&larr; Back</button><b id="title">Library</b><input id="q" type="search" placeholder="Part, customer or gauge" autocomplete="off"><button id="tParts" class="on">Parts</button><button id="tGauges">Gauges</button></div>
+<div id="note"></div>
+<div id="list"><div id="msg">Starting&hellip;</div></div>
+<iframe id="fr" sandbox="allow-same-origin" title="Library sheet"></iframe>
+<script>
+/* library.html - shows the plant's packing and gauge standards on a floor PC.   library.html   library.html#PKG-1234   library.html#GL-0001
+   It holds NO plant data of its own. It signs in with this PC's device file (config\device-config.js) and reads cloud documents:
+     library:index        the list of parts and gauges (schema floor-library/1)
+     library:<record id>  { html } one self-contained sheet per packing record (PKG-...) or gauge record (GL-...)
+   The documents are made by the library's own build and sent by tools\Publish-Library.ps1 on the PC that keeps the library.
+   A sheet is shown in a frame that runs no scripts. Links inside a sheet of the form #PKG-..., #GL-... and #index are followed here.
+   Documents already opened are kept by the data layer, so a sheet that was shown once still opens when the network is down. */
+(function () {
+  const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const say = (t, s) => { $('list').innerHTML = '<div id="msg">' + t + (s ? '<div class="small">' + s + '</div>' : '') + '</div>'; };
+  if (!window.FP_DEVICE || !window.FpData) { say('This PC has no sign-in file yet.', 'Open Config and finish the sign-in step, then reload.'); return; }
+  const L = FpData.create({ config: window.FP_DEVICE, version: 'library' });
+  const isId = s => /^(PKG-|GL-)[A-Za-z0-9._() -]{1,60}$/.test(s);
+  let idx = null, tab = 'parts';
+
+  function rows() {
+    const q = $('q').value.trim().toLowerCase(), hit = (...v) => !q || v.some(x => String(x == null ? '' : x).toLowerCase().includes(q));
+    if (tab === 'parts') {
+      const ps = (idx.parts || []).filter(p => hit(p.part, p.customer, p.description, p.profileId, (p.gauges || []).join(' ')));
+      return ps.map(p => '<div class="row"><div class="main"' + (p.packing ? ' data-open="' + esc(p.packing) + '"' : '') + '><b>' + esc(p.part) + '</b> ' +
+        (p.packing ? '<span class="chip ' + esc(p.confidence || '') + '">packing: ' + esc(p.confidence || 'on file') + '</span>' : '<span class="chip">no packing sheet</span>') +
+        (p.packing && !p.floorChecked ? ' <span class="chip draft">draft</span>' : '') +
+        '<div class="sub">' + esc([p.description, p.customer].filter(Boolean).join(' · ')) + '</div></div>' +
+        (p.gauges || []).slice(0, 4).map(g => '<button data-open="' + esc(g) + '">' + esc(g) + '</button>').join('') +
+        ((p.gauges || []).length > 4 ? '<span class="chip">+' + ((p.gauges || []).length - 4) + ' gauges</span>' : '') + '</div>').join('') || '<div id="msg">Nothing matches.</div>';
+    }
+    const gs = (idx.gauges || []).filter(g => hit(g.id, g.name, g.shortName, g.customer, g.feature, g.type, (g.parts || []).join(' ')));
+    return gs.map(g => '<div class="row"><div class="main" data-open="' + esc(g.id) + '"><b>' + esc(g.id) + '</b> ' + esc(g.shortName || g.name || '') +
+      '<div class="sub">' + esc([g.feature, g.type, (g.parts || []).join(', ')].filter(Boolean).join(' · ')) + '</div></div></div>').join('') || '<div id="msg">Nothing matches.</div>';
+  }
+  function showList() {
+    $('fr').style.display = 'none'; $('fr').removeAttribute('srcdoc'); $('list').style.display = ''; $('note').style.display = ''; $('back').style.display = 'none';
+    ['q', 'tParts', 'tGauges'].forEach(i => $(i).style.display = ''); $('title').textContent = 'Library';
+    $('tParts').classList.toggle('on', tab === 'parts'); $('tGauges').classList.toggle('on', tab === 'gauges');
+    if (!idx) return;
+    $('note').textContent = (idx.parts || []).length + ' parts, ' + (idx.gauges || []).length + ' gauges. Library built ' + String(idx.built || '').replace('T', ' ').slice(0, 16) + '.';
+    $('list').innerHTML = rows();
+  }
+  async function showSheet(id) {
+    $('list').style.display = ''; $('fr').style.display = 'none'; ['q', 'tParts', 'tGauges'].forEach(i => $(i).style.display = 'none'); $('note').style.display = 'none';
+    $('back').style.display = ''; $('title').textContent = id; say('Opening ' + esc(id) + '&hellip;');
+    let d = null; try { d = await L.getDoc('library:' + id); } catch (e) { say('Could not reach the data service.', esc(e && e.message || e)); return; }
+    if (location.hash.slice(1) !== encodeURIComponent(id) && decodeURIComponent(location.hash.slice(1)) !== id) return;   // the user moved on while it loaded
+    if (!d || !d.html) { say('This sheet is not in the library.', esc(id)); return; }
+    const fr = $('fr'); fr.onload = () => { try { fr.contentDocument.addEventListener('click', onSheetClick); } catch (_) { } };
+    fr.srcdoc = d.html; $('list').style.display = 'none'; fr.style.display = 'block';
+  }
+  function onSheetClick(ev) {   // links inside a sheet: other records and the index are opened here; in-page anchors work as usual; nothing else leaves the frame
+    const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null; if (!a) return;
+    const h = a.getAttribute('href') || ''; if (h.charAt(0) !== '#') { ev.preventDefault(); return; }
+    const t = decodeURIComponent(h.slice(1)); if (t === 'index') { ev.preventDefault(); location.hash = ''; } else if (isId(t)) { ev.preventDefault(); location.hash = '#' + encodeURIComponent(t); }
+  }
+  function route() { const t = decodeURIComponent(location.hash.slice(1)); if (t && isId(t)) showSheet(t); else showList(); }
+
+  $('list').addEventListener('click', ev => { const el = ev.target.closest('[data-open]'); if (el) location.hash = '#' + encodeURIComponent(el.getAttribute('data-open')); });
+  $('q').addEventListener('input', () => { if (idx) $('list').innerHTML = rows(); });
+  $('tParts').addEventListener('click', () => { tab = 'parts'; showList(); }); $('tGauges').addEventListener('click', () => { tab = 'gauges'; showList(); });
+  $('back').addEventListener('click', () => { location.hash = ''; });
+  window.addEventListener('hashchange', route);
+
+  async function start() {
+    try {
+      const d = await L.getDoc('library:index');
+      if (!d || !Array.isArray(d.parts)) { say('The library has not been published yet.', 'It appears here by itself once it is.'); setTimeout(start, 30000); return; }
+      idx = d; route();
+      setInterval(() => { L.heartbeat({ page: 'library' }).catch(() => { }); }, 300000); L.heartbeat({ page: 'library' }, true).catch(() => { });
+    } catch (e) { say('Could not reach the data service.', esc(e && e.message || e) + ' - trying again.'); setTimeout(start, 10000); }
+  }
+  start();
+})();
+</script></body></html>
