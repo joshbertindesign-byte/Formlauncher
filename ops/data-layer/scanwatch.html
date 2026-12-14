@@ -36,15 +36,19 @@ iframe,#none{flex:1;border:0;width:100%;display:none;background:#fff}
     $('fHist').style.display = t === 'hist' ? 'block' : 'none'; $('fScan').style.display = 'none'; $('none').style.display = 'none';
     if (t === 'hist') { if (!loaded.hist) { loaded.hist = true; $('fHist').src = 'ScanQC.html'; } return; }
     if (loaded.scan) { $('fScan').style.display = 'block'; return; }
-    helperUp().then(function (up) {
-      if (cur !== 'scan') return;
+    var tries = 0;
+    (function ask() { helperUp().then(function (up) {
+      if (cur !== 'scan' || loaded.scan) return;
+      // the helper is started together with this window and needs a few seconds: ask again for up to 20 seconds before saying it is missing
+      if (!up && port && ++tries < 20) { $('noneMsg').textContent = 'Starting the scan helper\u2026'; $('none').style.display = 'block'; setTimeout(ask, 1000); return; }
+      $('none').style.display = 'none';
       if (up) { loaded.scan = true; $('fScan').src = base; $('fScan').style.display = 'block'; return; }
       if (!port) { loaded.scan = true; $('fScan').src = '../multiscan/index.html?view=1'; $('fScan').style.display = 'block'; return; }   // no scanning here: the same page, as a viewer of the scans other PCs saved
       $('noneMsg').textContent = port
         ? 'The scan helper did not answer. Close Scan Watch and open it again from the desktop icon. If this keeps happening, open Config on this PC and do the step "Set up scanning for Scan Watch" again.'
         : 'Scanning has not been set up on this PC, so only "Drift and history" works here. To scan on this PC, open Config and do the step "Set up scanning for Scan Watch".';
       $('none').style.display = 'block';
-    });
+    }); })();
   }
   $('tHist').onclick = function () { show('hist'); }; $('tScan').onclick = function () { show('scan'); };
   var t = ''; try { t = localStorage.getItem('scanwatch.tab') || ''; } catch (e) { }
