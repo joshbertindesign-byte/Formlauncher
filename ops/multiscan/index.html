@@ -110,7 +110,7 @@ main.empty{grid-template-columns:minmax(0,1fr)!important}main.empty #sheetBox,ma
 main{position:relative}#start{position:absolute;inset:0;background:var(--surface);display:none;align-items:center;justify-content:center;z-index:5}#stBox{max-width:520px;background:var(--box);border:1px solid var(--line);border-top:3px solid #2a2d30;padding:26px 30px}#stBox h2{margin:0 0 8px;font-size:22px}#stBox p{margin:0 0 18px;line-height:1.45;color:var(--text2)}#stBox button{font:inherit;font-size:15px;padding:8px 22px;border:1px solid #2a2d30;border-radius:2px;cursor:pointer;margin-right:10px;background:var(--box);color:#2a2d30}#stScan{background:#2a2d30!important;color:#fff!important}#stScn{margin-top:16px;font-size:12px;color:var(--text2)}
 #hisPane{position:absolute;inset:0;background:#12161a;color:#dfe4e8;padding:10px 14px;display:none;flex-direction:column;font-size:12px;overflow:hidden}.hhd{height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}.hbody{flex:1;min-height:0;display:flex;gap:16px}.hcol{flex:1.35;min-width:0;display:flex;flex-direction:column}.hnotes{flex:1}.hsub{height:20px;line-height:20px;color:var(--text2);border-bottom:1px solid var(--line);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;font-size:10.5px;letter-spacing:.04em}.hsub .mk{display:inline-block;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:7px solid #6fa8dc}.hgrid{display:grid;column-gap:14px}.hrow{display:flex;align-items:center;gap:6px;min-width:0;border-bottom:1px solid #eef0f2}.hrow canvas{flex:1;min-width:0;height:calc(100% - 3px)}.hn{width:74px;white-space:nowrap;overflow:hidden;font-weight:600}.hn.nar{width:auto;max-width:86px;text-overflow:ellipsis;font-weight:600}.hn small{font-weight:400;color:var(--text2);margin-left:4px}.hl{width:78px;color:var(--text2);font-variant-numeric:tabular-nums}.hv,.hm{width:40px;text-align:right;font-variant-numeric:tabular-nums}.hv.bad{color:#b3261e;font-weight:600}.hm.good{color:#3f6f9e;font-weight:600}.hm.bad{color:#b3261e;font-weight:600}.hmore{color:var(--text2);font-size:11px;padding-top:2px}.hnote{border-left:3px solid #b8c0c8;padding:3px 0 3px 8px;margin-bottom:5px;line-height:1.35}.hnote.s2{border-left-color:#b4483f}.hnote.s1{border-left-color:#d99a00}.hnone,.hmsg{color:var(--text2);line-height:1.5;padding:6px 0}.hmsg{padding:24px 8px}
 </style></head><body><div id="app">
-<header><h1>NEW SCAN</h1><div id="fileWrap"><button id="fileBtn" class="hb">File</button><div id="fileMenu"><button id="bScan" class="hb" title="Scan the glass with the connected scanner">Scan</button><button id="bOpen" class="hb" title="Open one or more scan pictures">Open file…</button><button id="bHist" class="hb" title="Scans processed earlier, kept on this PC">Scan history</button><button id="bPrint" class="hb" title="One-page report of the sample on screen">Print report…</button><hr><button id="bExit" class="hb">Exit</button></div></div><select id="scanSel" title="Scans in this session"></select><button id="recBtn" class="hb" title="Operator, line, shift and work order recorded with each scan. Scan a badge at any time to set the operator."></button><input type="file" id="fIn" accept="image/*" multiple style="display:none">
+<header><h1>NEW SCAN</h1><div id="fileWrap"><button id="fileBtn" class="hb">File</button><div id="fileMenu"><button id="bScan" class="hb" title="Scan the glass with the connected scanner">Scan</button><button id="bOpen" class="hb" title="Open one or more scan pictures">Open file…</button><button id="bHist" class="hb" title="Scans processed earlier, on this PC and on the others">Scan history</button><button id="bPrint" class="hb" title="One-page report of the sample on screen">Print report…</button><hr><button id="bExit" class="hb">Exit</button></div></div><select id="scanSel" title="Scans in this session"></select><button id="recBtn" class="hb" title="Operator, line, shift and work order recorded with each scan. Scan a badge at any time to set the operator."></button><input type="file" id="fIn" accept="image/*" multiple style="display:none">
 <div id="sum"></div></header>
 <main><div id="sheetBox"><canvas id="sheet"></canvas></div><div id="list"></div>
 <div id="info"><div id="dhead"><span id="dttl"></span><span id="dsub"></span></div><div id="verd"></div><div id="tiles"><div class="tile"><div class="v" id="t1"></div><div class="k" id="k1"></div></div><div class="tile"><div class="v" id="t2"></div><div class="k" id="k2"></div></div><div class="tile"><div class="v" id="t3"></div><div class="k" id="k3"></div></div></div><div id="legend"><span class="sw" style="background:#9aa1a8"></span><span id="lgM"></span><span class="sw" style="background:#b4483f"></span><span id="lgE"></span><span class="sw" style="background:#3f6f9e"></span><span id="lgX"></span><label id="pxL" style="margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--text)" title="Show the scan picture of this sample under the drawing instead of its traced shape"><input type="checkbox" id="px" checked>Scan picture</label><label id="dmL" style="display:flex;align-items:center;gap:4px;color:var(--text)"><input type="checkbox" id="dm" checked>Dimensions</label><label id="msL" style="display:flex;align-items:center;gap:4px;color:var(--text)" title="Click two points on the 2D overlay to measure the distance between them"><input type="checkbox" id="ms">Measure</label></div><div id="legend2" style="display:none;font-size:12px;color:var(--text2);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
@@ -821,6 +821,33 @@ function keepScan(sc) {
   api('/api/saved?kind=scan&name=' + encodeURIComponent(id), { method: 'POST', body: whole }).then(function (r) { if (!r.ok) throw 0; return api('/api/saved?kind=meta&name=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(meta) }); }).catch(function () { $('fFeed').textContent = 'This scan could not be saved to the scan history'; });
 }
 var HL = { rows: [], page: 0 };
+// ---- on a PC with no scan helper (a line terminal) the page is opened as a file and reads the saved scans from the service with this PC's own sign-in
+var CLOUD = null;
+function cloud() {
+  if (SERVED || location.protocol !== 'file:') return Promise.reject(new Error('Scan history needs the scan helper on this PC.'));
+  return CLOUD || (CLOUD = new Promise(function (ok, no) {
+    var s = document.createElement('script'); s.src = '../config/device-config.js';
+    s.onload = function () { window.FP_DEVICE ? ok(window.FP_DEVICE) : no(new Error('This PC has no sign-in to the service.')); }; s.onerror = function () { no(new Error('This PC has no sign-in to the service.')); }; document.head.appendChild(s);
+  }).then(function (cfg) {
+    var tok = '', exp = 0;
+    var head = function () {
+      if (Date.now() < exp) return Promise.resolve({ apikey: cfg.key, Authorization: 'Bearer ' + tok });
+      return fetch(cfg.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: cfg.email, password: cfg.password }) })
+        .then(function (r) { if (!r.ok) throw new Error('This PC could not sign in to the service (' + r.status + ').'); return r.json(); })
+        .then(function (j) { tok = j.access_token; exp = Date.now() + (j.expires_in - 120) * 1000; return { apikey: cfg.key, Authorization: 'Bearer ' + tok }; });
+    };
+    return { get: function (path) { return head().then(function (h) { return fetch(cfg.url + path, { headers: h, cache: 'no-store' }); }).then(function (r) { if (!r.ok) throw new Error(r.status === 403 || r.status === 400 || r.status === 404 ? 'not there, or this PC may not read it (' + r.status + ')' : 'the service answered ' + r.status); return r.json(); }); },
+      pre: cfg.site && cfg.site !== 'main' ? cfg.site + '__' : '' };
+  }));
+}
+function cloudList() {
+  return cloud().then(function (c) { return c.get('/rest/v1/scan_readings?select=scan_id,part,sample,at,term,line,verdict&source=eq.multiscan&scan_id=not.is.null&order=at.desc,sample.asc&limit=1000'); }).then(function (rows) {
+    var by = {}, out = [];
+    rows.forEach(function (r) { var m = by[r.scan_id]; if (!m) { m = by[r.scan_id] = { id: r.scan_id, cloud: true, label: r.scan_id.replace(/^.*?-\d{8}-\d{6}_/, '') + ' \u00b7 ' + (r.term || ''), when: r.at, dpi: 0, rec: { line: r.line || '' }, samples: [] }; out.push(m); }
+      m.samples.push({ n: r.sample, part: r.part === 'unknown' ? null : r.part, status: 'ok', verdict: r.verdict }); });
+    return out;
+  });
+}
 function histDraw() {
   var box = $('histBody'), per = Math.max(3, Math.floor(($('hist').clientHeight - 120) / 30)), pages = Math.max(1, Math.ceil(HL.rows.length / per)); HL.page = Math.max(0, Math.min(pages - 1, HL.page));
   var h = '<div class="hr hh"><span class="c1">Scanned</span><span class="c2">Scan</span><span class="c3">Samples</span><span class="c4">Parts found</span><span class="c5"></span></div>';
@@ -829,17 +856,17 @@ function histDraw() {
     var parts = (m.samples || []).map(function (x) { return x.part ? esc(x.part) + (x.status === 'confirm' ? '?' : '') + (x.verdict === 'fail' ? ' <b style="color:#9c352d">fail</b>' : '') : 'unknown'; }).join(', ');
     h += '<div class="hr" data-i="' + (HL.page * per + i) + '"><span class="c1">' + when + '</span><span class="c2">' + esc(m.label) + (m.dpi ? ' \u00b7 ' + Math.round(m.dpi) + ' dpi' : '') + (m.rec && m.rec.operator ? ' \u00b7 ' + esc(m.rec.operator) : '') + (m.rec && m.rec.line ? ' \u00b7 ' + esc(m.rec.line) : '') + '</span><span class="c3">' + (m.samples || []).length + '</span><span class="c4">' + parts + '</span><span class="c5"><button>Open</button></span></div>';
   });
-  if (!HL.rows.length) h += '<div class="hmsg">' + (SERVED ? 'No saved scans yet. Every scan you process is kept here automatically.' : 'Scan history needs the helper (start Multiscan.cmd).') + '</div>';
+  if (!HL.rows.length) h += '<div class="hmsg">' + (HL.err || (SERVED ? 'No saved scans yet. Every scan you process is kept here automatically.' : 'No saved scans on the service yet.')) + '</div>';
   box.innerHTML = h; $('histPg').textContent = HL.rows.length ? 'Page ' + (HL.page + 1) + ' of ' + pages + ' \u00b7 ' + HL.rows.length + ' saved scans' : '';
   $('histNew').disabled = HL.page <= 0; $('histOld').disabled = HL.page >= pages - 1;
   Array.prototype.forEach.call(box.querySelectorAll('.hr[data-i]'), function (r) { r.onclick = function () { histOpen(HL.rows[+r.getAttribute('data-i')]); }; });
 }
-function histShow() { $('hist').style.display = 'flex'; HL.rows = []; HL.page = 0; histDraw(); if (!SERVED) return; api('/api/saved').then(function (r) { return r.json(); }).then(function (a) { HL.rows = a.sort(function (x, y) { return x.when < y.when ? 1 : -1; }); histDraw(); }).catch(function () { $('histBody').innerHTML = '<div class="hmsg">The saved scans could not be read. Restart Multiscan from Multiscan.cmd.</div>'; }); }
+function histShow() { $('hist').style.display = 'flex'; HL.rows = []; HL.page = 0; HL.err = SERVED ? '' : 'Reading the saved scans from the service\u2026'; histDraw(); if (!SERVED) { cloudList().then(function (a) { HL.err = ''; HL.rows = a; histDraw(); }, function (e) { HL.err = 'The saved scans could not be read: ' + esc(e.message || e); histDraw(); }); return; } api('/api/saved').then(function (r) { return r.json(); }).then(function (a) { HL.rows = a.sort(function (x, y) { return x.when < y.when ? 1 : -1; }); histDraw(); }).catch(function () { $('histBody').innerHTML = '<div class="hmsg">The saved scans could not be read. Restart Multiscan from Multiscan.cmd.</div>'; }); }
 function histOpen(m) {
   for (var i = 0; i < SCANS.length; i++) if (SCANS[i].id === m.id) { $('hist').style.display = 'none'; setScan(i); mode = 'end'; setStage(5); return; }
   busy('Opening the saved scan', m.label);
-  api('/api/saved/get?name=' + encodeURIComponent(m.id)).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error(j.error || 'not found'); }); return r.json(); }).then(function (sc) {
-    sc.live = true; sc.data.profiles.forEach(function (p) { p.pick = p.pick || 0; p.confirmed = !!p.confirmed; });
+  (m.cloud ? cloud().then(function (c) { return c.get('/storage/v1/object/authenticated/scanner/' + encodeURIComponent(c.pre + 'saved__' + m.id + '.scan.json')); }) : api('/api/saved/get?name=' + encodeURIComponent(m.id)).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error(j.error || 'not found'); }); return r.json(); })).then(function (sc) {
+    sc.id = m.id; sc.live = true; sc.data.profiles.forEach(function (p) { p.pick = p.pick || 0; p.confirmed = !!p.confirmed; });
     sc.imgA = new Image(); sc.imgB = new Image(); sc.imgA.onload = sc.imgB.onload = function () { drawAll(); }; sc.imgA.src = sc.before; sc.imgB.src = sc.after;
     SCANS.push(sc); fillScans(); busyOff(); $('hist').style.display = 'none'; setScan(SCANS.length - 1); mode = 'end'; setStage(5);
   }).catch(function (e) { msg('That saved scan could not be opened', String(e.message || e)); });
@@ -847,6 +874,7 @@ function histOpen(m) {
 $('bHist').onclick = histShow; $('histX').onclick = function () { $('hist').style.display = 'none'; }; $('histNew').onclick = function () { HL.page--; histDraw(); }; $('histOld').onclick = function () { HL.page++; histDraw(); };
 var saveResult0 = saveResult; saveResult = function (sc) { saveResult0(sc); feedRecord(sc); keepScan(sc); };
 loadFeed();
+if (!SERVED && /[?&]view=1/.test(location.search)) histShow();
 
 // ===== QC record and comparison tools: verdicts, scan details, measure, wall map, scan-to-scan comparison, report =====
 // ---------- small geometry helpers (drawing coordinates, inches) ----------

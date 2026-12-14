@@ -126,10 +126,85 @@ function Pass-Pull($st) {   # READ BACK: reading files other PCs sent (scanner c
   }
   $st.pullSeq = [string]$max; 'history: fetched ' + $got + ' reading file(s) from other PCs'
 }
+# ===== WHOLE SCANS (tab "New scan", its "Scan history"): every saved scan goes to the service, and other PCs' saved scans come back ============
+# Owner, 14 Dec 2026: "the scan history looks completely local" / "build it". This is NOT the readings switch above: nothing here feeds the
+# "Drift and history" numbers. A saved scan is two files in multiscan\scans\saved (<id>.scan.json whole, <id>.meta.json its one-line description).
+# SEND: both files into the private 'scanner' store as saved__<pc>-<id>.*, then one row per sample in scan_readings (what a line terminal lists),
+#       then the contents row in scans, LAST (SQL 0018). Each scan once; noted in config\multiscan-scans-sent.json.
+# FETCH: scans other PCs sent (last 60 days on first run) into this PC's saved folder, so its Scan history shows them. Only where scanning is set up.
+function CleanId([string]$s) { $s -replace '[^A-Za-z0-9._-]', '_' }
+function SavedKey([string]$sid, [string]$ext) { $p = ''; if ($cfg.site -and $cfg.site -ne 'main') { $p = $cfg.site + '__' }; $p + 'saved__' + $sid + $ext }
+function TermName { $t = ([string]$cfg.term).ToLower(); if (-not $t) { $t = ([string]$env:COMPUTERNAME).ToLower() }; $t }
+function FileSha([byte[]]$b) { ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) -replace '-', '').ToLower() }
+function Sent-Load { $h = @{}; $f = Join-Path $cfgDir 'multiscan-scans-sent.json'; if (Test-Path $f) { try { (Get-Content $f -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $h[$_.Name] = [string]$_.Value } } catch { } }; $h }
+function Sent-Save($h) { if (-not $DryRun) { ($h | ConvertTo-Json -Compress) | Set-Content -LiteralPath (Join-Path $cfgDir 'multiscan-scans-sent.json') -Encoding UTF8 } }
+function PostRows([string]$table, [string]$json) {
+  $h = Hdr; $h['Prefer'] = 'resolution=ignore-duplicates,return=minimal'
+  [void](Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/' + $table + '?on_conflict=site,id') -Method POST -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json' -UseBasicParsing -TimeoutSec 40)
+}
+$script:noScans = $false
+function Pass-Scans {
+  $dir = Join-Path $set.scans 'saved'; if ($script:noScans -or -not (Test-Path -LiteralPath $dir)) { return $null }
+  $sent = Sent-Load; $cut = (Get-Date).AddSeconds(-20)
+  $new = @(Get-ChildItem -LiteralPath $dir -Filter '*.meta.json' -File | Where-Object { $_.LastWriteTime -lt $cut -and -not $sent[$_.Name] } | Sort-Object LastWriteTime | Select-Object -First 5)
+  if (-not $new.Count) { return $null }
+  if ($DryRun) { return 'saved scans: would send ' + $new.Count }
+  $term = TermName; $n = 0
+  foreach ($mf in $new) {
+    $local = $mf.Name.Substring(0, $mf.Name.Length - '.meta.json'.Length); $sf = Join-Path $dir ($local + '.scan.json')
+    if (-not (Test-Path -LiteralPath $sf)) { continue }
+    $mb = [IO.File]::ReadAllBytes($mf.FullName); $sb = [IO.File]::ReadAllBytes($sf); $meta = $utf8.GetString($mb) | ConvertFrom-Json
+    if (-not $meta.when) { $sent[$mf.Name] = 'skipped: no time in it'; continue }
+    $sid = CleanId ($term + '-' + $local); $files = @()
+    foreach ($x in @(@{ b = $sb; ext = '.scan.json'; name = $local + '.scan.json' }, @{ b = $mb; ext = '.meta.json'; name = $mf.Name })) {
+      $key = SavedKey $sid $x.ext; $h = Hdr; $h['x-upsert'] = 'true'
+      try { [void](Invoke-WebRequest -Uri ($cfg.url + '/storage/v1/object/scanner/' + [Uri]::EscapeDataString($key)) -Method POST -Headers $h -Body $x.b -ContentType 'application/json' -UseBasicParsing -TimeoutSec 120) }
+      catch { $c = Code $_; if ($c -eq 401) { $sess.exp = [DateTime]::MinValue }; if ($c -eq 403) { $script:noScans = $true; Sent-Save $sent; return 'saved scans: this PC''s account may not send scans (they stay on this PC)' }; throw "upload of a saved scan was refused (status $c)" }
+      $files += [ordered]@{ name = $x.name; path = $key; kind = 'data'; size = $x.b.Length; sha256 = (FileSha $x.b) }
+    }
+    $rows = @(); $first = $null
+    foreach ($sm in @($meta.samples)) {
+      $part = [string]$sm.part; if ($part -and -not $first) { $first = $part }; if (-not $part) { $part = 'unknown' }
+      $v = [string]$sm.verdict; if ($v -ne 'pass' -and $v -ne 'fail') { $v = 'not judged' }
+      $rows += [ordered]@{ id = ($sid + ':' + $sm.n); scan_id = $sid; source = 'multiscan'; part = $part; sample = [int]$sm.n; at = [string]$meta.when; term = $term; line = [string]$meta.rec.line; operator_id = [string]$meta.rec.badge; verdict = $v; has_picture = $true }
+    }
+    try {
+      if ($rows.Count) { PostRows 'scan_readings' (ConvertTo-Json -InputObject @($rows) -Depth 4 -Compress) }
+      PostRows 'scans' (ConvertTo-Json -InputObject @([ordered]@{ id = $sid; source = 'multiscan'; part = $first; at = [string]$meta.when; term = $term; files = @($files) }) -Depth 5 -Compress)
+    } catch { $c = Code $_; if ($c -eq 403) { $script:noScans = $true; Sent-Save $sent; return 'saved scans: this PC''s account may not send scans (they stay on this PC)' }; throw "the list entry for a saved scan was refused (status $c)" }
+    $sent[$mf.Name] = $sid; $n++; Sent-Save $sent   # noted only after the service accepted everything
+  }
+  if ($n) { 'saved scans: sent ' + $n } else { $null }
+}
+$script:noPullScans = $false
+function Pass-PullScans($st) {
+  if ($script:noPullScans -or -not (Test-Path -LiteralPath $ini)) { return $null }
+  $since = [string]$st.scanPull; if (-not $since) { $since = (Get-Date).AddDays(-60).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+  try { $r = Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/scans?select=id,files,received_at&source=eq.multiscan&term=neq.' + [Uri]::EscapeDataString((TermName)) + '&received_at=gt.' + [Uri]::EscapeDataString($since) + '&order=received_at.asc&limit=5') -Headers (Hdr) -UseBasicParsing -TimeoutSec 40 }
+  catch { if ((Code $_) -eq 403) { $script:noPullScans = $true; return 'saved scans: this PC''s account may not read other PCs'' scans' }; throw }
+  $body = Body $r; $m = [regex]::Matches($body, '"received_at"\s*:\s*"([^"]+)"')   # the stamps exactly as the server wrote them (ConvertFrom-Json would re-format them)
+  $rows = @($body | ConvertFrom-Json); if ($rows.Count -eq 1 -and $rows[0] -is [array]) { $rows = @($rows[0]) }; if (-not $rows.Count) { return $null }
+  if ($DryRun) { return 'saved scans: would fetch ' + $rows.Count }
+  $dir = Join-Path $set.scans 'saved'; New-Item -ItemType Directory -Force $dir | Out-Null; $sent = Sent-Load; $got = 0; $i = 0
+  foreach ($row in $rows) {
+    $fs = @($row.files | Sort-Object { if ([string]$_.name -like '*.meta.json') { 1 } else { 0 } })   # the whole scan first; its description last, because the description is what makes it show
+    $ok = ($fs.Count -eq 2); foreach ($f in $fs) { if ([string]$f.name -notmatch '^[\w\-. ]{1,100}\.(meta|scan)\.json$') { $ok = $false } }
+    if ($ok -and -not (Test-Path -LiteralPath (Join-Path $dir ([string]$fs[1].name)))) {
+      foreach ($f in $fs) {
+        $rr = Invoke-WebRequest -Uri ($cfg.url + '/storage/v1/object/authenticated/scanner/' + [Uri]::EscapeDataString([string]$f.path)) -Headers (Hdr) -UseBasicParsing -TimeoutSec 120
+        $bytes = $rr.RawContentStream.ToArray(); if ($bytes.Length -ne [long]$f.size) { throw 'a saved scan came back the wrong size' }
+        $dst = Join-Path $dir ([string]$f.name); $tmp = $dst + '.new'; [IO.File]::WriteAllBytes($tmp, $bytes); Move-Item -LiteralPath $tmp -Destination $dst -Force
+      }
+      $sent[[string]$fs[1].name] = 'from ' + [string]$row.id; Sent-Save $sent; $got++   # noted so this PC never sends it on as its own
+    }
+    if ($i -lt $m.Count) { $st.scanPull = $m[$i].Groups[1].Value }; $i++
+  }
+  if ($got) { 'saved scans: fetched ' + $got + ' from other PCs' } else { $null }
+}
 function Run-Pass {
   $st = Load-State; $did = $false
-  foreach ($name in 'Pass-Library', 'Pass-People', 'Pass-Send', 'Pass-Pull') {
-    try { $m = if ($name -eq 'Pass-Send') { Pass-Send } else { & $name $st }; if ($m) { Log $m; $did = $true } } catch { Log ('problem: ' + $name.Replace('Pass-', '') + ' - ' + $_.Exception.Message) }
+  foreach ($name in 'Pass-Library', 'Pass-People', 'Pass-Send', 'Pass-Pull', 'Pass-Scans', 'Pass-PullScans') {
+    try { $m = if ($name -eq 'Pass-Send') { Pass-Send } elseif ($name -eq 'Pass-Scans') { Pass-Scans } else { & $name $st }; if ($m) { Log $m; $did = $true } } catch { Log ('problem: ' + $name.Replace('Pass-', '') + ' - ' + $_.Exception.Message) }
   }
   Save-State $st
 }

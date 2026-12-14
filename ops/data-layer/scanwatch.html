@@ -28,7 +28,8 @@ iframe,#none{flex:1;border:0;width:100%;display:none;background:#fff}
     return fetch(base + 'api/status', { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }, function () { return false; });
   }
   // tells the scan helper every 20 seconds that this window is still open; the helper closes itself when that stops
-  if (port) { var ping = function () { fetch(base + 'ping', { mode: 'no-cors', cache: 'no-store' }).catch(function () { }); }; ping(); setInterval(ping, 20000); }
+  if (port) { var ping = function () { fetch(base + 'ping', { mode: 'no-cors', cache: 'no-store' }).catch(function () { }); }; ping(); setInterval(ping, 20000);
+    window.addEventListener('pagehide', function () { try { navigator.sendBeacon(base + 'bye'); } catch (e) { } }); }   // closing: the helper stops 3 seconds later
   function show(t) {
     cur = t; try { localStorage.setItem('scanwatch.tab', t); } catch (e) { }
     $('tHist').className = t === 'hist' ? 'on' : ''; $('tScan').className = t === 'scan' ? 'on' : '';
@@ -38,6 +39,7 @@ iframe,#none{flex:1;border:0;width:100%;display:none;background:#fff}
     helperUp().then(function (up) {
       if (cur !== 'scan') return;
       if (up) { loaded.scan = true; $('fScan').src = base; $('fScan').style.display = 'block'; return; }
+      if (!port) { loaded.scan = true; $('fScan').src = '../multiscan/index.html?view=1'; $('fScan').style.display = 'block'; return; }   // no scanning here: the same page, as a viewer of the scans other PCs saved
       $('noneMsg').textContent = port
         ? 'The scan helper did not answer. Close Scan Watch and open it again from the desktop icon. If this keeps happening, open Config on this PC and do the step "Set up scanning for Scan Watch" again.'
         : 'Scanning has not been set up on this PC, so only "Drift and history" works here. To scan on this PC, open Config and do the step "Set up scanning for Scan Watch".';
@@ -46,6 +48,7 @@ iframe,#none{flex:1;border:0;width:100%;display:none;background:#fff}
   }
   $('tHist').onclick = function () { show('hist'); }; $('tScan').onclick = function () { show('scan'); };
   var t = ''; try { t = localStorage.getItem('scanwatch.tab') || ''; } catch (e) { }
-  show(t === 'scan' && port ? 'scan' : 'hist');
+  if (!port) $('tScan').textContent = 'Saved scans';
+  show(t === 'scan' ? 'scan' : 'hist');
 })();
 </script></body></html>
