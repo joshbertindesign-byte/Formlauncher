@@ -58,14 +58,52 @@ function HttpSource(base) {
 }
 // the scanner files straight from the cloud (the hub's own sign-in): no folder to choose, and new pictures and CSVs appear by themselves
 function CloudSource(cfg) {
-  var tok = '', exp = 0, rows = {}, last = 0, store = null;   // store: the measurement CSVs already downloaded, kept in this browser (name -> {seq, text})
+  var tok = '', exp = 0, rows = {}, last = 0, role = '', outbox = [], known = null, sending = false, store = null;   // store: the measurement CSVs already downloaded, kept in this browser (name -> {seq, text})
   async function head() {
     if (Date.now() > exp) {
       var r = await fetch(cfg.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: cfg.email, password: cfg.password }) });
       if (!r.ok) throw new Error('could not sign in to the service (' + r.status + ')');
       var j = await r.json(); tok = j.access_token; exp = Date.now() + (j.expires_in - 120) * 1000;
+      try { role = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).app_metadata.fp_role || ''; } catch (e) { role = ''; }
     }
     return { apikey: cfg.key, Authorization: 'Bearer ' + tok };
+  }
+  // ---- trace once, share: the result of tracing a picture (about 4 KB) is kept on the service in the table scan_analysis (0021_scan_analysis.sql).
+  // Every PC reads the results, so it does not have to download and trace the pictures itself. A PC whose sign-in may write scan data
+  // (host, hub, scanner PC) adds the results it traced itself; a line or planner PC only reads, and traces just what nobody has shared yet.
+  var mayShare = function () { return role === 'host' || role === 'admin' || role === 'scanner'; }, shareOff = false;
+  function b64(u) { var t = '', i; for (i = 0; i < u.length; i++) t += String.fromCharCode(u[i]); return btoa(t); }
+  function unb64(t) { var b = atob(t), u = new Uint8Array(b.length), i; for (i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  async function knownNames() { if (!known) { try { known = (await kvGet('anshared')) || { seq: 0, names: {} }; } catch (e) { known = { seq: 0, names: {} }; } } return known; }
+  async function pullShared() {   // only rows newer than the last one seen
+    if (shareOff) return 0; var k = await knownNames(), n = 0;
+    for (;;) {
+      var r = await fetch(cfg.url + '/rest/v1/scan_analysis?seq=gt.' + k.seq + '&order=seq.asc&limit=200&select=seq,name,ver,rec', { headers: await head() });
+      if (!r.ok) { shareOff = true; return n; }   // no such table on this service, or not allowed: carry on tracing here as before
+      var got = await r.json();
+      got.forEach(function (x) {
+        k.seq = Math.max(k.seq, x.seq); if (x.ver !== ENGINE_VER || !x.rec) return; k.names[x.name] = 1;
+        var rec = x.rec; if (rec.covB) { rec.cov = unb64(rec.covB); delete rec.covB; } rec.ver = x.ver;
+        AN[x.name] = rec; idb('an', 'readwrite', function (st) { st.put(rec, x.name); }); n++;
+      });
+      if (got.length < 200) break;
+    }
+    try { await kvPut('anshared', k); } catch (e) { }
+    if (mayShare()) Object.keys(AN).forEach(function (name) { if (!k.names[name] && AN[name].ver === ENGINE_VER && !AN[name].local) share(name, AN[name]); });   // results this PC traced before sharing existed
+    flushShare(); return n;
+  }
+  function share(name, rec) { if (shareOff || !mayShare() || !rec) return; outbox.push([name, rec]); if (outbox.length >= 20) flushShare(); }
+  async function flushShare() {
+    if (sending || shareOff || !outbox.length) return; sending = true;
+    try {
+      while (outbox.length) {
+        var batch = outbox.slice(0, 20), body = batch.map(function (b) { var o = Object.assign({}, b[1]); if (o.cov) { o.covB = b64(o.cov); delete o.cov; } delete o.ver; return { name: b[0], ver: b[1].ver, rec: o }; });
+        var r = await fetch(cfg.url + '/rest/v1/scan_analysis', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }, await head()), body: JSON.stringify(body) });
+        if (!r.ok) { if (r.status === 401 || r.status === 403 || r.status === 404) { shareOff = true; outbox = []; } break; }   // refused: stop sharing; anything else (network): keep them for the next try
+        outbox.splice(0, batch.length); var k = await knownNames(); batch.forEach(function (b) { k.names[b[0]] = 1; }); try { await kvPut('anshared', k); } catch (e) { }
+      }
+    } catch (e) { }
+    sending = false;
   }
   async function file(n) {
     var row = rows[n]; if (!row) throw new Error('file not listed: ' + n);
@@ -95,6 +133,7 @@ function CloudSource(cfg) {
         return Object.keys(rows);
       })();
     },
+    analysis: pullShared, share: share, flushShare: flushShare,
     read: function (n) { return file(n).then(function (r) { return r.arrayBuffer(); }); },
     text: function (n) { var c = store && store[n]; if (c && rows[n] && c.seq === rows[n].seq) return Promise.resolve(c.text); return file(n).then(function (r) { return r.text(); }); }
   };
@@ -190,10 +229,10 @@ var tick = function () { return new Promise(function (r) { setTimeout(r, 0); });
 async function analyzeOne(part, image, store) {
   var buf = await SRC.read(image), im = await decodeGray(buf);
   var o = QC.analyze(PARTS[part], im.g, im.w, im.h, warm[part]);
-  if (!o.rec) { var bad = { ok: false, why: o.why || 'no part found', ver: ENGINE_VER }; if (store) { AN[image] = bad; idb('an', 'readwrite', function (st) { st.put(bad, image); }); } return { rec: bad }; }
+  if (!o.rec) { var bad = { ok: false, why: o.why || 'no part found', ver: ENGINE_VER }; if (store) { AN[image] = bad; idb('an', 'readwrite', function (st) { st.put(bad, image); }); if (SRC && SRC.share) SRC.share(image, bad); } return { rec: bad }; }
   if (o.rec.ok) warm[part] = o.rec.th;
   o.rec.ver = ENGINE_VER;
-  if (store) { AN[image] = o.rec; idb('an', 'readwrite', function (s) { s.put(o.rec, image); }); }
+  if (store) { AN[image] = o.rec; idb('an', 'readwrite', function (s) { s.put(o.rec, image); }); if (SRC && SRC.share) SRC.share(image, o.rec); }
   return o;
 }
 async function loadAnalysisCache() {
@@ -214,10 +253,10 @@ async function runQueue() {
   QUEUE.running = true; QUEUE.total = list.length; QUEUE.done = 0; QUEUE.failed = 0;
   for (var i = 0; i < list.length; i++) {
     QUEUE.cur = list[i][1];
-    try { var o = await analyzeOne(list[i][0], list[i][1], true); if (!o.rec.ok) QUEUE.failed++; } catch (e) { QUEUE.failed++; AN[list[i][1]] = { ok: false, why: String(e), ver: ENGINE_VER }; }
+    try { var o = await analyzeOne(list[i][0], list[i][1], true); if (!o.rec.ok) QUEUE.failed++; } catch (e) { QUEUE.failed++; AN[list[i][1]] = { ok: false, why: String(e), ver: ENGINE_VER, local: 1 }; }
     QUEUE.done = i + 1;
     if (i % 3 === 0) { updateStatus(); await tick(); }
     if (i % 12 === 11 || i === list.length - 1) { rowCache = {}; DB.version++; refreshActive(); }
   }
-  QUEUE.running = false; updateStatus(); refreshActive();
+  QUEUE.running = false; if (SRC && SRC.flushShare) SRC.flushShare(); updateStatus(); refreshActive();
 }

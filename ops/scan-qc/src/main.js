@@ -38,6 +38,7 @@ async function connect(src, label) {
   SRC = src; $('srcname').textContent = label || src.name; setStatus('Connecting…'); $('splash').style.display = 'none'; $('main').style.display = '';
   try {
     await loadAnalysisCache(); var ch = await syncFolder({ force: true });
+    if (SRC.analysis && DB.nScans) { setStatus('Getting the shared picture results…'); try { await SRC.analysis(); } catch (e) { } }
     if (!DB.nScans) { setStatus('No scan data found'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'No scan data has reached the data service yet, or this PC is not allowed to read it.'; return; }
     await afterSync(ch);
   } catch (e) { setStatus('Could not read the scan data: ' + e); console.error(e); }
@@ -45,7 +46,7 @@ async function connect(src, label) {
 var polling = false;
 async function poll() {
   if (!SRC || polling || !$('auto').checked || document.hidden) return; polling = true;
-  try { var ch = await syncFolder({ again: true }); if (ch) { await afterSync(true); } else if (!QUEUE.running) { runQueue(); } } catch (e) { setStatus('Reading the scan data failed: ' + e); }
+  try { var ch = await syncFolder({ again: true }); if (SRC.analysis && !QUEUE.running) { try { if (await SRC.analysis()) ch = true; } catch (e) { } } if (ch) { await afterSync(true); } else if (!QUEUE.running) { runQueue(); } } catch (e) { setStatus('Reading the scan data failed: ' + e); }
   polling = false;
 }
 function printView(title) {
