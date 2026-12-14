@@ -59,7 +59,7 @@ and call `fp_multiscan_people()`. Until it is run, the sync logs "problem: Libra
 ## What the Config step writes on the Scanner PC (inside the install folder, under `multiscan\`)
 
 - `library\outlines.json`, `library\parts.json`: fetched from the server by the sync; the step's optional folder box only seeds a PC that is offline or before the library is published.
-- `multiscan.ini`: `feed=` the scan copier's outbox (the CSV files the scanner software exports), `people=` the synced people folder, optional `alias=`.
+- `multiscan.ini`: `feed=` the scan copier's outbox (the CSV files the scanner software exports), `people=` the synced people folder, optional `alias=`, optional `area=` (how much of the glass to scan, inches from the top-left corner, for example `area=6.54x9.01`; without it the whole glass is scanned, which takes longer). A line you add yourself is kept by updates.
 - A desktop icon "Scan Watch" that runs `ScanWatch.cmd`.
 - Scans, saved results and Multiscan's own readings live in `multiscan\scans\`; updates never touch that folder, the library or the ini.
 

@@ -3,13 +3,14 @@
 #   http://localhost:<port>/          the program (index.html beside this script)
 #   /api/status  /api/library  /api/scanners  /api/scan  /api/result  /api/feed  /api/feed/write  /api/saved  /api/saved/get
 # Settings (optional) in multiscan.ini beside this script:  outlines=, specs=, scans=, port=,
+#   area=      how much of the glass to scan, in inches from the top-left corner, as WIDTHxHEIGHT (for example 6.5x9.01); empty = the whole glass
 #   feed=      the scanner's data folder (samples-*.csv, scans-*.csv); read only, never written
 #   ownfeed=   where Multiscan writes its own readings in the same file format (default: scans\feed)
 #   alias=     library name:feed name pairs where they differ, e.g. 818:818B,V816:V816B
 param([int]$Port = 0, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$cfg = @{ outlines = (Join-Path $root 'library\outlines.json'); specs = (Join-Path $root 'library\parts.json'); scans = (Join-Path $root 'scans'); port = '8791'; feed = ''; ownfeed = ''; alias = ''; people = '' }
+$cfg = @{ outlines = (Join-Path $root 'library\outlines.json'); specs = (Join-Path $root 'library\parts.json'); scans = (Join-Path $root 'scans'); port = '8791'; feed = ''; ownfeed = ''; alias = ''; people = ''; area = '' }
 $ini = Join-Path $root 'multiscan.ini'
 if (Test-Path $ini) { foreach ($line in Get-Content $ini) { if ($line -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $cfg[$matches[1].ToLower()] = $matches[2] } } }
 if ($Port -le 0) { $Port = [int]$cfg.port }
@@ -39,9 +40,10 @@ function Invoke-Scan([string]$deviceId, [int]$dpi) {
     $okX = Set-WiaProp $p '6147' $dpi        # horizontal resolution
     $okY = Set-WiaProp $p '6148' $dpi        # vertical resolution
     if (-not ($okX -and $okY)) { throw "The scanner did not accept $dpi dpi." }
-    # whole glass: bed size is in thousandths of an inch on the device
+    # whole glass (bed size is in thousandths of an inch on the device), or the part of it named by area= in multiscan.ini
     try {
         $bw = [int]$dev.Properties.Item('3074').Value; $bh = [int]$dev.Properties.Item('3075').Value
+        if ([string]$cfg.area -match '^\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*$') { $bw = [math]::Min($bw, [int]([double]$matches[1] * 1000)); $bh = [math]::Min($bh, [int]([double]$matches[2] * 1000)) }
         [void](Set-WiaProp $p '6149' 0); [void](Set-WiaProp $p '6150' 0)
         [void](Set-WiaProp $p '6151' ([int][math]::Floor($bw * $dpi / 1000))); [void](Set-WiaProp $p '6152' ([int][math]::Floor($bh * $dpi / 1000)))
     } catch { }
@@ -110,6 +112,7 @@ $Host.UI.RawUI.WindowTitle = 'Scan Watch helper - close this window to stop scan
 Write-Host "The Scan Watch scan helper is running at $url"
 Write-Host "  library : $($cfg.outlines)"
 Write-Host "  scans   : $($cfg.scans)"
+Write-Host "  area    : $(if ($cfg.area -eq '') { 'the whole glass' } else { $cfg.area + ' in' })"
 Write-Host "  feed    : $(if ($cfg.feed -eq '') { '(not set)' } else { $cfg.feed })"
 Write-Host 'Leave this window open while you use Scan Watch. Close it to stop scanning.'
 if (-not $NoBrowser) {
