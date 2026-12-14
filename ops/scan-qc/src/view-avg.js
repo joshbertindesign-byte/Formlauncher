@@ -35,7 +35,7 @@ function renderAvg() {
 function avStats() {
   var s = AV.stats, nAn = 0, nAll = 0, P = DB.parts[APP.part];
   P.ids.forEach(function (id) { nAll++; var im = DB.scans[id].image; if (im && AN[im] && AN[im].ok) nAn++; });
-  if (!s) { $('av-stats').innerHTML = '<div class="msg">' + (nAn ? 'No analysed scans match these filters.' : 'No scans analysed yet. The picture analysis runs in the background (see the top bar).') + '</div>'; return; }
+  if (!s) { $('av-stats').innerHTML = '<div class="msg">' + (nAn ? 'No analysed scans match these filters.' : 'No scans of this part have been compared with its outline yet. That is being done now for the last 7 days (see the top bar); it is done once and then shared with every PC.') + '</div>'; return; }
   var mm = function (x) { return (x * 25.4).toFixed(2); };
   $('av-stats').innerHTML =
     '<div class="card"><h2>Scans stacked</h2><div class="big">' + s.n + '</div><div class="dim">of ' + nAll + ' ' + esc(APP.part) + ' scans (' + nAn + ' analysed)<br>' + niceTs(DB.scans[s.first].ts) + ' &rarr; ' + niceTs(DB.scans[s.last].ts) + '<br>mean fit to drawing ' + Math.round(s.iou * 100) + '%</div></div>' +

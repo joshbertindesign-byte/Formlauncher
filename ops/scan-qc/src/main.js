@@ -5,7 +5,7 @@ function setStatus(t) { $('status').textContent = t; }
 function updateStatus() {
   if (!SRC) { setStatus('No folder connected'); return; }
   var t = DB.nScans + ' scans · ' + Object.keys(DB.parts).length + ' parts';
-  if (QUEUE.running) t += ' · analysing pictures ' + QUEUE.done + '/' + QUEUE.total; else if (Object.keys(PARTS).length) { var nA = 0; Object.keys(AN).forEach(function (k) { if (AN[k].ok) nA++; }); t += ' · ' + nA + ' pictures analysed'; }
+  if (QUEUE.running) t += ' · comparing pictures ' + QUEUE.done + '/' + QUEUE.total; else if (Object.keys(PARTS).length) { var nA = 0; Object.keys(AN).forEach(function (k) { if (AN[k].ok) nA++; }); t += ' · ' + nA + ' pictures compared'; }
   if (APP.libNote) t += ' · ' + APP.libNote;
   setStatus(t);
   $('prog').style.width = QUEUE.running && QUEUE.total ? (100 * QUEUE.done / QUEUE.total) + '%' : '0';
@@ -18,7 +18,7 @@ function showTab(t) {
 }
 function refreshActive() {
   if (!SRC || !APP.part) return;
-  if (APP.tab === 'trends') renderTrends(); else if (APP.tab === 'report') renderReport(); else if (APP.tab === 'avg') renderAvg(); else if (APP.tab === 'drift') renderDrift();
+  if (APP.tab === 'trends') renderTrends(); else if (APP.tab === 'report') renderReport(); else if (APP.tab === 'avg') { renderAvg(); if (!QUEUE.running) runQueue(); } else if (APP.tab === 'drift') renderDrift();
   if (APP.tab === 'drift') { $('dr-only').parentNode.style.display = ''; }
   updateStatus();
 }

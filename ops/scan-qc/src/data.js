@@ -239,10 +239,14 @@ async function loadAnalysisCache() {
   var recs = await idb('an', 'readonly', function (s) { return s.getAll(); }) || [], keys = await idb('an', 'readonly', function (s) { return s.getAllKeys(); }) || [];
   recs.forEach(function (r, i) { if (r && r.ver === ENGINE_VER) AN[keys[i]] = r; });
 }
+// Comparing a scan picture with its outline is slow (seconds each) and only the Average overlay and the second-opinion values need it,
+// so it is done ON DEMAND: only while the Average overlay is open, only for the part shown there, only for recent scans. Results are shared (scan_analysis).
 var COMPARE_DAYS = 7;   // only pictures of scans from the last 7 days are compared with their outline (owner, 13 Dec 2026); older scans keep their measured values and can still be opened one at a time
 function pending() {
   var list = [], since = Date.now() - new Date().getTimezoneOffset() * 60000 - COMPARE_DAYS * 86400000;   // scan times are plant-local, read as a plain clock (see msOf)
+  if (APP.tab !== 'avg' || !APP.part) return list;
   Object.keys(PARTS).forEach(function (p) {
+    if (p !== APP.part) return;
     var P = DB.parts[p]; if (!P) return;
     P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && msOf(s.ts) >= since && DB.images && DB.images[s.image] && (!AN[s.image] || (AN[s.image].ok && AN[s.image].cov && AN[s.image].cv !== 2) || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
   });
@@ -251,8 +255,9 @@ function pending() {
 async function runQueue() {
   if (QUEUE.running) return;
   var list = pending(); if (!list.length) { QUEUE.total = QUEUE.done = 0; updateStatus(); return; }
-  QUEUE.running = true; QUEUE.total = list.length; QUEUE.done = 0; QUEUE.failed = 0;
+  QUEUE.running = true; QUEUE.total = list.length; QUEUE.done = 0; QUEUE.failed = 0; var forPart = APP.part;
   for (var i = 0; i < list.length; i++) {
+    if (APP.tab !== 'avg' || APP.part !== forPart) break;   // the user moved on: stop, what is done is kept
     QUEUE.cur = list[i][1];
     try { var o = await analyzeOne(list[i][0], list[i][1], true); if (!o.rec.ok) QUEUE.failed++; } catch (e) { QUEUE.failed++; AN[list[i][1]] = { ok: false, why: String(e), ver: ENGINE_VER, local: 1 }; }
     QUEUE.done = i + 1;

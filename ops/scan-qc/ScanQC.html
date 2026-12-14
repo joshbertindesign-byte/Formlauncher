@@ -728,10 +728,14 @@ async function loadAnalysisCache() {
   var recs = await idb('an', 'readonly', function (s) { return s.getAll(); }) || [], keys = await idb('an', 'readonly', function (s) { return s.getAllKeys(); }) || [];
   recs.forEach(function (r, i) { if (r && r.ver === ENGINE_VER) AN[keys[i]] = r; });
 }
+// Comparing a scan picture with its outline is slow (seconds each) and only the Average overlay and the second-opinion values need it,
+// so it is done ON DEMAND: only while the Average overlay is open, only for the part shown there, only for recent scans. Results are shared (scan_analysis).
 var COMPARE_DAYS = 7;   // only pictures of scans from the last 7 days are compared with their outline (owner, 13 Dec 2026); older scans keep their measured values and can still be opened one at a time
 function pending() {
   var list = [], since = Date.now() - new Date().getTimezoneOffset() * 60000 - COMPARE_DAYS * 86400000;   // scan times are plant-local, read as a plain clock (see msOf)
+  if (APP.tab !== 'avg' || !APP.part) return list;
   Object.keys(PARTS).forEach(function (p) {
+    if (p !== APP.part) return;
     var P = DB.parts[p]; if (!P) return;
     P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && msOf(s.ts) >= since && DB.images && DB.images[s.image] && (!AN[s.image] || (AN[s.image].ok && AN[s.image].cov && AN[s.image].cv !== 2) || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
   });
@@ -740,8 +744,9 @@ function pending() {
 async function runQueue() {
   if (QUEUE.running) return;
   var list = pending(); if (!list.length) { QUEUE.total = QUEUE.done = 0; updateStatus(); return; }
-  QUEUE.running = true; QUEUE.total = list.length; QUEUE.done = 0; QUEUE.failed = 0;
+  QUEUE.running = true; QUEUE.total = list.length; QUEUE.done = 0; QUEUE.failed = 0; var forPart = APP.part;
   for (var i = 0; i < list.length; i++) {
+    if (APP.tab !== 'avg' || APP.part !== forPart) break;   // the user moved on: stop, what is done is kept
     QUEUE.cur = list[i][1];
     try { var o = await analyzeOne(list[i][0], list[i][1], true); if (!o.rec.ok) QUEUE.failed++; } catch (e) { QUEUE.failed++; AN[list[i][1]] = { ok: false, why: String(e), ver: ENGINE_VER, local: 1 }; }
     QUEUE.done = i + 1;
@@ -1120,7 +1125,7 @@ function renderAvg() {
 function avStats() {
   var s = AV.stats, nAn = 0, nAll = 0, P = DB.parts[APP.part];
   P.ids.forEach(function (id) { nAll++; var im = DB.scans[id].image; if (im && AN[im] && AN[im].ok) nAn++; });
-  if (!s) { $('av-stats').innerHTML = '<div class="msg">' + (nAn ? 'No analysed scans match these filters.' : 'No scans analysed yet. The picture analysis runs in the background (see the top bar).') + '</div>'; return; }
+  if (!s) { $('av-stats').innerHTML = '<div class="msg">' + (nAn ? 'No analysed scans match these filters.' : 'No scans of this part have been compared with its outline yet. That is being done now for the last 7 days (see the top bar); it is done once and then shared with every PC.') + '</div>'; return; }
   var mm = function (x) { return (x * 25.4).toFixed(2); };
   $('av-stats').innerHTML =
     '<div class="card"><h2>Scans stacked</h2><div class="big">' + s.n + '</div><div class="dim">of ' + nAll + ' ' + esc(APP.part) + ' scans (' + nAn + ' analysed)<br>' + niceTs(DB.scans[s.first].ts) + ' &rarr; ' + niceTs(DB.scans[s.last].ts) + '<br>mean fit to drawing ' + Math.round(s.iou * 100) + '%</div></div>' +
@@ -1330,7 +1335,7 @@ function setStatus(t) { $('status').textContent = t; }
 function updateStatus() {
   if (!SRC) { setStatus('No folder connected'); return; }
   var t = DB.nScans + ' scans · ' + Object.keys(DB.parts).length + ' parts';
-  if (QUEUE.running) t += ' · analysing pictures ' + QUEUE.done + '/' + QUEUE.total; else if (Object.keys(PARTS).length) { var nA = 0; Object.keys(AN).forEach(function (k) { if (AN[k].ok) nA++; }); t += ' · ' + nA + ' pictures analysed'; }
+  if (QUEUE.running) t += ' · comparing pictures ' + QUEUE.done + '/' + QUEUE.total; else if (Object.keys(PARTS).length) { var nA = 0; Object.keys(AN).forEach(function (k) { if (AN[k].ok) nA++; }); t += ' · ' + nA + ' pictures compared'; }
   if (APP.libNote) t += ' · ' + APP.libNote;
   setStatus(t);
   $('prog').style.width = QUEUE.running && QUEUE.total ? (100 * QUEUE.done / QUEUE.total) + '%' : '0';
@@ -1343,7 +1348,7 @@ function showTab(t) {
 }
 function refreshActive() {
   if (!SRC || !APP.part) return;
-  if (APP.tab === 'trends') renderTrends(); else if (APP.tab === 'report') renderReport(); else if (APP.tab === 'avg') renderAvg(); else if (APP.tab === 'drift') renderDrift();
+  if (APP.tab === 'trends') renderTrends(); else if (APP.tab === 'report') renderReport(); else if (APP.tab === 'avg') { renderAvg(); if (!QUEUE.running) runQueue(); } else if (APP.tab === 'drift') renderDrift();
   if (APP.tab === 'drift') { $('dr-only').parentNode.style.display = ''; }
   updateStatus();
 }
