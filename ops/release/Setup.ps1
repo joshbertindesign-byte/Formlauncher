@@ -40,16 +40,16 @@ function Find-Newer([switch]$Force) {
 # ---------------- what each kind of PC needs (add new kinds / steps here and nowhere else) ----------------
 # A PC has one or more ROLES (tick them in the window). Its steps are the roles' steps together, in this order; its account must suit every role.
 $Roles = [ordered]@{
-  line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
+  line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'libraryicon', 'autoupdate') }
   goals   = @{ short = 'Goal Tracker display'; name = 'Goal Tracker display  (view only: supervisors)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   schedule = @{ short = 'Schedule display'; name = 'Schedule display  (Weekly Schedule, view only)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
-  planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'shortcut', 'autoupdate') }
+  planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'shortcut', 'libraryicon', 'autoupdate') }
   scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'multiscan', 'autoupdate') }
-  hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'scannersync', 'shortcut', 'autoupdate') }
-  host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'multiscan', 'autoupdate') }
-  backup  = @{ short = 'Backup host';     name = 'Backup host  (waits; takes over if the host goes quiet)'; acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'multiscan', 'autoupdate') }
+  hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'autoupdate') }
+  host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'multiscan', 'libraryicon', 'autoupdate') }
+  backup  = @{ short = 'Backup host';     name = 'Backup host  (waits; takes over if the host goes quiet)'; acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'multiscan', 'libraryicon', 'autoupdate') }
 }
-$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'multiscan', 'scannersync', 'shortcut', 'autoupdate')
+$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'autoupdate')
 function Get-Kind($spec) {   # 'hub+host', an older name such as 'hosthub', or an array of role keys  ->  what this PC is (null when nothing is ticked)
   $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($p -eq 'screen') { $want += 'goals', 'schedule' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
   $keys = @(); foreach ($k in $Roles.Keys) { if ($want -contains $k) { $keys += $k } }
@@ -171,7 +171,7 @@ function AlwaysOnNow {   # true only when Windows really is set to never sleep, 
 function Need-AlwaysOn { if ((HostKind) -and -not (AlwaysOnNow)) { throw 'This PC cannot be a host or backup host until it is set to never sleep. Do the step "Keep the screen and PC awake" first and agree to it. If that step was done and this still appears, a company power policy is overriding it: tell the owner.' } }
 $Steps['power'] = @{
   title = 'Keep the screen and PC awake'
-  help = 'REQUIRED on a host or backup host: such a PC must agree to never sleep, never hibernate and keep running with the lid closed, plugged in and on battery, or the host steps refuse to run; Config checks the real Windows settings every time. Optional on every other kind of PC. Choose what to do with this PC''s power settings. Keep awake: a terminal or screen stays on while someone is working and sleeps after 2.5 hours untouched; a host, backup host, hub or scanner PC never sleeps (the background work would stop); the screen saver and hibernate are turned off. Leave alone: nothing is changed. Restore: puts back the Windows defaults (screen off after 10 minutes, sleep after 30). Needs no administrator rights and installs nothing.'
+  help = 'REQUIRED on a host or backup host: it must agree to never sleep, never hibernate and keep running with the lid closed, on mains and battery, or the host steps refuse to run; Config checks the real Windows settings each time. Optional on other PCs. Choose what to do with this PC''s power settings. Keep awake: a terminal or screen stays on while someone is working and sleeps after 2.5 hours untouched; a host, backup host, hub or scanner PC never sleeps (the background work would stop); the screen saver and hibernate are turned off. Leave alone: nothing is changed. Restore: puts back the Windows defaults (screen off after 10 minutes, sleep after 30). Needs no administrator rights and installs nothing.'
   fields = { if (HostKind) { @(@{ name = 'awake'; label = 'A host PC must never sleep'; choices = @('I agree: this PC never sleeps, never hibernates and keeps running with the lid closed', 'I do not agree (this PC cannot be a host)'); value = 'I do not agree (this PC cannot be a host)' }) } else { @(@{ name = 'awake'; label = 'Power settings for this PC'; choices = @('Keep this PC awake', 'Leave the power settings alone', 'Restore the Windows defaults'); value = 'Keep this PC awake' }) } }
   check = { if (HostKind) { AlwaysOnNow } else { $null } }
   run = { param($v)
@@ -210,6 +210,19 @@ $Steps['shortcut'] = @{
     $s = $sh.CreateShortcut((Join-Path $desk 'Form Platform.lnk')); $s.TargetPath = EdgePath; $s.Arguments = '--app="' + $u + '"'; $s.Description = 'Form Platform'   # --app: its own window with no address bar or tabs
     $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
     $script:LinkNames = @('Form Platform'); 'Desktop icon: Form Platform (' + (@($prof.pages) -join ', ') + ')' + $(if ($gone.Count) { '. Removed old icons: ' + ($gone -join ', ') } else { '' }) + '.' }
+}
+function LibLnk { Join-Path (DeskDir) 'Library.lnk' }
+function LibLnkHere { $l = LibLnk; if (-not (Test-Path $l)) { return $false }; try { (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments -like ('*--app*' + (RootUrl) + '/pages/library.html*') } catch { $false } }
+$Steps['libraryicon'] = @{
+  title = 'Put the Library icon on the desktop'
+  help = 'Makes a desktop icon, "Library". The Library is its own app, not a page inside Form Platform: packing sheets, gauge sheets and profile outlines, read from the data service with this PC''s sign-in. Nothing else is installed for it.'
+  fields = { @() }
+  check = { LibLnkHere }
+  run = { param($v)
+    $t = Join-Path $script:Root 'pages\library.html'; if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
+    $s = (New-Object -ComObject WScript.Shell).CreateShortcut((LibLnk)); $s.TargetPath = EdgePath; $s.Arguments = '--app="' + (RootUrl) + '/pages/library.html"'; $s.Description = 'Library'
+    $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
+    'Desktop icon: Library.' }
 }
 $Steps['plant'] = @{
   title = "Plant settings"
@@ -614,6 +627,7 @@ function Apply-Update($newSetup) {
         $vj2 = Join-Path $env:TEMP 'fp-update-shortcut.json'; [IO.File]::WriteAllText($vj2, ($sv | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
         $o2 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do shortcut -ValuesJson $vj2 2>&1 | ForEach-Object { "$_" }
         if ($LASTEXITCODE -ne 0) { throw (($o2 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') }; $note += ' Desktop shortcut refreshed.' } } catch { $note += ' The desktop shortcut could not be refreshed (' + $_.Exception.Message + ').' } }
+    if ($kt) { try { $kl = Get-Kind $kt; if ($kl -and $kl.steps -contains 'libraryicon') { $o3 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do libraryicon 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { throw (($o3 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') } } } catch { $note += ' The Library desktop icon could not be made (' + $_.Exception.Message + ').' } }
   } catch { $err = $_.Exception.Message }
   $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll $wasEnabled) }
   if ($err) { Log ('Update failed: ' + $err); throw $err }
@@ -672,13 +686,15 @@ function Get-Orphans {
     if ($has) { $o += $id }
   }
   if ($script:KindInfo.steps -notcontains 'shortcut') { $l = Join-Path (DeskDir) 'Form Platform.lnk'; if (Test-Path $l) { try { if ((New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments -like ('*' + (RootUrl) + '*')) { $o += 'shortcut' } } catch { } } }
+  if ($script:KindInfo.steps -notcontains 'libraryicon' -and (LibLnkHere)) { $o += 'libraryicon' }
   $o
 }
-function Orphan-Label($id) { if ($id -eq 'shortcut') { 'desktop icon' } else { $Owned[$id].label } }
+function Orphan-Label($id) { if ($id -eq 'shortcut') { 'desktop icon' } elseif ($id -eq 'libraryicon') { 'Library desktop icon' } else { $Owned[$id].label } }
 function Remove-Orphans($ids) {   # stops and removes only those pieces; programs, data and the sign-in stay
   $bad = @()
   foreach ($id in $ids) {
     if ($id -eq 'shortcut') { Remove-Item (Join-Path (DeskDir) 'Form Platform.lnk') -Force -ErrorAction SilentlyContinue; continue }
+    if ($id -eq 'libraryicon') { Remove-Item (LibLnk) -Force -ErrorAction SilentlyContinue; continue }
     foreach ($tn in $Owned[$id].tasks) { if (TaskExists $tn) { try { Disable-ScheduledTask -TaskName $tn -ErrorAction Stop | Out-Null; Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop } catch { $bad += $tn } } }
     for ($i = 0; $i -lt 3; $i++) { foreach ($p in @(Get-FpProgs)) { if ($Owned[$id].progs -contains $p.Key) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } } }; Start-Sleep -Milliseconds 300 }
   }
