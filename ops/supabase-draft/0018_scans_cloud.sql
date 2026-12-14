@@ -1,5 +1,7 @@
--- 0018_scans_cloud.sql  -  every part of a scan lives in the cloud. DRAFT, NOT APPLIED. RE-RUNNABLE. Run AFTER 0001-0017.
--- Kept in ops/supabase-draft on purpose (see 0001). The owner runs it; nothing here is run by an agent.
+-- 0018_scans_cloud.sql  -  every part of a scan lives in the cloud. APPLIED 14 Dec 2026 (owner: "you can run the script"). RE-RUNNABLE. Run AFTER 0001-0017.
+-- Corrected before it was run: the two READ rules in part 5 keep 'terminal', which 0020 (run 13 Dec, written after this draft) had added;
+-- as first drafted this script would have taken scan reading away from line terminals.
+-- Kept in ops/supabase-draft on purpose (see 0001).
 --
 -- What it does
 --   1. scans          one "contents" row per scan: which files make it up, each with its size and SHA-256, and where they are
@@ -100,7 +102,7 @@ create policy site_wall on public.scan_readings as restrictive for all to authen
 -- (0007's restrictive scanner_site_wall on storage.objects still applies on top of these. A site other than 'main' stores its
 --  files under '<site>__...' as before.)
 drop policy if exists scan_files_read on public.scan_files;
-create policy scan_files_read on public.scan_files for select to authenticated using (public.fp_role() in ('planner', 'host', 'admin', 'scanner'));
+create policy scan_files_read on public.scan_files for select to authenticated using (public.fp_role() in ('planner', 'host', 'admin', 'scanner', 'terminal'));
 drop policy if exists scan_files_insert on public.scan_files;
 create policy scan_files_insert on public.scan_files for insert to authenticated with check (public.fp_role() in ('planner', 'host', 'admin', 'scanner'));
 drop policy if exists scan_files_update on public.scan_files;
@@ -110,7 +112,7 @@ create policy scan_files_delete on public.scan_files for delete to authenticated
 grant delete on public.scan_files to authenticated;
 
 drop policy if exists scanner_read on storage.objects;
-create policy scanner_read on storage.objects for select to authenticated using (bucket_id = 'scanner' and public.fp_role() in ('planner', 'host', 'admin', 'scanner'));
+create policy scanner_read on storage.objects for select to authenticated using (bucket_id = 'scanner' and public.fp_role() in ('planner', 'host', 'admin', 'scanner', 'terminal'));
 drop policy if exists scanner_insert on storage.objects;
 create policy scanner_insert on storage.objects for insert to authenticated with check (bucket_id = 'scanner' and public.fp_role() in ('planner', 'host', 'admin', 'scanner'));
 drop policy if exists scanner_update on storage.objects;
