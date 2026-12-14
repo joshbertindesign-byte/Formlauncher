@@ -728,11 +728,12 @@ async function loadAnalysisCache() {
   var recs = await idb('an', 'readonly', function (s) { return s.getAll(); }) || [], keys = await idb('an', 'readonly', function (s) { return s.getAllKeys(); }) || [];
   recs.forEach(function (r, i) { if (r && r.ver === ENGINE_VER) AN[keys[i]] = r; });
 }
+var COMPARE_DAYS = 7;   // only pictures of scans from the last 7 days are compared with their outline (owner, 13 Dec 2026); older scans keep their measured values and can still be opened one at a time
 function pending() {
-  var list = [];
+  var list = [], since = Date.now() - new Date().getTimezoneOffset() * 60000 - COMPARE_DAYS * 86400000;   // scan times are plant-local, read as a plain clock (see msOf)
   Object.keys(PARTS).forEach(function (p) {
     var P = DB.parts[p]; if (!P) return;
-    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && DB.images && DB.images[s.image] && (!AN[s.image] || (AN[s.image].ok && AN[s.image].cov && AN[s.image].cv !== 2) || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
+    P.ids.slice().reverse().forEach(function (id) { var s = DB.scans[id]; if (s.image && msOf(s.ts) >= since && DB.images && DB.images[s.image] && (!AN[s.image] || (AN[s.image].ok && AN[s.image].cov && AN[s.image].cv !== 2) || (PARTS[p].dimDefs && AN[s.image].ok && AN[s.image].dv !== PARTS[p].dimVer))) list.push([p, s.image]); });
   });
   return list;
 }
