@@ -125,8 +125,8 @@ $Steps['folder'] = @{
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
     if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner', 'multiscan') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Config.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } }; foreach ($old in 'hub\Hub-Test.ps1', 'hub\Check-Child.ps1', 'hub\Launch-HubTest.cmd', 'multiscan\Multiscan.cmd') { Remove-Item (Join-Path $r $old) -Force -ErrorAction SilentlyContinue }; if (Test-Path (Join-Path $r 'Config.cmd')) { Remove-Item (Join-Path $r 'Setup.cmd') -Force -ErrorAction SilentlyContinue } }   # the launcher is now Config.cmd: drop the old name
-    # the Library and Scan Watch icons got their own pictures in 0.1.64: an icon made earlier from this folder is switched over
-    try { $shx = New-Object -ComObject WScript.Shell; foreach ($pair in @(@('Scan Watch.lnk', 'scanwatch-icon.ico'), @('Library.lnk', 'library-icon.ico'))) { $l = Join-Path (DeskDir) $pair[0]; $ic = Join-Path $r ('pages\assets\' + $pair[1]); if ((Test-Path $l) -and (Test-Path $ic)) { $sx = $shx.CreateShortcut($l); if ([string]$sx.IconLocation -like ($r + '\*') -and [string]$sx.IconLocation -notlike ('*' + $pair[1] + '*')) { $sx.IconLocation = $ic + ',0'; $sx.Save() } } } } catch { }
+    # the Library and Scan Watch icons got their own pictures in 0.1.64: an icon made earlier from this folder is switched over. Form Platform: its picture changed in 0.1.64 under the SAME file name, and Windows kept showing the old one it remembered, so from 0.1.79 it has its own file name too
+    try { $shx = New-Object -ComObject WScript.Shell; foreach ($pair in @(@('Scan Watch.lnk', 'scanwatch-icon.ico'), @('Library.lnk', 'library-icon.ico'), @('Form Platform.lnk', 'formplatform-icon.ico'))) { $l = Join-Path (DeskDir) $pair[0]; $ic = Join-Path $r ('pages\assets\' + $pair[1]); if ((Test-Path $l) -and (Test-Path $ic)) { $sx = $shx.CreateShortcut($l); if ([string]$sx.IconLocation -like ($r + '\*') -and [string]$sx.IconLocation -notlike ('*' + $pair[1] + '*')) { $sx.IconLocation = $ic + ',0'; $sx.Save() } } } } catch { }
     $script:Root = $r; 'Programs are in ' + $r }
 }
 $Steps['signin'] = @{
@@ -210,7 +210,7 @@ $Steps['shortcut'] = @{
       $lnk = Join-Path $desk ($old + '.lnk'); if (Test-Path $lnk) { try { if ($sh.CreateShortcut($lnk).Arguments -like ('*' + $rootUrl + '*')) { Remove-Item $lnk -Force; $gone += $old } } catch { } } }
     $u = $rootUrl + '/pages/app.html'
     $s = $sh.CreateShortcut((Join-Path $desk 'Form Platform.lnk')); $s.TargetPath = EdgePath; $s.Arguments = '--app="' + $u + '"'; $s.Description = 'Form Platform'   # --app: its own window with no address bar or tabs
-    $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
+    $ico = Join-Path $script:Root 'pages\assets\formplatform-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
     $script:LinkNames = @('Form Platform'); 'Desktop icon: Form Platform (' + (@($prof.pages) -join ', ') + ')' + $(if ($gone.Count) { '. Removed old icons: ' + ($gone -join ', ') } else { '' }) + '.' }
 }
 # ---- a scanner PC says how it scans: with the scanner's own (legacy) software, with Scan Watch, or both. The scan steps follow that choice. ----
