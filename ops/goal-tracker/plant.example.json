@@ -3,5 +3,6 @@
   "snapshot": "C:\\Path\\To\\ErpSnapshot\\erp-profiles.json",
   "dataForms": "C:\\Path\\To\\DataForms",
   "location": "Name of the production warehouse in the ERP",
-  "finishedGoods": "Name of the finished-goods warehouse in the ERP"
+  "finishedGoods": "Name of the finished-goods warehouse in the ERP",
+  "qcHold": "Optional: name of the warehouse that holds racks on QC hold (leave out for no hold list)"
 }

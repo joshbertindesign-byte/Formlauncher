@@ -56,6 +56,8 @@ namespace FpTrackerFeed
         static readonly CultureInfo US = new CultureInfo("en-US");
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
         static string DataDir = "", SnapshotPath = "", DataForms = "";   // plant folders: plant.json beside this program, or the options below
+        static string QcHold = "";   // optional: the name of the ERP warehouse that holds racks with a hold disposition (plant.json "qcHold" or --qc-hold); empty = no hold list
+        static DateTime HoldAt = DateTime.MinValue; static List<object> HoldRows; static string HoldProblem = "";   // the hold list is read at most once a minute
         static string Location = "", FinishedGoods = "", TemplateDir;   // warehouse names: plant.json or --location / --fg
         static int WeekTurnHour = 18;   // a week runs from Sunday 18:00 to the next Sunday 18:00 (night shift can run to Saturday morning)
         static int EverySeconds = 10, LineCount = 9, CurrentMinutes = 20;
@@ -97,6 +99,22 @@ LEFT JOIN dbo.Articles a ON a.ID_Article = fa.Article_ID
 LEFT JOIN dbo.WarehouseVirtuShipsCharact ln ON ln.Warehouse_ID = w.ID_Warehouse AND ln.Characteristic_ID = 2
 LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse AND cl.Characteristic_ID = 3
 ORDER BY r.FirstIn DESC";
+
+        // Racks that sit in the QC hold warehouse NOW, whatever their age. Its own small read-only query, kept apart from the week's racks so goals and totals never see them.
+        const string HoldSql = @"SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+SELECT w.SerialNr, a.Number, w.EntranceTime AS Since, ln.VarArtNo AS Len, cl.VarArtNo AS Col
+FROM dbo.Warehouses w
+JOIN dbo.Warehouses cur ON cur.ID_Warehouse = w.StoredInWarehouse_ID AND cur.WarehouseName = @qa
+OUTER APPLY (SELECT TOP 1 c2.Article_ID FROM dbo.WarehouseChronicles c2 WHERE c2.Warehouse_ID = w.ID_Warehouse ORDER BY c2.EntranceTime) fa
+LEFT JOIN dbo.Articles a ON a.ID_Article = fa.Article_ID
+LEFT JOIN dbo.WarehouseVirtuShipsCharact ln ON ln.Warehouse_ID = w.ID_Warehouse AND ln.Characteristic_ID = 2
+LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse AND cl.Characteristic_ID = 3
+WHERE w.WarehouseName LIKE '%Virtu%' AND ISNULL(w.doomed, 0) = 0
+ORDER BY w.EntranceTime";
+        const string HoldNameSql = @"SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+SELECT (SELECT COUNT(*) FROM dbo.Warehouses WHERE WarehouseName = @qa) AS Found;
+SELECT DISTINCT TOP 12 WarehouseName FROM dbo.Warehouses
+WHERE WarehouseName NOT LIKE '%Virtu%' AND (WarehouseName LIKE '%ual%' OR WarehouseName LIKE '%hold%' OR WarehouseName LIKE '%QA%' OR WarehouseName LIKE '%QC%' OR WarehouseName LIKE '%assur%')";
 
         // ---------- helpers ----------
         static string Norm(object s) { return s == null ? "" : Convert.ToString(s, CultureInfo.InvariantCulture).Trim().ToLowerInvariant(); }
@@ -777,6 +795,48 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
             // ---------- write ----------
             var feed = O("generated", nowLocal.ToString("s"), "generatedEpoch", epoch, "location", Location, "weekStart", monday.ToString("yyyy-MM-dd"), "weekBegin", weekBegin.ToString("s"), "weekEnd", weekEndT.ToString("s"), "dataFrom", startLocal.ToString("s"),
                 "racks", allRacks.Select(x => (object)O("serial", x.Serial, "number", x.Number, "length", x.Len, "colour", x.Colour, "pieces", x.Pieces, "at", x.At.ToString("s"), "location", x.Loc, "tab", x.Tab, "counted", x.Counted, "doomed", x.Doomed, "doomReason", x.Reason, "line", x.Line, "ws", rackWs(x.Number, x.At), "wsStatus", wsStatus(x.Number), "reprintOf", x.ReprintOf, "reprintState", x.ReprintState, "scanned", x.ScannedAt.HasValue ? x.ScannedAt.Value.ToString("s") : "")).ToList());
+            if (QcHold != "")
+            {
+                if ((DateTime.UtcNow - HoldAt).TotalSeconds >= 60)
+                {
+                    HoldAt = DateTime.UtcNow;
+                    try
+                    {
+                        var ht = new DataTable(); int found = 0; var like = new List<string>();
+                        using (var cn = OpenErp())
+                        {
+                            using (var cmd = cn.CreateCommand())
+                            {
+                                cmd.CommandText = HoldNameSql; cmd.CommandTimeout = 30; cmd.Parameters.AddWithValue("@qa", QcHold);
+                                using (var rd = cmd.ExecuteReader()) { if (rd.Read()) found = Convert.ToInt32(rd[0]); if (rd.NextResult()) while (rd.Read()) like.Add(S(rd[0])); }
+                            }
+                            if (found > 0) using (var cmd = cn.CreateCommand()) { cmd.CommandText = HoldSql; cmd.CommandTimeout = 30; cmd.Parameters.AddWithValue("@qa", QcHold); new SqlDataAdapter(cmd).Fill(ht); }
+                        }
+                        if (found == 0)
+                        {
+                            string pb = "The ERP has no warehouse named \"" + QcHold + "\". Names that look close: " + (like.Count > 0 ? string.Join("; ", like.ToArray()) : "none found") + ".";
+                            if (pb != HoldProblem) Log("hold list: " + pb); HoldProblem = pb; HoldRows = null;
+                        }
+                        else
+                        {
+                            var hl = new List<object>();
+                            foreach (DataRow r in ht.Rows)
+                            {
+                                string num = S(r["Number"]), len = S(r["Len"]), col = S(r["Col"]); object p = prof(num); string colName = col;
+                                if (p != null) foreach (var c in L(G(p, "colours"))) if (Norm(G(c, "code")) == Norm(col) && S(G(c, "name")) != "") { colName = S(G(c, "name")); break; }
+                                double pieces = (p != null && N(G(p, "piecesPerRack")).HasValue) ? N(G(p, "piecesPerRack")).Value : 0;
+                                hl.Add(O("serial", S(r["SerialNr"]).Trim(), "number", num, "name", p != null ? S(G(p, "labelName")).Trim() : "", "length", len, "colour", colName, "pieces", pieces,
+                                    "since", r["Since"] is DBNull ? "" : FromUtc((DateTime)r["Since"]).ToString("s")));
+                            }
+                            if (HoldProblem != "" || HoldRows == null) Log("hold list: " + hl.Count + " rack(s) in \"" + QcHold + "\"");
+                            HoldRows = hl; HoldProblem = "";
+                        }
+                    }
+                    catch (Exception ex) { string pb = "The hold list could not be read: " + ex.Message; if (pb != HoldProblem) Log("hold list: " + pb); HoldProblem = pb; HoldRows = null; }
+                }
+                // "hold" is written only when the read worked: a reader must take a missing list as "not known", never as "nothing on hold"
+                if (HoldRows != null) feed["hold"] = HoldRows; if (HoldProblem != "") feed["holdProblem"] = HoldProblem;
+            }
             WriteAtomic(Path.Combine(DataDir, "erp-feed.json"), Ser.Serialize(feed));
             LastGoal = goalData; LastSched = schedData;
             WriteAtomic(Path.Combine(DataDir, "tracker-goals.html"), Page("tracker-goals.template.html", goalData));
@@ -840,7 +900,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     var pd = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(pj, Utf8));
                     Func<string, string> pg = k => { object o; return pd.TryGetValue(k, out o) && o != null ? o.ToString() : ""; };
                     if (pg("dataDir") != "") DataDir = pg("dataDir"); if (pg("snapshot") != "") SnapshotPath = pg("snapshot"); if (pg("dataForms") != "") DataForms = pg("dataForms");
-                    if (pg("location") != "") Location = pg("location"); if (pg("finishedGoods") != "") FinishedGoods = pg("finishedGoods");
+                    if (pg("location") != "") Location = pg("location"); if (pg("finishedGoods") != "") FinishedGoods = pg("finishedGoods"); if (pg("qcHold") != "") QcHold = pg("qcHold");
                 }
             }
             catch (Exception ex) { Console.Error.WriteLine("plant.json could not be read: " + ex.Message); return 2; }
@@ -856,6 +916,7 @@ GROUP BY a.Number, ln.VarArtNo, cl.VarArtNo";
                     case "--dataforms": DataForms = v; i++; break;
                     case "--location": Location = v; i++; break;
                     case "--fg": FinishedGoods = v; i++; break;
+                    case "--qc-hold": QcHold = v; i++; break;
                     case "--template-dir": TemplateDir = v; i++; break;
                     case "--week-turn-hour": WeekTurnHour = int.Parse(v); i++; break;
                     case "--every": EverySeconds = int.Parse(v); i++; break;

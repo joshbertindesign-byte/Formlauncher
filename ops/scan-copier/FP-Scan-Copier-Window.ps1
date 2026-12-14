@@ -1,6 +1,6 @@
 # Scan copier window (PROTOTYPE, Dec 2026): a small Windows form instead of a shell, for the scan PC.
 # One big light (green / amber / red) saying in plain words whether the scan copier is working, a RESTART button, and a
-# "Send help info" button that writes everything needed to diagnose it into one file on the share.
+# "Send help info" button that writes everything needed to diagnose it into one file in the outbox folder.
 # It does NOT need any compiled program: this is a plain PowerShell script using the forms library that is part of Windows.
 # Start it with Scan-Copier-Window.bat (which hides the black console window). Closing the window does NOT stop the copier.
 #
@@ -81,17 +81,17 @@ function Get-ScanStatus($ini) {
   $lastCopied = $recorded; if ($onShare -and (-not $lastCopied -or $onShare -gt $lastCopied)) { $lastCopied = $onShare }
   $facts = @()
   $facts += $(if ($lastScan) { "Last scan taken: $(Ago $lastScan) ($($lastScan.ToString('h:mm tt, ddd d MMM')))." } else { 'Last scan taken: not found in the scanner folder.' })
-  $facts += $(if ($lastCopied) { "Last scan copied to the share: $(Ago $lastCopied)." } else { 'Last scan copied to the share: not recorded yet.' })
+  $facts += $(if ($lastCopied) { "Last scan copied to the outbox on this PC: $(Ago $lastCopied)." } else { 'Last scan copied to the outbox on this PC: not recorded yet.' }); $facts += 'This window is about copying only. Sending to the service is the Scanner uploader: see Config, Manage.'
   $facts += $(if ($ageCopy -ne $null) { "The copier last checked: $(Ago ((Get-Date).AddMinutes(-$ageCopy)))." } else { 'The copier has not checked yet.' })
   if (-not $running.Count -and $onShare -and (Mins-Since $onShare) -lt 15) {
-    return @{ Level = 'amber'; Headline = 'Files are still reaching the share, but not from this program.'; Facts = $facts; Actions = @('Another copier (for example the older script) seems to be doing the job. Do not press RESTART unless you want this program to take over.') }
+    return @{ Level = 'amber'; Headline = 'Files are still reaching the outbox, but not from this program.'; Facts = $facts; Actions = @('Another copier (for example the older script) seems to be doing the job. Do not press RESTART unless you want this program to take over.') }
   }
   if (-not $running.Count) {
     return @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Facts = $facts; Actions = @('Press RESTART. If it is still red after a minute, press Send help info.') }
   }
   if ($ageCopy -eq $null) { return @{ Level = 'amber'; Headline = 'Running, but it has not reported yet.'; Facts = $facts; Actions = @('Wait two minutes. If it stays amber, press RESTART.') } }
   if ($ageCopy -gt 10) { return @{ Level = 'red'; Headline = "Running, but silent for $ageCopy minutes."; Facts = $facts; Actions = @('It may be stuck. Press RESTART. If it is still red after a minute, press Send help info.') } }
-  if ($cs -and $cs.status -and $cs.status -ne 'ok') { return @{ Level = 'amber'; Headline = "Running, but it reports a problem ($($cs.status))."; Facts = $facts; Actions = @('The share may be unreachable. Press Send help info and tell support.') } }
+  if ($cs -and $cs.status -and $cs.status -ne 'ok') { return @{ Level = 'amber'; Headline = "Running, but it reports a problem ($($cs.status))."; Facts = $facts; Actions = @('The outbox folder may be unreachable. Press Send help info and tell support.') } }
   # Scans made well after the last copy that went across: they are waiting (or the copy is stuck).
   if ($lastScan -and $lastCopied -and $lastScan -gt $lastCopied.AddMinutes(10)) {
     return @{ Level = 'amber'; Headline = "Scans are waiting: the newest one was taken $(Ago $lastScan)."; Facts = $facts; Actions = @('If this stays amber for 10 minutes, press RESTART, then Send help info.') }
@@ -113,7 +113,7 @@ function Restart-Copier {
   $p = [System.Diagnostics.Process]::Start($psi)
   Start-Sleep -Seconds 6
   if ($p.HasExited) {
-    $why = switch ($p.ExitCode) { 2 { 'it is not set up on this PC' } 3 { 'another copy is already running' } 4 { 'the share cannot be reached' } default { "it stopped with code $($p.ExitCode)" } }
+    $why = switch ($p.ExitCode) { 2 { 'it is not set up on this PC' } 3 { 'another copy is already running' } 4 { 'the outbox folder cannot be reached' } default { "it stopped with code $($p.ExitCode)" } }
     return "It did not stay running: $why."
   }
   'Restarted.'
@@ -129,7 +129,7 @@ function Send-HelpInfo($ini) {
   $st = Get-ScanStatus $ini; [void]$sb.AppendLine("Light: $($st.Level) - $($st.Headline)")
   [void]$sb.AppendLine("Processes: " + ((Get-Process -Name $ExeNames -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) (pid $($_.Id), started $($_.StartTime))" }) -join '; '))
   [void]$sb.AppendLine("Program: $Exe  ($((Get-Item -LiteralPath $Exe -ErrorAction SilentlyContinue).Length) bytes, $((Get-Item -LiteralPath $Exe -ErrorAction SilentlyContinue).LastWriteTime))")
-  [void]$sb.AppendLine("State folder: $($ini.state)"); [void]$sb.AppendLine("Share (dest): $($ini.dest)")
+  [void]$sb.AppendLine("State folder: $($ini.state)"); [void]$sb.AppendLine("Outbox (dest): $($ini.dest)")
   [void]$sb.AppendLine('--- settings (fp-scan-copy.ini) ---'); [void]$sb.AppendLine((Read-Text $IniPath))
   foreach ($f in 'copier-status.json', 'heartbeat.json', 'last-export.json') {
     [void]$sb.AppendLine("--- $f (age $(Age-Minutes (Join-Path $ini.state $f)) min) ---"); [void]$sb.AppendLine((Read-Text (Join-Path $ini.state $f)))
@@ -140,9 +140,9 @@ function Send-HelpInfo($ini) {
   $where = $null
   if ($ini.dest) {
     $dir = Join-Path $ini.dest '_state'
-    try { if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }; [IO.File]::WriteAllText((Join-Path $dir $name), $sb.ToString()); $where = "the share, in _state\$name" } catch { $where = $null }
+    try { if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }; [IO.File]::WriteAllText((Join-Path $dir $name), $sb.ToString()); $where = "the outbox folder, in _state\$name" } catch { $where = $null }
   }
-  if (-not $where) { $desk = [Environment]::GetFolderPath('Desktop'); [IO.File]::WriteAllText((Join-Path $desk $name), $sb.ToString()); $where = "the Desktop as $name (the share could not be reached; please send that file)" }
+  if (-not $where) { $desk = [Environment]::GetFolderPath('Desktop'); [IO.File]::WriteAllText((Join-Path $desk $name), $sb.ToString()); $where = "the Desktop as $name (the outbox folder could not be reached; please send that file)" }
   "Done. The help info is on $where"
 }
 
@@ -174,13 +174,13 @@ function Refresh { $script:ini = Get-Ini; Show-Status (Get-ScanStatus $script:in
 if ($Demo) {
   # Made-up data: draw the window to a picture and stop. Nothing on this PC is read or changed.
   $fake = switch ($Demo) {
-    'ok'      { @{ Level = 'green'; Headline = 'Working.'; Facts = @('Last scan taken: 6 minutes ago (7:58 AM, Fri 4 Dec).', 'Last scan copied to the share: 5 minutes ago.', 'The copier last checked: 1 minute ago.'); Actions = @('Nothing to do.') } }
-    'stopped' { @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Facts = @('Last scan taken: 2 minutes ago (8:30 AM, Fri 4 Dec).', 'Last scan copied to the share: 47 minutes ago.', 'The copier last checked: 47 minutes ago.'); Actions = @('Press RESTART. If it is still red after a minute, press Send help info.') } }
-    'silent'  { @{ Level = 'amber'; Headline = 'Scans are waiting: the newest one was taken 22 minutes ago.'; Facts = @('Last scan taken: 22 minutes ago (8:10 AM, Fri 4 Dec).', 'Last scan copied to the share: 1 hour 5 minutes ago.', 'The copier last checked: 1 minute ago.'); Actions = @('If this stays amber for 10 minutes, press RESTART, then Send help info.') } }
+    'ok'      { @{ Level = 'green'; Headline = 'Working.'; Facts = @('Last scan taken: 6 minutes ago (7:58 AM, Fri 4 Dec).', 'Last scan copied to the outbox on this PC: 5 minutes ago.', 'The copier last checked: 1 minute ago.'); Actions = @('Nothing to do.') } }
+    'stopped' { @{ Level = 'red'; Headline = 'The scan copier is NOT running.'; Facts = @('Last scan taken: 2 minutes ago (8:30 AM, Fri 4 Dec).', 'Last scan copied to the outbox on this PC: 47 minutes ago.', 'The copier last checked: 47 minutes ago.'); Actions = @('Press RESTART. If it is still red after a minute, press Send help info.') } }
+    'silent'  { @{ Level = 'amber'; Headline = 'Scans are waiting: the newest one was taken 22 minutes ago.'; Facts = @('Last scan taken: 22 minutes ago (8:10 AM, Fri 4 Dec).', 'Last scan copied to the outbox on this PC: 1 hour 5 minutes ago.', 'The copier last checked: 1 minute ago.'); Actions = @('If this stays amber for 10 minutes, press RESTART, then Send help info.') } }
     default   { @{ Level = 'green'; Headline = 'Working.'; Facts = @('Last scan taken: 6 minutes ago.'); Actions = @('Nothing to do.') } }
   }
   Show-Status $fake
-  if ($Demo -eq 'help') { $result.Text = 'Done. The help info is on the share, in _state\help-SCANPC-20261204-0800.txt' }
+  if ($Demo -eq 'help') { $result.Text = 'Done. The help info is in the outbox folder, in _state\help-SCANPC-20261204-0800.txt' }
   $form.Show(); $form.Refresh()
   $bmp = New-Object Drawing.Bitmap($form.ClientSize.Width, $form.ClientSize.Height)
   $form.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $bmp.Width, $bmp.Height)))
