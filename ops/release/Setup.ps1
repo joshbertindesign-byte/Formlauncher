@@ -162,17 +162,27 @@ $Steps['verify'] = @{
     $r = Get-Api '/rest/v1/documents?key=eq.config&select=key' $tok
     "Connected. Account type: $role. Plant settings readable: " + [bool]$r }
 }
+function HostKind { [bool]($script:KindInfo -and (($script:KindInfo.Keys -contains 'host') -or ($script:KindInfo.Keys -contains 'backup'))) }
+function PowerIdx($sub, $setting) { $h = @(& powercfg.exe /q SCHEME_CURRENT $sub $setting 2>$null | ForEach-Object { if ($_ -match '(0x[0-9a-fA-F]{8})\s*$') { [Convert]::ToInt64($Matches[1], 16) } }); if ($h.Count -lt 2) { return $null }; @($h[-2], $h[-1]) }   # the last two values Windows prints are the ones in force: plugged in, on battery (works in any Windows language)
+function AlwaysOnNow {   # true only when Windows really is set to never sleep, never hibernate and to keep running with the lid closed, plugged in and on battery
+  if ($env:FP_TEST_ALWAYSON) { return ($env:FP_TEST_ALWAYSON -eq '1') }   # for the throwaway-folder tests only
+  foreach ($q in @(@('SUB_SLEEP', 'STANDBYIDLE'), @('SUB_SLEEP', 'HIBERNATEIDLE'), @('SUB_BUTTONS', 'LIDACTION'))) { $x = PowerIdx $q[0] $q[1]; if ($null -eq $x) { if ($q[1] -eq 'STANDBYIDLE') { return $false } else { continue } }; if ($x[0] -ne 0 -or $x[1] -ne 0) { return $false } }   # a PC without a lid or without hibernate does not list that setting
+  $true }
+function Need-AlwaysOn { if ((HostKind) -and -not (AlwaysOnNow)) { throw 'This PC cannot be a host or backup host until it is set to never sleep. Do the step "Keep the screen and PC awake" first and agree to it. If that step was done and this still appears, a company power policy is overriding it: tell the owner.' } }
 $Steps['power'] = @{
-  title = 'Keep the screen and PC awake (optional)'
-  help = 'Choose what to do with this PC''s power settings. Keep awake: a terminal or screen stays on while someone is working and sleeps after 2.5 hours untouched; a host, backup host, hub or scanner PC never sleeps (the background work would stop); the screen saver and hibernate are turned off. Leave alone: nothing is changed. Restore: puts back the Windows defaults (screen off after 10 minutes, sleep after 30). Needs no administrator rights and installs nothing.'
-  fields = { @(@{ name = 'awake'; label = 'Power settings for this PC'; choices = @('Keep this PC awake', 'Leave the power settings alone', 'Restore the Windows defaults'); value = 'Keep this PC awake' }) }
-  check = { $null }
+  title = 'Keep the screen and PC awake'
+  help = 'REQUIRED on a host or backup host: such a PC must agree to never sleep, never hibernate and keep running with the lid closed, plugged in and on battery, or the host steps refuse to run; Config checks the real Windows settings every time. Optional on every other kind of PC. Choose what to do with this PC''s power settings. Keep awake: a terminal or screen stays on while someone is working and sleeps after 2.5 hours untouched; a host, backup host, hub or scanner PC never sleeps (the background work would stop); the screen saver and hibernate are turned off. Leave alone: nothing is changed. Restore: puts back the Windows defaults (screen off after 10 minutes, sleep after 30). Needs no administrator rights and installs nothing.'
+  fields = { if (HostKind) { @(@{ name = 'awake'; label = 'A host PC must never sleep'; choices = @('I agree: this PC never sleeps, never hibernates and keeps running with the lid closed', 'I do not agree (this PC cannot be a host)'); value = 'I do not agree (this PC cannot be a host)' }) } else { @(@{ name = 'awake'; label = 'Power settings for this PC'; choices = @('Keep this PC awake', 'Leave the power settings alone', 'Restore the Windows defaults'); value = 'Keep this PC awake' }) } }
+  check = { if (HostKind) { AlwaysOnNow } else { $null } }
   run = { param($v)
-    $c = [string]$v.awake; if ($c -like 'Leave*') { return 'Left as it is: no power settings were changed.' }
+    $c = [string]$v.awake
+    if (HostKind) { if ($c -notlike 'I agree*') { throw 'Not agreed, so nothing was changed. This PC cannot be a host or backup host: untick those roles, or come back and agree.' }; $c = 'Keep this PC awake' }
+    if ($c -like 'Leave*') { return 'Left as it is: no power settings were changed.' }
     $f = Join-Path $script:Root 'tools\Set-AlwaysOn.cmd'; if (-not (Test-Path $f)) { throw 'tools\Set-AlwaysOn.cmd was not found. Do the first step again.' }
     $never = [bool]($script:KindInfo -and ((@('host', 'backup', 'hub', 'scanner') | Where-Object { $script:KindInfo.Keys -contains $_ }).Count))   # a PC that does the background work must never sleep; terminals and screens may after 2.5 h untouched
     $mode = $(if ($c -like 'Restore*') { 'undo' } elseif ($never) { 'server' } else { 'set' })
     RunScript 'cmd.exe' @('/c', $f, $mode, 'nopause')
+    if ((HostKind) -and -not (AlwaysOnNow)) { throw 'The settings were sent, but Windows did not keep them: this PC can still sleep. A company power policy is probably overriding them. This PC cannot be a host until that is lifted: tell the owner.' }
     $(if ($mode -eq 'undo') { 'Windows defaults are back.' } elseif ($mode -eq 'server') { 'This PC will never sleep while plugged in or on battery (the screen may turn off after 2.5 hours).' } else { 'This PC now stays awake while in use (sleeps after 2.5 hours untouched).' }) }
 }
 function DeskDir { if ($env:FP_DESKTOP) { $env:FP_DESKTOP } else { [Environment]::GetFolderPath('Desktop') } }
@@ -314,7 +324,7 @@ $Steps['feed'] = @{
   fields = { @() }
   check = { (TaskHere 'FP Tracker Feed - at sign-in') -and (Test-Path (Join-Path $script:Root 'feed\FpTrackerFeed.exe')) }
   run = { param($v)
-    $f = Join-Path $script:Root 'feed\Install-TrackerFeed.ps1'; if (-not (Test-Path (PlantFile))) { throw 'Do the plant settings step first.' }
+    Need-AlwaysOn; $f = Join-Path $script:Root 'feed\Install-TrackerFeed.ps1'; if (-not (Test-Path (PlantFile))) { throw 'Do the plant settings step first.' }
     Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'FpTrackerFeed.exe' -or ($_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Update-Trackers\.ps1' -and $_.CommandLine -match '-Watch') } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }   # never two feeds at once
     $exe = Join-Path $script:Root 'feed\FpTrackerFeed.exe'; $useExe = $false
     try { RunScript (Join-Path $script:Root 'feed\csharp\build.ps1') @(); $useExe = Test-Path $exe } catch { Log ('The feed program could not be built (' + $_.Exception.Message + '): using the PowerShell feed instead.') }
@@ -329,7 +339,7 @@ $Steps['publisher'] = @{
   confirm = $true
   fields = { @() }
   check = { TaskHere 'FP Publisher' }
-  run = { param($v) $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); if (BackupOnly) { Hold-HostTasks; return 'Publisher installed and left OFF: this is a backup host. It starts only if the main host goes quiet.' }; 'Publisher installed.' }
+  run = { param($v) Need-AlwaysOn; $p = ReadPlant; if (-not $p) { throw 'Do the plant settings step first.' }; RunScript (Join-Path $script:Root 'tools\Install-Publisher.ps1') @('-From', $p.dataDir, '-To', $script:Root); if (BackupOnly) { Hold-HostTasks; return 'Publisher installed and left OFF: this is a backup host. It starts only if the main host goes quiet.' }; 'Publisher installed.' }
 }
 function OutboxDir { Join-Path $script:Root 'ScannerOutbox' }
 function ScanDir { Join-Path $script:Root 'scanner' }
@@ -427,7 +437,7 @@ $Steps['standby'] = @{
   fields = { @() }
   check = { TaskHere 'FP Host Lease' }
   run = { param($v)
-    $f = Join-Path $script:Root 'tools\Host-Lease.ps1'; if (-not (Test-Path $f)) { throw 'tools\Host-Lease.ps1 was not found. Do the first step again (from the newest download).' }
+    Need-AlwaysOn; $f = Join-Path $script:Root 'tools\Host-Lease.ps1'; if (-not (Test-Path $f)) { throw 'tools\Host-Lease.ps1 was not found. Do the first step again (from the newest download).' }
     Hold-HostTasks
     $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Root "' + $script:Root + '"'
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
