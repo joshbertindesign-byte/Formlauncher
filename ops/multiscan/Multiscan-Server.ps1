@@ -1,16 +1,18 @@
 # Multiscan helper: serves the Multiscan page on this PC only and lets it use connected scanners.
 # Started by ScanWatch.cmd. Close its window to stop it. Nothing is installed and nothing listens off this PC.
 #   http://localhost:<port>/          the program (index.html beside this script)
-#   /api/status  /api/library  /api/scanners  /api/scan  /api/result  /api/feed  /api/feed/write  /api/saved  /api/saved/get
+#   /api/status  /api/library  /api/scanners  /api/scan  /api/scanprogram  /api/result  /api/feed  /api/feed/write  /api/saved  /api/saved/get
 # Settings (optional) in multiscan.ini beside this script:  outlines=, specs=, scans=, port=,
 #   area=      how much of the glass to scan, in inches from the top-left corner, as WIDTHxHEIGHT (for example 6.5x9.01); empty = the whole glass
+#   scanprogram= the scanner's own program that Scan starts (a Start menu shortcut or an .exe), or the word direct to scan without one; set from the page
+#   scanfolder=  the folder that program saves its pictures into (default: scans\inbox); the newest picture saved after Scan is handed to the page
 #   feed=      the scanner's data folder (samples-*.csv, scans-*.csv); read only, never written
 #   ownfeed=   where Multiscan writes its own readings in the same file format (default: scans\feed)
 #   alias=     library name:feed name pairs where they differ, e.g. 818:818B,V816:V816B
 param([int]$Port = 0, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$cfg = @{ outlines = (Join-Path $root 'library\outlines.json'); specs = (Join-Path $root 'library\parts.json'); scans = (Join-Path $root 'scans'); port = '8791'; feed = ''; ownfeed = ''; alias = ''; people = ''; area = '' }
+$cfg = @{ outlines = (Join-Path $root 'library\outlines.json'); specs = (Join-Path $root 'library\parts.json'); scans = (Join-Path $root 'scans'); port = '8791'; feed = ''; ownfeed = ''; alias = ''; people = ''; area = ''; scanprogram = ''; scanfolder = '' }
 $ini = Join-Path $root 'multiscan.ini'
 if (Test-Path $ini) { foreach ($line in Get-Content $ini) { if ($line -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $cfg[$matches[1].ToLower()] = $matches[2] } } }
 if ($Port -le 0) { $Port = [int]$cfg.port }
@@ -26,6 +28,41 @@ function Get-Scanners {
         foreach ($d in $dm.DeviceInfos) { if ($d.Type -ne 2 -and $d.Type -ne 3) { $list += @{ id = [string]$d.DeviceID; name = [string]$d.Properties.Item('Name').Value } } }
     } catch { Write-Host "  scanner list failed: $($_.Exception.Message)" }
     return , $list
+}
+# ---- scanning through the scanner's own program: Scan starts that program, the picture it saves is picked up from a folder ----
+function Get-ScanFolder { $f = [string]$cfg.scanfolder; if ($f -eq '') { $f = Join-Path $cfg.scans 'inbox' }; if (-not (Test-Path -LiteralPath $f)) { New-Item -ItemType Directory -Force $f | Out-Null }; return $f }
+function Set-IniValue([string]$key, [string]$value) {
+    $keep = @(); if (Test-Path $ini) { $keep = @(Get-Content $ini | Where-Object { $_ -notmatch ('^\s*' + $key + '\s*=') }) }
+    if ($value -ne '') { $keep += ($key + '=' + $value) }
+    [System.IO.File]::WriteAllLines($ini, [string[]]$keep, (New-Object System.Text.UTF8Encoding($false))); $cfg[$key] = $value
+}
+function Get-ScanPrograms {   # a best guess from the Start menu: entries that mention scanning or a scanner maker; the user picks
+    $out = @(); $seen = @{}
+    $makers = @(); try { $dm = New-Object -ComObject WIA.DeviceManager; foreach ($d in $dm.DeviceInfos) { $w = ([string]$d.Properties.Item('Name').Value -split '\s+')[0]; if ($w.Length -ge 3) { $makers += [regex]::Escape($w) } } } catch { }
+    $want = 'scan|twain' + $(if ($makers.Count) { '|' + ($makers -join '|') } else { '' })
+    foreach ($dir in @((Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))) {
+        if (-not (Test-Path $dir)) { continue }
+        foreach ($l in Get-ChildItem $dir -Recurse -Filter *.lnk -ErrorAction SilentlyContinue) {
+            $n = $l.BaseName
+            if ($n -notmatch $want -or $n -match 'Scan Watch|ScanQC|Multiscan|uninstall|manual|guide|help|readme|regist|update|selector|setting') { continue }
+            if (-not $seen.ContainsKey($n)) { $seen[$n] = 1; $out += @{ name = $n; path = $l.FullName } }
+        }
+    }
+    return , @($out | Sort-Object { $_.name })
+}
+function Get-NewPicture([datetime]$since) {   # the newest picture saved into the scan folder after $since, once it has stopped growing
+    $f = Get-ChildItem -LiteralPath (Get-ScanFolder) -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(png|bmp|tif|tiff|jpg|jpeg)$' -and $_.LastWriteTime -gt $since } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $f) { return $null }
+    $len = $f.Length; Start-Sleep -Milliseconds 700; $f.Refresh(); if ($f.Length -ne $len -or $len -eq 0) { return $null }
+    try { $fs = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'None'); $fs.Close() } catch { return $null }   # still being written
+    Add-Type -AssemblyName System.Drawing
+    $day = Join-Path $cfg.scans (Get-Date -Format 'yyyy-MM-dd'); if (-not (Test-Path $day)) { New-Item -ItemType Directory -Force $day | Out-Null }
+    $name = 'scan-' + (Get-Date -Format 'HHmmss'); $png = Join-Path $day ($name + '.png')
+    $b = [System.Drawing.Image]::FromFile($f.FullName)
+    try { $dpi = [int][math]::Round($b.HorizontalResolution); $w = $b.Width; $h = $b.Height; $b.Save($png, [System.Drawing.Imaging.ImageFormat]::Png) } finally { $b.Dispose() }
+    if ($dpi -eq 96 -or $dpi -eq 72 -or $dpi -lt 50) { $dpi = 0 }   # 96 and 72 are what a picture without a resolution reports
+    Add-Content -LiteralPath (Join-Path $cfg.scans 'scan-log.txt') -Value ('{0}  from {1}  {2} x {3} px  {4}  kept as {5}' -f (Get-Date -Format 's'), $f.Name, $w, $h, $(if ($dpi) { "$dpi dpi" } else { 'no resolution in the file' }), $png)
+    return @{ path = $png; name = ((Get-Date -Format 'yyyy-MM-dd') + ' ' + $name + '.png'); dpi = $dpi; stamp = $f.LastWriteTime.Ticks; from = $f.Name }
 }
 function Set-WiaProp($props, [string]$id, $value) { try { $props.Item($id).Value = $value; return $true } catch { return $false } }
 function Invoke-Scan([string]$deviceId, [int]$dpi) {
@@ -103,10 +140,22 @@ function Get-Stamp([string]$path) { if (Test-Path $path) { return (Get-Item $pat
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add($url)
 try { $listener.Start() } catch {
-    Write-Host "Multiscan could not start on $url ($($_.Exception.Message))."
-    Write-Host 'If it is already running, its window is open elsewhere; opening the page.'
-    if (-not $NoBrowser) { Start-Process $url }
-    Start-Sleep -Seconds 6; exit 1
+    $why = $_.Exception.Message; $taken = $true
+    # a helper left running from before (an update, or a changed setting) would keep answering with its old program and settings: ask it to stop and take over
+    try {
+        $oldPage = (Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 4).Content
+        if ($oldPage -match 'TOKEN="([0-9a-f]{32})"') {
+            try { [void](Invoke-WebRequest -Uri ($url + 'api/quit') -Method Post -Body 'x' -Headers @{ 'X-Multiscan-Token' = $matches[1] } -UseBasicParsing -TimeoutSec 4) } catch { }
+            foreach ($try in 1..6) { Start-Sleep -Milliseconds 700; try { $listener = New-Object System.Net.HttpListener; $listener.Prefixes.Add($url); $listener.Start(); $taken = $false; break } catch { } }
+            if (-not $taken) { Write-Host 'A helper from before was still running; it was closed and this one took over.' }
+        }
+    } catch { }
+    if ($taken) {
+        Write-Host "Multiscan could not start on $url ($why)."
+        Write-Host 'If it is already running, its window is open elsewhere; opening the page.'
+        if (-not $NoBrowser) { Start-Process $url }
+        Start-Sleep -Seconds 6; exit 1
+    }
 }
 $Host.UI.RawUI.WindowTitle = 'Scan Watch helper - close this window to stop scanning'
 Write-Host "The Scan Watch scan helper is running at $url"
@@ -230,6 +279,33 @@ while ($listener.IsListening) {
                 if (-not (Test-Path $cfg.scans)) { New-Item -ItemType Directory -Force $cfg.scans | Out-Null }
                 [System.IO.File]::WriteAllText($rf, $json, (New-Object System.Text.UTF8Encoding($false)))
                 Send-Text $ctx '{"saved":true}'
+            }
+            '/api/scanprogram' {
+                if ($req.HttpMethod -eq 'POST') {
+                    $prog = [string]$q['program']; $fold = [string]$q['folder']
+                    if ($prog -ne '' -and $prog -ne 'direct' -and -not ((Test-Path -LiteralPath $prog) -and $prog -match '\.(lnk|exe)$')) { Send-Error $ctx 400 'That program was not found on this PC.'; break }
+                    if ($fold -ne '' -and -not (Test-Path -LiteralPath $fold)) { Send-Error $ctx 400 'That folder was not found on this PC.'; break }
+                    Set-IniValue 'scanprogram' $prog; Set-IniValue 'scanfolder' $fold
+                }
+                $pn = ''; if ($cfg.scanprogram -and $cfg.scanprogram -ne 'direct') { $pn = [System.IO.Path]::GetFileNameWithoutExtension([string]$cfg.scanprogram) }
+                $cand = Get-ScanPrograms
+                Send-Text $ctx (ConvertTo-Json -InputObject @{ program = [string]$cfg.scanprogram; programName = $pn; folder = (Get-ScanFolder); candidates = [object[]]$cand } -Depth 4 -Compress)
+            }
+            '/api/scanprogram/start' {
+                if ($req.HttpMethod -ne 'POST') { Send-Error $ctx 405 'POST only'; break }
+                if (-not $cfg.scanprogram -or $cfg.scanprogram -eq 'direct' -or -not (Test-Path -LiteralPath $cfg.scanprogram)) { Send-Error $ctx 400 'No scanner program is chosen on this PC, or it is gone.'; break }
+                $since = (Get-Date).Ticks
+                try { Start-Process -FilePath ([string]$cfg.scanprogram) } catch { Send-Error $ctx 500 ('The scanner program could not be started: ' + $_.Exception.Message); break }
+                Write-Host "  started $($cfg.scanprogram)"
+                Send-Text $ctx ('{"since":"' + $since + '"}')
+            }
+            '/api/scanprogram/next' {
+                $since = [datetime]::MinValue; if ([string]$q['since'] -match '^\d{15,20}$') { $since = New-Object datetime ([long]$q['since']) }
+                $s = $null; try { $s = Get-NewPicture $since } catch { Write-Host "  picture not usable: $($_.Exception.Message)"; Send-Error $ctx 500 ('The saved picture could not be read: ' + $_.Exception.Message); break }
+                if (-not $s) { Send-Text $ctx '{"waiting":true}'; break }
+                Write-Host "  picked up $($s.from) -> $($s.path)"
+                $ctx.Response.Headers['X-Dpi'] = [string]$s.dpi; $ctx.Response.Headers['X-File'] = [uri]::EscapeDataString($s.name); $ctx.Response.Headers['X-Since'] = [string]$s.stamp
+                Send-Bytes $ctx ([System.IO.File]::ReadAllBytes($s.path)) 'image/png'
             }
             '/api/quit' { Send-Text $ctx '{"ok":true}'; Write-Host 'Exit chosen in Multiscan. Stopping.'; $listener.Stop() }
             default { Send-Error $ctx 404 'not found' }
