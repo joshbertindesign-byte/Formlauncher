@@ -300,25 +300,41 @@ function HeartbeatPass {
   $script:hbHash = $h; $script:hbLast = Get-Date; return 'heartbeat sent'
 }
 if ($DryRun -and -not (Test-Path $Config)) { $cfg = [pscustomobject]@{ url = 'https://dry.run'; key = ''; email = 'dry-run' } } else { $cfg = ReadCfg }
-$script:leaseLast = [DateTime]::MinValue; $script:leaseSaid = ''
+$script:leaseLast = [DateTime]::MinValue; $script:leaseSaid = ''; $script:standDown = $false
+function FeedHealthy {   # $true / $false from the ERP feed's own status file; $null when this PC has no such file (nothing to judge by). Not working = the feed says so, or it has written nothing for 3 minutes.
+  $sp = Join-Path $From 'feed-status.json'; if (-not (Test-Path -LiteralPath $sp)) { return $null }
+  try { $fs = $js.DeserializeObject([IO.File]::ReadAllText($sp)); if (-not $fs['ok']) { return $false }; return (((Get-Date) - [DateTime]::Parse([string]$fs['at'])).TotalSeconds -lt 180) } catch { return $null }
+}
 function LeasePass {   # the main host reports in every 30 s ("I am alive and doing the host work"); a backup host that took over reads "not-primary" and ignores it. Needs 0009_host_lease.sql on the service.
   if ($DryRun -or ((Get-Date) - $script:leaseLast).TotalSeconds -lt 30) { return $null }; $script:leaseLast = Get-Date
   if ($sess.exp -lt (Get-Date)) { SignIn }
+  # A main host whose ERP feed is not working must not say 'I am alive': it goes quiet, so the backup host takes over after its 5 minutes. Once the backup holds the work this PC also stops publishing
+  # (two PCs never publish at once). The moment the feed works again this PC reports in, which hands the work back to it.
+  if ((FeedHealthy) -eq $false) {
+    $q = Api 'GET' '/rest/v1/host_lease?select=primary_holder,active_holder' $null $null; $row = $null
+    if ($q.code -ge 200 -and $q.code -lt 300) { try { $row = @($q.body | ConvertFrom-Json)[0] } catch { } }
+    if ($row -and ([string]$row.primary_holder -eq [string]$env:COMPUTERNAME)) {
+      $script:standDown = ([string]$row.active_holder -ne [string]$env:COMPUTERNAME)
+      $say = $(if ($script:standDown) { 'lease: the ERP feed is not working on this PC and the backup host has taken over: this PC has stopped publishing until its feed works again' } else { 'lease: the ERP feed is not working on this PC, so it has stopped reporting in as the main host; a backup host takes over after 5 minutes of this' })
+      if ($say -ne $script:leaseSaid) { $script:leaseSaid = $say; return $say }; return $null
+    }
+  }
+  $script:standDown = $false
   $r = Api 'POST' '/rest/v1/rpc/fp_host_beat' ('{"p_holder":' + (ConvertTo-Json ([string]$env:COMPUTERNAME) -Compress) + '}') $null
   $say = $(if ($r.code -in 404, 400) { 'lease: the service has no host-lease functions yet (0009_host_lease.sql not run): skipped' } elseif ($r.code -lt 200 -or $r.code -ge 300) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; 'lease: report refused (status ' + $r.code + ')' } elseif ($r.body -match 'not-primary') { 'lease: this PC is not recorded as the main host (a backup host that took over does not report)' } else { 'lease: reported in as the main host' })
   if ($say -ne $script:leaseSaid) { $script:leaseSaid = $say; return $say }; return $null
 }
 $script:docsLast = [DateTime]::MinValue
 do {
-  if (((Get-Date) - $script:docsLast).TotalSeconds -ge 25) {
+  if (-not $script:standDown -and ((Get-Date) - $script:docsLast).TotalSeconds -ge 25) {
     $script:docsLast = Get-Date
     try { $m = Quiet (InboundPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
     try { $m = Quiet (Pass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
     try { $m = Quiet (RackPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   }
-  try { $m = Quiet (ClaimPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  if (-not $script:standDown) { try { $m = Quiet (ClaimPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) } }
   try { $m = Quiet (ScannerPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
-  try { $m = Quiet (ScreenPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
+  if (-not $script:standDown) { try { $m = Quiet (ScreenPass); if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) } }
   try { $m = HeartbeatPass; if ($m -and -not $Loop) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   try { $m = LeasePass; if ($m) { Log $m } } catch { Log ('problem: ' + $_.Exception.Message) }
   if ($Loop) { Start-Sleep -Seconds $Seconds }
