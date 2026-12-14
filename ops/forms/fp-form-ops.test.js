@@ -134,4 +134,8 @@ t('a table can be set to start with a row for each item of one of its look-ups',
   d = O.updateTable(d, 'main', { prefill: 'line' }).def; assert.strictEqual(d.stages[0].rows.prefill, 'line');
   d = O.updateTable(d, 'main', { prefill: '' }).def; assert.ok(!('prefill' in d.stages[0].rows));
 });
+t('updateForm: earlier date and time can be allowed and taken away again', () => {
+  const d0 = O.newRecordForm('bd', 'Back date'), a = O.updateForm(d0, { backdate: true }).def; assert.strictEqual(a.backdate, true);
+  assert.ok(!('backdate' in O.updateForm(a, { backdate: false }).def)); assert.ok(!('backdate' in O.updateForm(d0, { title: 'X' }).def));
+});
 console.log(n + ' passed');

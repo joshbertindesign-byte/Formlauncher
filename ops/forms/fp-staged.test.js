@@ -161,4 +161,11 @@ t('a pre-filled table row counts only once something else in it is filled in', (
   assert.ok(S.checkRecord(d, two).ok); const out = S.buildRecord(d, two); assert.strictEqual(out.length, 2, 'untouched line is not saved');
   delete d.stages[0].rows.prefill; assert.ok(!S.checkRecord(d, two).ok, 'without pre-fill the half-filled row is checked as before');
 });
+t('earlier date and time: empty means now; a past time is kept to the minute; future and half-filled are refused', () => {
+  const now = '2026-12-14T13:05:20';
+  assert.deepStrictEqual(S.earlier('', now), { ok: true, at: null }); assert.deepStrictEqual(S.earlier(null, now), { ok: true, at: null });
+  assert.deepStrictEqual(S.earlier('2026-12-13T22:15', now), { ok: true, at: '2026-12-13T22:15:00' });
+  assert.strictEqual(S.earlier('2026-12-14T13:05', now).ok, true); assert.strictEqual(S.earlier('2026-12-14T13:06', now).ok, false); assert.strictEqual(S.earlier('2027-01-01T00:00', now).ok, false);
+  assert.strictEqual(S.earlier('2026-12-13', now).ok, false);
+});
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));

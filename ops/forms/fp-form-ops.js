@@ -153,6 +153,7 @@
   function updateForm(def, patch) {
     var d = clone(def); if ('title' in patch && patch.title) d.title = patch.title;
     if ('showOn' in patch) { var v = patch.showOn || []; if (!Array.isArray(v) || v.some(function (x) { return SHOW_ON.indexOf(x) < 0; })) return { error: 'Show on: line, planner or hub.' }; if (v.length && v.length < SHOW_ON.length) d.showOn = SHOW_ON.filter(function (x) { return v.indexOf(x) >= 0; }); else delete d.showOn; }
+    if ('backdate' in patch) { if (patch.backdate) d.backdate = true; else delete d.backdate; }
     return { def: d };
   }
 

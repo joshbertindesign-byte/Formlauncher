@@ -219,6 +219,14 @@
     });
     return { errors: errors, ok: errors.length === 0 };
   }
+  // A form with def.backdate lets the person say the record is for an EARLIER date and time (owner, 14 Dec 2026: QC enters records after the fact).
+  // when = '' (now) or 'YYYY-MM-DDTHH:MM' from the box; now = local ISO time. The page saves at = that time and entered = the real time.
+  function earlier(when, now) {
+    if (isBlank(when)) return { ok: true, at: null };
+    var m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2})?$/.exec(String(when)); if (!m) return { ok: false, msg: 'Earlier date and time: fill in both the date and the time, or clear the box.' };
+    var at = m[1] + 'T' + m[2] + (m[3] || ':00'); if (at > String(now)) return { ok: false, msg: 'Earlier date and time: it cannot be later than now.' };
+    return { ok: true, at: at };
+  }
   function buildRecord(def, input) {
     var ctx = input.ctx || {}, vals = valuesWithCalcs(def, input.values), st0 = def.stages[0], save = (st0.saves || [])[0], rs = rowStageOf(def), rows = rs ? liveRows(rs, input.rows).map(function (r) { return rowCalcs(rs.rows, vals, r); }) : [];
     function one(row, i) {
@@ -256,6 +264,6 @@
     return out;
   }
 
-  var api = { gradeOf: gradeOf, rowCalcs: rowCalcs, valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
+  var api = { gradeOf: gradeOf, rowCalcs: rowCalcs, valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, earlier: earlier, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpStaged = api;
 })(typeof window !== 'undefined' ? window : globalThis);

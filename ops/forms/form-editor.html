@@ -170,7 +170,8 @@ function lookupProps(f, st) {
 function showOnPanel() {
   if (!(S.def.kind === 'record')) return '';
   const on = S.def.showOn || [], names = { line: 'Line terminals', planner: 'Planner PCs', hub: 'The hub' };
-  return '<h2>Show on</h2><div class="small" style="margin-bottom:4px">Which PCs offer this form in their Forms list. Nothing ticked means all of them. (The hub always sees every form. This chooses what is offered; it is not a security setting.)</div>' + O.SHOW_ON.map(k => '<label class="small" style="display:flex;gap:6px;align-items:center;margin-bottom:2px"><input type="checkbox" data-showon="' + k + '"' + (on.includes(k) ? ' checked' : '') + ' style="min-height:20px"> ' + names[k] + '</label>').join('');
+  return '<h2>Show on</h2><div class="small" style="margin-bottom:4px">Which PCs offer this form in their Forms list. Nothing ticked means all of them. (The hub always sees every form. This chooses what is offered; it is not a security setting.)</div>' + O.SHOW_ON.map(k => '<label class="small" style="display:flex;gap:6px;align-items:center;margin-bottom:2px"><input type="checkbox" data-showon="' + k + '"' + (on.includes(k) ? ' checked' : '') + ' style="min-height:20px"> ' + names[k] + '</label>').join('') +
+    '<h2>Date and time</h2><label class="small" style="display:flex;gap:6px;align-items:center;margin-bottom:2px"><input type="checkbox" data-backdate="1"' + (S.def.backdate ? ' checked' : '') + ' style="min-height:20px"> Allow an earlier date and time</label><div class="small">Every entry is stamped with the time it is saved. Tick this if people also enter records after the fact: the form then offers a box for when it really happened. The time of typing is kept as well.</div>';
 }
 function sourcesPanel() {
   const src = S.def.sources || {}, names = Object.keys(src), forms = (S.known || []).filter(x => x.id !== S.def.id && !(window.FP_FORMS || {})[x.id]);
@@ -258,6 +259,7 @@ function ruleChange(e) {
   else if (t.dataset.fl) { patch = { fill: Array.from(document.querySelectorAll('[data-fr]')).map(r => ({ from: r.querySelector('[data-fl=from]').value, to: r.querySelector('[data-fl=to]').value })) }; }
   if (!patch) return; if (commit(O.updateField(S.def, st.id, S.sel.group, S.sel.name, patch), 'rule:' + S.sel.name + ':' + (t.dataset.rl || t.dataset.fl))) afterChange(redraw);
 }
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.backdate) { if (commit(O.updateForm(S.def, { backdate: e.target.checked }))) afterChange(true); return; } });
 document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.showon) { const on = Array.from(document.querySelectorAll('[data-showon]:checked')).map(x => x.dataset.showon); if (commit(O.updateForm(S.def, { showOn: on }))) afterChange(true); return; } });
 document.addEventListener('change', e => { if (e.target.dataset && (e.target.dataset.rl || e.target.dataset.fl)) ruleChange(e); });
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rl === 'val' && e.target.tagName === 'INPUT') ruleChange(e); });
