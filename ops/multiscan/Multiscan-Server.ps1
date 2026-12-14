@@ -171,12 +171,13 @@ if (-not $NoBrowser) {
 
 # The helper closes itself when Scan Watch is closed: the Scan Watch window says "still here" every 20 seconds (/ping), and when nothing has been
 # heard for $IdleSeconds the helper stops. A helper whose window was never opened waits twice as long before giving up.
-$script:lastSeen = Get-Date; $script:everSeen = $false; $script:scanProc = $null
+# The page also says "closing" (/bye) as its window goes; the helper then stops 3 seconds later unless anything else is heard (a reload asks again at once).
+$script:lastSeen = Get-Date; $script:everSeen = $false; $script:scanProc = $null; $script:byeAt = $null
 while ($listener.IsListening) {
     $wait = $listener.GetContextAsync(); $gone = $false
-    while (-not $wait.Wait(5000)) { $quiet = ((Get-Date) - $script:lastSeen).TotalSeconds; if ($quiet -gt $(if ($script:everSeen) { $IdleSeconds } else { 2 * $IdleSeconds })) { $gone = $true; break } }
-    if ($gone) { Write-Host 'Scan Watch is closed (nothing heard from it). Stopping.'; $listener.Stop(); break }
-    $ctx = $wait.Result; $script:lastSeen = Get-Date; $script:everSeen = $true
+    while (-not $wait.Wait(1000)) { $quiet = ((Get-Date) - $script:lastSeen).TotalSeconds; if ($quiet -gt $(if ($script:everSeen) { $IdleSeconds } else { 2 * $IdleSeconds })) { $gone = $true; break }; if ($script:byeAt -and ((Get-Date) - $script:byeAt).TotalSeconds -ge 3) { $gone = $true; break } }
+    if ($gone) { Write-Host $(if ($script:byeAt) { 'Scan Watch was closed. Stopping.' } else { 'Scan Watch is closed (nothing heard from it). Stopping.' }); $listener.Stop(); break }
+    $ctx = $wait.Result; $script:lastSeen = Get-Date; $script:everSeen = $true; $script:byeAt = $null
     try {
         $req = $ctx.Request; $path = $req.Url.AbsolutePath; $q = $req.QueryString
         $hostName = ([string]$req.Headers['Host']).ToLower()
@@ -186,6 +187,7 @@ while ($listener.IsListening) {
             Send-Text $ctx ($html.Replace('/*TOKEN*/""', '"' + $token + '"')) 'text/html; charset=utf-8'; continue
         }
         if ($path -eq '/ping') { Send-Text $ctx 'ok' 'text/plain'; continue }   # "Scan Watch is still open"; needs no token because it does nothing else
+        if ($path -eq '/bye') { if ([string]$q['t'] -eq $token) { $script:byeAt = Get-Date; Write-Host "  $(Get-Date -Format 'HH:mm:ss') the Scan Watch window is closing" }; Send-Text $ctx 'ok' 'text/plain'; continue }
         if (-not $path.StartsWith('/api/')) { Send-Error $ctx 404 'not found'; continue }
         Write-Host "  $(Get-Date -Format 'HH:mm:ss') $($req.HttpMethod) $path"
         if ([string]$req.Headers['X-Multiscan-Token'] -ne $token) { Send-Error $ctx 403 'open Multiscan from Multiscan.cmd'; continue }
