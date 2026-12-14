@@ -239,6 +239,17 @@ while ($listener.IsListening) {
                 [System.IO.File]::WriteAllText((Join-Path $dir ($name + '.' + $kind + '.json')), $json, (New-Object System.Text.UTF8Encoding($false)))
                 Send-Text $ctx '{"saved":true}'
             }
+            '/api/saved/delete' {
+                # "Delete" in the scan history: the scan's two files are MOVED into scans\saved\deleted (nothing is destroyed on this PC);
+                # the background sync then takes it off the service, so it leaves the history on the other PCs too.
+                if ($req.HttpMethod -ne 'POST') { Send-Error $ctx 405 'POST only'; break }
+                $name = [string]$q['name']; if ($name -notmatch '^[\w\-. ]{1,100}$') { Send-Error $ctx 400 'bad name'; break }
+                $dir = Join-Path $cfg.scans 'saved'; $bin = Join-Path $dir 'deleted'
+                if (-not (Test-Path (Join-Path $dir ($name + '.meta.json')))) { Send-Error $ctx 404 'that scan is no longer in the saved folder'; break }
+                if (-not (Test-Path $bin)) { New-Item -ItemType Directory -Force $bin | Out-Null }
+                foreach ($k in 'scan', 'meta') { $f = Join-Path $dir ($name + '.' + $k + '.json'); if (Test-Path $f) { Move-Item -LiteralPath $f -Destination (Join-Path $bin ($name + '.' + $k + '.json')) -Force } }   # the whole scan first, its description last
+                Write-Host "  moved to deleted: $name"; Send-Text $ctx '{"deleted":true}'
+            }
             '/api/saved/get' {
                 $name = [string]$q['name']; if ($name -notmatch '^[\w\-. ]{1,100}$') { Send-Error $ctx 400 'bad name'; break }
                 $f = Join-Path (Join-Path $cfg.scans 'saved') ($name + '.scan.json')

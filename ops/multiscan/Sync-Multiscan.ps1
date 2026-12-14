@@ -176,6 +176,48 @@ function Pass-Scans {
   }
   if ($n) { 'saved scans: sent ' + $n } else { $null }
 }
+# DELETED in the scan history (the helper moved the two files into saved\deleted): take the scan off the service too, so it leaves every PC's history.
+# The service lets only the host and hub accounts delete; on another account nothing comes off and the log says so. Each one is tried once.
+function Pass-Deleted {
+  $bin = Join-Path (Join-Path $set.scans 'saved') 'deleted'; if (-not (Test-Path -LiteralPath $bin)) { return $null }
+  $sent = Sent-Load; $out = @()
+  foreach ($mf in @(Get-ChildItem -LiteralPath $bin -Filter '*.meta.json' -File)) {
+    $v = [string]$sent[$mf.Name]; $sid = ''
+    if ($v -match '^from (.+)$') { $sid = $matches[1] } elseif ($v -and $v -notmatch '^(skipped|gone|deleted|not deleted)') { $sid = $v }
+    if (-not $sid) { if (-not $v) { $sent[$mf.Name] = 'deleted: was never sent'; Sent-Save $sent }; continue }
+    if ($DryRun) { $out += 'would take ' + $sid + ' off the service'; continue }
+    $h = Hdr; $h['Prefer'] = 'return=representation'; $e = [Uri]::EscapeDataString($sid)
+    [void](Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/scan_readings?scan_id=eq.' + $e) -Method DELETE -Headers $h -UseBasicParsing -TimeoutSec 40)
+    $r = Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/scans?id=eq.' + $e) -Method DELETE -Headers $h -UseBasicParsing -TimeoutSec 40
+    $gone = @((Body $r) | ConvertFrom-Json); if ($gone.Count -eq 1 -and $gone[0] -is [array]) { $gone = @($gone[0]) }
+    if (-not $gone.Count) {
+      $left = @((Body (Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/scans?select=id&id=eq.' + $e) -Headers (Hdr) -UseBasicParsing -TimeoutSec 40)) | ConvertFrom-Json); if ($left.Count -eq 1 -and $left[0] -is [array]) { $left = @($left[0]) }
+      if ($left.Count) { $sent[$mf.Name] = 'not deleted on the service: this account may not (' + $sid + ')'; Sent-Save $sent; $out += 'a deleted scan is still on the service: this PC''s account may not delete there (' + $sid + ')'; continue }
+    }
+    foreach ($ext in '.scan.json', '.meta.json') { try { [void](Invoke-WebRequest -Uri ($cfg.url + '/storage/v1/object/scanner/' + [Uri]::EscapeDataString((SavedKey $sid $ext))) -Method DELETE -Headers (Hdr) -UseBasicParsing -TimeoutSec 40) } catch { } }
+    $sent[$mf.Name] = 'deleted on the service (' + $sid + ')'; Sent-Save $sent; $out += 'deleted scan taken off the service (' + $sid + ')'
+  }
+  if ($out.Count) { $out -join '; ' } else { $null }
+}
+# A scan another PC deleted: this PC's fetched copy goes into saved\deleted too. Checked every 5 minutes, and only when the service's list could be read and is not empty.
+function Pass-Gone($st) {
+  if ($script:noPullScans -or -not (Test-Path -LiteralPath $ini)) { return $null }
+  if ($st.goneAt -and ((Get-Date) - [datetime]$st.goneAt).TotalMinutes -lt 5) { return $null }
+  $sent = Sent-Load; $mine = @($sent.Keys | Where-Object { [string]$sent[$_] -match '^from ' }); $st.goneAt = (Get-Date).ToString('o'); if (-not $mine.Count) { return $null }
+  $rows = @((Body (Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/scans?select=id&source=eq.multiscan&limit=5000') -Headers (Hdr) -UseBasicParsing -TimeoutSec 40)) | ConvertFrom-Json); if ($rows.Count -eq 1 -and $rows[0] -is [array]) { $rows = @($rows[0]) }
+  if (-not $rows.Count) { return $null }
+  $have = @{}; foreach ($r in $rows) { $have[[string]$r.id] = 1 }; $dir = Join-Path $set.scans 'saved'; $bin = Join-Path $dir 'deleted'; $n = 0
+  foreach ($name in $mine) {
+    $sid = ([string]$sent[$name]).Substring(5); if ($have[$sid]) { continue }
+    $local = $name.Substring(0, $name.Length - '.meta.json'.Length)
+    if ($DryRun) { $n++; continue }
+    $sent[$name] = 'gone: deleted on another PC (' + $sid + ')'; Sent-Save $sent
+    New-Item -ItemType Directory -Force $bin | Out-Null
+    foreach ($k in '.meta.json', '.scan.json') { $f = Join-Path $dir ($local + $k); if (Test-Path -LiteralPath $f) { Move-Item -LiteralPath $f -Destination (Join-Path $bin ($local + $k)) -Force } }   # the description first: it is what makes the scan show
+    $n++
+  }
+  if ($n) { 'saved scans: ' + $n + ' deleted on another PC, taken out of this PC''s history' } else { $null }
+}
 $script:noPullScans = $false
 function Pass-PullScans($st) {
   if ($script:noPullScans -or -not (Test-Path -LiteralPath $ini)) { return $null }
@@ -203,8 +245,8 @@ function Pass-PullScans($st) {
 }
 function Run-Pass {
   $st = Load-State; $did = $false
-  foreach ($name in 'Pass-Library', 'Pass-People', 'Pass-Send', 'Pass-Pull', 'Pass-Scans', 'Pass-PullScans') {
-    try { $m = if ($name -eq 'Pass-Send') { Pass-Send } elseif ($name -eq 'Pass-Scans') { Pass-Scans } else { & $name $st }; if ($m) { Log $m; $did = $true } } catch { Log ('problem: ' + $name.Replace('Pass-', '') + ' - ' + $_.Exception.Message) }
+  foreach ($name in 'Pass-Library', 'Pass-People', 'Pass-Send', 'Pass-Pull', 'Pass-Scans', 'Pass-Deleted', 'Pass-PullScans', 'Pass-Gone') {
+    try { $m = if ($name -eq 'Pass-Send') { Pass-Send } elseif ($name -eq 'Pass-Scans') { Pass-Scans } elseif ($name -eq 'Pass-Deleted') { Pass-Deleted } else { & $name $st }; if ($m) { Log $m; $did = $true } } catch { Log ('problem: ' + $name.Replace('Pass-', '') + ' - ' + $_.Exception.Message) }
   }
   Save-State $st
 }
