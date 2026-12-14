@@ -1094,7 +1094,7 @@ var drawDetail1 = drawDetail; drawDetail = function () {
 var saveResult1 = saveResult; saveResult = function (sc) { recStamp(sc); saveResult1(sc); recShow(); };
 recShow();
 
-loadLib();if(SERVED)progLoad().catch(function(){});refreshScanners(false).then(function(l){$('stScn').textContent=SERVED?(l.length?'Scanner: '+l[0].name+(l.length>1?' and '+(l.length-1)+' more':''):'Scanner: none found by Windows'):'Scanner: needs the helper (start Multiscan.cmd)'});
+loadLib();if(SERVED){progLoad().catch(function(){});setInterval(function(){fetch('/ping',{cache:'no-store'}).catch(function(){})},20000)}refreshScanners(false).then(function(l){$('stScn').textContent=SERVED?(l.length?'Scanner: '+l[0].name+(l.length>1?' and '+(l.length-1)+' more':''):'Scanner: none found by Windows'):'Scanner: needs the helper (start Multiscan.cmd)'});
 (function(){var b=$('fileBtn'),m=$('fileMenu'),set=function(o){m.className=o?'open':'';b.className='hb'+(o?' open':'')};b.onclick=function(e){e.stopPropagation();set(m.className!=='open')};document.addEventListener('click',function(){set(false)});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)});
 $('bExit').onclick=function(){var bye=function(){window.close();setTimeout(function(){msg('Scanning has stopped','Close Scan Watch and open it again from the desktop icon to scan again.')},400)};if(SERVED)api('/api/quit',{method:'POST',body:''}).then(bye,bye);else bye()}})();
 $('stScan').onclick=function(){$('bScan').click()};$('stOpen').onclick=function(){$('bOpen').click()};

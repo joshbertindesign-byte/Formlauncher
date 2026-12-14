@@ -27,6 +27,8 @@ iframe,#none{flex:1;border:0;width:100%;display:none;background:#fff}
     if (!port) return Promise.resolve(false);
     return fetch(base + 'api/status', { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }, function () { return false; });
   }
+  // tells the scan helper every 20 seconds that this window is still open; the helper closes itself when that stops
+  if (port) { var ping = function () { fetch(base + 'ping', { mode: 'no-cors', cache: 'no-store' }).catch(function () { }); }; ping(); setInterval(ping, 20000); }
   function show(t) {
     cur = t; try { localStorage.setItem('scanwatch.tab', t); } catch (e) { }
     $('tHist').className = t === 'hist' ? 'on' : ''; $('tScan').className = t === 'scan' ? 'on' : '';

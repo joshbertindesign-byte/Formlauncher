@@ -9,7 +9,7 @@
 #   feed=      the scanner's data folder (samples-*.csv, scans-*.csv); read only, never written
 #   ownfeed=   where Multiscan writes its own readings in the same file format (default: scans\feed)
 #   alias=     library name:feed name pairs where they differ, e.g. 818:818B,V816:V816B
-param([int]$Port = 0, [switch]$NoBrowser)
+param([int]$Port = 0, [switch]$NoBrowser, [int]$IdleSeconds = 150)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $cfg = @{ outlines = (Join-Path $root 'library\outlines.json'); specs = (Join-Path $root 'library\parts.json'); scans = (Join-Path $root 'scans'); port = '8791'; feed = ''; ownfeed = ''; alias = ''; people = ''; area = ''; scanprogram = ''; scanfolder = '' }
@@ -169,8 +169,14 @@ if (-not $NoBrowser) {
     try { Start-Process 'msedge.exe' "--app=$url" } catch { Start-Process $url }
 }
 
+# The helper closes itself when Scan Watch is closed: the Scan Watch window says "still here" every 20 seconds (/ping), and when nothing has been
+# heard for $IdleSeconds the helper stops. A helper whose window was never opened waits twice as long before giving up.
+$script:lastSeen = Get-Date; $script:everSeen = $false; $script:scanProc = $null
 while ($listener.IsListening) {
-    $ctx = $listener.GetContext()
+    $wait = $listener.GetContextAsync(); $gone = $false
+    while (-not $wait.Wait(5000)) { $quiet = ((Get-Date) - $script:lastSeen).TotalSeconds; if ($quiet -gt $(if ($script:everSeen) { $IdleSeconds } else { 2 * $IdleSeconds })) { $gone = $true; break } }
+    if ($gone) { Write-Host 'Scan Watch is closed (nothing heard from it). Stopping.'; $listener.Stop(); break }
+    $ctx = $wait.Result; $script:lastSeen = Get-Date; $script:everSeen = $true
     try {
         $req = $ctx.Request; $path = $req.Url.AbsolutePath; $q = $req.QueryString
         $hostName = ([string]$req.Headers['Host']).ToLower()
@@ -179,6 +185,7 @@ while ($listener.IsListening) {
             $html = [System.IO.File]::ReadAllText((Join-Path $root 'index.html'))
             Send-Text $ctx ($html.Replace('/*TOKEN*/""', '"' + $token + '"')) 'text/html; charset=utf-8'; continue
         }
+        if ($path -eq '/ping') { Send-Text $ctx 'ok' 'text/plain'; continue }   # "Scan Watch is still open"; needs no token because it does nothing else
         if (-not $path.StartsWith('/api/')) { Send-Error $ctx 404 'not found'; continue }
         Write-Host "  $(Get-Date -Format 'HH:mm:ss') $($req.HttpMethod) $path"
         if ([string]$req.Headers['X-Multiscan-Token'] -ne $token) { Send-Error $ctx 403 'open Multiscan from Multiscan.cmd'; continue }
@@ -295,7 +302,7 @@ while ($listener.IsListening) {
                 if ($req.HttpMethod -ne 'POST') { Send-Error $ctx 405 'POST only'; break }
                 if (-not $cfg.scanprogram -or $cfg.scanprogram -eq 'direct' -or -not (Test-Path -LiteralPath $cfg.scanprogram)) { Send-Error $ctx 400 'No scanner program is chosen on this PC, or it is gone.'; break }
                 $since = (Get-Date).Ticks
-                try { Start-Process -FilePath ([string]$cfg.scanprogram) } catch { Send-Error $ctx 500 ('The scanner program could not be started: ' + $_.Exception.Message); break }
+                try { $script:scanProc = Start-Process -FilePath ([string]$cfg.scanprogram) -PassThru } catch { Send-Error $ctx 500 ('The scanner program could not be started: ' + $_.Exception.Message); break }
                 Write-Host "  started $($cfg.scanprogram)"
                 Send-Text $ctx ('{"since":"' + $since + '"}')
             }
@@ -304,6 +311,12 @@ while ($listener.IsListening) {
                 $s = $null; try { $s = Get-NewPicture $since } catch { Write-Host "  picture not usable: $($_.Exception.Message)"; Send-Error $ctx 500 ('The saved picture could not be read: ' + $_.Exception.Message); break }
                 if (-not $s) { Send-Text $ctx '{"waiting":true}'; break }
                 Write-Host "  picked up $($s.from) -> $($s.path)"
+                # the scan has arrived: close the scanner program this helper started (its window, or one it opened in turn), as the old software did. Never a program someone else started.
+                if ($script:scanProc) {
+                    try { $mine = @($script:scanProc.Id) + @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $script:scanProc.Id) -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessId })
+                        foreach ($id in $mine) { $pr = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($pr -and -not $pr.HasExited -and $pr.StartTime -ge $script:scanProc.StartTime.AddSeconds(-2) -and $pr.MainWindowHandle -ne 0) { [void]$pr.CloseMainWindow(); Write-Host "  closed $($pr.ProcessName)" } } } catch { }
+                    $script:scanProc = $null
+                }
                 $ctx.Response.Headers['X-Dpi'] = [string]$s.dpi; $ctx.Response.Headers['X-File'] = [uri]::EscapeDataString($s.name); $ctx.Response.Headers['X-Since'] = [string]$s.stamp
                 Send-Bytes $ctx ([System.IO.File]::ReadAllBytes($s.path)) 'image/png'
             }
