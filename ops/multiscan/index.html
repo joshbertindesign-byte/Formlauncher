@@ -541,7 +541,7 @@ function api(path,opt){opt=opt||{};opt.headers={'X-Multiscan-Token':TOKEN};retur
 function libCount(){return Object.keys(LIBS.outlines).filter(function(k){var p=LIBS.outlines[k];return p&&p.loops&&p.loops.length}).length}
 function showLib(){$('fLib').textContent='Library: '+libCount()+' profiles ('+LIBS.label+')'}
 function sendLib(){workers.forEach(function(w){w.postMessage({type:'lib',outlines:LIBS.outlines,specs:LIBS.specs})})}
-function loadLib(){if(!SERVED){showLib();return}api('/api/library').then(function(r){return r.json()}).then(function(j){if(j.outlines){LIBS.outlines=j.outlines;LIBS.specs=j.specs||{};LIBS.label='live file, changed '+j.modified}showLib();sendLib()}).catch(function(){showLib()})}
+function loadLib(){if(!SERVED){showLib();return Promise.resolve()}return api('/api/library').then(function(r){return r.json()}).then(function(j){if(j.outlines){LIBS.outlines=j.outlines;LIBS.specs=j.specs||{};LIBS.label='live file, changed '+j.modified}showLib();sendLib()}).catch(function(){showLib()})}
 $('bLib').onclick=function(){if(SERVED){loadLib();loadFeed()}else $('fLibIn').click()};if(!SERVED)$('bLib').textContent='Load library\u2026';
 $('fLibIn').onchange=function(){var fs=Array.prototype.slice.call(this.files),n=0;this.value='';fs.forEach(function(f){f.text().then(function(t){var j=JSON.parse(t),k=Object.keys(j)[0],v=j[k];if(v&&v.loops){LIBS.outlines=j;LIBS.label='loaded from '+f.name}else if(v&&v.items){LIBS.specs=j}else throw new Error('not a library file')}).catch(function(e){msg('That file is not a profile library',f.name+': '+e.message)}).then(function(){if(++n===fs.length){showLib();sendLib()}})})};
 function busy(t,x,frac){$('busy').style.display='flex';$('busyT').textContent=t;$('busyS').textContent=x||'';$('busyBarBox').style.display=frac==null?'none':'block';if(frac!=null)$('busyBar').style.width=(100*frac).toFixed(0)+'%';$('busyOk').style.display='none';$('busyAlt').style.display='none';$('busyStop').style.display='none'}
@@ -557,7 +557,8 @@ function readDpi(blob){return blob.slice(0,262144).arrayBuffer().then(function(a
   if(b[0]===0x89&&b[1]===0x50){p=8;while(p+12<=b.length){var len=v.getUint32(p),ty=String.fromCharCode(b[p+4],b[p+5],b[p+6],b[p+7]);if(ty==='pHYs'&&p+17<=b.length){if(b[p+16]===1)d=v.getUint32(p+8)*0.0254;break}if(ty==='IDAT')break;p+=12+len}}
   else if(b[0]===0xFF&&b[1]===0xD8){p=2;while(p+4<=b.length&&b[p]===0xFF){var mk=b[p+1],ln=v.getUint16(p+2);if(mk===0xE0&&p+14<=b.length&&b[p+4]===0x4A&&b[p+5]===0x46){var u=b[p+11],xd=v.getUint16(p+12);d=u===1?xd:u===2?xd*2.54:0;break}if(mk===0xDA)break;p+=2+ln}}
   d=Math.round(d);return d>=150&&d<=1200?d:0}).catch(function(){return 0})}
-function processImage(blob,name,dpi,how,scanner){busy('Reading the picture',name);
+function processImage(blob,name,dpi,how,scanner){loadLib().then(function(){processImage0(blob,name,dpi,how,scanner)})}
+function processImage0(blob,name,dpi,how,scanner){busy('Reading the picture',name);
  createImageBitmap(blob).then(function(bm){var W=bm.width,H=bm.height,f=Math.min(1,2600/Math.max(W,H));W=Math.round(W*f);H=Math.round(H*f);var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,W,H);
   var d=g.getImageData(0,0,W,H).data,G=new Uint8Array(W*H);for(var i=0;i<W*H;i++)G[i]=d[i*4+1];
   var nw=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));job={id:++jobSeq,name:name,dpi:dpi?dpi*f:0,dpi0:dpi,how:how,scanner:scanner,before:c.toDataURL('image/jpeg',0.85),t0:Date.now(),nw:nw,got:[],prog:{}};
