@@ -75,6 +75,13 @@ function homeHtml() {
 
 // ---------- forms made in the editor: one or several screens, optionally a table of rows ----------
 const newDraft = () => ({ values: {}, rows: [{}], step: 0, subId: TERM + '-' + Date.now().toString(36) });
+// a table set to start with one row for each item of a look-up (one row per line, say): fill the blank entry's rows from that look-up's list
+async function prefillRows() {
+  const rs = DEF && DEF.kind === 'record' ? rowStageOf() : null, pre = rs && rs.rows.prefill, f = pre && (rs.rows.fields || []).find(x => x.name === pre && x.type === 'lookup'); if (!f) return;
+  const d = state.draft; let r; try { r = await RD.rows(f.source, { where: f.where, scope: { values: {} } }); } catch (_) { return; }
+  if (state.draft !== d || d.touched || d.rows.some(x => Object.keys(x || {}).length) || !r || !r.rows || !r.rows.length) return;
+  d.rows = r.rows.slice(0, rs.rows.maxRows || 60).map(x => ({ [pre]: LK.valueOf(f, x) })); draw();
+}
 const setVal = (id, val) => { const p = id.split('|'); if (p[0] === 'v') state.draft.values[p[1]] = val; else { const rs = state.draft.rows; while (rs.length <= +p[1]) rs.push({}); rs[+p[1]][p[2]] = val; } };
 const rowStageOf = () => DEF.stages.find(s => s.rows) || null;
 // ---------- photos: shrunk on this PC, saved as their own entries (stream form:<id>:photo); the form's entry holds only the id ----------
@@ -149,7 +156,7 @@ async function saveRecord() {
   if (state.busy) return; state.draft.touched = true; const input = recInput(), r = S.checkRecord(DEF, input);
   if (!r.ok) { const si = DEF.stages.findIndex(s => s.id === r.errors[0].stage); if (si >= 0 && si !== state.draft.step) { state.draft.step = si; draw(); } refreshRecord(); say('err', (r.errors[0].row ? 'Row ' + r.errors[0].row + ': ' : '') + r.errors[0].msg); return; }
   state.busy = true;
-  try { const out = S.buildRecord(DEF, await uploadPhotos(input)); for (const e of out) { e.term = TERM; e.at = e.at || now(); if (DEF.rev) e.rev = DEF.rev; await L.addEntry(e, DEF.stream); } state.entries = await L.entries(DEF.stream); state.draft = newDraft(); draw(); say('ok', out.length > 1 ? 'Saved ' + out.length + ' rows.' : 'Saved.'); }
+  try { const out = S.buildRecord(DEF, await uploadPhotos(input)); for (const e of out) { e.term = TERM; e.at = e.at || now(); if (DEF.rev) e.rev = DEF.rev; await L.addEntry(e, DEF.stream); } state.entries = await L.entries(DEF.stream); state.draft = newDraft(); draw(); prefillRows(); say('ok', out.length > 1 ? 'Saved ' + out.length + ' rows.' : 'Saved.'); }
   catch (e) { say('err', 'Not saved: ' + (e && e.message || e)); } finally { state.busy = false; }
 }
 // ---------- all entries of a form: search, dates, latest per answer, CSV ----------
@@ -278,7 +285,7 @@ if (PREVIEW) window.addEventListener('message', async ev => {
   const m = ev.data; if (!m || m.type !== 'fp-form-preview' || !m.def || !m.def.stages) return; DEF = m.def; state.draft = newDraft(); { const si = DEF.stages.findIndex(s => s.id === m.stage); if (si > 0 && DEF.kind !== 'docs') state.draft.step = si; }
   await loadShared();
   if (DEF.kind === 'docs') { for (const s of DEF.stages) if (s.doc) await loadDoc(s.doc); openStage(m.stage && DEF.stages.some(s => s.id === m.stage) ? m.stage : DEF.stages[0].id); state.unlocked = Date.now() + 3600000; }
-  state.entries = []; draw();
+  state.entries = []; draw(); prefillRows();
 });
 (async () => {
   if (!L && DEMO) { $('main').innerHTML = '<div class="panel"><b>The sample data for previews is not on this PC.</b> Nothing was opened and nothing was saved. Update this PC to the newest release, then try again.</div>'; return; }
@@ -290,7 +297,7 @@ if (PREVIEW) window.addEventListener('message', async ev => {
   try { await loadShared(); } catch (_) { }
   if (DEF && DEF.kind === 'docs') { for (const s of DEF.stages) if (s.doc) await loadDoc(s.doc); openStage(DEF.stages[0].id); }
   else if (DEF) { await Promise.race([L.pull(DEF.stream), new Promise(ok => setTimeout(ok, 5000))]).catch(() => { }); state.entries = await L.entries(DEF.stream); }
-  draw();
+  draw(); prefillRows();
   if (DEF && DEF.kind !== 'docs') setInterval(async () => { try { await L.pull(DEF.stream); state.entries = await L.entries(DEF.stream); const a = document.activeElement; if (!(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) draw(); } catch (_) { } }, 30000);
 })();
 </script></body></html>

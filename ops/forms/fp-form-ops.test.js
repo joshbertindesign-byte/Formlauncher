@@ -128,4 +128,10 @@ t('scan and photo fields: format pattern, photo limits, photos only in forms mad
   assert.ok(errs2(O.updateField(d, 'main', 'fields', ph, { maxKB: 500 }).def).some(e => /10 to 150/.test(e.msg))); assert.deepStrictEqual(errs2(O.updateField(d, 'main', 'fields', ph, { maxKB: 60 }).def), []);
   const bad = JSON.parse(JSON.stringify(d)); bad.kind = 'staged'; assert.ok(errs2(bad).some(e => /only available in forms made in the editor/.test(e.msg)));
 });
+t('a table can be set to start with a row for each item of one of its look-ups', () => {
+  let d = { fp: 'staged', v: 1, id: 't', kind: 'record', stream: 'form:t', stages: [{ id: 'main', fields: [], rows: { fields: [{ name: 'line', type: 'lookup', source: 'lines' }, { name: 'n', type: 'number' }] } }] };
+  assert.ok(O.updateTable(d, 'main', { prefill: 'n' }).error, 'not a look-up'); assert.ok(O.updateTable(d, 'main', { prefill: 'nope' }).error);
+  d = O.updateTable(d, 'main', { prefill: 'line' }).def; assert.strictEqual(d.stages[0].rows.prefill, 'line');
+  d = O.updateTable(d, 'main', { prefill: '' }).def; assert.ok(!('prefill' in d.stages[0].rows));
+});
 console.log(n + ' passed');

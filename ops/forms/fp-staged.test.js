@@ -152,4 +152,13 @@ t('a required look-up that allows a typed value accepts one that is not in the l
   assert.ok(!S.checkRecord(d, inp({ raw: '818-BLK' })).ok, 'not free: refused'); f.free = true;
   assert.ok(S.checkRecord(d, inp({ raw: '818-BLK' })).ok); assert.ok(!S.checkRecord(d, inp({ raw: '' })).ok); assert.ok(!S.checkRecord(d, inp(null)).ok);
 });
+t('a pre-filled table row counts only once something else in it is filled in', () => {
+  const d = { fp: 'staged', v: 1, id: 't', kind: 'record', stream: 'form:t', stages: [{ id: 'main', fields: [], saves: [{ t: 't', primary: true, map: {} }],
+    rows: { minRows: 1, prefill: 'line', fields: [{ name: 'line', type: 'lookup', source: 'lines', required: true }, { name: 'ok', type: 'choice', options: ['Yes', 'No'], required: true }] } }] };
+  const L = k => ({ raw: k, key: k, label: k }), inp = rows => ({ values: {}, rows: rows, ctx: { now: 'n' } });
+  assert.ok(!S.checkRecord(d, inp([{ line: L('1') }, { line: L('2') }])).ok, 'only pre-filled rows: the table still needs a row');
+  const two = inp([{ line: L('1'), ok: 'Yes' }, { line: L('2') }, { line: L('3'), ok: 'No' }]);
+  assert.ok(S.checkRecord(d, two).ok); const out = S.buildRecord(d, two); assert.strictEqual(out.length, 2, 'untouched line is not saved');
+  delete d.stages[0].rows.prefill; assert.ok(!S.checkRecord(d, two).ok, 'without pre-fill the half-filled row is checked as before');
+});
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));

@@ -194,7 +194,9 @@
   // A form has several screens (def.stages); the answers share one list of names (unique across the form). One screen may carry a table of rows
   // (stage.rows = { title, minRows, maxRows, fields }): each row is the same questions again. A submission saves ONE ENTRY PER ROW (or one entry
   // when there is no table / no rows), each holding the screens' answers plus that row's, so a row that names a rack can be read back by rack.
-  function liveRows(stage, rows) { return (rows || []).filter(function (r) { return (stage.rows.fields || []).some(function (f) { return f.type !== 'note' && !isBlank(r && r[f.name]); }); }); }
+  // A table can start with one row for each item of a look-up (stage.rows.prefill = that field's name: one row per line, say). Such a row counts
+  // only once something else in it is filled in, so the lines nobody touched are neither checked nor saved.
+  function liveRows(stage, rows) { var pre = stage.rows.prefill || ''; return (rows || []).filter(function (r) { return (stage.rows.fields || []).some(function (f) { return f.type !== 'note' && f.name !== pre && !isBlank(r && r[f.name]); }); }); }
   function rowStageOf(def) { return (def.stages || []).filter(function (s) { return s.rows; })[0] || null; }
   function valuesWithCalcs(def, values) { var v = Object.assign({}, values || {}); (def.stages || []).forEach(function (st) { Object.assign(v, calcsOf(st, v)); }); return v; }
   // a row's calculated fields: the formula may use the row's own numbers and the screens' answers

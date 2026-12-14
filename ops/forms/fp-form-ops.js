@@ -140,7 +140,10 @@
   function updateTable(def, stageId, patch) {
     var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st || !st.rows) return { error: 'This screen has no table.' };
     ['title', 'addLabel'].forEach(function (k) { if (k in patch) { if (String(patch[k]).trim() === '') delete st.rows[k]; else st.rows[k] = patch[k]; } });
-    ['minRows', 'maxRows'].forEach(function (k) { if (k in patch) { var v = patch[k]; if (v === '' || v == null) delete st.rows[k]; else if (isNaN(+v) || +v < 0 || +v !== Math.floor(+v)) return; else st.rows[k] = +v; } }); return { def: d };
+    ['minRows', 'maxRows'].forEach(function (k) { if (k in patch) { var v = patch[k]; if (v === '' || v == null) delete st.rows[k]; else if (isNaN(+v) || +v < 0 || +v !== Math.floor(+v)) return; else st.rows[k] = +v; } });
+    // prefill: the name of a look-up question in the table; the table then starts with one row for each item of that look-up
+    if ('prefill' in patch) { var pf = String(patch.prefill || ''); if (!pf) delete st.rows.prefill; else if ((st.rows.fields || []).some(function (f) { return f.name === pf && f.type === 'lookup'; })) st.rows.prefill = pf; else return { error: 'Pick a look-up question of this table.' }; }
+    return { def: d };
   }
   function updateStage(def, stageId, patch) {
     var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
