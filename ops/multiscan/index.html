@@ -571,7 +571,7 @@ function onWorker(e){var m=e.data;if(!job||m.id!==job.id)return;
  var C=new Uint8Array(m.clean),c=document.createElement('canvas');c.width=r.sheet.w;c.height=r.sheet.h;var g=c.getContext('2d'),im=g.createImageData(c.width,c.height),q=im.data;for(var i=0;i<C.length;i++){q[i*4]=q[i*4+1]=q[i*4+2]=C[i];q[i*4+3]=255}g.putImageData(im,0,0);
  var when=new Date(),n=r.profiles.length,note=(j.how==='scanner'?'Scanned at '+j.dpi0+' dpi on '+j.scanner+'.':'Opened from the file '+j.name+'. '+(j.dpi0?'Resolution '+j.dpi0+' dpi was read from the file.':'The file carries no usable resolution, so the scale is fitted to each drawing.'))+' '+n+' sample'+(n>1?'s':'')+' found, processed in '+((Date.now()-j.t0)/1000).toFixed(0)+' s.';
  var sc={label:j.name,note:note,specks:r.specks,info:r.info,library:r.library,dpi:r.dpi,live:true,when:when.toISOString(),data:{sheet:r.sheet,profiles:r.profiles},before:j.before,after:c.toDataURL('image/jpeg',0.85)};
- initScan(sc);SCANS.push(sc);fillScans();busyOff();setScan(SCANS.length-1);mode='end';setStage(5);saveResult(sc);nextFile()}
+ initScan(sc);SCANS.push(sc);fillScans();busyOff();$('hist').style.display='none';setScan(SCANS.length-1);mode='end';setStage(5);saveResult(sc);nextFile()}
 function saveResult(sc){if(!SERVED)return;var out={file:sc.label,when:sc.when,dpi:sc.dpi,library:sc.library,libraryFile:LIBS.label,cleaning:sc.info,specks:sc.specks,samples:sc.data.profiles.map(function(p){var c0=cand(p);return{n:p.n,status:p.confirmed?'confirmed by operator':p.status,part:statusOf(p)==='un'?null:c0.part,closest:c0.part,alternatives:p.candidates.map(function(x){return{part:x.part,agree:x.agree}}),scale:p.scale,pxPerIn:c0.pxPerIn,agree:c0.agree,meanAbs:c0.meanAbs,maxAbs:c0.maxAbs,dims:(c0.dims||[]).map(function(d){return{id:d.id,nominal:d.nominal,lo:d.lo,hi:d.hi,actual:d.actual==null?null:d.actual,status:d.status}})}})};
  api('/api/result?name='+encodeURIComponent(sc.label.replace(/\.[a-z]+$/i,'').replace(/[^\w\-. ]/g,'_').slice(0,70)),{method:'POST',body:JSON.stringify(out,null,1)}).catch(function(){})}
 // A picture that does not carry its resolution cannot be measured: the person is asked what it was scanned at, instead of the size being guessed silently.
@@ -848,7 +848,11 @@ function keepScan(sc) {
   if (!SERVED || !sc.saved) return; var id = scanId(sc);
   var meta = { id: id, label: sc.label, when: sc.when, dpi: sc.dpi || 0, rec: sc.rec || null, samples: sc.data.profiles.map(function (p) { var st = statusOf(p); return { n: p.n, part: st === 'un' ? null : cand(p).part, status: p.confirmed ? 'confirmed' : st === 'cf' ? 'confirm' : st === 'un' ? 'unknown' : 'ok', agree: cand(p).agree, verdict: verdict(p).v, colour: p.colour || '', shade: p.shade == null ? null : p.shade }; }) };
   var whole = JSON.stringify({ id: id, label: sc.label, note: sc.note, specks: sc.specks, info: sc.info, library: sc.library, dpi: sc.dpi, when: sc.when, rec: sc.rec || null, data: sc.data, before: sc.before, after: sc.after }, function (k, v) { return k.charAt(0) === '_' ? undefined : v; });
-  api('/api/saved?kind=scan&name=' + encodeURIComponent(id), { method: 'POST', body: whole }).then(function (r) { if (!r.ok) throw 0; return api('/api/saved?kind=meta&name=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(meta) }); }).catch(function () { $('fFeed').textContent = 'This scan could not be saved to the scan history'; });
+  api('/api/saved?kind=scan&name=' + encodeURIComponent(id), { method: 'POST', body: whole }).then(function (r) { if (!r.ok) throw 0; return api('/api/saved?kind=meta&name=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(meta) }); }).then(function (r) {
+    if (!r.ok) throw 0;
+    // the first save of a scan is answered out loud; later changes to a saved scan are kept quietly
+    if (sc._justSaved) { sc._justSaved = false; msg('Scan saved', sc.label + ' is now in the scan history' + (sc.rec && sc.rec.operator ? ', saved by ' + sc.rec.operator : '') + '. It stays open here; File, Scan history lists it.'); }
+  }).catch(function () { $('fFeed').textContent = 'This scan could not be saved to the scan history'; if (sc._justSaved) { sc._justSaved = false; sc.saved = false; msg('NOT saved', 'This scan could not be written to the scan history. Press Save scan again; if it keeps failing, close Scan Watch and open it again.'); if (typeof saveUi === 'function') saveUi(); } });
 }
 var HL = { rows: [], page: 0 };
 // ---- on a PC with no scan helper (a line terminal) the page is opened as a file and reads the saved scans from the service with this PC's own sign-in
@@ -1161,7 +1165,8 @@ var saveResult1 = saveResult; saveResult = function (sc) { recStamp(sc); saveRes
 // Processing a picture, or confirming which part a sample is, no longer saves anything by itself.
 var saveResultAll = saveResult, saveWaiting = false;
 saveResult = function (sc) { if (sc.saved) saveResultAll(sc); else { recStamp(sc); recShow(); saveUi(); } };
-function saveUi() { var on = SERVED && SCANS.length && S && !S.saved; $('bSaveScan').style.display = on ? 'inline-block' : 'none'; $('bSaveM').disabled = !on; }
+// the button stays in the header after the save and says so, so the operator can see the save happened (owner, 14 Dec 2026: "the user thinks it didn't work")
+function saveUi() { var have = SERVED && SCANS.length && S, on = have && !S.saved, b = $('bSaveScan'); b.style.display = have ? 'inline-block' : 'none'; b.disabled = !on; b.textContent = on ? 'Save scan' : 'Saved \u2713'; b.style.opacity = on ? 1 : 0.75; $('bSaveM').disabled = !on; }
 function saveScan() {
   if (!SERVED || !SCANS.length || S.saved) return; recStamp(S);
   if (!S.rec.operator) { saveWaiting = true; recOpen(); $('rNote').textContent = 'An operator is needed before this scan can be saved.'; return; }
@@ -1211,7 +1216,7 @@ $('colOk').onclick = function () {
   var sel = $('colRows').querySelectorAll('select'), miss = 0; Array.prototype.forEach.call(sel, function (s) { s.className = s.value ? '' : 'need'; if (!s.value) miss++; });
   if (miss) { $('colNote').textContent = 'Every part needs a colour before the scan can be saved.'; return; }
   Array.prototype.forEach.call(sel, function (s) { S.data.profiles[+s.getAttribute('data-i')].colour = s.value; });
-  $('col').style.display = 'none'; S.saved = true; saveResultAll(S); saveUi(); $('fFeed').textContent = 'Scan saved to the scan history';
+  $('col').style.display = 'none'; S.saved = true; S._justSaved = true; saveResultAll(S); saveUi(); $('fFeed').textContent = 'Scan saved to the scan history';
 };
 $('bSaveScan').onclick = saveScan; $('bSaveM').onclick = saveScan;
 var recSave0 = recSave; recSave = function () { recSave0(); if (saveWaiting) { saveWaiting = false; if (SCANS.length && S.rec && S.rec.operator) saveScan(); } }; $('rOk').onclick = recSave;
