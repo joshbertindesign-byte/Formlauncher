@@ -54,6 +54,10 @@ ops/assets/bavarian-loader.svg|pages/assets/bavarian-loader.svg
 ops/assets/bavarian-loading.svg|pages/assets/bavarian-loading.svg
 ops/assets/bavarian-icon.svg|pages/assets/bavarian-icon.svg
 ops/assets/bavarian-icon.ico|pages/assets/bavarian-icon.ico
+ops/assets/library-icon.svg|pages/assets/library-icon.svg
+ops/assets/library-icon.ico|pages/assets/library-icon.ico
+ops/assets/scanwatch-icon.svg|pages/assets/scanwatch-icon.svg
+ops/assets/scanwatch-icon.ico|pages/assets/scanwatch-icon.ico
 ops/assets/bavarian-icon-16.png|pages/assets/bavarian-icon-16.png
 ops/assets/bavarian-icon-32.png|pages/assets/bavarian-icon-32.png
 ops/assets/bavarian-icon-48.png|pages/assets/bavarian-icon-48.png

@@ -125,6 +125,8 @@ $Steps['folder'] = @{
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
     if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner', 'multiscan') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Config.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } }; foreach ($old in 'hub\Hub-Test.ps1', 'hub\Check-Child.ps1', 'hub\Launch-HubTest.cmd', 'multiscan\Multiscan.cmd') { Remove-Item (Join-Path $r $old) -Force -ErrorAction SilentlyContinue }; if (Test-Path (Join-Path $r 'Config.cmd')) { Remove-Item (Join-Path $r 'Setup.cmd') -Force -ErrorAction SilentlyContinue } }   # the launcher is now Config.cmd: drop the old name
+    # the Library and Scan Watch icons got their own pictures in 0.1.64: an icon made earlier from this folder is switched over
+    try { $shx = New-Object -ComObject WScript.Shell; foreach ($pair in @(@('Scan Watch.lnk', 'scanwatch-icon.ico'), @('Library.lnk', 'library-icon.ico'))) { $l = Join-Path (DeskDir) $pair[0]; $ic = Join-Path $r ('pages\assets\' + $pair[1]); if ((Test-Path $l) -and (Test-Path $ic)) { $sx = $shx.CreateShortcut($l); if ([string]$sx.IconLocation -like ($r + '\*') -and [string]$sx.IconLocation -notlike ('*' + $pair[1] + '*')) { $sx.IconLocation = $ic + ',0'; $sx.Save() } } } } catch { }
     $script:Root = $r; 'Programs are in ' + $r }
 }
 $Steps['signin'] = @{
@@ -234,7 +236,7 @@ function Make-SwLnk {   # ONE icon for both scan programs; the old separate "Mul
   $sh = New-Object -ComObject WScript.Shell; $d = Split-Path -Parent (SwCmd)
   $old = Join-Path (DeskDir) 'Multiscan.lnk'; if (Test-Path $old) { try { if ([string]$sh.CreateShortcut($old).TargetPath -like ($d + '\*')) { Remove-Item $old -Force } } catch { } }
   $s = $sh.CreateShortcut((SwLnk)); $s.TargetPath = SwCmd; $s.WorkingDirectory = $d; $s.WindowStyle = 7; $s.Description = 'Scan Watch'
-  $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
+  $ico = Join-Path $script:Root 'pages\assets\scanwatch-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
 }
 $Steps['scanwatchicon'] = @{
   title = 'Put the Scan Watch icon on the desktop'
@@ -253,7 +255,7 @@ $Steps['libraryicon'] = @{
   run = { param($v)
     $t = Join-Path $script:Root 'pages\library.html'; if (-not (Test-Path $t)) { throw "$t was not found. Do the first step again." }
     $s = (New-Object -ComObject WScript.Shell).CreateShortcut((LibLnk)); $s.TargetPath = EdgePath; $s.Arguments = '--app="' + (RootUrl) + '/pages/library.html"'; $s.Description = 'Library'
-    $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
+    $ico = Join-Path $script:Root 'pages\assets\library-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
     'Desktop icon: Library.' }
 }
 $Steps['plant'] = @{
