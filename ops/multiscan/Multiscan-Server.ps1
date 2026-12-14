@@ -309,7 +309,13 @@ while ($listener.IsListening) {
             '/api/scanprogram/next' {
                 $since = [datetime]::MinValue; if ([string]$q['since'] -match '^\d{15,20}$') { $since = New-Object datetime ([long]$q['since']) }
                 $s = $null; try { $s = Get-NewPicture $since } catch { Write-Host "  picture not usable: $($_.Exception.Message)"; Send-Error $ctx 500 ('The saved picture could not be read: ' + $_.Exception.Message); break }
-                if (-not $s) { Send-Text $ctx '{"waiting":true}'; break }
+                if (-not $s) {
+                    # nothing saved yet. If the scanner program this helper started has been closed (it ran at least 5 s, so it was not a launcher handing over
+                    # to another window, and 3 s have passed for a last picture to land), say so: the page stops waiting, as after a cancelled scan.
+                    $closed = $false
+                    try { $pr = $script:scanProc; if ($pr -and $pr.HasExited -and ($pr.ExitTime - $pr.StartTime).TotalSeconds -ge 5 -and ((Get-Date) - $pr.ExitTime).TotalSeconds -ge 3) { $closed = $true; $script:scanProc = $null; Write-Host '  the scanner program was closed without a picture' } } catch { }
+                    Send-Text $ctx ($(if ($closed) { '{"waiting":false,"closed":true}' } else { '{"waiting":true}' })); break
+                }
                 Write-Host "  picked up $($s.from) -> $($s.path)"
                 # the scan has arrived: close the scanner program this helper started (its window, or one it opened in turn), as the old software did. Never a program someone else started.
                 if ($script:scanProc) {
