@@ -24,7 +24,7 @@ $raw = [IO.File]::ReadAllText((Join-Path $From 'index.json')).Trim(); $ix = $js.
 if ([string]$ix['schema'] -ne 'floor-library/1') { throw "index.json is not a floor-library/1 file (schema '$($ix['schema'])')." }
 $items += [pscustomobject]@{ key = 'library:index'; hash = (Sha $raw); value = $raw; bytes = $raw.Length }
 foreach ($f in (Get-ChildItem -LiteralPath $From -Filter '*.html' -File | Sort-Object Name)) {
-  $id = $f.BaseName; if ($id -notmatch '^(PKG-|GL-)[A-Za-z0-9._() -]{1,60}$') { $skipped += $f.Name; continue }   # only record sheets, and only names the page will ask for
+  $id = $f.BaseName; if ($id -notmatch '^(PKG-|GL-|PL-)[A-Za-z0-9._() -]{1,60}$') { $skipped += $f.Name; continue }   # only record sheets, and only names the page will ask for
   $html = [IO.File]::ReadAllText($f.FullName)
   $items += [pscustomobject]@{ key = 'library:' + $id; hash = (Sha $html); value = '{"html":' + $js.Serialize($html) + '}'; bytes = $html.Length }
 }
