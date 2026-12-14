@@ -103,11 +103,12 @@
     if (f.type === 'person' && v && v.raw && !v.id && !f.free) { errors.push({ field: f.name, row: where, msg: 'ID ' + v.raw + ' was not found.' }); return; }
     if (f.type === 'lookup' && v && v.raw && v.key == null && !f.free) { errors.push({ field: f.name, row: where, msg: label + ': "' + v.raw + '" was not found.' }); return; }
     var needed = f.required || (f.requiredWhen && holds(f.requiredWhen, scope));
-    if (f.type === 'calc') { if (v != null && v !== '') { if (f.min != null && +v < f.min) errors.push({ field: f.name, row: where, msg: label + ' is ' + v + ', below ' + f.min + '.' }); if (f.max != null && +v > f.max) errors.push({ field: f.name, row: where, msg: label + ' is ' + v + ', above ' + f.max + '.' }); } else if (needed) errors.push({ field: f.name, row: where, msg: label + ' cannot be worked out yet.' }); return; }
-    if (needed && isBlank(v && typeof v === 'object' && !Array.isArray(v) ? (v.id != null ? v.id : v.key) : v)) { errors.push({ field: f.name, row: where, msg: label + ' is needed.' }); return; }
+    if (f.type === 'calc') { if (v != null && v !== '') { if (f.grade) return; if (f.min != null && +v < f.min) errors.push({ field: f.name, row: where, msg: label + ' is ' + v + ', below ' + f.min + '.' }); if (f.max != null && +v > f.max) errors.push({ field: f.name, row: where, msg: label + ' is ' + v + ', above ' + f.max + '.' }); } else if (needed) errors.push({ field: f.name, row: where, msg: label + ' cannot be worked out yet.' }); return; }
+    if (needed && isBlank(v && typeof v === 'object' && !Array.isArray(v) ? (v.id != null ? v.id : v.key != null ? v.key : (f.free ? v.raw : null)) : v)) { errors.push({ field: f.name, row: where, msg: label + ' is needed.' }); return; }
     if (isBlank(v)) return;
     if (f.type === 'number') {
       if (!NUM.test(String(v).trim())) { errors.push({ field: f.name, row: where, msg: label + ' must be a number.' }); return; }
+      if (f.grade) return;   // a graded field records a value outside its limits as a Fail (gradeOf) instead of refusing it
       if (f.min != null && +v < f.min) errors.push({ field: f.name, row: where, msg: label + ' cannot be below ' + f.min + '.' });
       if (f.max != null && +v > f.max) errors.push({ field: f.name, row: where, msg: label + ' cannot be above ' + f.max + '.' });
     }
@@ -172,8 +173,15 @@
       var key = v && typeof v === 'object' ? v.key : v; if (isBlank(key)) { if (v && v.raw && f.free) { x[f.name] = String(v.raw).trim(); return true; } return false; }
       x[f.name] = key; (f.keep || []).forEach(function (c) { var kv = v && v.keep ? v.keep[c] : undefined; if (!isBlank(kv)) x[f.name + '_' + c] = kv; }); return true;
     }
+    var g = gradeOf(f, v); if (g) x[f.name + '_result'] = g;   // kept in the entry, so a later change of the limits does not rewrite history
     if (f.type === 'calc') { x[f.name] = +v; return true; }
     x[f.name] = f.type === 'number' && !isNaN(+v) ? +v : (v && typeof v === 'object' && !Array.isArray(v) ? (v.label || v.id || '') : v); return true;
+  }
+  // 'Pass' / 'Fail' for a number or calculated field marked grade with at least one limit; null when it is not graded or holds no number
+  function gradeOf(f, v) {
+    if (!f || !f.grade || (f.type !== 'number' && f.type !== 'calc') || (f.min == null && f.max == null)) return null;
+    if (v == null || v === '' || !NUM.test(String(v).trim())) return null;
+    return (f.min != null && +v < +f.min) || (f.max != null && +v > +f.max) ? 'Fail' : 'Pass';
   }
   function extrasFor(stage, input, rowVals, first) {   // { name: value } for the custom fields a form author added
     var x = {}, any = false;
@@ -246,6 +254,6 @@
     return out;
   }
 
-  var api = { rowCalcs: rowCalcs, valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
+  var api = { gradeOf: gradeOf, rowCalcs: rowCalcs, valuesWithCalcs: valuesWithCalcs, checkRecord: checkRecord, buildRecord: buildRecord, liveRows: liveRows, calcsOf: calcsOf, evalFormula: evalFormula, formulaFields: formulaFields, openCase: openCase, stageAllowed: stageAllowed, check: check, build: build, resolve: resolve, holds: holds, isBlank: isBlank };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpStaged = api;
 })(typeof window !== 'undefined' ? window : globalThis);

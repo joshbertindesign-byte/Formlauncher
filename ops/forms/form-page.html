@@ -96,12 +96,14 @@ async function showPhoto(id) {
   const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:70;display:flex;align-items:center;justify-content:center;padding:12px'; ov.innerHTML = '<img src="' + esc(e.data) + '" style="max-width:100%;max-height:100%;border-radius:8px;background:#fff">'; ov.onclick = () => ov.remove(); document.body.appendChild(ov);
 }
 const entryCell = (f, v) => f.type === 'photo' && v ? '<button class="sm" data-viewphoto="' + esc(v) + '">View</button>' : esc(Array.isArray(v) ? v.join(', ') : v == null ? '' : v);
+// a graded number shows PASS or FAIL beside the box as it is typed (the save keeps the same word in <name>_result)
+const gradeTag = (f, id, v) => { if (!f.grade) return ''; const g = S.gradeOf(f, v); return ' <b data-grade="' + esc(id) + '" style="color:' + (g === 'Fail' ? '#8c1d18' : '#1f7a3d') + '">' + (g ? g.toUpperCase() : '') + '</b>'; };
 function ctlOf(f, id, v, sc, container) {
   const LV = FpFormLive; let ctl = '';
   if (f.type === 'calc' || f.type === 'multi') ctl = LV.ctl(f, id, v, sc, esc);
   else if (f.type === 'yesno' || (f.type === 'choice' && optionsOf(f).length <= 4 && !f.optionsFrom)) ctl = '<span class="seg">' + optionsOf(f).map(o => '<button data-set="' + esc(id) + '" data-v="' + esc(o.v) + '" class="' + (v === o.v ? 'on' : '') + '">' + esc(o.t) + '</button>').join('') + '</span>';
   else if (f.type === 'choice') ctl = '<select data-in="' + esc(id) + '"><option value=""></option>' + optionsOf(f).map(o => '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.t) + '</option>').join('') + '</select>';
-  else if (f.type === 'number') ctl = '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '100px' : '150px') + '">';
+  else if (f.type === 'number') ctl = '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '100px' : '150px') + '">' + gradeTag(f, id, v);
   else if (f.type === 'person') { const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" data-pad="1" inputmode="none" autocomplete="off" placeholder="scan or type" style="width:150px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name : 'ID not found') : '') + '</b></span>'; }
   else if (f.type === 'lookup') ctl = LK.html(f, id, v);
   else if (f.type === 'scan') ctl = '<input data-in="' + esc(id) + '" data-scan="1" autocomplete="off" placeholder="scan or type" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '150px' : '260px') + '"> <span class="small">&#9638; scan</span>';
@@ -126,7 +128,7 @@ function rowsHtml(st) {
   return '<div style="margin-top:10px"><h2>' + esc(rs.title || 'Rows') + '</h2><table class="g">' + head + body + '</table><div class="row" style="margin-top:6px"><button data-rowadd="1"' + (max && rows.length >= max ? ' disabled' : '') + '>+ ' + esc(rs.addLabel || 'Add a row') + '</button>' + (rs.minRows ? '<span class="small">At least ' + rs.minRows + (rs.minRows === 1 ? ' row' : ' rows') + (max ? ', at most ' + max : '') + '.</span>' : max ? '<span class="small">At most ' + max + ' rows.</span>' : '') + '</div></div>';
 }
 const recInput = () => ({ values: state.draft.values, rows: state.draft.rows, ctx: { now: now(), term: TERM, key: '', collections: {}, subId: state.draft.subId } });
-const allCols = () => { const out = []; DEF.stages.forEach(s => { (s.fields || []).concat(s.rows ? s.rows.fields || [] : []).forEach(f => { if (f.type !== 'note' && f.name !== 'who' && !out.some(o => o.name === f.name)) out.push(f); }); }); return out; };
+const allCols = () => { const out = []; DEF.stages.forEach(s => { (s.fields || []).concat(s.rows ? s.rows.fields || [] : []).forEach(f => { if (f.type !== 'note' && f.name !== 'who' && !out.some(o => o.name === f.name)) { out.push(f); if (f.grade && (f.min != null || f.max != null)) out.push({ name: f.name + '_result', label: (f.label || f.name) + ' result', type: 'choice' }); } }); }); return out; };
 function recordHtml() {
   const D = state.draft, step = Math.min(D.step || 0, DEF.stages.length - 1), st = DEF.stages[step], multi = DEF.stages.length > 1, last = step === DEF.stages.length - 1;
   const cols = allCols(), rows = state.entries.slice(-10).reverse();
@@ -137,6 +139,7 @@ function recordHtml() {
 function refreshRecord() {
   const D = state.draft, step = Math.min(D.step || 0, DEF.stages.length - 1), st = DEF.stages[step], r = S.checkRecord(DEF, recInput()), mine = r.errors.filter(e => e.stage === st.id), LV = FpFormLive;
   LV.apply(st, D.values, {}, document, DEF);
+  document.querySelectorAll('[data-grade]').forEach(el => { const p = el.dataset.grade.split('|'), row = p[0] !== 'v', nm = row ? p[2] : p[1], f = ((row ? st.rows && st.rows.fields : st.fields) || []).find(x => x.name === nm); if (!f) return; const g = S.gradeOf(f, row ? (D.rows[+p[1]] || {})[nm] : D.values[nm]); el.textContent = g ? g.toUpperCase() : ''; el.style.color = g === 'Fail' ? '#8c1d18' : '#1f7a3d'; });
   if (st.rows) { const sc0 = scopeNow(); D.rows.forEach((row0, i) => { const row = S.rowCalcs(st.rows, sc0.values, row0); (st.rows.fields || []).forEach(f => { const c = document.querySelector('[data-rcell="' + i + '|' + f.name + '"]'); if (!c) return; if (f.when) c.style.visibility = LV.hidden(f, { values: sc0.values, row }) ? 'hidden' : ''; if (f.type === 'calc') { const b = c.querySelector('[data-calc]'); if (b) b.textContent = row[f.name] == null ? '\u2013' : row[f.name]; } }); }); }
   const b = $('btnSave'), nx = $('btnNext'); if (b) b.disabled = !r.ok; if (nx) nx.disabled = mine.length > 0;
   const shown = mine.length ? mine : (b && r.errors.length ? r.errors : []); const e0 = shown[0];

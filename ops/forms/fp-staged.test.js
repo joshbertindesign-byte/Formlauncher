@@ -133,4 +133,23 @@ t('scan field: the whole answer must match the expected format', () => {
   const inp = v => ({ values: { who: { id: '1', name: 'A', raw: '1' }, code: v }, rows: [], ctx: { now: '2026-12-11T08:00:00', term: 'T' } });
   assert.ok(S.checkRecord(d, inp('RK1234')).ok); assert.ok(S.checkRecord(d, inp(' RK1234 ')).ok); const bad = S.checkRecord(d, inp('RK12345')); assert.ok(!bad.ok); assert.ok(/Scan a rack label/.test(bad.errors[0].msg)); assert.ok(!S.checkRecord(d, inp('xRK1234')).ok); assert.ok(!S.checkRecord(d, inp('')).ok);
 });
+t('a graded number records a value outside its limits as a Fail instead of refusing it', () => {
+  const O = require('./fp-form-ops.js'); let d = O.newRecordForm('qc', 'QC'); d = d.def || d; let r = O.addField(d, 'main', 'fields', 'number');
+  const nm = r.def.stages[0].fields.slice(-1)[0].name; d = O.updateField(r.def, 'main', 'fields', nm, { name: 'shrink', label: 'Shrinkage', max: 2.4 }).def;
+  const inp = v => ({ values: { who: { id: '1', name: 'A', raw: '1' }, shrink: v }, rows: [], ctx: { now: '2026-12-14T08:00:00', term: 'T' } });
+  assert.ok(!S.checkRecord(d, inp('3.2')).ok, 'ungraded: refused');
+  const g = O.updateField(d, 'main', 'fields', 'shrink', { grade: true }); assert.ok(!g.error, g.error); d = g.def;
+  assert.ok(S.checkRecord(d, inp('3.2')).ok, 'graded: accepted');
+  assert.strictEqual(S.buildRecord(d, inp('3.2'))[0].x.shrink_result, 'Fail'); assert.strictEqual(S.buildRecord(d, inp('3.2'))[0].x.shrink, 3.2);
+  assert.strictEqual(S.buildRecord(d, inp('2.4'))[0].x.shrink_result, 'Pass'); assert.ok(!S.checkRecord(d, inp('abc')).ok, 'still must be a number');
+  const f = d.stages[0].fields.find(x => x.name === 'shrink'); assert.strictEqual(S.gradeOf(f, ''), null); assert.strictEqual(S.gradeOf({ type: 'number', grade: true }, 5), null);
+  assert.strictEqual(S.gradeOf({ type: 'number', grade: true, min: 1 }, 0.5), 'Fail'); assert.strictEqual(S.gradeOf({ type: 'number', min: 1 }, 0.5), null);
+  const off = O.updateField(d, 'main', 'fields', 'shrink', { grade: false }).def; assert.ok(!('grade' in off.stages[0].fields.find(x => x.name === 'shrink')));
+});
+t('a required look-up that allows a typed value accepts one that is not in the list', () => {
+  const f = { name: 'p', type: 'lookup', source: 'parts', required: true, custom: true }, d = { stages: [{ id: 'main', fields: [f], saves: [{ t: 'x', map: {} }] }] };
+  const inp = v => ({ values: { p: v }, rows: [], ctx: { now: 'n' } });
+  assert.ok(!S.checkRecord(d, inp({ raw: '818-BLK' })).ok, 'not free: refused'); f.free = true;
+  assert.ok(S.checkRecord(d, inp({ raw: '818-BLK' })).ok); assert.ok(!S.checkRecord(d, inp({ raw: '' })).ok); assert.ok(!S.checkRecord(d, inp(null)).ok);
+});
 console.log(n + ' passed' + (process.exitCode ? ', some FAILED' : ''));

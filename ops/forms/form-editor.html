@@ -20,7 +20,7 @@
 </style></head>
 <body>
 <header><h1>Form editor</h1><select id="fopen" aria-label="Open a form" style="min-height:36px"></select><button id="bNew">New form&hellip;</button><input id="ftitle" style="width:240px" aria-label="Form title"><span class="small" id="stat" style="color:#d6e3f2"></span><span class="sp"></span>
-  <button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bPreview">Preview</button><button id="bExport">Export file</button><button id="bRevert">Back to published</button><button id="bHistory">History</button><button id="bRetire">Retire&hellip;</button><button id="bPublish" class="primary">Publish&hellip;</button></header>
+  <button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bPreview">Preview</button><button id="bExport">Export file</button><button id="bImport" title="Open a form file made by Export file as a new, unpublished form">Import file&hellip;</button><input type="file" id="fImport" accept=".json,application/json" style="display:none"><button id="bRevert">Back to published</button><button id="bHistory">History</button><button id="bRetire">Retire&hellip;</button><button id="bPublish" class="primary">Publish&hellip;</button></header>
 <div id="msg"></div>
 <main>
   <div class="col" id="cStages"></div>
@@ -94,7 +94,7 @@ function drawProps() {
   const st = selStage(), c = $('cProps');
   if (!S.sel || !S.sel.name) { c.innerHTML = '<h2>Settings</h2><div class="small">Pick a field in the middle to change its label, hint and limits.</div><h2>Form</h2><div class="small">Id: ' + esc(S.def.id) + '<br>Saves into the stream: ' + esc(S.def.stream) + '</div><h2>Who can change what</h2><div class="small"><span class="chip core">fixed</span> feeds the reports: only the label and hint change.<br><span class="chip tunable">adjustable</span> also required and limits.<br><span class="chip custom">yours</span> fields you add: anything, and they can be removed. They are saved inside the entry, so nothing else has to change.</div>' + showOnPanel() + sourcesPanel(); return; }
   const arr = garr(st, S.sel.group), f = (arr || []).find(x => x.name === S.sel.name); if (!f) { c.innerHTML = ''; return; }
-  const lock = O.lockOf(f), can = k => ({ core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text'] }[lock].includes(k)), dis = k => can(k) ? '' : ' disabled';
+  const lock = O.lockOf(f), can = k => ({ core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'grade', 'step', 'unit', 'options', 'type', 'text'] }[lock].includes(k)), dis = k => can(k) ? '' : ' disabled';
   let h = '<h2>' + esc(f.label || f.name) + ' <span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span></h2>';
   if (lock === 'core') h += '<div class="small" style="margin-bottom:6px">The reports depend on this field, so only its label and hint can change.</div>'; else if (lock === 'tunable') h += '<div class="small" style="margin-bottom:6px">The reports read this field. You can change how it is asked, not what it is.</div>';
   h += '<div class="grid">';
@@ -103,7 +103,7 @@ function drawProps() {
     h += '<label for="pLabel">Label</label><input id="pLabel" data-p="label" value="' + esc(f.label || '') + '">' + '<label for="pHint">Hint</label><input id="pHint" data-p="hint" value="' + esc(f.hint || '') + '" placeholder="Shown under the box">' +
       (f.type === 'scan' || f.type === 'text' && lock === 'custom' ? '<label for="pPat">Expected format</label><span><input id="pPat" data-p="pattern" value="' + esc(f.pattern || '') + '" placeholder="e.g. [0-9]{6}" style="width:180px"><input id="pPatH" data-p="patternHint" value="' + esc(f.patternHint || '') + '" placeholder="Message if wrong" style="width:100%;margin-top:4px"><div class="small">Optional. A pattern the whole answer must match, for example [0-9]{6} for six digits.</div></span>' : '') + (f.type === 'photo' ? '<label for="pKB">Size limit (KB)</label><span><input id="pKB" data-p="maxKB" data-num="1" value="' + esc(f.maxKB == null ? '' : f.maxKB) + '" placeholder="40" style="width:80px"><div class="small">Photos are shrunk to fit. Bigger photos use more of the data allowance; 40 is plenty for a record.</div></span>' : '') +
       '<label for="pReq">Required</label><span><input type="checkbox" id="pReq" data-p="required"' + (f.required ? ' checked' : '') + dis('required') + ' style="min-height:20px"> <span class="small">' + (lock === 'core' ? 'always as set by the platform' : 'Save stays grey until it is filled') + '</span></span>';
-    if (f.type === 'number') h += '<label for="pMin">Lowest</label><input id="pMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '"' + dis('min') + '><label for="pMax">Highest</label><input id="pMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '"' + dis('max') + '><label for="pUnit">Unit</label><input id="pUnit" data-p="unit" value="' + esc(f.unit || '') + '"' + dis('unit') + '>';
+    if (f.type === 'number') h += '<label for="pMin">Lowest</label><input id="pMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '"' + dis('min') + '><label for="pMax">Highest</label><input id="pMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '"' + dis('max') + '><label for="pUnit">Unit</label><input id="pUnit" data-p="unit" value="' + esc(f.unit || '') + '"' + dis('unit') + '>' + (can('grade') ? '<label for="pGrade">Outside the limits</label><span><input type="checkbox" id="pGrade" data-p="grade"' + (f.grade ? ' checked' : '') + ' style="min-height:20px"> <span class="small">Save it and mark it FAIL (unticked: the form refuses the value)</span></span>' : '');
     if ((f.type === 'choice' || f.type === 'multi') && !f.optionsFrom && lock === 'custom') h += '<label for="pOpts">Options</label><textarea id="pOpts" data-p="options" rows="5" placeholder="One per line">' + esc((f.options || []).join('\n')) + '</textarea>';
     if (f.type === 'calc') h += calcProps(f, poolOf(st, S.sel.group));
     if (f.type === 'lookup') h += lookupProps(f, st);
@@ -140,7 +140,7 @@ function calcProps(f, arr) {
   const nums = (arr || []).filter(x => (x.type === 'number' || x.type === 'calc') && x.name !== f.name);
   return '<label for="cFx">Formula</label><span><input id="cFx" data-p="formula" value="' + esc(f.formula || '') + '" style="width:100%" placeholder="weight / length"><div class="small">Use the keys of number fields' + (nums.length ? ': ' + nums.map(x => '<b>' + esc(x.name) + '</b> (' + esc(x.label || x.name) + ')').join(', ') : '') + '. You can use + - * / ( ) and round(x, 2), min(a, b), max(a, b), abs(x).</div></span>' +
     '<label for="cDec">Decimals</label><input id="cDec" data-p="decimals" data-num="1" value="' + esc(f.decimals == null ? '' : f.decimals) + '" style="width:80px">' +
-    '<label for="cMin">Lowest allowed</label><input id="cMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '" style="width:120px"><label for="cMax">Highest allowed</label><input id="cMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '" style="width:120px"><label for="cUnit">Unit</label><input id="cUnit" data-p="unit" value="' + esc(f.unit || '') + '" style="width:120px">';
+    '<label for="cMin">Lowest allowed</label><input id="cMin" data-p="min" data-num="1" value="' + esc(f.min == null ? '' : f.min) + '" style="width:120px"><label for="cMax">Highest allowed</label><input id="cMax" data-p="max" data-num="1" value="' + esc(f.max == null ? '' : f.max) + '" style="width:120px"><label for="cUnit">Unit</label><input id="cUnit" data-p="unit" value="' + esc(f.unit || '') + '" style="width:120px">' + '<label for="cGrade">Outside the limits</label><span><input type="checkbox" id="cGrade" data-p="grade"' + (f.grade ? ' checked' : '') + ' style="min-height:20px"> <span class="small">Save it and mark it FAIL (unticked: the form refuses the value)</span></span>';
 }
 function fillProps(f, st, ds) {
   const targets = (S.sel && S.sel.group === 'rows' ? (st.rows && st.rows.fields || []) : O.headFields(S.def, st)).filter(x => x.custom && x.name !== f.name && ['text', 'number', 'choice', 'longtext'].includes(x.type));
@@ -342,6 +342,20 @@ $('nfGo').addEventListener('click', () => {
   if ((S.known || []).some(f => f.id === id)) { $('nfMsg').textContent = 'A form with that name already exists. Choose another name.'; return; }
   try { localStorage.setItem('fp-form-draft:' + id, JSON.stringify(O.newRecordForm(id, title))); } catch (_) { }
   location.search = '?form=' + encodeURIComponent(id) + '&new=1' + (DEMO ? '&demo=1' : '');
+});
+// Import file: a file made by "Export file" (here or on another PC) becomes a new, unpublished draft under its own id. Nothing is sent anywhere
+// until Publish. A form that already exists is never replaced this way.
+$('bImport').addEventListener('click', () => { $('fImport').value = ''; $('fImport').click(); });
+$('fImport').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return; let d = null;
+  try { d = JSON.parse((await f.text()).replace(/^\uFEFF/, '')); } catch (_) { say('err', 'That file is not a form file (it could not be read).'); return; }
+  if (!d || d.fp !== 'staged' || d.kind !== 'record' || !Array.isArray(d.stages) || !d.stages.length) { say('err', 'That file is not a form made in this editor.'); return; }
+  if (!d.id || O.slug(d.id) !== d.id) { say('err', 'The form in that file has no usable id.'); return; }
+  if ((S.known || []).some(k => k.id === d.id) || (window.FP_FORMS || {})[d.id]) { say('err', 'A form called "' + d.id + '" already exists here. Open it from the list to change it.'); return; }
+  const errs = O.lint(d, null).filter(x => x.level === 'error'); if (errs.length) { say('err', 'The form in that file has a problem: ' + errs[0].msg); return; }
+  d.stream = 'form:' + d.id; delete d.rev; delete d.retired;
+  try { localStorage.setItem('fp-form-draft:' + d.id, JSON.stringify(d)); } catch (_) { say('err', 'This PC could not keep the draft.'); return; }
+  location.search = '?form=' + encodeURIComponent(d.id) + '&new=1' + (DEMO ? '&demo=1' : '');
 });
 // ---------- start ----------
 (async () => {

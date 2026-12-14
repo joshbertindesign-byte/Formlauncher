@@ -25,7 +25,7 @@
     { type: 'note', label: 'Fixed text', hint: 'An instruction shown on the form; nothing is saved' }
   ];
   var KNOWN = FIELD_TYPES.filter(function (t) { return !t.preset; }).map(function (t) { return t.type; }).concat(['status', 'hour', 'pin']);
-  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free', 'fill', 'formula', 'decimals', 'when', 'requiredWhen', 'pattern', 'patternHint', 'maxKB'] };
+  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'grade', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free', 'fill', 'formula', 'decimals', 'when', 'requiredWhen', 'pattern', 'patternHint', 'maxKB'] };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function groupOf(stage, g) { return g === 'repeat' ? (stage.repeat && stage.repeat.fields) : g === 'rows' ? (stage.rows && stage.rows.fields) : stage.fields; }
   // every field of a one-submission form (all screens, and the table's), so names stay unique and rules can look across screens
