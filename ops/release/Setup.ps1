@@ -637,6 +637,15 @@ function Stop-FpAll {   # switch the background tasks off (so watchdogs cannot r
   [pscustomobject]@{ Left = $left; Bad = $bad }
 }
 function Start-FpAll($Only) { $bad = @(); foreach ($n in $FpTasks) { if ($null -ne $Only -and $Only -notcontains $n) { continue }; if (TaskExists $n) { if ((BackupOnly) -and ($HostTasks -contains $n) -and -not (LeaseMine)) { continue }; try { Enable-ScheduledTask -TaskName $n -ErrorAction Stop | Out-Null; Start-ScheduledTask -TaskName $n -ErrorAction Stop } catch { $bad += $n } } }; $bad }
+function Restart-List($root, $nowEnabled) {
+  # Which background tasks to switch on again after an update. The list is written to config\update-restart.txt BEFORE anything is stopped and removed after the restart.
+  # If the note is already there, an earlier update stopped the tasks and never restarted them (it was ended, or two updates overlapped): its list wins,
+  # because the tasks' state now ("Disabled") is that update's doing, not anyone's choice. Found 14 Dec 2026 on a scanner PC: uploader left switched off after an update.
+  $f = Join-Path $root 'config\update-restart.txt'
+  if (Test-Path -LiteralPath $f) { return @(Get-Content -LiteralPath $f | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+  try { Set-Content -LiteralPath $f -Value (@($nowEnabled) -join "`r`n") -Encoding ASCII } catch { }
+  @($nowEnabled)
+}
 function Apply-Update($newSetup) {
   # Installs the release that $newSetup belongs to over this PC's install folder, restarts the background programs and returns a message.
   # Order: stop the programs (so no file is locked and no watchdog restarts anything) > copy the new files > rebuild the feed program only if its source changed > start everything.
@@ -645,7 +654,7 @@ function Apply-Update($newSetup) {
   $feedHad = Test-Path (Join-Path $root 'feed\FpTrackerFeed.exe')
   $wasOn = @($FpTasks | Where-Object { TaskExists $_ })
   $wasEnabled = @($wasOn | Where-Object { try { (Get-ScheduledTask -TaskName $_ -ErrorAction Stop).State -ne 'Disabled' } catch { $true } })   # a task someone switched off on purpose stays off after the update
-  if (-not $env:FP_TEST_NOSTOP) { [void](Stop-FpAll) }
+  if (-not $env:FP_TEST_NOSTOP) { $wasEnabled = @(Restart-List $root $wasEnabled); [void](Stop-FpAll) }
   $err = $null; $note = ''
   try {
     $vj = Join-Path $env:TEMP 'fp-update-values.json'; [IO.File]::WriteAllText($vj, (@{ root = $root } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
@@ -662,7 +671,7 @@ function Apply-Update($newSetup) {
         if ($LASTEXITCODE -ne 0) { throw (($o2 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') }; $note += ' Desktop shortcut refreshed.' } } catch { $note += ' The desktop shortcut could not be refreshed (' + $_.Exception.Message + ').' } }
     if ($kt) { foreach ($ic in 'libraryicon', 'scanwatchicon') { try { $kl = Get-Kind $kt; if ($kl -and $kl.steps -contains $ic) { $o3 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do $ic 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { throw (($o3 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') } } } catch { $note += ' A desktop icon could not be made (' + $ic + ': ' + $_.Exception.Message + ').' } } }
   } catch { $err = $_.Exception.Message }
-  $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll $wasEnabled) }
+  $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll $wasEnabled); Remove-Item -LiteralPath (Join-Path $root 'config\update-restart.txt') -Force -ErrorAction SilentlyContinue }
   if ($err) { Log ('Update failed: ' + $err); throw $err }
   $m = "Updated from $from to $new." + $note + $(if ($wasOn.Count) { ' Background programs restarted.' } else { '' }) + $(if ($bad.Count) { ' Could not restart: ' + ($bad -join ', ') + '.' } else { '' })
   Log $m; $m
@@ -671,6 +680,9 @@ function Remove-FpTasks { $bad = @(); [void](Stop-FpAll); foreach ($n in $FpTask
 if ($AutoUpdate) {   # started by the tasks 'FP Auto Update' (nightly) and 'FP Update Policy' (every 10 minutes): no window
   $am = New-Object System.Threading.Mutex($false, 'Local\FormPlatformAutoUpdate'); if (-not $am.WaitOne(0)) { return }
   try {
+    # an update that was ended before it restarted the background programs left its note behind: finish its job (15 minutes' grace, in case an update from the Config window is still copying)
+    $rf = Join-Path $script:Root 'config\update-restart.txt'
+    if ((Test-Path -LiteralPath $rf) -and ((Get-Date) - (Get-Item -LiteralPath $rf).LastWriteTime).TotalMinutes -gt 15) { $rl = @(Restart-List $script:Root @()); $rb = @(Start-FpAll $rl); Remove-Item -LiteralPath $rf -Force -ErrorAction SilentlyContinue; Log ('An earlier update never restarted the background programs; started now: ' + ($rl -join ', ') + $(if ($rb.Count) { '. Could not start: ' + ($rb -join ', ') } else { '' }) + '.') }
     $kt = ''; try { $kt = [string]((Get-Content (Join-Path $script:Root 'config\setup.json') -Raw | ConvertFrom-Json).kind) } catch { }
     if ($kt) { try { $script:KindInfo = Get-Kind $kt; $script:KindKey = $script:KindInfo.Key } catch { } }
     $inst = InstalledVersion; $dev = DevLogin; $pol = $null; $reach = $true
