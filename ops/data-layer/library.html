@@ -18,11 +18,14 @@ button.on{background:#ffd54a}
 .row button{min-height:40px;padding:0 10px;font-size:14px}
 #msg{margin:auto;max-width:80vw;text-align:center;font-size:20px}#msg .small{font-size:14px;opacity:.75;margin-top:8px}
 #fr{flex:1;border:0;width:100%;background:#fff;display:none}
+#signin{flex:none;padding:8px 12px;background:#fff7d6;border-bottom:1px solid #e0cf8a}#signin input{height:40px;font:inherit;padding:0 10px;border:1px solid #b9c2cc;border-radius:6px;width:190px}#edMsg{color:#a12020;margin-left:8px}
+.chip.ok{background:#cdeccd}
 </style>
 <script src="../config/device-config.js" onerror="void 0"></script>
 <script src="fp-data.js" onerror="void 0"></script>
 </head><body>
-<div id="bar"><button id="back" style="display:none">&larr; Back</button><b id="title">Library</b><input id="q" type="search" placeholder="Part, customer or gauge" autocomplete="off"><button id="tParts" class="on">Parts</button><button id="tGauges">Gauges</button><button id="tOutlines">Outlines</button></div>
+<div id="bar"><button id="back" style="display:none">&larr; Back</button><b id="title">Library</b><input id="q" type="search" placeholder="Part, customer or gauge" autocomplete="off"><button id="tParts" class="on">Parts</button><button id="tGauges">Gauges</button><button id="tOutlines">Outlines</button><button id="markBtn" style="display:none"></button><button id="editBtn">Edit</button></div>
+<div id="signin" style="display:none"><b>Sign in to edit the library</b> <input id="edName" placeholder="Your sign-in name" autocomplete="off"> <input id="edPw" type="password" placeholder="Password" autocomplete="off"> <button id="edGo">Sign in</button> <button id="edNo">Cancel</button> <span id="edMsg"></span></div>
 <div id="note"></div>
 <div id="list"><div id="msg">Starting&hellip;</div></div>
 <iframe id="fr" sandbox="allow-same-origin" title="Library sheet"></iframe>
@@ -33,6 +36,8 @@ button.on{background:#ffd54a}
      library:<record id>  { html } one self-contained sheet per packing record (PKG-...), gauge record (GL-...) or profile outline (PL-...)
    The documents are made by the library's own build and sent by tools\Publish-Library.ps1 on the PC that keeps the library.
    A sheet is shown in a frame that runs no scripts. Links inside a sheet of the form #PKG-..., #GL-..., #PL-... and #index are followed here.
+   Editing: a person (not this PC) signs in with the Edit button; the only edit so far is marking a packing or gauge sheet as checked on the floor.
+   It is a row added to the table library_changes (0019_library_changes.sql); the service decides who may add one and stamps the name and time.
    Documents already opened are kept by the data layer, so a sheet that was shown once still opens when the network is down. */
 (function () {
   const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +45,12 @@ button.on{background:#ffd54a}
   if (!window.FP_DEVICE || !window.FpData) { say('This PC has no sign-in file yet.', 'Open Config and finish the sign-in step, then reload.'); return; }
   const L = FpData.create({ config: window.FP_DEVICE, version: 'library' });
   const isId = s => /^(PKG-|GL-|PL-)[A-Za-z0-9._() -]{1,60}$/.test(s);
-  let idx = null, tab = 'parts', hasOutline = {};
+  let idx = null, tab = 'parts', hasOutline = {}, checks = {}, editor = null, curId = '', idleT = 0;
+  const PEOPLE = '@fp-people.example';   // a person's sign-in name is the part before this; see 0019_library_changes.sql
+  const isChecked = id => !!(checks[id] && checks[id].value && checks[id].value.checked);
+  async function loadChecks() {   // newest 'checked on the floor' row per sheet; a service without the table (script 0019 not run) simply has none
+    try { const rows = await L.select('library_changes?select=record,value,by_name,at&kind=eq.floor-check&order=at.desc&limit=3000'); const m = {}; rows.forEach(r => { if (!m[r.record]) m[r.record] = r; }); checks = m; } catch (_) { }
+  }
 
   function rows() {
     const q = $('q').value.trim().toLowerCase(), hit = (...v) => !q || v.some(x => String(x == null ? '' : x).toLowerCase().includes(q));
@@ -48,7 +58,7 @@ button.on{background:#ffd54a}
       const ps = (idx.parts || []).filter(p => hit(p.part, p.customer, p.description, p.profileId, (p.gauges || []).join(' ')));
       return ps.map(p => '<div class="row"><div class="main"' + (p.packing ? ' data-open="' + esc(p.packing) + '"' : '') + '><b>' + esc(p.part) + '</b> ' +
         (p.packing ? '<span class="chip ' + esc(p.confidence || '') + '">packing: ' + esc(p.confidence || 'on file') + '</span>' : '<span class="chip">no packing sheet</span>') +
-        (p.packing && !p.floorChecked ? ' <span class="chip draft">draft</span>' : '') +
+        (p.packing ? (p.floorChecked || isChecked(p.packing) ? ' <span class="chip ok">checked on the floor</span>' : ' <span class="chip draft">draft</span>') : '') +
         '<div class="sub">' + esc([p.description, p.customer].filter(Boolean).join(' · ')) + '</div></div>' +
         (p.profileId && hasOutline[p.profileId] ? '<button data-open="' + esc(p.profileId) + '">Outline</button>' : '') +
         (p.gauges || []).slice(0, 4).map(g => '<button data-open="' + esc(g) + '">' + esc(g) + '</button>').join('') +
@@ -66,6 +76,7 @@ button.on{background:#ffd54a}
   function showList() {
     $('fr').style.display = 'none'; $('fr').removeAttribute('srcdoc'); $('list').style.display = ''; $('note').style.display = ''; $('back').style.display = 'none';
     ['q', 'tParts', 'tGauges', 'tOutlines'].forEach(i => $(i).style.display = ''); $('title').textContent = 'Library';
+    curId = ''; drawEdit();
     $('tParts').classList.toggle('on', tab === 'parts'); $('tGauges').classList.toggle('on', tab === 'gauges'); $('tOutlines').classList.toggle('on', tab === 'outlines');
     if (!idx) return;
     $('note').textContent = (idx.parts || []).length + ' parts, ' + (idx.gauges || []).length + ' gauges, ' + (idx.profiles || []).length + ' outlines. Library built ' + String(idx.built || '').replace('T', ' ').slice(0, 16) + '.';
@@ -77,8 +88,43 @@ button.on{background:#ffd54a}
     let d = null; try { d = await L.getDoc('library:' + id); } catch (e) { say('Could not reach the data service.', esc(e && e.message || e)); return; }
     if (location.hash.slice(1) !== encodeURIComponent(id) && decodeURIComponent(location.hash.slice(1)) !== id) return;   // the user moved on while it loaded
     if (!d || !d.html) { say('This sheet is not in the library.', esc(id)); return; }
-    const fr = $('fr'); fr.onload = () => { try { fr.contentDocument.addEventListener('click', onSheetClick); } catch (_) { } };
-    fr.srcdoc = d.html; $('list').style.display = 'none'; fr.style.display = 'block';
+    const fr = $('fr');
+    fr.onload = () => { try { fr.contentDocument.addEventListener('click', onSheetClick); applyCheck(id); } catch (_) { } };
+    fr.srcdoc = d.html; $('list').style.display = 'none'; fr.style.display = 'block'; curId = id; drawEdit();
+  }
+  function applyCheck(id) {   // a sheet that a person has checked shows who and when instead of its DRAFT banner
+    const doc = $('fr').contentDocument, c = checks[id]; if (!doc || !doc.body || !isChecked(id)) return;
+    const b = Array.prototype.find.call(doc.body.children, e => e.tagName === 'DIV' && /^DRAFT:/.test(e.textContent)), bar = b || doc.createElement('div');
+    bar.style.cssText = "background:#2e7d32;color:#fff;font:700 16px/20px 'Segoe UI',Arial,sans-serif;padding:14px;width:100%;box-sizing:border-box;text-align:center";
+    bar.textContent = 'Checked on the floor by ' + c.by_name + ' on ' + (d => d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2))(new Date(c.at)) + '.'; if (!b) doc.body.insertBefore(bar, doc.body.firstChild);
+  }
+  // ----- editing: a PERSON signs in on top of this PC's sign-in. The person's token is kept in memory only, and the service decides whether the change is allowed. -----
+  function drawEdit() {
+    $('editBtn').textContent = editor ? 'Sign out ' + editor.name : 'Edit'; $('editBtn').classList.toggle('on', !!editor);
+    const can = editor && /^(PKG-|GL-)/.test(curId); $('markBtn').style.display = can ? '' : 'none';
+    if (can) $('markBtn').textContent = isChecked(curId) ? 'Take back the check' : 'Mark as checked on the floor';
+  }
+  function signOut() { editor = null; clearTimeout(idleT); drawEdit(); }
+  function touch() { clearTimeout(idleT); if (editor) idleT = setTimeout(signOut, 900000); }   // 15 minutes without an edit signs the person out
+  async function signIn() {
+    const n = $('edName').value.trim().toLowerCase(), pw = $('edPw').value; $('edPw').value = ''; if (!n || !pw) { $('edMsg').textContent = 'Type your sign-in name and password.'; return; }
+    $('edMsg').textContent = 'Signing in...';
+    try {
+      const r = await fetch(FP_DEVICE.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: FP_DEVICE.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: n.indexOf('@') < 0 ? n + PEOPLE : n, password: pw }) });
+      if (!r.ok) { $('edMsg').textContent = 'That name and password were not accepted.'; return; }
+      const j = await r.json(); let meta = {}; try { meta = JSON.parse(decodeURIComponent(escape(atob(j.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))).app_metadata || {}; } catch (_) { }
+      if (meta.fp_role !== 'editor') { $('edMsg').textContent = 'This sign-in may not edit the library.'; return; }
+      editor = { token: j.access_token, name: meta.fp_name || n }; $('signin').style.display = 'none'; $('edName').value = ''; $('edMsg').textContent = ''; touch(); drawEdit();
+    } catch (e) { $('edMsg').textContent = 'Could not reach the data service.'; }
+  }
+  async function mark() {
+    if (!editor || !curId) return; const id = curId, want = !isChecked(id); $('markBtn').disabled = true;
+    try {
+      const r = await fetch(FP_DEVICE.url + '/rest/v1/library_changes', { method: 'POST', headers: { apikey: FP_DEVICE.key, Authorization: 'Bearer ' + editor.token, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ record: id, kind: 'floor-check', value: { checked: want } }) });
+      if (r.status === 401) { signOut(); alert('Your sign-in has run out. Sign in again.'); return; }
+      if (!r.ok) { alert('The service refused the change (' + r.status + '). Nothing was changed.'); return; }
+      touch(); await loadChecks(); if (curId === id) showSheet(id);
+    } catch (e) { alert('Could not reach the data service. Nothing was changed.'); } finally { $('markBtn').disabled = false; }
   }
   function onSheetClick(ev) {   // links inside a sheet: other records and the index are opened here; in-page anchors work as usual; nothing else leaves the frame
     const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null; if (!a) return;
@@ -91,13 +137,17 @@ button.on{background:#ffd54a}
   $('q').addEventListener('input', () => { if (idx) $('list').innerHTML = rows(); });
   $('tParts').addEventListener('click', () => { tab = 'parts'; showList(); }); $('tGauges').addEventListener('click', () => { tab = 'gauges'; showList(); }); $('tOutlines').addEventListener('click', () => { tab = 'outlines'; showList(); });
   $('back').addEventListener('click', () => { location.hash = ''; });
+  $('editBtn').addEventListener('click', () => { if (editor) signOut(); else { const b = $('signin'); b.style.display = b.style.display === 'none' ? '' : 'none'; if (b.style.display === '') $('edName').focus(); } });
+  $('edGo').addEventListener('click', signIn); $('edPw').addEventListener('keydown', e => { if (e.key === 'Enter') signIn(); });
+  $('edNo').addEventListener('click', () => { $('signin').style.display = 'none'; $('edPw').value = ''; $('edMsg').textContent = ''; });
+  $('markBtn').addEventListener('click', mark);
   window.addEventListener('hashchange', route);
 
   async function start() {
     try {
       const d = await L.getDoc('library:index');
       if (!d || !Array.isArray(d.parts)) { say('The library has not been published yet.', 'It appears here by itself once it is.'); setTimeout(start, 30000); return; }
-      idx = d; hasOutline = {}; (d.profiles || []).forEach(o => { hasOutline[o.id] = true; }); route();
+      await loadChecks(); idx = d; hasOutline = {}; (d.profiles || []).forEach(o => { hasOutline[o.id] = true; }); route();
       setInterval(() => { L.heartbeat({ page: 'library' }).catch(() => { }); }, 300000); L.heartbeat({ page: 'library' }, true).catch(() => { });
     } catch (e) { say('Could not reach the data service.', esc(e && e.message || e) + ' - trying again.'); setTimeout(start, 10000); }
   }

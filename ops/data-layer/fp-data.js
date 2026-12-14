@@ -261,7 +261,10 @@
       setInterval(tick, 15000); setInterval(ptick, 30000); setInterval(function () { heartbeat().catch(function () { }); }, 300000); setInterval(function () { housekeeping().catch(function () { }); }, 6 * 3600000);
       if (typeof addEventListener !== 'undefined') addEventListener('online', tick); tick(); ptick();
     }
-    return { addEntry: addEntry, entries: entries, flush: flush, pull: pull, getDoc: getDoc, putDoc: putDoc, pullRacks: pullRacks, getRacks: getRacks, getFeed: getFeed, heartbeat: heartbeat, syncClock: syncClock, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
+    // ----- plain read of rows this device's account may see (no local copy is kept): select('library_changes?select=...&order=at.desc') -----
+    async function select(pathAndQuery) { var r = await api('rows', 'GET', '/rest/v1/' + pathAndQuery); if (r.status !== 200) throw new Error('read refused (' + r.status + ')'); return r.json(); }
+
+    return { select: select, addEntry: addEntry, entries: entries, flush: flush, pull: pull, getDoc: getDoc, putDoc: putDoc, pullRacks: pullRacks, getRacks: getRacks, getFeed: getFeed, heartbeat: heartbeat, syncClock: syncClock, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
   }
 
   var api = { create: create, memoryStore: memoryStore, idbStore: idbStore, version: VERSION };
