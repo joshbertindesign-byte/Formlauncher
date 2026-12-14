@@ -1,0 +1,82 @@
+{
+ "fp": "staged",
+ "v": 1,
+ "id": "qc-hold",
+ "kind": "record",
+ "title": "QC hold check",
+ "stream": "form:qc-hold",
+ "stages": [
+  {
+   "id": "main",
+   "title": "QC hold check",
+   "needs": "any",
+   "effect": "keep",
+   "saveLabel": "Save",
+   "fields": [
+    {
+     "name": "who",
+     "type": "person",
+     "label": "Your ID",
+     "required": true,
+     "lock": "tunable",
+     "hint": "Scan your badge or type your ID"
+    }
+   ],
+   "rows": {
+    "title": "Racks on QC hold",
+    "addLabel": "Add a rack",
+    "minRows": 1,
+    "maxRows": 80,
+    "prefill": "rack",
+    "fields": [
+     {
+      "name": "rack",
+      "type": "lookup",
+      "label": "Rack",
+      "custom": true,
+      "source": "hold",
+      "show": [
+       "length",
+       "pieces",
+       "since",
+       "confirmed",
+       "notes"
+      ],
+      "keep": [
+       "number",
+       "name",
+       "colour",
+       "length",
+       "pieces"
+      ],
+      "required": true
+     },
+     {
+      "name": "still",
+      "type": "yesno",
+      "label": "Still on hold",
+      "custom": true,
+      "required": true,
+      "hint": "Answer only the racks you checked. The list itself comes from the ERP."
+     },
+     {
+      "name": "notes",
+      "type": "text",
+      "label": "Notes",
+      "custom": true
+     }
+    ]
+   },
+   "saves": [
+    {
+     "t": "qc-hold",
+     "primary": true,
+     "map": {
+      "operatorId": "values.who.id",
+      "operatorName": "values.who.name"
+     }
+    }
+   ]
+  }
+ ]
+}

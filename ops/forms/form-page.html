@@ -21,7 +21,7 @@
 <main id="main"><div class="panel">Loading&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
 <script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="fp-photo.js"></script><script src="fp-entries-view.js"></script>
-<script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="qc-hold.form.js"></script><script src="partial-racks.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-page.html - the page that opens every form that is not the Shift sheet:
 //   no ?form=  -> the list of forms (the shipped ones + the ones published from the editor, document 'form:index')
@@ -66,7 +66,7 @@ const myRoles = () => String((window.FP_DEVICE && window.FP_DEVICE.profile) || '
 const forMe = f => { const on = f && f.showOn; if (!on || !on.length || DEMO && !window.FP_DEVICE) return true; const r = myRoles(); return r.includes('hub') || on.some(x => r.includes(x)); };
 function homeHtml() {
   const seen = {}, tiles = [];
-  Object.keys(SHIPPED).filter(id => SHIPPED[id].kind === 'docs').forEach(id => { seen[id] = 1; tiles.push(SHIPPED[id]); });
+  Object.keys(SHIPPED).filter(id => SHIPPED[id].kind === 'docs' || SHIPPED[id].kind === 'record').forEach(id => { seen[id] = 1; tiles.push(SHIPPED[id]); });
   (state.index || []).forEach(f => { if (!seen[f.id] && !SHIPPED[f.id]) { seen[f.id] = 1; tiles.push(f); } });
   const kindText = f => f.kind === 'docs' ? 'Site setup' : 'Form';
   const mine = tiles.filter(forMe); tiles.length = 0; mine.forEach(f => tiles.push(f));
