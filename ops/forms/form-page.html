@@ -66,7 +66,8 @@ const myRoles = () => String((window.FP_DEVICE && window.FP_DEVICE.profile) || '
 const forMe = f => { const on = f && f.showOn; if (!on || !on.length || DEMO && !window.FP_DEVICE) return true; const r = myRoles(); return r.includes('hub') || on.some(x => r.includes(x)); };
 function homeHtml() {
   const seen = {}, tiles = [];
-  Object.keys(SHIPPED).filter(id => SHIPPED[id].kind === 'docs' || SHIPPED[id].kind === 'record').forEach(id => { seen[id] = 1; tiles.push(SHIPPED[id]); });
+  const pub = {}; (state.index || []).forEach(f => { pub[f.id] = f; });   // a shipped record form that was published from the editor takes its title and Show on from there
+  Object.keys(SHIPPED).filter(id => SHIPPED[id].kind === 'docs' || SHIPPED[id].kind === 'record').forEach(id => { seen[id] = 1; tiles.push(SHIPPED[id].kind === 'record' && pub[id] ? Object.assign({}, SHIPPED[id], { title: pub[id].title, showOn: pub[id].showOn }) : SHIPPED[id]); });
   (state.index || []).forEach(f => { if (!seen[f.id] && !SHIPPED[f.id]) { seen[f.id] = 1; tiles.push(f); } });
   const kindText = f => f.kind === 'docs' ? 'Site setup' : 'Form';
   const mine = tiles.filter(forMe); tiles.length = 0; mine.forEach(f => tiles.push(f));

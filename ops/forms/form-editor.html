@@ -320,7 +320,7 @@ async function putLive(out, from) {
   const snap = JSON.parse(JSON.stringify(out)); delete snap.history; await L.putDoc('form:' + out.id + '@' + out.rev, snap); await updateIndex(out); return true;
 }
 async function updateIndex(def) {   // the list of published forms that terminals show (document 'form:index'); the shipped forms need no entry; a retired form is taken off the list
-  if (!(def.kind === 'record' || def.kind === 'docs') || (window.FP_FORMS || {})[def.id]) return;
+  if (!(def.kind === 'record' || def.kind === 'docs') || ((window.FP_FORMS || {})[def.id] && def.kind !== 'record')) return;   // a record form that ships with the product is listed too once published, so its title and Show on reach the Forms pages
   const listWith = ix => ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat(def.retired ? [] : [{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }].map(x => def.showOn ? Object.assign(x, { showOn: def.showOn }) : x)).sort((a, b) => a.title.localeCompare(b.title));
   if (L.putDocIf) {   // the list is shared by every form: read it fresh and write it only if nobody else changed it meanwhile; a clash is simply done again
     for (let i = 0; i < 5; i++) { const w = await L.putDocIf('form:index', null, () => false);   /* refused on purpose: this is only the fresh read */ const w2 = await L.putDocIf('form:index', { version: 1, forms: listWith(w.value) }, cur => JSON.stringify(cur) === JSON.stringify(w.value)); if (!w2.conflict) return; }
