@@ -109,7 +109,7 @@ OUTER APPLY (SELECT TOP 1 c2.Article_ID FROM dbo.WarehouseChronicles c2 WHERE c2
 LEFT JOIN dbo.Articles a ON a.ID_Article = fa.Article_ID
 LEFT JOIN dbo.WarehouseVirtuShipsCharact ln ON ln.Warehouse_ID = w.ID_Warehouse AND ln.Characteristic_ID = 2
 LEFT JOIN dbo.WarehouseVirtuShipsCharact cl ON cl.Warehouse_ID = w.ID_Warehouse AND cl.Characteristic_ID = 3
-WHERE w.WarehouseName LIKE '%Virtu%' AND ISNULL(w.doomed, 0) = 0
+WHERE w.WarehouseName LIKE '%Virtu%' AND ISNULL(w.doomed, 0) = 0 AND w.EntranceTime >= '20260101'   -- owner, 14 Dec 2026: start in 2026; the ERP still lists racks back to 2010 here
 ORDER BY w.EntranceTime";
         const string HoldNameSql = @"SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 SELECT (SELECT COUNT(*) FROM dbo.Warehouses WHERE WarehouseName = @qa) AS Found;
