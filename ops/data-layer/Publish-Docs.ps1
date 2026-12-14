@@ -39,11 +39,12 @@ function SignIn {
 # ---- Racks: one row per rack; only new or changed racks are sent (the rack feed's own times are ignored) ----
 $rackCols = [ordered]@{ serial = 'serial'; number = 'number'; length = 'length'; colour = 'colour'; pieces = 'pieces'; at = 'at'; location = 'location'; tab = 'tab'; counted = 'counted'; doomed = 'doomed'; doomReason = 'doom_reason'; line = 'line'; ws = 'ws'; wsStatus = 'ws_status'; reprintOf = 'reprint_of'; reprintState = 'reprint_state'; scanned = 'scanned' }
 function RackRows {
-  $rows = @{}; $meta = $null
+  $rows = @{}; $meta = $null; $hold = $null
   $fp = Join-Path $From 'erp-feed.json'
   if (Test-Path -LiteralPath $fp) {
     $feed = $js.DeserializeObject([IO.File]::ReadAllText($fp))
     $meta = [ordered]@{ location = $feed['location']; weekStart = $feed['weekStart']; weekBegin = $feed['weekBegin']; weekEnd = $feed['weekEnd']; dataFrom = $feed['dataFrom']; generated = $feed['generated'] }
+    if ($feed.ContainsKey('hold')) { $hold = @($feed['hold']) }   # racks in the QC hold bucket; absent = the feed could not read them, so the last list is left alone
     foreach ($r in $feed['racks']) { $o = [ordered]@{}; foreach ($c in $rackCols.Keys) { $v = $r[$c]; if ($v -is [string] -and $v -eq '') { $v = $null }; $o[$rackCols[$c]] = $v }; $o['counted'] = [bool]$r['counted']; $o['doomed'] = [bool]$r['doomed']; $rows[[string]$r['serial']] = $o }
   }
   $lp = Join-Path $From 'rack-ledger.json'   # racks that left the feed but are kept for 21 days; they only fill serials the feed no longer has
@@ -51,7 +52,7 @@ function RackRows {
     $led = $js.DeserializeObject([IO.File]::ReadAllText($lp)); $lr = $led['racks']
     if ($lr) { foreach ($k in $lr.Keys) { if ($rows.ContainsKey([string]$k)) { continue }; $r = $lr[$k]; $o = [ordered]@{}; foreach ($c in $rackCols.Values) { $o[$c] = $null }; $o['serial'] = [string]$k; $o['number'] = $r['number']; $o['length'] = $r['len']; $o['colour'] = $r['colour']; $o['pieces'] = $r['pieces']; $o['at'] = $r['at']; $o['counted'] = $true; $o['doomed'] = $false; if ($r['reprintOf']) { $o['reprint_of'] = $r['reprintOf'] }; $rows[[string]$k] = $o } }
   }
-  return @{ rows = $rows; meta = $meta }
+  return @{ rows = $rows; meta = $meta; hold = $hold }
 }
 function RackPass {
   $st = @{}; if (Test-Path $rackFile) { try { (Get-Content $rackFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $st[$_.Name] = $_.Value } } catch { } }
@@ -62,8 +63,10 @@ function RackPass {
     $mj = $js.Serialize($got.meta); $mh = Sha ($mj -replace '"generated"\s*:\s*"[^"]*"\s*,?', ''); $age = if ($st['_metaAt']) { ((Get-Date) - [DateTime]::Parse($st['_metaAt'])).TotalMinutes } else { 999 }
     if ($st['_meta'] -ne $mh -or $age -ge 5) { $metaMsg = 'meta' }
   }
-  if (-not $changed.Count -and -not $metaMsg) { return 'racks: nothing changed' }
-  if ($DryRun) { return "racks: would send $($changed.Count) changed of $($got.rows.Count)" + $(if ($metaMsg) { ' + the feed meta' }) }
+  $holdJson = $null; $holdHash = $st['_hold']
+  if ($null -ne $got.hold) { $hj = $js.Serialize($got.hold); if ($hj -eq 'null' -or $hj -eq '') { $hj = '[]' }; $hh = Sha $hj; if ($hh -ne $st['_hold']) { $holdJson = $hj; $holdHash = $hh } }
+  if (-not $changed.Count -and -not $metaMsg -and -not $holdJson) { return 'racks: nothing changed' }
+  if ($DryRun) { return "racks: would send $($changed.Count) changed of $($got.rows.Count)" + $(if ($metaMsg) { ' + the feed meta' }) + $(if ($holdJson) { " + the hold list ($($got.hold.Count) racks)" }) }
   if ($sess.exp -lt (Get-Date)) { SignIn }
   for ($i = 0; $i -lt $changed.Count; $i += 200) {
     $batch = $changed[$i..([Math]::Min($i + 199, $changed.Count - 1))]
@@ -76,11 +79,17 @@ function RackPass {
     if ($r.code -lt 200 -or $r.code -ge 300) { throw "server refused the feed meta (status $($r.code)) $($r.body)" }
     $hashes['_meta'] = $mh; $hashes['_metaAt'] = (Get-Date).ToString('s')
   } else { $hashes['_meta'] = $st['_meta']; $hashes['_metaAt'] = $st['_metaAt'] }
+  if ($holdJson) {   # the whole list each time it changes, so a rack that left the bucket leaves the list
+    $body = '[{"key":"qc-hold","value":{"racks":' + $holdJson + ',"at":' + (ConvertTo-Json ([string]$got.meta.generated) -Compress) + '},"updated_by":' + (ConvertTo-Json ([string]$cfg.email) -Compress) + '}]'
+    $r = Api 'POST' '/rest/v1/documents' $body @{ Prefer = 'resolution=merge-duplicates,return=minimal' }
+    if ($r.code -lt 200 -or $r.code -ge 300) { throw "server refused the hold list (status $($r.code)) $($r.body)" }
+  }
+  $hashes['_hold'] = $holdHash
   $hashes['_pruned'] = $st['_pruned']   # carried over BEFORE the file is written: written after, it was lost on every pass that did not prune, so the clean-up ran on every second pass instead of once a day
   ($hashes | ConvertTo-Json -Compress) | Set-Content -LiteralPath $rackFile -Encoding UTF8
   # once a day: remove racks older than 21 days from the table (the page keeps its own history in the shift records)
   $day = (Get-Date).ToString('yyyy-MM-dd'); if ($st['_pruned'] -ne $day -and $sess.token) { $cut = (Get-Date).AddDays(-21).ToString('s'); [void](Api 'DELETE' ('/rest/v1/racks?at=lt.' + $cut) $null @{ Prefer = 'return=minimal' }); $hashes['_pruned'] = $day; ($hashes | ConvertTo-Json -Compress) | Set-Content -LiteralPath $rackFile -Encoding UTF8 } else { $hashes['_pruned'] = $st['_pruned'] }
-  return "racks: sent $($changed.Count) changed of $($got.rows.Count)" + $(if ($metaMsg) { ' + feed meta' }) + "  [bytes sent so far this run: $sentBytes, received: $recvBytes]"
+  return "racks: sent $($changed.Count) changed of $($got.rows.Count)" + $(if ($metaMsg) { ' + feed meta' }) + $(if ($holdJson) { " + hold list ($($got.hold.Count) racks)" }) + "  [bytes sent so far this run: $sentBytes, received: $recvBytes]"
 }
 # ---- Rack claims: "Mine" pressed on a terminal arrives as a rack-claim entry; write it as the same rack note the folder version wrote,
 # so the feed (Update-Trackers.ps1) picks up the line and operator for that rack exactly as before. ----

@@ -41,6 +41,22 @@ function carryPlan(prevEnd, dies) {
   (prevEnd ? prevEnd.endCounts || [] : []).forEach(c => { if (!(c.pieces > 0)) return; const d = dies.find(x => x.key === c.key); out.push({ key: c.key, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, die: d ? d.letter : '', fits: !!d }); });
   return out;
 }
+// Partial racks still open (owner, 14 Dec 2026: a partial is an orphan until a shift that starts the exact same part adopts it). They are the
+// 'partial' entries no later shift adopted (an adopting shift names the partial in its carry list: carry[].partial), plus what the last shift
+// on a line left that the next shift there has not decided on yet (waiting).
+function openPartials(entries) {
+  const used = new Set(); entries.forEach(e => { if (e.t === 'shift-start' || e.t === 'run') (e.carry || []).forEach(c => { if (c.partial && c.use === 'adopt') used.add(c.partial); }); });
+  const out = entries.filter(e => e.t === 'partial' && e.id && !used.has(e.id) && e.pieces > 0).map(e => ({ id: e.id, key: keyOf(e), line: e.line, number: e.number, length: e.length, colour: e.colour, pieces: e.pieces, why: e.why || '', at: e.at, waiting: false }));
+  const taken = new Set(entries.filter(e => e.t === 'shift-start' || e.t === 'run').map(e => e.carryFrom).filter(Boolean)), last = {};
+  entries.forEach(e => { if (e.t === 'shift-end' && !taken.has(e.shiftId) && (e.endCounts || []).some(c => c.pieces > 0) && (!last[e.line] || ms(e.at) >= ms(last[e.line].at))) last[e.line] = e; });
+  Object.keys(last).forEach(l => (last[l].endCounts || []).forEach(c => { if (c.pieces > 0) out.push({ id: last[l].shiftId + '-e-' + c.key, key: c.key, line: l, number: c.number, length: c.length, colour: c.colour, pieces: c.pieces, why: 'left at the end of the shift', at: last[l].at, waiting: true }); }));
+  return out.sort((a, b) => ms(a.at) - ms(b.at));
+}
+// open partial racks of exactly a part this run makes (same part, length, colour): the operator may start with them
+function partialPlan(partials, dies) {
+  const out = []; (partials || []).forEach(p => { if (p.waiting) return; const d = dies.find(x => x.key === p.key); if (d) out.push({ key: 'p|' + p.id, partial: p.id, dieKey: d.key, die: d.letter, number: p.number, length: p.length, colour: p.colour, pieces: p.pieces, line: p.line, at: p.at, fits: true }); });
+  return out;
+}
 // nominal weight per foot from the raw AAMA list (the plant list); a value set by hand in Settings wins
 function nominalFor(d, raw, cfg) {
   const ov = cfg && cfg.nominals && cfg.nominals[norm(d.number)]; if (ov !== undefined && ov !== '' && !isNaN(+ov)) return { lbft: +ov, src: 'set by hand' };
@@ -99,6 +115,6 @@ function madeSummary(racks, run, endMs) {
   return run.dies.map(d => { const len = parseFloat(String(d.length || '').replace(/[^0-9.]/g, '')) || 0, o = r[d.letter]; return { key: d.key, die: d.letter, racks: o.total, pieces: o.pieces, feet: Math.round(o.pieces * len / 12 * 100) / 100 }; });
 }
 //BLOCK-END
-  var api = { norm: norm, keyOf: keyOf, DEFAULT_SHIFTS: DEFAULT_SHIFTS, STATUSES: STATUSES, pad: pad, isoLocal: isoLocal, ms: ms, hm: hm, runsOf: runsOf, crewFor: crewFor, shiftLen: shiftLen, openShift: openShift, currentRun: currentRun, pendingCarry: pendingCarry, carryPlan: carryPlan, nominalFor: nominalFor, customerFor: customerFor, weightLimitsFor: weightLimitsFor, weightIssue: weightIssue, hourIndex: hourIndex, racksByDie: racksByDie, lastHourly: lastHourly, allRacks: allRacks, madeSummary: madeSummary };
+  var api = { norm: norm, keyOf: keyOf, DEFAULT_SHIFTS: DEFAULT_SHIFTS, STATUSES: STATUSES, pad: pad, isoLocal: isoLocal, ms: ms, hm: hm, runsOf: runsOf, crewFor: crewFor, shiftLen: shiftLen, openShift: openShift, currentRun: currentRun, pendingCarry: pendingCarry, carryPlan: carryPlan, openPartials: openPartials, partialPlan: partialPlan, nominalFor: nominalFor, customerFor: customerFor, weightLimitsFor: weightLimitsFor, weightIssue: weightIssue, hourIndex: hourIndex, racksByDie: racksByDie, lastHourly: lastHourly, allRacks: allRacks, madeSummary: madeSummary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpShiftPure = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -65,6 +65,14 @@ function run(stageId, draft) {
     assert.strictEqual(y.ctx.collections.orphans.length, 1); assert.strictEqual(y.ctx.collections.orphans[0].why, 'the order changed');
     const o2 = S.build(def, y.st, y.input, helpers()); assert.deepStrictEqual(o2.map(e => e.t), ['partial', 'shift-start']); assert.strictEqual(o2[1].carry[0].use, 'orphan');
   });
+  await t('partial racks: an open partial of the same part is offered at the next start, and leaves the list only when adopted', () => {
+    const open = P.openPartials(state.entries); assert.ok(open.some(p => p.pieces === 25 && !p.waiting), JSON.stringify(open)); assert.ok(open.some(p => p.pieces === 40 && p.waiting));
+    const d2 = { values: { crew: 'Night', pri: 1, badge: A.personOf('1001', state), cal: 'No' }, carry: {} }; let y = run('start', d2);
+    const pi = y.ctx.plan.find(p => p.partial); assert.ok(pi && pi.pieces === 25 && pi.fits, JSON.stringify(y.ctx.plan)); assert.ok(!y.ctx.carry.some(c => c.partial), 'not adopted unless the operator says so');
+    d2.carry[pi.key] = 'adopt'; y = run('start', d2); const out = S.build(def, y.st, y.input, helpers()), st = out.find(e => e.t === 'shift-start');
+    assert.ok(st.carry.some(c => c.partial === pi.partial && c.use === 'adopt' && c.pieces === 25 && c.die === pi.die), JSON.stringify(st.carry)); save(out);
+    const after = P.openPartials(state.entries); assert.ok(!after.some(p => p.id === pi.partial), 'adopted: gone from the list'); assert.ok(after.some(p => p.pieces === 40 && !p.waiting), 'the 40 that did not fit are now an open partial');
+  });
   await t('claim: unclaimed racks of this line can be taken or left, once', () => {
     state.entries = []; seq = 0; const d0 = { values: { crew: 'Day', pri: 1, badge: A.personOf('1001', state), cal: 'Yes' } }, s0 = run('start', d0); save(S.build(def, s0.st, s0.input, helpers()));
     const at = P.isoLocal(new Date(Date.now() + 60000)); state.feed = { racks: [{ serial: 7, number: 'V816', length: '12 ft', colour: 'White', counted: true, at }, { serial: 8, number: 'V816', length: '12 ft', colour: 'White', counted: true, at, line: 'Line 1' }, { serial: 9, number: 'V999', length: '1', colour: 'x', counted: true, at }] };

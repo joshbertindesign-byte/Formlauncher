@@ -17,6 +17,8 @@
 (function (root) {
   'use strict';
   var T = function (n, l, t) { return { name: n, label: l, type: t || 'text' }; };
+  var PURE = (typeof require === 'function' && typeof module !== 'undefined') ? require('./fp-shift-pure.js') : root.FpShiftPure;
+  var CHECKED = [T('confirmed', 'Last confirmed', 'datetime'), T('confirmedBy', 'Confirmed by'), T('notes', 'Last notes')];
   var BUILTIN = {
     racks: { label: 'Racks (from the ERP)', type: 'racks', key: ['serial'], title: ['serial', 'number', 'colour'], search: ['serial', 'number', 'colour', 'location', 'line'],
       fields: [T('serial', 'Serial'), T('number', 'Part'), T('length', 'Length'), T('colour', 'Colour'), T('pieces', 'Pieces', 'number'), T('at', 'Made at', 'datetime'), T('location', 'Location'), T('line', 'Line'), T('ws', 'Workstation'), T('wsStatus', 'W/S status'), T('counted', 'Counted', 'yesno'), T('doomed', 'Scrapped', 'yesno'), T('doomReason', 'Scrap reason'), T('scanned', 'Scanned')] },
@@ -26,6 +28,12 @@
       fields: [T('line', 'Line'), T('priority', 'Order', 'number'), T('number', 'Part'), T('length', 'Length'), T('colour', 'Colour'), T('cuts', 'Cuts', 'number')] },
     parts: { label: 'Parts', type: 'parts', key: ['part'], title: ['part'], search: ['part'], fields: [T('part', 'Part'), T('lbft', 'Nominal lb/ft', 'number'), T('min', 'Lowest weight', 'number'), T('max', 'Highest weight', 'number')] },
     lines: { label: 'Lines', type: 'lines', key: ['line'], title: ['line'], search: ['line'], fields: [T('line', 'Line')] },
+    // Two living lists (owner, 14 Dec 2026). Each row also carries when it was last confirmed and the last note, taken from the saved entries
+    // of its check form (stream def.checks; a row of that form names the rack in the look-up question called "rack").
+    hold: { label: 'Racks on QC hold (from the ERP)', type: 'checked', doc: 'qc-hold', checks: 'form:qc-hold', key: ['serial'], title: ['serial', 'name', 'colour'], search: ['serial', 'number', 'name', 'colour'],
+      fields: [T('serial', 'Serial'), T('number', 'Part no.'), T('name', 'Part'), T('length', 'Length'), T('colour', 'Colour'), T('pieces', 'Pieces', 'number'), T('since', 'In the ERP since', 'datetime')].concat(CHECKED) },
+    partials: { label: 'Partial racks (from the Shift sheet)', type: 'checked', base: 'partials', checks: 'form:partial-racks', dropGone: true, key: ['id'], title: ['number', 'length', 'colour'], search: ['number', 'colour', 'line'],
+      fields: [T('id', 'Record'), T('line', 'Line'), T('number', 'Part'), T('length', 'Length'), T('colour', 'Colour'), T('pieces', 'Pieces', 'number'), T('why', 'Why'), T('at', 'Since', 'datetime'), T('waiting', 'Next shift decides', 'yesno')].concat(CHECKED) },
     shifts: { label: 'Shifts', type: 'doc', doc: 'config', path: 'shifts', shape: 'array', key: ['name'], title: ['name'], search: ['name'], fields: [T('name', 'Name'), T('start', 'Starts', 'time'), T('end', 'Ends', 'time')] }
   };
   var OPS = ['eq', 'ne', 'in', 'nin', 'gt', 'gte', 'lt', 'lte', 'contains', 'starts', 'empty', 'notempty', 'yes', 'no'];
@@ -93,7 +101,23 @@
 
   // ---------- reading one source ----------
   function pick(row, def) { if (!def.fields || !def.fields.length || def.open) return row; var o = {}; def.fields.forEach(function (f) { if (f.name in row) o[f.name] = row[f.name]; }); return o; }
+  // the newest check of each rack: when, by whom, whether it was still there, and the newest note that says something
+  function lastChecks(entries) {
+    var by = {}; (entries || []).slice().sort(function (a, b) { return String(a.at || '') < String(b.at || '') ? -1 : 1; }).forEach(function (e) {
+      var x = e.x || {}, k = x.rack == null ? '' : String(x.rack).trim(); if (!k) return; var c = by[k] || (by[k] = { notes: '' });
+      c.at = e.at || ''; c.by = e.operatorName || e.operatorId || ''; c.still = x.still === 'No' || x.still === false ? false : true; if (x.notes != null && String(x.notes).trim()) c.notes = String(x.notes).trim();
+    });
+    return by;
+  }
+  async function pullOnce(L, stream) { if (!L.pull) return; var tag = 'pulled|' + stream, t = Date.now(); if (!loadRows.last) loadRows.last = {}; if (loadRows.last[tag] && t - loadRows.last[tag] <= 15000) return; loadRows.last[tag] = t; await Promise.race([L.pull(stream), new Promise(function (ok) { setTimeout(ok, 4000); })]).catch(function () { }); }
   async function loadRows(L, def, name) {
+    if (def.type === 'checked') {
+      var base;
+      if (def.base === 'partials') { if (!PURE) throw new Error('the Shift sheet rules are not loaded on this page'); await pullOnce(L, 'shift'); base = PURE.openPartials((await L.entries('shift')) || []); }
+      else { var hd = await L.getDoc(def.doc, { maxAgeMs: 20000 }); if (!hd || !Array.isArray(hd.racks)) throw new Error('the list has not arrived from the host PC yet'); base = hd.racks; }
+      await pullOnce(L, def.checks); var ch = lastChecks((await L.entries(def.checks)) || []), kn = keyList(def)[0];
+      return base.map(function (r) { var c = ch[String(r[kn])] || {}; return { r: pick(Object.assign({}, r, { confirmed: c.at || '', confirmedBy: c.by || '', notes: c.notes || '' }), def), gone: c.still === false }; }).filter(function (o) { return !(def.dropGone && o.gone); }).map(function (o) { return o.r; });
+    }
     if (def.type === 'racks') {
       if (L.pullRacks) { var tn = Date.now(); if (!loadRows.rk || tn - loadRows.rk > 20000) { loadRows.rk = tn; await Promise.race([L.pullRacks(), new Promise(function (ok) { setTimeout(ok, 4000); })]).catch(function () { }); } }   // this PC keeps its own copy; ask the server only for what changed
       var rk = L.getRacks ? await L.getRacks() : (((L.getFeed ? await L.getFeed() : {}) || {}).racks || []);
@@ -183,6 +207,6 @@
     (formDef.stages || []).forEach(function (s) { (s.fields || []).forEach(function (f) { if (f.custom && f.type !== 'note' && !fields.some(function (g) { return g.name === f.name; })) fields.push(T(f.name, f.label || f.name, f.type)); }); });
     return { type: 'entries', label: 'Entries of "' + (formDef.title || formDef.id) + '"', stream: formDef.stream, entryKind: opts.entryKind || (((st.saves || [])[0] || {}).t) || undefined, key: keyName ? [keyName] : [], latest: opts.latest !== false, fields: fields, title: keyName ? [keyName] : ['_at'], search: keyName ? [keyName] : [] };
   }
-  var api = { create: create, catalogue: catalogue, entriesSourceOf: entriesSourceOf, test: test, matches: matches, resolveWhere: resolveWhere, sortRows: sortRows, OPS: OPS, OP_TEXT: OP_TEXT, BUILTIN: BUILTIN, keyOfRow: keyOfRow };
+  var api = { create: create, catalogue: catalogue, entriesSourceOf: entriesSourceOf, test: test, matches: matches, resolveWhere: resolveWhere, sortRows: sortRows, OPS: OPS, OP_TEXT: OP_TEXT, BUILTIN: BUILTIN, keyOfRow: keyOfRow, lastChecks: lastChecks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FpSources = api;
 })(typeof window !== 'undefined' ? window : globalThis);

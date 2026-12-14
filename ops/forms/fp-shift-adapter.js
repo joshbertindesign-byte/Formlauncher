@@ -50,6 +50,10 @@
       var prev = P.pendingCarry(state.entries || [], state.line), plan = P.carryPlan(prev, dies), choice = draft.carry || {};
       var carry = [], orphans = [];
       plan.forEach(function (p) { var use = p.fits && (choice[p.key] || 'adopt') === 'adopt' ? 'adopt' : 'orphan'; carry.push({ key: p.key, die: p.die, pieces: p.pieces, use: use }); if (use === 'orphan') orphans.push({ key: p.key, number: p.number, length: p.length, colour: p.colour, pieces: p.pieces, why: p.fits ? 'operator did not take the parts left by the last shift' : 'the order changed' }); });
+      // open partial racks of exactly a part of this order: adopted only when the operator says so; one left alone stays an open partial
+      var pp = P.partialPlan(P.openPartials(state.entries || []), dies);
+      pp.forEach(function (p) { if (choice[p.key] === 'adopt') carry.push({ key: p.dieKey, die: p.die, pieces: p.pieces, use: 'adopt', partial: p.partial }); });
+      plan = plan.concat(pp);
       c.caseId = draft.caseId || (state.term + '-' + Date.now().toString(36));
       c.pri = order ? order.pri : null; c.carryFrom = prev ? prev.shiftId : ''; c.carry = carry; c.plan = plan; c.diesWithNominal = withNominal(dies, state); c.trainee = !!(v.badge && v.badge.role === 'trainee');
       c.collections.dies = dies; c.collections.orders = orders; c.collections.orphans = orphans;
