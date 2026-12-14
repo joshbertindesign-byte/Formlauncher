@@ -141,15 +141,43 @@ function clean(G, W, H) {
   var sum = 0, v; for (v = 0; v < 256; v++) sum += v * h2[v]; var wB = 0, sB = 0, best = -1, Th = floor;
   for (v = 0; v < 256; v++) { wB += h2[v]; if (!wB) continue; var wF = n - wB; if (!wF) break; sB += v * h2[v]; var mB = sB / wB, mF = (sum - sB) / wF, bt = wB * wF * (mB - mF) * (mB - mF); if (bt > best) { best = bt; Th = v; } }
   var ab = new Float32Array(Math.ceil(N / 3)), na = 0; for (i = 0; i < N; i += 3) if (R[i] > Th) ab[na++] = R[i]; ab = ab.subarray(0, na); ab.sort(); var F = na ? ab[na >> 1] : 255;
-  var C = new Uint8Array(N); for (i = 0; i < N; i++) { var r = R[i], q = r <= Th ? 128 * r / (Th + 0.5) : 128 + 127 * Math.min(1, (r - Th) / Math.max(1, F - Th)); C[i] = Math.max(0, Math.min(255, Math.round(q))); }
+  // One cut-off for the whole picture loses a darker part lying beside a brighter one (almond beside white): the cut-off lands between them.
+  // So each separate piece of material gets its own cut-off and its own material level, found the same way from its own pixels.
+  // Pieces are found on a 4-pixel grid of everything above the noise floor; pieces too small to judge (specks) keep the picture-wide numbers.
+  var gw = (W + 3) >> 2, gh = (H + 3) >> 2, grid = new Int32Array(gw * gh), cells = [0], K = 0, stack = [], gi, j, a, b;
+  for (y = 0; y < H; y++) { var go = (y >> 2) * gw; o = y * W; for (x = 0; x < W; x++) if (R[o + x] > floor) grid[go + (x >> 2)] = -1; }
+  for (gi = 0; gi < gw * gh; gi++) { if (grid[gi] !== -1) continue; K++; grid[gi] = K; stack.push(gi); var cnt = 0;
+    while (stack.length) { j = stack.pop(); cnt++; var jx = j % gw, jy = (j / gw) | 0;
+      for (b = jy - 1; b <= jy + 1; b++) { if (b < 0 || b >= gh) continue; for (a = jx - 1; a <= jx + 1; a++) { if (a < 0 || a >= gw) continue; var q2 = b * gw + a; if (grid[q2] === -1) { grid[q2] = K; stack.push(q2); } } } }
+    cells.push(cnt); }
+  var slot = new Int32Array(K + 1), nBig = 0; for (j = 1; j <= K; j++) if (cells[j] >= MINCELLS) slot[j] = ++nBig;
+  var hb = new Float64Array((nBig + 1) * 256), ThP = new Float32Array(nBig + 1), FP = new Float32Array(nBig + 1), levels = [];
+  if (nBig) for (y = 0; y < H; y++) { go = (y >> 2) * gw; o = y * W; for (x = 0; x < W; x++) { var rr = R[o + x]; if (rr > floor) { var sl = slot[grid[go + (x >> 2)]]; if (sl) hb[sl * 256 + Math.min(255, Math.round(rr))]++; } } }
+  for (j = 1; j <= nBig; j++) { var off = j * 256, nn = 0, sm = 0; for (v = 0; v < 256; v++) { nn += hb[off + v]; sm += v * hb[off + v]; }
+    var wb = 0, sb = 0, bst = -1, th = floor; for (v = 0; v < 256; v++) { wb += hb[off + v]; if (!wb) continue; var wf = nn - wb; if (!wf) break; sb += v * hb[off + v]; var m1 = sb / wb, m2 = (sm - sb) / wf, bb = wb * wf * (m1 - m2) * (m1 - m2); if (bb > bst) { bst = bb; th = v; } }
+    var above = 0; for (v = th + 1; v < 256; v++) above += hb[off + v]; var acc = 0, f = 255; for (v = th + 1; v < 256; v++) { acc += hb[off + v]; if (acc * 2 >= above) { f = v; break; } }
+    var kind = 'clean';
+    // Too faint to be a part (a smear on the glass): keep the picture-wide numbers, as before.
+    if (f < FAINT) { th = Th; f = F; kind = 'faint'; }
+    // On a white part the cut-off sits near half its brightness (0.52 to 0.55 on the plant's scans). On a coloured part the cut face is uneven and
+    // the cut-off lands INSIDE the material (0.71 and 0.78 on the almond and sand sample), eating the darker half. Then use half the material's
+    // brightness as the edge, the usual half-height rule, and count everything from the darkest tenth of the material upward as solid.
+    else if (th / f > UNEVEN) { th = f / 2; above = 0; for (v = Math.floor(th) + 1; v < 256; v++) above += hb[off + v]; acc = 0; for (v = Math.floor(th) + 1; v < 256; v++) { acc += hb[off + v]; if (acc * 10 >= above) { f = Math.max(v, th + 1); break; } } kind = 'uneven'; }
+    // A clean piece as bright as the picture as a whole (a white part on a scan of white parts) keeps the picture-wide numbers,
+    // so scans of white parts come out exactly as they did before pieces were judged one by one.
+    if (kind === 'clean' && Math.abs(th - Th) <= SAME * Th) { th = Th; f = F; kind = 'same'; }
+    ThP[j] = th; FP[j] = f; levels.push([+(+th).toFixed(1), f, kind]); }
+  var C = new Uint8Array(N); for (y = 0; y < H; y++) { go = (y >> 2) * gw; o = y * W; for (x = 0; x < W; x++) { i = o + x; var r = R[i], t1 = Th, f1 = F;
+    if (r > floor) { var s2 = slot[grid[go + (x >> 2)]]; if (s2) { t1 = ThP[s2]; f1 = FP[s2]; } }
+    var q = r <= t1 ? 128 * r / (t1 + 0.5) : 128 + 127 * Math.min(1, (r - t1) / Math.max(1, f1 - t1)); C[i] = Math.max(0, Math.min(255, Math.round(q))); } }
   defuzz(C, W, H);
   var rs = Float32Array.from(rowMed).sort(), mn = rs[0], mx = rs[H - 1];
-  return { C: C, info: { backgroundMedian: rs[H >> 1], rowBackgroundRange: [mn, mx], noiseSpread: +(1.4826 * mad).toFixed(1), noiseFloor: +floor.toFixed(1), otsuThreshold: Th, materialLevel: F } };
+  return { C: C, info: { backgroundMedian: rs[H >> 1], rowBackgroundRange: [mn, mx], noiseSpread: +(1.4826 * mad).toFixed(1), noiseFloor: +floor.toFixed(1), otsuThreshold: Th, materialLevel: F, pieces: levels } };
 }
 
 // Fuzz and swarf are grey, not solid: keep a pixel as material only if solid material (CORE) is within REACH pixels.
 // Solid means the pixel and all eight neighbours are at CORE or brighter, so bright specks inside fuzz do not count.
-var CORE = 222, REACH = 3;
+var CORE = 222, REACH = 3, MINCELLS = 150, FAINT = 24, UNEVEN = 0.65, SAME = 0.1;
 function defuzz(C, W, H) { var N = W * H, near = new Uint8Array(N), t = new Uint8Array(N), S = new Uint8Array(N), x, y, i;
   for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) { i = y * W + x; if (C[i] >= CORE && C[i - 1] >= CORE && C[i + 1] >= CORE && C[i - W] >= CORE && C[i + W] >= CORE && C[i - W - 1] >= CORE && C[i - W + 1] >= CORE && C[i + W - 1] >= CORE && C[i + W + 1] >= CORE) S[i] = 1; }
   for (y = 0; y < H; y++) { var o = y * W, last = -99; for (x = 0; x < W; x++) { if (S[o + x]) last = x; if (x - last <= REACH) t[o + x] = 1; } last = W + 99; for (x = W - 1; x >= 0; x--) { if (S[o + x]) last = x; if (last - x <= REACH) t[o + x] = 1; } }
