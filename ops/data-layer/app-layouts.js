@@ -26,7 +26,7 @@ window.FP_LAYOUTS = {
     'library': { title: 'Library (packing and gauges)', file: 'library.html' }
   },
   profiles: {
-    line: { pages: ['shift-sheet', 'shift-form', 'forms', 'library'] },
+    line: { pages: ['shift-sheet', 'forms', 'library'] },
     goals: { pages: ['goals'] },
     schedule: { pages: ['schedule'] },
     screen: { pages: ['goals', 'schedule'] },
