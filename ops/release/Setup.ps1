@@ -446,7 +446,9 @@ $Steps['multiscan'] = @{
       New-Item -ItemType Directory -Force $lib | Out-Null; foreach ($n in 'outlines.json', 'parts.json') { Copy-Item -LiteralPath (Join-Path $from $n) -Destination (Join-Path $lib $n) -Force }
     }
     $ini = Join-Path $d 'multiscan.ini'; $keep = @(); if (Test-Path -LiteralPath $ini) { foreach ($l in Get-Content -LiteralPath $ini) { if ($l -match '^\s*(\w+)\s*=' -and $matches[1].ToLower() -notin 'feed', 'alias', 'people') { $keep += $l } } }
-    $hasCopier = Test-Path (Join-Path (ScanDir) 'fp-scan-copy.exe'); $feedDir = if ($hasCopier) { OutboxDir } else { Join-Path $d 'scans\remote' }   # no scan copier here: history = reading files other PCs sent, fetched by the sync
+    # where the scanner's own reading files are on this PC: the scan copier's outbox when the copier is set up here (its settings file exists; the program file alone is in every install),
+    # else the folder the scanner sync keeps (hub), else the reading files other PCs sent, fetched by the Scan Watch sync
+    $hasCopier = Test-Path (Join-Path (ScanDir) 'fp-scan-copy.ini'); $feedDir = if ($hasCopier) { OutboxDir } elseif (TaskHere 'FP Scanner Sync') { Join-Path $script:Root 'Scanner' } else { Join-Path $d 'scans\remote' }
     $out = @('; written by Setup: Multiscan settings (other lines you added are kept)', ('feed=' + $feedDir), ('people=' + (Join-Path $d 'people'))); if ($alias) { $out += ('alias=' + $alias) }; $out += $keep
     Set-Content -LiteralPath $ini -Value $out -Encoding ASCII
     $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $sync + '" -Root "' + $script:Root + '" -Loop -Seconds 60'

@@ -66,10 +66,21 @@ function Pass-People($st) {
   $st.peopleAt = (Get-Date).ToString('o'); return 'people: refreshed (' + $ops.Count + ' people)'
 }
 function ScanKey($name) { $p = ''; if ($cfg.site -and $cfg.site -ne 'main') { $p = $cfg.site + '__' }; $p + ($name -replace '[^A-Za-z0-9._-]', '_') + '__' + (Sha $name).Substring(0, 8) }   # same rule as the scanner uploader
+# ===== THE SWITCH for sending Scan Watch's own readings (tab "New scan") to the service ======================================================
+# $false: readings stay on the PC that made them and are never sent, not even later. Owner, 13 Dec 2026: New scan is not approved for use yet.
+# $true : readings made from then on are sent. To switch on: change the next line to $true, release, update the PCs. Nothing else.
+# (A day's reading file that was started while this was off and is added to on the day it is switched on goes up whole.)
+$SendReadings = $false
 $script:noSend = $false
 function Pass-Send {
   $dir = $set.ownfeed; if ($script:noSend -or -not (Test-Path -LiteralPath $dir)) { return $null }
   $upState = Join-Path $cfgDir 'multiscan-upload.json'; $st = @{}; if (Test-Path $upState) { try { (Get-Content $upState -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $st[$_.Name] = [long]$_.Value } } catch { } }
+  if (-not $SendReadings) {   # switched off: note each reading file as dealt with, so it is not sent when the switch is turned on later
+    $held = @(Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match '^(samples|scans)-.+\.csv$' -and $st[$_.Name] -ne $_.Length }); if (-not $held.Count) { return $null }
+    if ($DryRun) { return 'readings: would keep ' + $held.Count + ' file(s) on this PC (sending is switched off)' }
+    foreach ($fi in $held) { $st[$fi.Name] = $fi.Length }; ($st | ConvertTo-Json -Compress) | Set-Content -LiteralPath $upState -Encoding UTF8
+    return 'readings: ' + $held.Count + ' file(s) kept on this PC, not sent (sending is switched off until New scan is approved)'
+  }
   $cut = (Get-Date).AddSeconds(-20)
   $new = @(Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match '^(samples|scans)-.+\.csv$' -and $_.LastWriteTime -lt $cut -and $st[$_.Name] -ne $_.Length } | Sort-Object LastWriteTime | Select-Object -First 40)
   if (-not $new.Count) { return $null }
@@ -92,7 +103,8 @@ function Pass-Send {
 }
 $script:noPull = $false
 function Pass-Pull($st) {   # READ BACK: reading files other PCs sent (scanner copier exports and Multiscan readings) -> multiscan\scans\remote, for PCs that have no scan copier of their own
-  if ($script:noPull -or (Test-Path (Join-Path $Root 'scanner\fp-scan-copy.exe'))) { return $null }
+  # not needed where the files are already on this PC: the scan copier is set up here (its settings file exists; the program file alone is in every install), or the scanner sync keeps a copy
+  if ($script:noPull -or (Test-Path (Join-Path $Root 'scanner\fp-scan-copy.ini')) -or (Test-Path (Join-Path $cfgDir 'sync-scanner.json'))) { return $null }
   $dest = Join-Path $set.scans 'remote'; $own = $set.ownfeed
   $cur = [long]0; if ($st.pullSeq) { $cur = [long]$st.pullSeq }
   $since = ''; if (-not $st.pullSeq) { $since = '&received_at=gt.' + [Uri]::EscapeDataString((Get-Date).AddDays(-60).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) }
