@@ -1,9 +1,11 @@
 # Make-Release.ps1 - builds the public release zip from ops/release/manifest.txt and REFUSES to build it if any file
 # mentions plant details. The list of forbidden words is kept OUTSIDE the repo (it names the plant), by default in
-#   %USERPROFILE%\release-forbidden.txt      one term per line; a line starting with re: is a regular expression
+#   release-forbidden.txt (company OneDrive library, folder DataCollectionApps - Documents\OriginalDrawingSources; else %USERPROFILE%)      one term per line; a line starting with re: is a regular expression
 # On top of that list it always checks for: private network addresses, UNC share paths, drive-letter plant paths
 # and anything that looks like a password, key or token. Output: release-out\FormlauncherApps-<version>.zip (+ .sha256).
-param([string]$ForbiddenFile = (Join-Path $env:USERPROFILE 'release-forbidden.txt'), [string]$Out = '')
+param([string]$ForbiddenFile = '', [string]$Out = '')
+# The words file is plant data and is kept outside this repository: in the company OneDrive library when this PC has one, else in the user's own folder.
+if (-not $ForbiddenFile) { $ForbiddenFile = Join-Path $env:USERPROFILE 'release-forbidden.txt'; if ($env:OneDriveCommercial) { $od = Join-Path $env:OneDriveCommercial 'DataCollectionApps - Documents\OriginalDrawingSources\release-forbidden.txt'; if (Test-Path -LiteralPath $od) { $ForbiddenFile = $od } } }
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path; $repo = Split-Path -Parent (Split-Path -Parent $here)
 if (-not $Out) { $Out = Join-Path $repo 'release-out' }
