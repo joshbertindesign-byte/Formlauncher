@@ -187,7 +187,8 @@ while ($listener.IsListening) {
             Send-Text $ctx ($html.Replace('/*TOKEN*/""', '"' + $token + '"')) 'text/html; charset=utf-8'; continue
         }
         if ($path -eq '/ping') { Send-Text $ctx 'ok' 'text/plain'; continue }   # "Scan Watch is still open"; needs no token because it does nothing else
-        if ($path -eq '/bye') { if ([string]$q['t'] -eq $token -or [string]$req.Headers['Origin'] -eq 'null') {   # the page itself (its token), or the Scan Watch window, which is a local file (origin "null"; a web site never has that) $script:byeAt = Get-Date; Write-Host "  $(Get-Date -Format 'HH:mm:ss') the Scan Watch window is closing" }; Send-Text $ctx 'ok' 'text/plain'; continue }
+        # "closing" is believed from the page itself (its token) or from the Scan Watch window, which is a local file (origin "null"; a web site never has that)
+        if ($path -eq '/bye') { if ([string]$q['t'] -eq $token -or [string]$req.Headers['Origin'] -eq 'null') { $script:byeAt = Get-Date; Write-Host "  $(Get-Date -Format 'HH:mm:ss') the Scan Watch window is closing" }; Send-Text $ctx 'ok' 'text/plain'; continue }
         if (-not $path.StartsWith('/api/')) { Send-Error $ctx 404 'not found'; continue }
         Write-Host "  $(Get-Date -Format 'HH:mm:ss') $($req.HttpMethod) $path"
         if ([string]$req.Headers['X-Multiscan-Token'] -ne $token) { Send-Error $ctx 403 'open Multiscan from Multiscan.cmd'; continue }

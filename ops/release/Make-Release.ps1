@@ -10,6 +10,8 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path; $repo = Split-Path -Parent (Split-Path -Parent $here)
 if (-not $Out) { $Out = Join-Path $repo 'release-out' }
 $version = (Get-Content (Join-Path $here 'VERSION') -Raw).Trim()
+# No release with a script that does not even parse (0.1.68 shipped a scan helper with a syntax error and it could not start).
+Get-ChildItem (Join-Path $repo 'ops') -Recurse -Filter *.ps1 | ForEach-Object { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$pe); if ($pe.Count) { throw ('Syntax error in ' + $_.FullName + ' line ' + $pe[0].Extent.StartLineNumber + ': ' + $pe[0].Message) } }
 if (-not (Test-Path $ForbiddenFile)) { throw "The forbidden-words file was not found: $ForbiddenFile. Create it (one plant word per line) before building a release." }
 $terms = Get-Content $ForbiddenFile | Where-Object { $_.Trim() -and -not $_.StartsWith('#') } | ForEach-Object { if ($_.StartsWith('re:')) { [pscustomobject]@{ Name = $_.Substring(3); Rx = [regex]::new($_.Substring(3), 'IgnoreCase') } } else { [pscustomobject]@{ Name = $_.Trim(); Rx = [regex]::new('(?<![A-Za-z0-9])' + [regex]::Escape($_.Trim()) + '(?![A-Za-z0-9])', 'IgnoreCase') } } }
 if (-not $terms -or $terms.Count -lt 5) { throw "The forbidden-words file looks empty or too short ($ForbiddenFile)." }
