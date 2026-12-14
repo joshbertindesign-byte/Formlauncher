@@ -666,7 +666,9 @@ function rebuild(csvs) {
     if (c.kind === 'c') c.rows.forEach(function (r) { scans[r[0]] = { id: r[0], part: r[1], ts: r[2], c: r[3] || '', image: r[4] || '', line: lineOf(r[3]) }; });
     else c.rows.forEach(function (r) {
       var o = vals[r[0]] || (vals[r[0]] = {});
-      var a = r[4] === '' ? null : +r[4];
+      // The scanner program writes 0 for a reading it did not take and marks the row Invalid or Saved (its own countInStats is 0 on every such row):
+      // that is no measurement, so it is left out of the trends, the statistics and the drift notes instead of being drawn as 0.
+      var a = r[4] === '' || r[8] === 'Invalid' || r[8] === 'Saved' ? null : +r[4];
       o[r[2]] = { v: a, lo: r[6] === '' ? null : +r[6], hi: r[7] === '' ? null : +r[7], nom: r[5] === '' ? null : +r[5], pf: r[8] };
       nS++;
     });
