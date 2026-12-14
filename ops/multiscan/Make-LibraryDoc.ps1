@@ -5,11 +5,13 @@
 param([Parameter(Mandatory)][string]$Library, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName System.Web.Extensions; $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue; $js.RecursionLimit = 100
 function Whole([string]$f) {
   if (-not (Test-Path -LiteralPath $f)) { throw "Not found: $f" }
   $t = [IO.File]::ReadAllText($f).Trim().TrimStart([char]0xFEFF)
   if (-not ($t.Length -gt 2 -and $t.StartsWith('{') -and $t.EndsWith('}'))) { throw "$f does not look like a library file." }
-  try { [void]($t | ConvertFrom-Json) } catch { throw "$f is not valid JSON: $($_.Exception.Message)" }
+  # checked with the same reader the publisher uses: ConvertFrom-Json refuses a file with two names that differ only by upper/lower case, which a library may hold
+  try { [void]$js.DeserializeObject($t) } catch { throw "$f is not valid JSON: $($_.Exception.Message)" }
   $t
 }
 $o = Whole (Join-Path $Library 'outlines.json'); $p = Whole (Join-Path $Library 'parts.json')
