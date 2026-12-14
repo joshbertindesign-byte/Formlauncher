@@ -5,14 +5,14 @@
 // (the wizard does it), and ship the file. The service can also hold a document named 'app-layouts' (same shape as
 // FP_LAYOUTS below); when it exists and is reachable it replaces this default, so layouts can change without a new download.
 // The hub is the control point of the platform: it is offered EVERY page (reports first). The host runs in the background and has no forms. 'hosthub' is the older name for hub + host.
+// 0.1.63 (owner, 14 Dec 2026): the hand-built Shift sheet is retired from every menu; 'shift-form' (the form-engine Shift sheet, editable in the form editor) is THE Shift sheet. shift-sheet.html still ships because Site setup is its ?mode=setup.
 // KEEP COMMENTS OUT OF THE OBJECT BELOW: Setup reads it with a plain JSON reader.
 // A PC with several roles (profile "line+planner") is offered every page of each of its roles, once each; the menu button lists them all.
 // NOTE: this only decides what is OFFERED. What an account may actually read or change is decided by the service's rules.
 window.FP_LAYOUTS = {
   version: 1,
   pages: {
-    'shift-sheet': { title: 'Shift sheet', file: 'shift-sheet.html' },
-    'shift-form': { title: 'Shift sheet (form engine, trial)', file: 'form-runner.html' },
+    'shift-form': { title: 'Shift sheet', file: 'form-runner.html' },
     'form-editor': { title: 'Form editor', file: 'form-editor.html' },
     'forms': { title: 'Forms', file: 'form-page.html' },
     'goals': { title: 'Goal Tracker', file: 'screen.html?page=goals' },
@@ -24,13 +24,13 @@ window.FP_LAYOUTS = {
     'report': { title: 'Production report', file: 'production-report.html' }
   },
   profiles: {
-    line: { pages: ['shift-sheet', 'forms'] },
+    line: { pages: ['shift-form', 'forms'] },
     goals: { pages: ['goals'] },
     schedule: { pages: ['schedule'] },
     screen: { pages: ['goals', 'schedule'] },
     planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards', 'forms', 'form-editor'] },
-    hub: { pages: ['report', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
-    hosthub: { pages: ['report', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
+    hub: { pages: ['report', 'site-setup', 'badge-cards', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
+    hosthub: { pages: ['report', 'site-setup', 'badge-cards', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
     host: { pages: [] },
     backup: { pages: [] },
     scanner: { pages: [] }

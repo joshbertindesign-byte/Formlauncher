@@ -70,7 +70,7 @@ function homeHtml() {
   (state.index || []).forEach(f => { if (!seen[f.id] && !SHIPPED[f.id]) { seen[f.id] = 1; tiles.push(f); } });
   const kindText = f => f.kind === 'docs' ? 'Site setup' : 'Form';
   const mine = tiles.filter(forMe); tiles.length = 0; mine.forEach(f => tiles.push(f));
-  return '<div class="tiles">' + tiles.map(f => '<button class="tile" data-open="' + esc(f.id) + '"><b>' + esc(f.title) + '</b><span class="small">' + kindText(f) + '</span></button>').join('') + '<button class="tile" data-href="form-runner.html"><b>Shift sheet (trial)</b><span class="small">The shift sheet as a form</span></button></div>' + (tiles.length ? '' : '<div class="panel">No forms have been published yet.</div>');
+  return '<div class="tiles">' + tiles.map(f => '<button class="tile" data-open="' + esc(f.id) + '"><b>' + esc(f.title) + '</b><span class="small">' + kindText(f) + '</span></button>').join('') + '<button class="tile" data-href="form-runner.html"><b>Shift sheet</b><span class="small">The shift sheet as a form</span></button></div>' + (tiles.length ? '' : '<div class="panel">No forms have been published yet.</div>');
 }
 
 // ---------- forms made in the editor: one or several screens, optionally a table of rows ----------
