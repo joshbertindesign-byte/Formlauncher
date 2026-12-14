@@ -44,12 +44,12 @@ $Roles = [ordered]@{
   goals   = @{ short = 'Goal Tracker display'; name = 'Goal Tracker display  (view only: supervisors)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   schedule = @{ short = 'Schedule display'; name = 'Schedule display  (Weekly Schedule, view only)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate') }
-  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'multiscan', 'scanwatchicon', 'autoupdate') }
+  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scansource', 'scannercopier', 'scannerupload', 'multiscan', 'scanwatchicon', 'autoupdate') }
   hub     = @{ short = 'Hub';             name = 'Hub  (reports and set-up pages)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate') }
   host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'multiscan', 'libraryicon', 'scanwatchicon', 'autoupdate') }
   backup  = @{ short = 'Backup host';     name = 'Backup host  (waits; takes over if the host goes quiet)'; acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'multiscan', 'libraryicon', 'scanwatchicon', 'autoupdate') }
 }
-$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate')
+$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scansource', 'scannercopier', 'scannerupload', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate')
 function Get-Kind($spec) {   # 'hub+host', an older name such as 'hosthub', or an array of role keys  ->  what this PC is (null when nothing is ticked)
   $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($p -eq 'screen') { $want += 'goals', 'schedule' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
   $keys = @(); foreach ($k in $Roles.Keys) { if ($want -contains $k) { $keys += $k } }
@@ -210,6 +210,21 @@ $Steps['shortcut'] = @{
     $s = $sh.CreateShortcut((Join-Path $desk 'Form Platform.lnk')); $s.TargetPath = EdgePath; $s.Arguments = '--app="' + $u + '"'; $s.Description = 'Form Platform'   # --app: its own window with no address bar or tabs
     $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
     $script:LinkNames = @('Form Platform'); 'Desktop icon: Form Platform (' + (@($prof.pages) -join ', ') + ')' + $(if ($gone.Count) { '. Removed old icons: ' + ($gone -join ', ') } else { '' }) + '.' }
+}
+# ---- a scanner PC says how it scans: with the scanner's own (legacy) software, with Scan Watch, or both. The scan steps follow that choice. ----
+$ScanChoices = [ordered]@{ legacy = 'The scanner''s own software (its files are copied and sent)'; scanwatch = 'Scan Watch (scan in its "New scan" tab)'; both = 'Both' }
+function ScanSrcFile { Join-Path $script:Root 'config\scan-source.txt' }
+function ScanChoice { if (-not ($script:KindInfo -and $script:KindInfo.Keys -contains 'scanner')) { return 'both' }; $c = ''; try { $c = ([IO.File]::ReadAllText((ScanSrcFile))).Trim().ToLower() } catch { }; if ($ScanChoices.Contains($c)) { $c } else { 'both' } }   # no choice made yet = both, which is what every scanner PC had before this step existed
+function ScanSkip($id) { $c = ScanChoice; (($c -eq 'legacy') -and ($id -eq 'multiscan')) -or (($c -eq 'scanwatch') -and ($id -in 'scannercopier', 'scannerupload')) }
+$Steps['scansource'] = @{
+  title = 'Choose how this PC scans'
+  help = 'Say which scanning this PC does. The scanner''s own software: the two steps that copy its files and send them are needed, the Scan Watch scanning step is not. Scan Watch: the other way round. Both: all three. Steps that are not needed turn grey. The choice can be changed later; Config then offers to remove the parts that are no longer needed. Until a choice is made, this PC counts as Both.'
+  fields = { @(@{ name = 'source'; label = 'This PC scans with'; choices = @($ScanChoices.Values); value = $ScanChoices[(ScanChoice)] }) }
+  check = { Test-Path (ScanSrcFile) }
+  run = { param($v)
+    $k = ''; foreach ($x in $ScanChoices.Keys) { if ($ScanChoices[$x] -eq [string]$v.source -or $x -eq ([string]$v.source).Trim().ToLower()) { $k = $x } }; if (-not $k) { throw 'Pick one of the three choices.' }
+    New-Item -ItemType Directory -Force (Split-Path -Parent (ScanSrcFile)) | Out-Null; [IO.File]::WriteAllText((ScanSrcFile), $k, (New-Object Text.UTF8Encoding($false)))
+    'Saved: this PC scans with ' + $ScanChoices[$k] + '. ' + $(if ($k -eq 'legacy') { 'Do the steps for the scan copier and the scanner uploader; the Scan Watch scanning step is not needed.' } elseif ($k -eq 'scanwatch') { 'Do the step "Set up scanning for Scan Watch"; the scan copier and the scanner uploader are not needed.' } else { 'Do all three scan steps.' }) }
 }
 function SwLnk { Join-Path (DeskDir) 'Scan Watch.lnk' }
 function SwCmd { Join-Path (Join-Path $script:Root 'multiscan') 'ScanWatch.cmd' }
@@ -378,8 +393,8 @@ $Steps['scannercopier'] = @{
   help = "Installs the scan copier (fp-scan-copy.exe) in the scanner folder inside the install folder and sets it up from scratch: it watches the scanner software's picture folder, copies each finished picture (.png, .tls) and the measurement CSVs to a local outbox folder, ignores everything that was already there (no backlog), and starts by itself at sign-in and restarts itself if it stops. It only ever copies; it never changes or deletes the scanner software's files. Replaces any older copier set up on this PC. No administrator rights."
   confirm = $true
   fields = { @(@{ name = 'source'; label = "Scanner software's picture folder"; value = 'C:\Users\Public\DOC\Samples'; browse = 'folder' }, @{ name = 'mdb'; label = "Scanner software's database file"; value = 'C:\Users\Public\DOC\DOC.mdb'; browse = 'file'; filter = 'Access database (*.mdb;*.accdb)|*.mdb;*.accdb|All files|*.*' }, @{ name = 'start'; label = 'Export measurements from (date)'; value = (Get-Date).AddDays(-3).ToString('yyyy-MM-dd') }) }
-  check = { $ini = Join-Path (ScanDir) 'fp-scan-copy.ini'; (Test-Path (Join-Path (ScanDir) 'fp-scan-copy.exe')) -and (Test-Path $ini) -and ((Get-Content -LiteralPath $ini -Raw) -match [regex]::Escape('dest=' + (OutboxDir))) -and (Test-Path (Join-Path (ScanDir) 'state\baseline.txt')) -and (TaskExists 'FP Scan Copier - at sign-in') }
-  run = { param($v)
+  check = { if (ScanSkip 'scannercopier') { return $null }; $ini = Join-Path (ScanDir) 'fp-scan-copy.ini'; (Test-Path (Join-Path (ScanDir) 'fp-scan-copy.exe')) -and (Test-Path $ini) -and ((Get-Content -LiteralPath $ini -Raw) -match [regex]::Escape('dest=' + (OutboxDir))) -and (Test-Path (Join-Path (ScanDir) 'state\baseline.txt')) -and (TaskExists 'FP Scan Copier - at sign-in') }
+  run = { param($v) if (ScanSkip 'scannercopier') { return 'Not needed on this PC: the step "Choose how this PC scans" says it scans with Scan Watch only. Nothing was changed.' };
     $d = ScanDir; $exe = Join-Path $d 'fp-scan-copy.exe'; if (-not (Test-Path $exe)) { throw 'The scanner folder is not in the install folder yet. Do the first step again (from the newest download).' }
     $src = $v.source.Trim().TrimEnd('\'); $mdb = $v.mdb.Trim(); $from = $v.start.Trim()
     if (-not (Test-Path -LiteralPath $src)) { throw "The scanner software's picture folder was not found: $src. Press Browse and pick the folder the scanner software saves its pictures in." }
@@ -400,8 +415,8 @@ $Steps['scannerupload'] = @{
   help = 'Installs the quiet background task that sends each finished picture and CSV from the local folder to the cloud (the raw .tls files stay here), and reports whether the copier is healthy. Starts at sign-in; no administrator rights.'
   confirm = $true
   fields = { @() }
-  check = { TaskHere 'FP Scanner Upload' }
-  run = { param($v)
+  check = { if (ScanSkip 'scannerupload') { return $null }; TaskHere 'FP Scanner Upload' }
+  run = { param($v) if (ScanSkip 'scannerupload') { return 'Not needed on this PC: the step "Choose how this PC scans" says it scans with Scan Watch only. Nothing was changed.' };
     $tools = Join-Path $script:Root 'tools'; $f = Join-Path $tools 'Upload-Scanner.ps1'; if (-not (Test-Path $f)) { throw 'tools\Upload-Scanner.ps1 was not found. Do the first step again.' }
     New-Item -ItemType Directory -Force (OutboxDir) | Out-Null
     $arg = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $f + '" -Source "' + (OutboxDir) + '" -Loop -Seconds 30'
@@ -420,8 +435,8 @@ $Steps['multiscan'] = @{
   title = 'Set up scanning for Scan Watch'
   help = "The scanning half of Scan Watch (the tab 'New scan'). It separates the samples on one scan, names each from the profile library and compares it with its drawing. A page plus a small helper that only listens on this PC. This step starts a quiet background task that fetches the profile library and the people list from the server and sends Multiscan's readings to it (the release never carries part drawings), points Multiscan at the scan copier's outbox for the history, and puts a ""Multiscan"" icon on the desktop. Safe to repeat."
   fields = { @(@{ name = 'library'; label = 'Optional start library: folder with outlines.json and parts.json (empty = get it from the server)'; value = ''; browse = 'folder' }, @{ name = 'alias'; label = 'Names that differ between the library and the scanner software (library:scanner, comma separated; empty = none)'; value = (MsIniValue 'alias') }) }
-  check = { $d = MsDir; (Test-Path (Join-Path $d 'index.html')) -and (Test-Path (Join-Path $d 'library\outlines.json')) -and (Test-Path (Join-Path $d 'library\parts.json')) -and (Test-Path (Join-Path $d 'multiscan.ini')) -and (SwLnkHere) -and (TaskHere 'FP Multiscan Sync') }
-  run = { param($v)
+  check = { if (ScanSkip 'multiscan') { return $null }; $d = MsDir; (Test-Path (Join-Path $d 'index.html')) -and (Test-Path (Join-Path $d 'library\outlines.json')) -and (Test-Path (Join-Path $d 'library\parts.json')) -and (Test-Path (Join-Path $d 'multiscan.ini')) -and (SwLnkHere) -and (TaskHere 'FP Multiscan Sync') }
+  run = { param($v) if (ScanSkip 'multiscan') { return 'Not needed on this PC: the step "Choose how this PC scans" says it uses the scanner''s own software only. Nothing was changed.' };
     $d = MsDir; if (-not (Test-Path (Join-Path $d 'Multiscan-Server.ps1'))) { throw 'The Multiscan folder is not in the install folder yet. Do the first step again (from the newest download).' }
     $sync = Join-Path (Join-Path $script:Root 'tools') 'Sync-Multiscan.ps1'; if (-not (Test-Path $sync)) { throw 'tools\Sync-Multiscan.ps1 was not found. Do the first step again (from the newest download).' }
     $lib = Join-Path $d 'library'; $from = ([string]$v.library).Trim().TrimEnd('\'); $alias = ([string]$v.alias).Trim()
@@ -694,7 +709,7 @@ $Owned = [ordered]@{
 function Get-Orphans {
   $o = @(); if (-not $script:KindInfo -or -not $script:KindInfo.acct.Count) { return $o }
   foreach ($id in $Owned.Keys) {
-    if ($script:KindInfo.steps -contains $id) { continue }
+    if (($script:KindInfo.steps -contains $id) -and -not (ScanSkip $id)) { continue }
     $has = $false; foreach ($tn in $Owned[$id].tasks) { if (TaskExists $tn) { $has = $true } }
     if (-not $has) { foreach ($p in @(Get-FpProgs)) { if ($Owned[$id].progs -contains $p.Key) { $has = $true } } }
     if ($has) { $o += $id }
