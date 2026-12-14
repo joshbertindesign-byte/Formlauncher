@@ -134,9 +134,19 @@ function clean(G, W, H) {
   for (v = 0; v < 256; v++) { wB += h2[v]; if (!wB) continue; var wF = n - wB; if (!wF) break; sB += v * h2[v]; var mB = sB / wB, mF = (sum - sB) / wF, bt = wB * wF * (mB - mF) * (mB - mF); if (bt > best) { best = bt; Th = v; } }
   var ab = new Float32Array(Math.ceil(N / 3)), na = 0; for (i = 0; i < N; i += 3) if (R[i] > Th) ab[na++] = R[i]; ab = ab.subarray(0, na); ab.sort(); var F = na ? ab[na >> 1] : 255;
   var C = new Uint8Array(N); for (i = 0; i < N; i++) { var r = R[i], q = r <= Th ? 128 * r / (Th + 0.5) : 128 + 127 * Math.min(1, (r - Th) / Math.max(1, F - Th)); C[i] = Math.max(0, Math.min(255, Math.round(q))); }
+  defuzz(C, W, H);
   var rs = Float32Array.from(rowMed).sort(), mn = rs[0], mx = rs[H - 1];
   return { C: C, info: { backgroundMedian: rs[H >> 1], rowBackgroundRange: [mn, mx], noiseSpread: +(1.4826 * mad).toFixed(1), noiseFloor: +floor.toFixed(1), otsuThreshold: Th, materialLevel: F } };
 }
+
+// Fuzz and swarf are grey, not solid: keep a pixel as material only if solid material (CORE) is within REACH pixels.
+// Solid means the pixel and all eight neighbours are at CORE or brighter, so bright specks inside fuzz do not count.
+var CORE = 222, REACH = 3;
+function defuzz(C, W, H) { var N = W * H, near = new Uint8Array(N), t = new Uint8Array(N), S = new Uint8Array(N), x, y, i;
+  for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) { i = y * W + x; if (C[i] >= CORE && C[i - 1] >= CORE && C[i + 1] >= CORE && C[i - W] >= CORE && C[i + W] >= CORE && C[i - W - 1] >= CORE && C[i - W + 1] >= CORE && C[i + W - 1] >= CORE && C[i + W + 1] >= CORE) S[i] = 1; }
+  for (y = 0; y < H; y++) { var o = y * W, last = -99; for (x = 0; x < W; x++) { if (S[o + x]) last = x; if (x - last <= REACH) t[o + x] = 1; } last = W + 99; for (x = W - 1; x >= 0; x--) { if (S[o + x]) last = x; if (last - x <= REACH) t[o + x] = 1; } }
+  for (x = 0; x < W; x++) { var lst = -99; for (y = 0; y < H; y++) { if (t[y * W + x]) lst = y; if (y - lst <= REACH) near[y * W + x] = 1; } lst = H + 99; for (y = H - 1; y >= 0; y--) { if (t[y * W + x]) lst = y; if (lst - y <= REACH) near[y * W + x] = 1; } }
+  for (i = 0; i < N; i++) if (C[i] >= T && !near[i]) C[i] = 96; }
 
 // ---------- 2. separate ----------
 function label(C, W, H) {
@@ -277,7 +287,7 @@ function readDims(SPECS, part, loops) { var sp = SPECS && SPECS[part]; if (!sp |
 function trace(mk, t, pxLoops, SPECS) {
   var nominal = t.P.all, nseg = segsOf(nominal), bx = mk.bx, by = mk.by, c = Math.cos(t.th), s = Math.sin(t.th);
   var toIn = function (p) { var X = (p[0] - t.tx - bx) / t.s, Y = (p[1] - t.ty - by) / t.s, u = c * X + s * Y, v = -s * X + c * Y; if (t.mir) u = -u; return [u, v]; };
-  var loops = pxLoops.map(function (l) { return { px: l, in: l.map(toIn) }; }).filter(function (l) { return Math.abs(area(l.in)) > 0.002; });
+  var loops = pxLoops.map(function (l) { return { px: l, in: l.map(toIn) }; }).filter(function (l) { return Math.abs(area(l.in)) > 0.0003; });
   loops = loops.map(function (l) { var h = l.in.length >> 1, a = dpIdx(l.in.slice(0, h + 1), 0.0012), b = dpIdx(l.in.slice(h), 0.0012).map(function (i) { return i + h; }), idx = a.concat(b.slice(1)); return { px: idx.map(function (i) { return l.px[i]; }), in: idx.map(function (i) { return l.in[i]; }) }; });
   if (!loops.length) return null;
   for (var it = 0; it < 15; it++) { var P = [], Q = []; loops.forEach(function (l) { l.in.forEach(function (p) { var n = nearest(p, nseg); if (n.d < 0.06) { P.push(p); Q.push(n.q); } }); });
@@ -362,7 +372,7 @@ onmessage = function (e) {
 };
 </script>
 <script>
-var TOKEN=/*TOKEN*/"",EMB={"modified":"2026-12-12 10:43","outlines":{},"specs":{}};
+var TOKEN=/*TOKEN*/"",EMB={"modified":"2026-12-13 22:27","outlines":{},"specs":{}};
 var SCANS=[],NOSC={label:'',note:'',specks:0,info:{},library:0,data:{sheet:{w:10,h:10},profiles:[]}},scanI=0,DATA=NOSC.data,wipe=1,wipeT=null;
 var P=DATA.profiles,S=NOSC,stage=5,sel=0,mode='end',hotDim=-1,dimHot=[],EX=1,dmOn=true,pxOn=true,yaw=-0.6,pitch=0.35,LIM=0.015,LEN=2.5,hot=[],timer=null;
 function initScan(sc){sc.data.profiles.forEach(function(p){p.pick=0;p.confirmed=false});sc.imgA=new Image();sc.imgB=new Image();sc.imgA.onload=sc.imgB.onload=function(){drawAll()};sc.imgA.src=sc.before;sc.imgB.src=sc.after}SCANS.forEach(initScan);
