@@ -113,11 +113,11 @@ function ctlOf(f, id, v, sc, container) {
   else if (f.type === 'number') ctl = '<input type="text" inputmode="none" data-pad="1" autocomplete="off" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '100px' : '150px') + '">' + gradeTag(f, id, v);
   else if (f.type === 'person') { const p = v && v.raw ? v : null; ctl = '<span class="row"><input data-in="' + esc(id) + '" data-person="1" data-pad="1" inputmode="none" autocomplete="off" placeholder="scan or type" style="width:150px" value="' + esc(p ? p.raw : '') + '"><b data-who="' + esc(id) + '">' + esc(p ? (p.id ? p.name : 'ID not found') : '') + '</b></span>'; }
   else if (f.type === 'lookup') ctl = LK.html(f, id, v);
-  else if (f.type === 'scan') ctl = '<input data-in="' + esc(id) + '" data-scan="1" autocomplete="off" placeholder="scan or type" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '150px' : '260px') + '"> <span class="small">&#9638; scan</span>';
+  else if (f.type === 'scan') ctl = '<input data-in="' + esc(id) + '" data-scan="1" data-pad="abc" inputmode="none" autocomplete="off" placeholder="scan or type" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '150px' : '260px') + '"> <span class="small">&#9638; scan</span>';
   else if (f.type === 'photo') ctl = photoHtml(f, id, v, container);
-  else if (f.type === 'longtext') ctl = '<textarea data-in="' + esc(id) + '" rows="' + (container === 'row' ? 1 : 3) + '">' + esc(v == null ? '' : v) + '</textarea>';
+  else if (f.type === 'longtext') ctl = '<textarea data-in="' + esc(id) + '" data-pad="abc" inputmode="none" rows="' + (container === 'row' ? 1 : 3) + '">' + esc(v == null ? '' : v) + '</textarea>';
   else if (f.type === 'date' || f.type === 'time') ctl = '<input type="' + f.type + '" data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '">';
-  else ctl = '<input data-in="' + esc(id) + '" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '150px' : 'min(420px,100%)') + '">';
+  else ctl = '<input data-in="' + esc(id) + '" data-pad="abc" inputmode="none" autocomplete="off" value="' + esc(v == null ? '' : v) + '" style="width:' + (container === 'row' ? '150px' : 'min(420px,100%)') + '">';
   return ctl;
 }
 const scopeNow = () => FpFormLive.scopeOf(DEF.stages[0], state.draft.values, {}, DEF);

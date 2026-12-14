@@ -26,7 +26,7 @@
     }
     function html(f, id, v) {
       fields[id] = f;
-      return '<span class="lk" data-lk-wrap="' + esc(id) + '"><span class="row"><input data-lk="' + esc(id) + '" autocomplete="off" inputmode="text" placeholder="scan or type" style="width:170px" value="' + esc(v && v.raw ? v.raw : '') + '">' +
+      return '<span class="lk" data-lk-wrap="' + esc(id) + '"><span class="row"><input data-lk="' + esc(id) + '" autocomplete="off" inputmode="none" data-pad="abc" placeholder="scan or type" style="width:170px" value="' + esc(v && v.raw ? v.raw : '') + '">' +
         '<button type="button" data-lkpick="' + esc(id) + '">Pick&hellip;</button>' + (v && v.raw ? '<button type="button" class="sm" data-lkclear="' + esc(id) + '">Clear</button>' : '') + '</span>' +
         '<div class="lkinfo" data-lkinfo="' + esc(id) + '" style="font-size:15px;min-height:20px">' + infoHtml(f, v) + '</div></span>';
     }
@@ -53,7 +53,7 @@
     async function openPick(id, text) {
       var f = fields[id]; if (!f) return; closePick(); var page = 0, term = text || '';
       ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:#0007;z-index:60;display:flex;align-items:center;justify-content:center;padding:10px';
-      ov.innerHTML = '<div style="background:var(--card,#fff);color:var(--ink,#1c2733);border-radius:12px;padding:12px 14px;width:min(760px,100%);max-height:96vh;display:flex;flex-direction:column;gap:8px"><div class="row" style="display:flex;gap:8px;align-items:center"><b style="font-size:17px;flex:1" id="lkTitle"></b><button type="button" id="lkX">Close</button></div><input id="lkQ" placeholder="Search" autocomplete="off" style="width:100%"><div id="lkList"></div><div class="row" style="display:flex;gap:8px;align-items:center"><button type="button" id="lkPrev">&lsaquo; Back</button><span class="small" id="lkPg" style="flex:1;text-align:center"></span><button type="button" id="lkNext">More &rsaquo;</button></div></div>';
+      ov.innerHTML = '<div style="background:var(--card,#fff);color:var(--ink,#1c2733);border-radius:12px;padding:12px 14px;width:min(760px,100%);max-height:96vh;display:flex;flex-direction:column;gap:8px"><div class="row" style="display:flex;gap:8px;align-items:center"><b style="font-size:17px;flex:1" id="lkTitle"></b><button type="button" id="lkX">Close</button></div><input id="lkQ" data-pad="abc" inputmode="none" placeholder="Search" autocomplete="off" style="width:100%"><div id="lkList"></div><div class="row" style="display:flex;gap:8px;align-items:center"><button type="button" id="lkPrev">&lsaquo; Back</button><span class="small" id="lkPg" style="flex:1;text-align:center"></span><button type="button" id="lkNext">More &rsaquo;</button></div></div>';
       document.body.appendChild(ov);
       var $ = function (s) { return ov.querySelector(s); }; $('#lkTitle').textContent = (R.describe(f.source) || {}).label || f.source; $('#lkQ').value = term;
       var shown = [];
