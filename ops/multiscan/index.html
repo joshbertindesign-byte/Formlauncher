@@ -372,7 +372,7 @@ onmessage = function (e) {
 };
 </script>
 <script>
-var TOKEN=/*TOKEN*/"",EMB={"modified":"2026-12-13 22:27","outlines":{},"specs":{}};
+var TOKEN=/*TOKEN*/"",EMB={"modified":"2026-12-14 07:30","outlines":{},"specs":{}};
 var SCANS=[],NOSC={label:'',note:'',specks:0,info:{},library:0,data:{sheet:{w:10,h:10},profiles:[]}},scanI=0,DATA=NOSC.data,wipe=1,wipeT=null;
 var P=DATA.profiles,S=NOSC,stage=5,sel=0,mode='end',hotDim=-1,dimHot=[],EX=1,dmOn=true,pxOn=true,yaw=-0.6,pitch=0.35,LIM=0.015,LEN=2.5,hot=[],timer=null;
 function initScan(sc){sc.data.profiles.forEach(function(p){p.pick=0;p.confirmed=false});sc.imgA=new Image();sc.imgB=new Image();sc.imgA.onload=sc.imgB.onload=function(){drawAll()};sc.imgA.src=sc.before;sc.imgB.src=sc.after}SCANS.forEach(initScan);
@@ -542,7 +542,9 @@ function nextFile(){if(job||!fileQ.length)return;var f=fileQ.shift();readDpi(f).
 function addFiles(list){Array.prototype.forEach.call(list,function(f){if(/^image\//.test(f.type)||/\.(png|jpe?g|bmp|gif|webp)$/i.test(f.name))fileQ.push(f)});if(!fileQ.length){msg('No picture files','Open PNG, JPEG or BMP scan pictures.');return}nextFile()}
 $('bOpen').onclick=function(){if(!job)$('fIn').click()};$('fIn').onchange=function(){addFiles(this.files);this.value=''};
 document.ondragover=function(e){e.preventDefault();document.body.className='drop'};document.ondragleave=function(){document.body.className=''};document.ondrop=function(e){e.preventDefault();document.body.className='';if(!job&&e.dataTransfer&&e.dataTransfer.files.length)addFiles(e.dataTransfer.files)};
-function fillDev(list,note){var e=$('selDev');e.innerHTML='';if(!list.length){var o=document.createElement('option');o.value='';o.textContent=note;e.appendChild(o)}list.forEach(function(d){var o=document.createElement('option');o.value=d.id;o.textContent=d.name;e.appendChild(o)})}
+function pref(k,v){try{if(v===undefined)return localStorage.getItem('ms-'+k)||'';localStorage.setItem('ms-'+k,v)}catch(_){return ''}}
+function fillDev(list,note){var e=$('selDev'),keep=e.value||pref('dev');e.innerHTML='';if(!list.length){var o=document.createElement('option');o.value='';o.textContent=note;e.appendChild(o)}list.forEach(function(d){var o=document.createElement('option');o.value=d.id;o.textContent=d.name;e.appendChild(o)});if(keep&&list.some(function(d){return d.id===keep}))e.value=keep}
+$('selDev').onchange=function(){pref('dev',this.value)};$('selDpi').onchange=function(){pref('dpi',this.value)};(function(){var d=pref('dpi');if(d&&[].some.call($('selDpi').options,function(o){return o.value===d}))$('selDpi').value=d})();
 function refreshScanners(tell){if(!SERVED){fillDev([],'helper not running');return Promise.resolve([])}return api('/api/scanners').then(function(r){return r.json()}).then(function(j){var l=j.scanners||[];fillDev(l,'no scanner found');if(tell&&!l.length)msg('No scanner found','Windows reports no connected scanner. Check that the scanner is switched on and its driver is installed, then press Scan again.');return l}).catch(function(e){fillDev([],'helper not answering');if(tell)msg('The helper is not answering','Close this window and start Multiscan again from Multiscan.cmd.');return[]})}
 $('bScan').onclick=function(){if(job||scanCtl)return;if(!SERVED){msg('Scanning needs the scan helper','Open Scan Watch from its desktop icon to use a scanner. Opened by itself, this page can only open picture files.');altOn();return}
  var ctl=scanCtl=new AbortController(),mine=function(){return scanCtl===ctl};busy('Contacting the scanner','');altOn();
