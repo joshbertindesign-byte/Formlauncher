@@ -1,27 +1,23 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><script src="fp-loading.js"></script><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg"><title>ScanQC</title>
+<html lang="en"><head><meta charset="utf-8"><script src="fp-loading.js"></script><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg"><title>Scan Watch - Drift and history</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 /*__CSS__*/
 </style>
 <script src="../config/device-config.js"></script><script src="fp-data.js"></script></head><body>
 <div id="top">
- <b class="brand">ScanQC</b>
+ <b class="brand">Drift and history</b>
  <nav id="tabs"><button id="t-trends">Trends</button><button id="t-report">Scan report</button><button id="t-avg">Average overlay</button><button id="t-drift">Drift watch</button></nav>
  <span id="partwrap"><label>Part <select id="part"></select></label></span>
  <span class="sp"></span>
  <span id="status" class="dim">Starting&hellip;</span>
  <span id="srcname" class="dim"></span>
- <button id="btn-reconnect" style="display:none" type="button"></button>
- <button id="btn-connect" type="button">Choose folder</button>
  <button id="btn-refresh" type="button">Refresh</button>
  <label title="Look for new scans every 2 minutes"><input type="checkbox" id="auto" checked> live</label>
  <div id="prog"></div>
 </div>
 <div id="phead"></div>
-<div id="splash"><div class="spbox"><h1>ScanQC</h1><p>Reads the scanner&rsquo;s data folder and shows trends, scan reports, the average overlay of every scan, and a plain-language drift watch.</p>
- <p>Click below and choose the <b>Scanner</b> folder (inside <code>terminal-data</code>). The page only reads it; nothing is written there.</p>
- <button id="splash-connect" type="button">Choose the Scanner folder</button><p id="splash-msg" class="dim"></p><p class="dim">Works in Microsoft Edge or Google Chrome.</p></div></div>
+<div id="splash"><div class="spbox"><h1>Drift and history</h1><p>Shows trends, scan reports, the average overlay of every scan, and a plain-language drift watch, read from the data service.</p><p id="splash-msg" class="dim"></p></div></div>
 <div id="main" style="display:none">
 
 <section class="view" id="v-trends">

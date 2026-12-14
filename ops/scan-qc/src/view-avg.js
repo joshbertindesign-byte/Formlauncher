@@ -74,5 +74,5 @@ function avWire() {
   $('av-op').addEventListener('input', function (e) { AV.op = e.target.value / 100; AV.map.req(); });
   $('av-zin').onclick = function () { AV.map.zoom(1.4, AV.map.CW / 2, AV.map.CH / 2); }; $('av-zout').onclick = function () { AV.map.zoom(1 / 1.4, AV.map.CW / 2, AV.map.CH / 2); }; $('av-zr').onclick = function () { AV.map.reset(); };
   $('av-n').onchange = function () { AV.n = this.value; renderAvg(); }; $('av-days').onchange = function () { AV.days = this.value; renderAvg(); }; $('av-line').onchange = function () { AV.line = this.value; renderAvg(); };
-  $('av-print').onclick = function () { printView('ScanQC ' + APP.part + ' average overlay'); };
+  $('av-print').onclick = function () { printView('Scan Watch ' + APP.part + ' average overlay'); };
 }

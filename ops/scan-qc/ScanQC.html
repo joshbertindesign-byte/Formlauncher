@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><script src="fp-loading.js"></script><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg"><title>ScanQC</title>
+<html lang="en"><head><meta charset="utf-8"><script src="fp-loading.js"></script><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg"><title>Scan Watch - Drift and history</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}
@@ -108,22 +108,18 @@ button:hover{background:#e8e8e8}
 </style>
 <script src="../config/device-config.js"></script><script src="fp-data.js"></script></head><body>
 <div id="top">
- <b class="brand">ScanQC</b>
+ <b class="brand">Drift and history</b>
  <nav id="tabs"><button id="t-trends">Trends</button><button id="t-report">Scan report</button><button id="t-avg">Average overlay</button><button id="t-drift">Drift watch</button></nav>
  <span id="partwrap"><label>Part <select id="part"></select></label></span>
  <span class="sp"></span>
  <span id="status" class="dim">Starting&hellip;</span>
  <span id="srcname" class="dim"></span>
- <button id="btn-reconnect" style="display:none" type="button"></button>
- <button id="btn-connect" type="button">Choose folder</button>
  <button id="btn-refresh" type="button">Refresh</button>
  <label title="Look for new scans every 2 minutes"><input type="checkbox" id="auto" checked> live</label>
  <div id="prog"></div>
 </div>
 <div id="phead"></div>
-<div id="splash"><div class="spbox"><h1>ScanQC</h1><p>Reads the scanner&rsquo;s data folder and shows trends, scan reports, the average overlay of every scan, and a plain-language drift watch.</p>
- <p>Click below and choose the <b>Scanner</b> folder (inside <code>terminal-data</code>). The page only reads it; nothing is written there.</p>
- <button id="splash-connect" type="button">Choose the Scanner folder</button><p id="splash-msg" class="dim"></p><p class="dim">Works in Microsoft Edge or Google Chrome.</p></div></div>
+<div id="splash"><div class="spbox"><h1>Drift and history</h1><p>Shows trends, scan reports, the average overlay of every scan, and a plain-language drift watch, read from the data service.</p><p id="splash-msg" class="dim"></p></div></div>
 <div id="main" style="display:none">
 
 <section class="view" id="v-trends">
@@ -540,16 +536,7 @@ function idb(store, mode, fn) {
 var kvGet = function (k) { return idb('kv', 'readonly', function (s) { return s.get(k); }); };
 var kvPut = function (k, v) { return idb('kv', 'readwrite', function (s) { s.put(v, k); }); };
 
-// ---- sources: a folder on this PC (File System Access) or, for testing, a web path
-function DirSource(handle) {
-  var map = {};
-  return {
-    name: handle.name,
-    list: function () { return (async function () { var names = []; map = {}; for await (var e of handle.entries()) { if (e[1].kind === 'file') { names.push(e[0]); map[e[0]] = e[1]; } } return names; })(); },
-    read: function (n) { return map[n].getFile().then(function (f) { return f.arrayBuffer(); }); },
-    text: function (n) { return map[n].getFile().then(function (f) { return f.text(); }); }
-  };
-}
+// ---- sources: the data service (CloudSource) or, for testing, a web path
 function HttpSource(base) {
   return {
     name: base,
@@ -601,12 +588,6 @@ function CloudSource(cfg) {
     text: function (n) { var c = store && store[n]; if (c && rows[n] && c.seq === rows[n].seq) return Promise.resolve(c.text); return file(n).then(function (r) { return r.text(); }); }
   };
 }
-async function resolveDir(h) { // accept the Scanner folder itself, or its parent
-  var hasCsv = false, sub = null;
-  for await (var e of h.entries()) { if (e[1].kind === 'file' && /^(samples|scans)-.*\.csv$/i.test(e[0])) { hasCsv = true; break; } if (e[1].kind === 'directory' && /^scanner$/i.test(e[0])) sub = e[1]; }
-  return hasCsv ? h : (sub || h);
-}
-
 // ---- model
 var SRC = null, DB = { scans: {}, vals: {}, parts: {}, nScans: 0, nSamples: 0, version: 0 };
 var AN = {};            // image file -> analysis record (V819 so far)
@@ -1059,7 +1040,7 @@ function rpWire() {
   $('rp-scan').onchange = function () { RP.id = this.value; renderReport(); };
   function step(d) { var P = DB.parts[APP.part], i = P.ids.indexOf(RP.id) + d; if (i >= 0 && i < P.ids.length) { RP.id = P.ids[i]; renderReport(); } }
   $('rp-prev').onclick = function () { step(-1); }; $('rp-next').onclick = function () { step(1); };
-  $('rp-print').onclick = function () { var s = DB.scans[RP.id]; printView('ScanQC ' + s.part + ' report ' + s.ts.replace(/[T:]/g, ' ')); };
+  $('rp-print').onclick = function () { var s = DB.scans[RP.id]; printView('Scan Watch ' + s.part + ' report ' + s.ts.replace(/[T:]/g, ' ')); };
 }
 
 /* ---------- Average overlay view: every scan stacked in the part's own frame ---------- */
@@ -1138,7 +1119,7 @@ function avWire() {
   $('av-op').addEventListener('input', function (e) { AV.op = e.target.value / 100; AV.map.req(); });
   $('av-zin').onclick = function () { AV.map.zoom(1.4, AV.map.CW / 2, AV.map.CH / 2); }; $('av-zout').onclick = function () { AV.map.zoom(1 / 1.4, AV.map.CW / 2, AV.map.CH / 2); }; $('av-zr').onclick = function () { AV.map.reset(); };
   $('av-n').onchange = function () { AV.n = this.value; renderAvg(); }; $('av-days').onchange = function () { AV.days = this.value; renderAvg(); }; $('av-line').onchange = function () { AV.line = this.value; renderAvg(); };
-  $('av-print').onclick = function () { printView('ScanQC ' + APP.part + ' average overlay'); };
+  $('av-print').onclick = function () { printView('Scan Watch ' + APP.part + ' average overlay'); };
 }
 
 /* ---------- Drift watch: plain-language notes on where the numbers are heading ---------- */
@@ -1299,7 +1280,7 @@ function renderDrift() {
 function drWire() {
   $('dr-only').onchange = function () { DR.onlyPart = this.checked; renderDrift(); };
   $('dr-notes').onclick = function () { DR.showNotes = !DR.showNotes; renderDrift(); };
-  $('dr-print').onclick = function () { printView('ScanQC drift watch ' + new Date().toISOString().slice(0, 16).replace('T', ' ')); };
+  $('dr-print').onclick = function () { printView('Scan Watch drift watch ' + new Date().toISOString().slice(0, 16).replace('T', ' ')); };
 }
 
 /* ---------- shell: tabs, folder connection, refresh, printing ---------- */
@@ -1342,29 +1323,15 @@ async function connect(src, label) {
   SRC = src; $('srcname').textContent = label || src.name; setStatus('Connecting…'); $('splash').style.display = 'none'; $('main').style.display = '';
   try {
     await loadAnalysisCache(); var ch = await syncFolder({ force: true });
-    if (!DB.nScans) { setStatus('No scan data found in this folder'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'No scanner files were found. If this is a hub, check that the scanner PC is sending files; otherwise pick the Scanner folder.'; return; }
+    if (!DB.nScans) { setStatus('No scan data found'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'No scan data has reached the data service yet, or this PC is not allowed to read it.'; return; }
     await afterSync(ch);
-  } catch (e) { setStatus('Could not read the folder: ' + e); console.error(e); }
+  } catch (e) { setStatus('Could not read the scan data: ' + e); console.error(e); }
 }
 var polling = false;
 async function poll() {
   if (!SRC || polling || !$('auto').checked || document.hidden) return; polling = true;
-  try { var ch = await syncFolder({ again: true }); if (ch) { await afterSync(true); } else if (!QUEUE.running) { runQueue(); } } catch (e) { setStatus('Folder read failed: ' + e); }
+  try { var ch = await syncFolder({ again: true }); if (ch) { await afterSync(true); } else if (!QUEUE.running) { runQueue(); } } catch (e) { setStatus('Reading the scan data failed: ' + e); }
   polling = false;
-}
-async function pickFolder() {
-  if (!window.showDirectoryPicker) { alert('This browser cannot open folders. Use Microsoft Edge or Google Chrome.'); return; }
-  try {
-    var h = await window.showDirectoryPicker({ id: 'fp-scanqc', mode: 'read' }); h = await resolveDir(h); await kvPut('dir', h); connect(DirSource(h), h.name);
-  } catch (e) { if (e && e.name !== 'AbortError') setStatus('Could not open the folder: ' + e); }
-}
-async function reconnectSaved() {
-  var h = await kvGet('dir'); if (!h) return false;
-  try {
-    var perm = await h.queryPermission({ mode: 'read' });
-    if (perm === 'granted') { connect(DirSource(h), h.name); return true; }
-    APP.saved = h; $('btn-reconnect').style.display = ''; $('btn-reconnect').textContent = 'Reconnect to “' + h.name + '”'; return false;
-  } catch (e) { return false; }
 }
 function printView(title) {
   var old = document.title; document.title = title;
@@ -1384,8 +1351,6 @@ window.addEventListener('beforeprint', function () { document.body.setAttribute(
 function init() {
   TABS.forEach(function (t) { $('t-' + t).onclick = function () { showTab(t); }; });
   $('part').onchange = function () { APP.part = this.value; try { localStorage.setItem('scanqc.part', APP.part); } catch (e) { } RP.id = null; refreshActive(); };
-  $('btn-connect').onclick = pickFolder; $('splash-connect').onclick = pickFolder;
-  $('btn-reconnect').onclick = async function () { try { var p = await APP.saved.requestPermission({ mode: 'read' }); if (p === 'granted') { connect(DirSource(APP.saved), APP.saved.name); $('btn-reconnect').style.display = 'none'; } } catch (e) { setStatus('Permission not granted'); } };
   $('btn-refresh').onclick = async function () { if (!SRC) return; setStatus('Refreshing…'); var ch = await syncFolder({ again: true, force: true }); await afterSync(true); };
   trWire(); rpWire(); avWire(); drWire();
   setInterval(poll, 120000);
@@ -1400,8 +1365,8 @@ function init() {
     if (r !== true) APP.libNote = 'part library not loaded (' + r + ')';
     var dev = window.FP_DEVICE;
     if (http) connect(HttpSource(http), 'test data');
-    else if (dev && dev.url && dev.email) { $('btn-connect').style.display = 'none'; connect(CloudSource(dev), 'the cloud'); }   // this PC is set up: read the scanner files from the cloud, no folder to pick
-    else reconnectSaved().then(function (ok) { if (!ok) setStatus(APP.libNote ? 'No folder connected - ' + APP.libNote : 'No folder connected'); });
+    else if (dev && dev.url && dev.email) { connect(CloudSource(dev), 'the data service'); }   // this PC is set up: read the scanner files from the cloud, no folder to pick
+    else { setStatus('Not signed in'); $('splash-msg').textContent = 'This PC is not signed in to the data service. Open Config on this PC and do the sign-in step.'; }
   });
 }
 init();

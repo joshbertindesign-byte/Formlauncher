@@ -9,7 +9,7 @@ only packages it so the Scanner PC kind can install it. Nothing here is compiled
 | File | What it is |
 |---|---|
 | `Multiscan-Server.ps1` | Small helper that serves the page on this PC only (localhost) and lets it use the Windows scanner interface. |
-| `Multiscan.cmd` | Starts the helper in a minimised window; the helper opens the program window. |
+| `ScanWatch.cmd` | Starts the helper in a minimised window (when scanning is set up on this PC) and opens the Scan Watch window, `pages\scanwatch.html`, where this program is the tab "New scan". |
 | `index.html` | The program, built from the ScanQC2 sources **without** a library inside. |
 
 The release carries no plant data: no part names, drawings, specs, weights or people. The profile library
@@ -60,7 +60,7 @@ and call `fp_multiscan_people()`. Until it is run, the sync logs "problem: Libra
 
 - `library\outlines.json`, `library\parts.json`: fetched from the server by the sync; the step's optional folder box only seeds a PC that is offline or before the library is published.
 - `multiscan.ini`: `feed=` the scan copier's outbox (the CSV files the scanner software exports), `people=` the synced people folder, optional `alias=`.
-- A desktop icon "Multiscan" that runs `Multiscan.cmd`.
+- A desktop icon "Scan Watch" that runs `ScanWatch.cmd`.
 - Scans, saved results and Multiscan's own readings live in `multiscan\scans\`; updates never touch that folder, the library or the ini.
 
 ## Known limits (as of the 0.7 build)

@@ -156,5 +156,5 @@ function renderDrift() {
 function drWire() {
   $('dr-only').onchange = function () { DR.onlyPart = this.checked; renderDrift(); };
   $('dr-notes').onclick = function () { DR.showNotes = !DR.showNotes; renderDrift(); };
-  $('dr-print').onclick = function () { printView('ScanQC drift watch ' + new Date().toISOString().slice(0, 16).replace('T', ' ')); };
+  $('dr-print').onclick = function () { printView('Scan Watch drift watch ' + new Date().toISOString().slice(0, 16).replace('T', ' ')); };
 }

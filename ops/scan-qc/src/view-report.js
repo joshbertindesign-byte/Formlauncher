@@ -156,5 +156,5 @@ function rpWire() {
   $('rp-scan').onchange = function () { RP.id = this.value; renderReport(); };
   function step(d) { var P = DB.parts[APP.part], i = P.ids.indexOf(RP.id) + d; if (i >= 0 && i < P.ids.length) { RP.id = P.ids[i]; renderReport(); } }
   $('rp-prev').onclick = function () { step(-1); }; $('rp-next').onclick = function () { step(1); };
-  $('rp-print').onclick = function () { var s = DB.scans[RP.id]; printView('ScanQC ' + s.part + ' report ' + s.ts.replace(/[T:]/g, ' ')); };
+  $('rp-print').onclick = function () { var s = DB.scans[RP.id]; printView('Scan Watch ' + s.part + ' report ' + s.ts.replace(/[T:]/g, ' ')); };
 }

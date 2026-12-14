@@ -40,16 +40,16 @@ function Find-Newer([switch]$Force) {
 # ---------------- what each kind of PC needs (add new kinds / steps here and nowhere else) ----------------
 # A PC has one or more ROLES (tick them in the window). Its steps are the roles' steps together, in this order; its account must suit every role.
 $Roles = [ordered]@{
-  line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'libraryicon', 'autoupdate') }
+  line    = @{ short = 'Line terminal';   name = 'Line terminal  (shift sheet)';                       acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate') }
   goals   = @{ short = 'Goal Tracker display'; name = 'Goal Tracker display  (view only: supervisors)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
   schedule = @{ short = 'Schedule display'; name = 'Schedule display  (Weekly Schedule, view only)'; acct = @('terminal'); fn = @('terminal'); steps = @('folder', 'signin', 'verify', 'power', 'shortcut', 'autoupdate') }
-  planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'shortcut', 'libraryicon', 'autoupdate') }
-  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'multiscan', 'autoupdate') }
-  hub     = @{ short = 'Hub';             name = 'Hub  (reports, scanner pictures for ScanQC)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'autoupdate') }
-  host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'multiscan', 'libraryicon', 'autoupdate') }
-  backup  = @{ short = 'Backup host';     name = 'Backup host  (waits; takes over if the host goes quiet)'; acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'multiscan', 'libraryicon', 'autoupdate') }
+  planner = @{ short = 'Planner';         name = 'Planner PC';                                          acct = @('planner');  fn = @('planner');  steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate') }
+  scanner = @{ short = 'Scanner PC';      name = 'Scanner PC  (sends scanner pictures to the cloud)';   acct = @('scanner');  fn = @('scanner');  steps = @('folder', 'signin', 'verify', 'power', 'scannercopier', 'scannerupload', 'multiscan', 'scanwatchicon', 'autoupdate') }
+  hub     = @{ short = 'Hub';             name = 'Hub  (reports and set-up pages)';         acct = @('admin');    fn = @('hub');      steps = @('folder', 'signin', 'verify', 'power', 'multiscan', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate') }
+  host    = @{ short = 'Host';            name = 'Host  (ERP feed + publisher)';                        acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'multiscan', 'libraryicon', 'scanwatchicon', 'autoupdate') }
+  backup  = @{ short = 'Backup host';     name = 'Backup host  (waits; takes over if the host goes quiet)'; acct = @('host', 'admin'); fn = @('host'); steps = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'multiscan', 'libraryicon', 'scanwatchicon', 'autoupdate') }
 }
-$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'autoupdate')
+$StepOrder = @('folder', 'signin', 'verify', 'power', 'plant', 'restore', 'siteadmin', 'erp', 'snapshot', 'feed', 'publisher', 'standby', 'scannercopier', 'scannerupload', 'multiscan', 'scannersync', 'shortcut', 'libraryicon', 'scanwatchicon', 'autoupdate')
 function Get-Kind($spec) {   # 'hub+host', an older name such as 'hosthub', or an array of role keys  ->  what this PC is (null when nothing is ticked)
   $want = @(); foreach ($s in @($spec)) { foreach ($p in ([string]$s -split '[+,]')) { $p = $p.Trim().ToLower(); if (-not $p) { continue }; if ($p -eq 'hosthub') { $want += 'hub', 'host' } elseif ($p -eq 'screen') { $want += 'goals', 'schedule' } elseif ($Roles.Contains($p)) { $want += $p } else { throw "Unknown role '$p'. Roles: $($Roles.Keys -join ', ')." } } }
   $keys = @(); foreach ($k in $Roles.Keys) { if ($want -contains $k) { $keys += $k } }
@@ -124,7 +124,7 @@ $Steps['folder'] = @{
   run = { param($v)
     $r = $v.root.Trim().TrimEnd('\'); if ($r -match '^\\\\') { throw 'That is a network folder. Use a folder on this PC''s own disk, for example C:\FormPlatform.' }
     New-Item -ItemType Directory -Force $r, (Join-Path $r 'config') | Out-Null
-    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner', 'multiscan') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Config.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } }; foreach ($old in 'hub\Hub-Test.ps1', 'hub\Check-Child.ps1', 'hub\Launch-HubTest.cmd') { Remove-Item (Join-Path $r $old) -Force -ErrorAction SilentlyContinue }; if (Test-Path (Join-Path $r 'Config.cmd')) { Remove-Item (Join-Path $r 'Setup.cmd') -Force -ErrorAction SilentlyContinue } }   # the launcher is now Config.cmd: drop the old name
+    if ((Resolve-Path $r).Path -ne (Resolve-Path $Zip).Path) { foreach ($d in 'pages', 'tools', 'feed', 'hub', 'scanner', 'multiscan') { if (Test-Path (Join-Path $Zip $d)) { Copy-Item (Join-Path $Zip $d) $r -Recurse -Force } }; foreach ($f in 'Setup.ps1', 'Config.cmd', 'Get-FormPlatform.cmd', 'README.txt', 'VERSION', 'FILES.sha256') { if (Test-Path (Join-Path $Zip $f)) { Copy-Item (Join-Path $Zip $f) $r -Force } }; foreach ($old in 'hub\Hub-Test.ps1', 'hub\Check-Child.ps1', 'hub\Launch-HubTest.cmd', 'multiscan\Multiscan.cmd') { Remove-Item (Join-Path $r $old) -Force -ErrorAction SilentlyContinue }; if (Test-Path (Join-Path $r 'Config.cmd')) { Remove-Item (Join-Path $r 'Setup.cmd') -Force -ErrorAction SilentlyContinue } }   # the launcher is now Config.cmd: drop the old name
     $script:Root = $r; 'Programs are in ' + $r }
 }
 $Steps['signin'] = @{
@@ -210,6 +210,23 @@ $Steps['shortcut'] = @{
     $s = $sh.CreateShortcut((Join-Path $desk 'Form Platform.lnk')); $s.TargetPath = EdgePath; $s.Arguments = '--app="' + $u + '"'; $s.Description = 'Form Platform'   # --app: its own window with no address bar or tabs
     $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
     $script:LinkNames = @('Form Platform'); 'Desktop icon: Form Platform (' + (@($prof.pages) -join ', ') + ')' + $(if ($gone.Count) { '. Removed old icons: ' + ($gone -join ', ') } else { '' }) + '.' }
+}
+function SwLnk { Join-Path (DeskDir) 'Scan Watch.lnk' }
+function SwCmd { Join-Path (Join-Path $script:Root 'multiscan') 'ScanWatch.cmd' }
+function SwLnkHere { $l = SwLnk; if (-not (Test-Path $l)) { return $false }; try { [string](New-Object -ComObject WScript.Shell).CreateShortcut($l).TargetPath -eq (SwCmd) } catch { $false } }
+function Make-SwLnk {   # ONE icon for both scan programs; the old separate "Multiscan" icon of this install folder goes
+  if (-not (Test-Path (SwCmd))) { throw ((SwCmd) + ' was not found. Do the first step again (from the newest download).') }
+  $sh = New-Object -ComObject WScript.Shell; $d = Split-Path -Parent (SwCmd)
+  $old = Join-Path (DeskDir) 'Multiscan.lnk'; if (Test-Path $old) { try { if ([string]$sh.CreateShortcut($old).TargetPath -like ($d + '\*')) { Remove-Item $old -Force } } catch { } }
+  $s = $sh.CreateShortcut((SwLnk)); $s.TargetPath = SwCmd; $s.WorkingDirectory = $d; $s.WindowStyle = 7; $s.Description = 'Scan Watch'
+  $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico + ',0' }; $s.Save()
+}
+$Steps['scanwatchicon'] = @{
+  title = 'Put the Scan Watch icon on the desktop'
+  help = 'Makes a desktop icon, "Scan Watch": one window with two tabs. "Drift and history" shows trends, reports and drift from the data service with this PC''s sign-in and needs nothing else. "New scan" works on a PC where the step "Set up scanning for Scan Watch" was done. An old "Multiscan" icon is removed.'
+  fields = { @() }
+  check = { SwLnkHere }
+  run = { param($v) Make-SwLnk; 'Desktop icon: Scan Watch.' }
 }
 function LibLnk { Join-Path (DeskDir) 'Library.lnk' }
 function LibLnkHere { $l = LibLnk; if (-not (Test-Path $l)) { return $false }; try { (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments -like ('*--app*' + (RootUrl) + '/pages/library.html*') } catch { $false } }
@@ -400,10 +417,10 @@ function MsDir { Join-Path $script:Root 'multiscan' }
 function MsIniValue($key) { $f = Join-Path (MsDir) 'multiscan.ini'; if (Test-Path -LiteralPath $f) { foreach ($l in Get-Content -LiteralPath $f) { if ($l -match ('^\s*' + $key + '\s*=\s*(.+?)\s*$')) { return $matches[1] } } }; '' }
 function MsLooksLikeJson($f) { try { $t = [IO.File]::ReadAllText($f).Trim(); ($t.Length -gt 2) -and $t.StartsWith('{') -and $t.EndsWith('}') } catch { $false } }
 $Steps['multiscan'] = @{
-  title = 'Set up Multiscan'
-  help = "Multiscan separates the samples on one scan, names each from the profile library and compares it with its drawing. A page plus a small helper that only listens on this PC. This step starts a quiet background task that fetches the profile library and the people list from the server and sends Multiscan's readings to it (the release never carries part drawings), points Multiscan at the scan copier's outbox for the history, and puts a ""Multiscan"" icon on the desktop. Safe to repeat."
+  title = 'Set up scanning for Scan Watch'
+  help = "The scanning half of Scan Watch (the tab 'New scan'). It separates the samples on one scan, names each from the profile library and compares it with its drawing. A page plus a small helper that only listens on this PC. This step starts a quiet background task that fetches the profile library and the people list from the server and sends Multiscan's readings to it (the release never carries part drawings), points Multiscan at the scan copier's outbox for the history, and puts a ""Multiscan"" icon on the desktop. Safe to repeat."
   fields = { @(@{ name = 'library'; label = 'Optional start library: folder with outlines.json and parts.json (empty = get it from the server)'; value = ''; browse = 'folder' }, @{ name = 'alias'; label = 'Names that differ between the library and the scanner software (library:scanner, comma separated; empty = none)'; value = (MsIniValue 'alias') }) }
-  check = { $d = MsDir; (Test-Path (Join-Path $d 'index.html')) -and (Test-Path (Join-Path $d 'library\outlines.json')) -and (Test-Path (Join-Path $d 'library\parts.json')) -and (Test-Path (Join-Path $d 'multiscan.ini')) -and (Test-Path (Join-Path (DeskDir) 'Multiscan.lnk')) -and (TaskHere 'FP Multiscan Sync') }
+  check = { $d = MsDir; (Test-Path (Join-Path $d 'index.html')) -and (Test-Path (Join-Path $d 'library\outlines.json')) -and (Test-Path (Join-Path $d 'library\parts.json')) -and (Test-Path (Join-Path $d 'multiscan.ini')) -and (SwLnkHere) -and (TaskHere 'FP Multiscan Sync') }
   run = { param($v)
     $d = MsDir; if (-not (Test-Path (Join-Path $d 'Multiscan-Server.ps1'))) { throw 'The Multiscan folder is not in the install folder yet. Do the first step again (from the newest download).' }
     $sync = Join-Path (Join-Path $script:Root 'tools') 'Sync-Multiscan.ps1'; if (-not (Test-Path $sync)) { throw 'tools\Sync-Multiscan.ps1 was not found. Do the first step again (from the newest download).' }
@@ -424,15 +441,12 @@ $Steps['multiscan'] = @{
     $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $prin = New-ScheduledTaskPrincipal -UserId "$($env:USERDOMAIN)\$($env:USERNAME)" -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName 'FP Multiscan Sync' -Action $action -Trigger @($t1, $t2) -Settings $set -Principal $prin -Force | Out-Null
-    $lnk = Join-Path (DeskDir) 'Multiscan.lnk'; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    $s.TargetPath = Join-Path $d 'Multiscan.cmd'; $s.WorkingDirectory = $d; $s.WindowStyle = 7; $s.Description = 'Multiscan'
-    $ico = Join-Path $script:Root 'pages\assets\bavarian-icon.ico'; if (Test-Path $ico) { $s.IconLocation = $ico }
-    $s.Save()
+    Make-SwLnk
     try { Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $sync + '" -Root "' + $script:Root + '" -Once') -WindowStyle Hidden -Wait } catch { }   # one pass now, so the library arrives before the first use
     $log = Join-Path $script:Root 'config\multiscan-sync-log.txt'; $last = ''; if (Test-Path $log) { $last = (Get-Content -LiteralPath $log -Tail 3) -join ' | ' }
     Start-ScheduledTask -TaskName 'FP Multiscan Sync'
-    if (-not ((Test-Path (Join-Path $lib 'outlines.json')) -and (Test-Path (Join-Path $lib 'parts.json')))) { throw ('Multiscan is set up, but there is no library yet: it is not on the server (publish it from the host, see the Multiscan notes) and none was given here. The background task keeps asking and fetches it by itself. Last notes: ' + $last) }
-    'Multiscan is set up: the library and people list come from the server (kept fresh by the background task "FP Multiscan Sync"), readings go back to it, history is read from ' + $feedDir + ', desktop icon "Multiscan" made. Open it from the icon. Notes: ' + (Join-Path $script:Root 'config\multiscan-sync-log.txt') }
+    if (-not ((Test-Path (Join-Path $lib 'outlines.json')) -and (Test-Path (Join-Path $lib 'parts.json')))) { throw ('Scanning is set up, but there is no library yet: it is not on the server (publish it from the host, see multiscan\README.md) and none was given here. The background task keeps asking and fetches it by itself. Last notes: ' + $last) }
+    'Scanning for Scan Watch is set up: the library and people list come from the server (kept fresh by the background task "FP Multiscan Sync"), readings go back to it, history is read from ' + $feedDir + ', desktop icon "Scan Watch" made. Open it from the icon and pick the tab "New scan". Notes: ' + (Join-Path $script:Root 'config\multiscan-sync-log.txt') }
 }
 $Steps['scannersync'] = @{
   title = 'Copy the scanner pictures here'
@@ -627,7 +641,7 @@ function Apply-Update($newSetup) {
         $vj2 = Join-Path $env:TEMP 'fp-update-shortcut.json'; [IO.File]::WriteAllText($vj2, ($sv | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
         $o2 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do shortcut -ValuesJson $vj2 2>&1 | ForEach-Object { "$_" }
         if ($LASTEXITCODE -ne 0) { throw (($o2 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') }; $note += ' Desktop shortcut refreshed.' } } catch { $note += ' The desktop shortcut could not be refreshed (' + $_.Exception.Message + ').' } }
-    if ($kt) { try { $kl = Get-Kind $kt; if ($kl -and $kl.steps -contains 'libraryicon') { $o3 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do libraryicon 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { throw (($o3 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') } } } catch { $note += ' The Library desktop icon could not be made (' + $_.Exception.Message + ').' } }
+    if ($kt) { foreach ($ic in 'libraryicon', 'scanwatchicon') { try { $kl = Get-Kind $kt; if ($kl -and $kl.steps -contains $ic) { $o3 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'Setup.ps1') -Root $root -Kind $kt -Do $ic 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { throw (($o3 | Where-Object { $_.Trim() } | Select-Object -Last 1) -join ' ') } } } catch { $note += ' A desktop icon could not be made (' + $ic + ': ' + $_.Exception.Message + ').' } } }
   } catch { $err = $_.Exception.Message }
   $bad = @(); if (-not $env:FP_TEST_NOSTOP) { $bad = @(Start-FpAll $wasEnabled) }
   if ($err) { Log ('Update failed: ' + $err); throw $err }
@@ -687,14 +701,16 @@ function Get-Orphans {
   }
   if ($script:KindInfo.steps -notcontains 'shortcut') { $l = Join-Path (DeskDir) 'Form Platform.lnk'; if (Test-Path $l) { try { if ((New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments -like ('*' + (RootUrl) + '*')) { $o += 'shortcut' } } catch { } } }
   if ($script:KindInfo.steps -notcontains 'libraryicon' -and (LibLnkHere)) { $o += 'libraryicon' }
+  if ($script:KindInfo.steps -notcontains 'scanwatchicon' -and (SwLnkHere)) { $o += 'scanwatchicon' }
   $o
 }
-function Orphan-Label($id) { if ($id -eq 'shortcut') { 'desktop icon' } elseif ($id -eq 'libraryicon') { 'Library desktop icon' } else { $Owned[$id].label } }
+function Orphan-Label($id) { if ($id -eq 'shortcut') { 'desktop icon' } elseif ($id -eq 'libraryicon') { 'Library desktop icon' } elseif ($id -eq 'scanwatchicon') { 'Scan Watch desktop icon' } else { $Owned[$id].label } }
 function Remove-Orphans($ids) {   # stops and removes only those pieces; programs, data and the sign-in stay
   $bad = @()
   foreach ($id in $ids) {
     if ($id -eq 'shortcut') { Remove-Item (Join-Path (DeskDir) 'Form Platform.lnk') -Force -ErrorAction SilentlyContinue; continue }
     if ($id -eq 'libraryicon') { Remove-Item (LibLnk) -Force -ErrorAction SilentlyContinue; continue }
+    if ($id -eq 'scanwatchicon') { Remove-Item (SwLnk) -Force -ErrorAction SilentlyContinue; continue }
     foreach ($tn in $Owned[$id].tasks) { if (TaskExists $tn) { try { Disable-ScheduledTask -TaskName $tn -ErrorAction Stop | Out-Null; Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop } catch { $bad += $tn } } }
     for ($i = 0; $i -lt 3; $i++) { foreach ($p in @(Get-FpProgs)) { if ($Owned[$id].progs -contains $p.Key) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } } }; Start-Sleep -Milliseconds 300 }
   }

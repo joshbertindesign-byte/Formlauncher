@@ -15,6 +15,7 @@ ops/data-layer/data-layer-test.html|pages/data-layer-test.html
 ops/data-layer/Set-DeviceConfig.ps1|tools/Set-DeviceConfig.ps1
 ops/data-layer/screen.html|pages/screen.html
 ops/data-layer/library.html|pages/library.html
+ops/data-layer/scanwatch.html|pages/scanwatch.html
 ops/data-layer/Sync-Scanner.ps1|tools/Sync-Scanner.ps1
 ops/data-layer/Install-ScannerSync.ps1|tools/Install-ScannerSync.ps1
 ops/goal-tracker/Update-Trackers.ps1|feed/Update-Trackers.ps1
@@ -78,7 +79,7 @@ ops/forms/people.form.js|pages/people.form.js
 ops/forms/site-settings.form.js|pages/site-settings.form.js
 ops/forms/form-runner-demo.js|pages/form-runner-demo.js
 ops/multiscan/Multiscan-Server.ps1|multiscan/Multiscan-Server.ps1
-ops/multiscan/Multiscan.cmd|multiscan/Multiscan.cmd
+ops/multiscan/ScanWatch.cmd|multiscan/ScanWatch.cmd
 ops/multiscan/index.html|multiscan/index.html
 ops/multiscan/README.md|multiscan/README.md
 ops/multiscan/Sync-Multiscan.ps1|tools/Sync-Multiscan.ps1

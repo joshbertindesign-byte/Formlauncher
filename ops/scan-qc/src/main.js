@@ -38,29 +38,15 @@ async function connect(src, label) {
   SRC = src; $('srcname').textContent = label || src.name; setStatus('Connecting…'); $('splash').style.display = 'none'; $('main').style.display = '';
   try {
     await loadAnalysisCache(); var ch = await syncFolder({ force: true });
-    if (!DB.nScans) { setStatus('No scan data found in this folder'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'No scanner files were found. If this is a hub, check that the scanner PC is sending files; otherwise pick the Scanner folder.'; return; }
+    if (!DB.nScans) { setStatus('No scan data found'); $('splash').style.display = ''; $('main').style.display = 'none'; $('splash-msg').textContent = 'No scan data has reached the data service yet, or this PC is not allowed to read it.'; return; }
     await afterSync(ch);
-  } catch (e) { setStatus('Could not read the folder: ' + e); console.error(e); }
+  } catch (e) { setStatus('Could not read the scan data: ' + e); console.error(e); }
 }
 var polling = false;
 async function poll() {
   if (!SRC || polling || !$('auto').checked || document.hidden) return; polling = true;
-  try { var ch = await syncFolder({ again: true }); if (ch) { await afterSync(true); } else if (!QUEUE.running) { runQueue(); } } catch (e) { setStatus('Folder read failed: ' + e); }
+  try { var ch = await syncFolder({ again: true }); if (ch) { await afterSync(true); } else if (!QUEUE.running) { runQueue(); } } catch (e) { setStatus('Reading the scan data failed: ' + e); }
   polling = false;
-}
-async function pickFolder() {
-  if (!window.showDirectoryPicker) { alert('This browser cannot open folders. Use Microsoft Edge or Google Chrome.'); return; }
-  try {
-    var h = await window.showDirectoryPicker({ id: 'fp-scanqc', mode: 'read' }); h = await resolveDir(h); await kvPut('dir', h); connect(DirSource(h), h.name);
-  } catch (e) { if (e && e.name !== 'AbortError') setStatus('Could not open the folder: ' + e); }
-}
-async function reconnectSaved() {
-  var h = await kvGet('dir'); if (!h) return false;
-  try {
-    var perm = await h.queryPermission({ mode: 'read' });
-    if (perm === 'granted') { connect(DirSource(h), h.name); return true; }
-    APP.saved = h; $('btn-reconnect').style.display = ''; $('btn-reconnect').textContent = 'Reconnect to “' + h.name + '”'; return false;
-  } catch (e) { return false; }
 }
 function printView(title) {
   var old = document.title; document.title = title;
@@ -80,8 +66,6 @@ window.addEventListener('beforeprint', function () { document.body.setAttribute(
 function init() {
   TABS.forEach(function (t) { $('t-' + t).onclick = function () { showTab(t); }; });
   $('part').onchange = function () { APP.part = this.value; try { localStorage.setItem('scanqc.part', APP.part); } catch (e) { } RP.id = null; refreshActive(); };
-  $('btn-connect').onclick = pickFolder; $('splash-connect').onclick = pickFolder;
-  $('btn-reconnect').onclick = async function () { try { var p = await APP.saved.requestPermission({ mode: 'read' }); if (p === 'granted') { connect(DirSource(APP.saved), APP.saved.name); $('btn-reconnect').style.display = 'none'; } } catch (e) { setStatus('Permission not granted'); } };
   $('btn-refresh').onclick = async function () { if (!SRC) return; setStatus('Refreshing…'); var ch = await syncFolder({ again: true, force: true }); await afterSync(true); };
   trWire(); rpWire(); avWire(); drWire();
   setInterval(poll, 120000);
@@ -96,8 +80,8 @@ function init() {
     if (r !== true) APP.libNote = 'part library not loaded (' + r + ')';
     var dev = window.FP_DEVICE;
     if (http) connect(HttpSource(http), 'test data');
-    else if (dev && dev.url && dev.email) { $('btn-connect').style.display = 'none'; connect(CloudSource(dev), 'the cloud'); }   // this PC is set up: read the scanner files from the cloud, no folder to pick
-    else reconnectSaved().then(function (ok) { if (!ok) setStatus(APP.libNote ? 'No folder connected - ' + APP.libNote : 'No folder connected'); });
+    else if (dev && dev.url && dev.email) { connect(CloudSource(dev), 'the data service'); }   // this PC is set up: read the scanner files from the cloud, no folder to pick
+    else { setStatus('Not signed in'); $('splash-msg').textContent = 'This PC is not signed in to the data service. Open Config on this PC and do the sign-in step.'; }
   });
 }
 init();

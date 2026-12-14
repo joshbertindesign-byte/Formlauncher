@@ -1,5 +1,5 @@
 # Multiscan helper: serves the Multiscan page on this PC only and lets it use connected scanners.
-# Started by Multiscan.cmd. Close its window to stop it. Nothing is installed and nothing listens off this PC.
+# Started by ScanWatch.cmd. Close its window to stop it. Nothing is installed and nothing listens off this PC.
 #   http://localhost:<port>/          the program (index.html beside this script)
 #   /api/status  /api/library  /api/scanners  /api/scan  /api/result  /api/feed  /api/feed/write  /api/saved  /api/saved/get
 # Settings (optional) in multiscan.ini beside this script:  outlines=, specs=, scans=, port=,
@@ -106,12 +106,12 @@ try { $listener.Start() } catch {
     if (-not $NoBrowser) { Start-Process $url }
     Start-Sleep -Seconds 6; exit 1
 }
-$Host.UI.RawUI.WindowTitle = 'Multiscan - close this window to stop'
-Write-Host "Multiscan is running at $url"
+$Host.UI.RawUI.WindowTitle = 'Scan Watch helper - close this window to stop scanning'
+Write-Host "The Scan Watch scan helper is running at $url"
 Write-Host "  library : $($cfg.outlines)"
 Write-Host "  scans   : $($cfg.scans)"
 Write-Host "  feed    : $(if ($cfg.feed -eq '') { '(not set)' } else { $cfg.feed })"
-Write-Host 'Leave this window open while you use Multiscan. Close it to stop.'
+Write-Host 'Leave this window open while you use Scan Watch. Close it to stop scanning.'
 if (-not $NoBrowser) {
     # its own window, without address bar or tabs, when Edge is present; otherwise the default browser
     try { Start-Process 'msedge.exe' "--app=$url" } catch { Start-Process $url }

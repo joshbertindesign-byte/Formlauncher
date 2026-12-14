@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="assets/bavarian-icon.svg"><title>Scan Watch</title>
+<!-- Scan Watch: ONE window for the two scan programs, as tabs, so they never share a screen.
+     "Drift and history" = ScanQC.html beside this file (reads the scan data from the data service with this PC's sign-in).
+     "New scan"          = the scanning page served by the small helper on this PC (multiscan\Multiscan-Server.ps1, http://localhost:<port>/).
+     The desktop icon runs multiscan\ScanWatch.cmd, which starts the helper when scanning is set up on this PC and opens this page with ?port=<port>.
+     Each tab is loaded the first time it is opened and then kept, so switching tabs loses nothing. -->
+<style>
+html,body{height:100%;margin:0}body{display:flex;flex-direction:column;font:15px/1.3 'Segoe UI',Arial,sans-serif;background:#eef1f4;color:#17212b}
+#bar{flex:none;display:flex;align-items:center;gap:8px;background:#0f2540;color:#fff;padding:6px 10px}
+#bar b{font-size:17px;margin-right:10px}
+#bar button{height:44px;padding:0 18px;font:inherit;font-weight:600;border:0;border-radius:6px;background:#27425f;color:#fff;cursor:pointer}
+#bar button.on{background:#fff;color:#0f2540}
+iframe,#none{flex:1;border:0;width:100%;display:none;background:#fff}
+#none{padding:40px;box-sizing:border-box;font-size:17px}#none b{display:block;font-size:22px;margin-bottom:10px}
+</style></head><body>
+<div id="bar"><b>Scan Watch</b><button id="tHist">Drift and history</button><button id="tScan">New scan</button></div>
+<iframe id="fHist" title="Drift and history"></iframe>
+<iframe id="fScan" title="New scan" allow="clipboard-write"></iframe>
+<div id="none"><b>Scanning is not running on this PC</b><span id="noneMsg"></span></div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (i) { return document.getElementById(i); };
+  var port = parseInt(new URLSearchParams(location.search).get('port'), 10) || 0, base = 'http://localhost:' + port + '/', loaded = {}, cur = '';
+  function helperUp() {   // is the scan helper answering? (no-cors: we only need to know that something answered)
+    if (!port) return Promise.resolve(false);
+    return fetch(base + 'api/status', { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }, function () { return false; });
+  }
+  function show(t) {
+    cur = t; try { localStorage.setItem('scanwatch.tab', t); } catch (e) { }
+    $('tHist').className = t === 'hist' ? 'on' : ''; $('tScan').className = t === 'scan' ? 'on' : '';
+    $('fHist').style.display = t === 'hist' ? 'block' : 'none'; $('fScan').style.display = 'none'; $('none').style.display = 'none';
+    if (t === 'hist') { if (!loaded.hist) { loaded.hist = true; $('fHist').src = 'ScanQC.html'; } return; }
+    if (loaded.scan) { $('fScan').style.display = 'block'; return; }
+    helperUp().then(function (up) {
+      if (cur !== 'scan') return;
+      if (up) { loaded.scan = true; $('fScan').src = base; $('fScan').style.display = 'block'; return; }
+      $('noneMsg').textContent = port
+        ? 'The scan helper did not answer. Close Scan Watch and open it again from the desktop icon. If this keeps happening, open Config on this PC and do the step "Set up scanning for Scan Watch" again.'
+        : 'Scanning has not been set up on this PC, so only "Drift and history" works here. To scan on this PC, open Config and do the step "Set up scanning for Scan Watch".';
+      $('none').style.display = 'block';
+    });
+  }
+  $('tHist').onclick = function () { show('hist'); }; $('tScan').onclick = function () { show('scan'); };
+  var t = ''; try { t = localStorage.getItem('scanwatch.tab') || ''; } catch (e) { }
+  show(t === 'scan' && port ? 'scan' : 'hist');
+})();
+</script></body></html>

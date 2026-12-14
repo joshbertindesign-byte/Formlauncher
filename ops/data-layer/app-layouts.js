@@ -21,8 +21,7 @@ window.FP_LAYOUTS = {
     'profile-settings': { title: 'Profile settings', file: 'profile-settings.html' },
     'site-setup': { title: 'Site setup (people, shifts, lines)', file: 'shift-sheet.html?mode=setup' },
     'badge-cards': { title: 'Badge cards', file: 'operator-tags.html' },
-    'report': { title: 'Production report', file: 'production-report.html' },
-    'scanqc': { title: 'ScanQC', file: 'ScanQC.html' }
+    'report': { title: 'Production report', file: 'production-report.html' }
   },
   profiles: {
     line: { pages: ['shift-sheet', 'forms'] },
@@ -30,8 +29,8 @@ window.FP_LAYOUTS = {
     schedule: { pages: ['schedule'] },
     screen: { pages: ['goals', 'schedule'] },
     planner: { pages: ['needs', 'profile-settings', 'site-setup', 'badge-cards', 'forms', 'form-editor'] },
-    hub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
-    hosthub: { pages: ['report', 'scanqc', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
+    hub: { pages: ['report', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
+    hosthub: { pages: ['report', 'site-setup', 'badge-cards', 'shift-sheet', 'shift-form', 'goals', 'schedule', 'needs', 'profile-settings', 'forms', 'form-editor'] },
     host: { pages: [] },
     backup: { pages: [] },
     scanner: { pages: [] }

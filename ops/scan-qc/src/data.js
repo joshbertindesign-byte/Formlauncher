@@ -47,16 +47,7 @@ function idb(store, mode, fn) {
 var kvGet = function (k) { return idb('kv', 'readonly', function (s) { return s.get(k); }); };
 var kvPut = function (k, v) { return idb('kv', 'readwrite', function (s) { s.put(v, k); }); };
 
-// ---- sources: a folder on this PC (File System Access) or, for testing, a web path
-function DirSource(handle) {
-  var map = {};
-  return {
-    name: handle.name,
-    list: function () { return (async function () { var names = []; map = {}; for await (var e of handle.entries()) { if (e[1].kind === 'file') { names.push(e[0]); map[e[0]] = e[1]; } } return names; })(); },
-    read: function (n) { return map[n].getFile().then(function (f) { return f.arrayBuffer(); }); },
-    text: function (n) { return map[n].getFile().then(function (f) { return f.text(); }); }
-  };
-}
+// ---- sources: the data service (CloudSource) or, for testing, a web path
 function HttpSource(base) {
   return {
     name: base,
@@ -108,12 +99,6 @@ function CloudSource(cfg) {
     text: function (n) { var c = store && store[n]; if (c && rows[n] && c.seq === rows[n].seq) return Promise.resolve(c.text); return file(n).then(function (r) { return r.text(); }); }
   };
 }
-async function resolveDir(h) { // accept the Scanner folder itself, or its parent
-  var hasCsv = false, sub = null;
-  for await (var e of h.entries()) { if (e[1].kind === 'file' && /^(samples|scans)-.*\.csv$/i.test(e[0])) { hasCsv = true; break; } if (e[1].kind === 'directory' && /^scanner$/i.test(e[0])) sub = e[1]; }
-  return hasCsv ? h : (sub || h);
-}
-
 // ---- model
 var SRC = null, DB = { scans: {}, vals: {}, parts: {}, nScans: 0, nSamples: 0, version: 0 };
 var AN = {};            // image file -> analysis record (V819 so far)
