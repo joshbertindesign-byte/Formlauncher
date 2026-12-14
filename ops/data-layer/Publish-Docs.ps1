@@ -211,32 +211,43 @@ function ScannerPass {
 }
 # ---- Planner saves: a planner PC saves the schedule (or goals / profile settings) to the cloud; the feed reads these files from THIS PC's disk,
 # so the host applies what someone else saved: old file kept in <name>-history, new file written whole, then the normal publishing carries on ----
-$inboundKeys = [ordered]@{ 'schedule' = 'schedule.json'; 'goals' = 'goals.json'; 'profile-settings' = 'profile-settings.json' }
+# People ('operators') and Settings ('config') are saved from the People and Settings forms on a planner or hub PC. They are applied here too:
+# before, the host kept its own older file and its next publish of that file replaced what the planner had saved.
+$inboundKeys = [ordered]@{ 'schedule' = 'schedule.json'; 'goals' = 'goals.json'; 'profile-settings' = 'profile-settings.json'; 'operators' = 'shift-data\operators.json'; 'config' = 'shift-data\config.json' }
 $script:inLast = [DateTime]::MinValue
 function InboundPass {
   if (((Get-Date) - $script:inLast).TotalSeconds -lt 25) { return 'inbound: nothing changed (checked a moment ago)' }; $script:inLast = Get-Date
   if ($DryRun) { return 'inbound: dry run, not checked' }
-  $st = @{ cursor = '' }; if (Test-Path $inboundFile) { try { $o = Get-Content $inboundFile -Raw | ConvertFrom-Json; $st['cursor'] = [string]$o.cursor } catch { } }
+  $st = @{ cursor = ''; keys = @() }; if (Test-Path $inboundFile) { try { $o = Get-Content $inboundFile -Raw | ConvertFrom-Json; $st['cursor'] = [string]$o.cursor; $st['keys'] = @($o.keys | Where-Object { $_ } | ForEach-Object { [string]$_ }) } catch { } }
+  # a document this host has never watched before (added by an update) is read once whatever its age, so a save made before the update is not missed
+  $newKeys = @(); if ($st.cursor) { $known = @($st['keys']); if (-not $known.Count) { $known = @('schedule', 'goals', 'profile-settings') }; $newKeys = @($inboundKeys.Keys | Where-Object { $known -notcontains $_ }) }
   if ($sess.exp -lt (Get-Date)) { SignIn }
   $q = '/rest/v1/documents?key=in.(' + ($inboundKeys.Keys -join ',') + ')&order=updated_at.asc&select=key,value,updated_at,updated_by' + $(if ($st.cursor) { '&updated_at=gt.' + [Uri]::EscapeDataString($st.cursor) } else { '' })
   $r = Api 'GET' $q $null $null
   if ($r.code -ne 200) { if ($r.code -eq 401) { $sess.exp = [DateTime]::MinValue }; throw "could not read planner saves (status $($r.code))" }
-  $rows = @($js.DeserializeObject($r.body)); if (-not $rows.Count) { return 'inbound: nothing changed' }
+  $rows = @($js.DeserializeObject($r.body)); $cursorEnd = $st['cursor']; foreach ($row in $rows) { $cursorEnd = [string]$row['updated_at'] }
+  if ($newKeys.Count) {
+    $r2 = Api 'GET' ('/rest/v1/documents?key=in.(' + ($newKeys -join ',') + ')&order=updated_at.asc&select=key,value,updated_at,updated_by') $null $null
+    if ($r2.code -ne 200) { throw "could not read planner saves (status $($r2.code))" }
+    $have = @($rows | ForEach-Object { [string]$_['key'] }); $rows = @(@($js.DeserializeObject($r2.body)) | Where-Object { $have -notcontains [string]$_['key'] }) + $rows
+  }
+  if (-not $rows.Count) { if ($newKeys.Count) { (@{ cursor = $st['cursor']; keys = @($inboundKeys.Keys) } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $inboundFile -Encoding UTF8 }; return 'inbound: nothing changed' }
   $msgs = @()
   foreach ($row in $rows) {
-    $key = [string]$row['key']; $by = [string]$row['updated_by']; $st['cursor'] = [string]$row['updated_at']
+    $key = [string]$row['key']; $by = [string]$row['updated_by']
     if ($by -eq [string]$cfg.email) { continue }                       # this host wrote it itself
     $doc = $row['value']; $file = Join-Path $From $inboundKeys[$key]
     $okShape = ($doc -is [System.Collections.IDictionary]) -and ($key -ne 'schedule' -or ($doc.ContainsKey('needs') -and ($doc['needs'] -is [System.Collections.IEnumerable]) -and -not ($doc['needs'] -is [string])))
     $text = $js.Serialize($doc)
     if (-not $okShape -or $text.Length -gt 2MB) { $msgs += "refused $key from $by (not a valid $key document)"; continue }
+    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
     if (Test-Path -LiteralPath $file) { $hd = Join-Path $From ($key + '-history'); New-Item -ItemType Directory -Force $hd | Out-Null; Copy-Item -LiteralPath $file (Join-Path $hd ($key + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')) -Force }
     $tmp = $file + '.tmp'; [IO.File]::WriteAllText($tmp, $text + "`n", (New-Object Text.UTF8Encoding($false))); Move-Item -LiteralPath $tmp -Destination $file -Force
     $ps = @{}; if (Test-Path $stateFile) { try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $ps[$_.Name] = $_.Value } } catch { } }
     $ps[$key] = Sha ([IO.File]::ReadAllText($file).Trim()); ($ps | ConvertTo-Json -Compress) | Set-Content -LiteralPath $stateFile -Encoding UTF8   # so the normal publishing does not send it back
     $msgs += "applied $key saved by $by"
   }
-  (@{ cursor = $st['cursor'] } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $inboundFile -Encoding UTF8
+  (@{ cursor = $cursorEnd; keys = @($inboundKeys.Keys) } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $inboundFile -Encoding UTF8
   if ($msgs.Count) { return 'inbound: ' + ($msgs -join '; ') } else { return 'inbound: nothing changed' }
 }
 function Pass {

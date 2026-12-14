@@ -292,7 +292,7 @@ function askRetire() {
 async function doRetire() {
   $('ret').classList.remove('on'); const back = !!S.published.retired, out = JSON.parse(JSON.stringify(S.published)); out.rev = (out.rev || 0) + 1; out.publishedAt = new Date().toISOString(); if (back) delete out.retired; else out.retired = true;
   out.history = (out.history || []).concat([{ rev: out.rev, at: out.publishedAt, note: back ? 'brought back' : 'retired' }]).slice(-30);
-  try { const snap = JSON.parse(JSON.stringify(out)); delete snap.history; await L.putDoc('form:' + out.id + '@' + out.rev, snap); await L.putDoc('form:' + out.id, out); await updateIndex(out); S.published = out; say('ok', back ? 'The form is back on the terminals.' : 'The form is retired.'); chrome(); }
+  try { if (!(await putLive(out, S.published.rev || 0))) return; S.published = out; say('ok', back ? 'The form is back on the terminals.' : 'The form is retired.'); chrome(); }
   catch (e) { say('err', 'Not done: ' + (e && e.message || e)); }
 }
 function askPublish() {
@@ -303,15 +303,28 @@ function askPublish() {
 async function publish() {
   $('pub').classList.remove('on'); const out = JSON.parse(JSON.stringify(S.def)); out.rev = ((S.published && S.published.rev) || 0) + 1; out.publishedAt = new Date().toISOString();
   out.history = ((S.published && S.published.history) || []).concat([{ rev: out.rev, at: out.publishedAt }]).slice(-30);
-  try { const snap = JSON.parse(JSON.stringify(out)); delete snap.history; await L.putDoc('form:' + out.id + '@' + out.rev, snap); await L.putDoc('form:' + out.id, out); await updateIndex(out); S.published = out; S.def = JSON.parse(JSON.stringify(out)); say('ok', 'Published as revision ' + out.rev + '.'); afterChange(true); }
+  try { if (!(await putLive(out, (S.published && S.published.rev) || 0))) return; S.published = out; S.def = JSON.parse(JSON.stringify(out)); say('ok', 'Published as revision ' + out.rev + '.'); afterChange(true); }
   catch (e) { say('err', 'Not published: ' + (e && e.message || e) + '. (Only planner and admin PCs may publish, and the publishing rule must be in place.)'); }
 }
 
+// Makes `out` the live version, but only if the live version is still the one this editor started from (revision `from`; 0 = not published yet).
+// The live document is written first and is the one that is checked: if another PC published in the meantime nothing is written and the person is told.
+async function putLive(out, from) {
+  if (L.putDocIf) {
+    const w = await L.putDocIf('form:' + out.id, out, cur => ((cur && cur.rev) || 0) === from);
+    if (w.conflict) { const c = w.value || {}; say('err', 'Not done: someone else published revision ' + (c.rev || '?') + ' of this form' + (c.publishedAt ? ' at ' + new Date(c.publishedAt).toLocaleTimeString() : '') + ' while it was open here. Nothing was changed. Open the form again from the list to see their version, then make your change again.'); return false; }
+  } else await L.putDoc('form:' + out.id, out);
+  const snap = JSON.parse(JSON.stringify(out)); delete snap.history; await L.putDoc('form:' + out.id + '@' + out.rev, snap); await updateIndex(out); return true;
+}
 async function updateIndex(def) {   // the list of published forms that terminals show (document 'form:index'); the shipped forms need no entry; a retired form is taken off the list
   if (!(def.kind === 'record' || def.kind === 'docs') || (window.FP_FORMS || {})[def.id]) return;
+  const listWith = ix => ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat(def.retired ? [] : [{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }].map(x => def.showOn ? Object.assign(x, { showOn: def.showOn }) : x)).sort((a, b) => a.title.localeCompare(b.title));
+  if (L.putDocIf) {   // the list is shared by every form: read it fresh and write it only if nobody else changed it meanwhile; a clash is simply done again
+    for (let i = 0; i < 5; i++) { const w = await L.putDocIf('form:index', null, () => false);   /* refused on purpose: this is only the fresh read */ const w2 = await L.putDocIf('form:index', { version: 1, forms: listWith(w.value) }, cur => JSON.stringify(cur) === JSON.stringify(w.value)); if (!w2.conflict) return; }
+    throw new Error('the list of forms kept changing; publish again');
+  }
   let ix = null; try { ix = await L.getDoc('form:index', { maxAgeMs: 1 }); } catch (_) { }
-  const forms = ((ix && ix.forms) || []).filter(f => f.id !== def.id).concat(def.retired ? [] : [{ id: def.id, title: def.title, kind: def.kind, rev: def.rev }].map(x => def.showOn ? Object.assign(x, { showOn: def.showOn }) : x)).sort((a, b) => a.title.localeCompare(b.title));
-  await L.putDoc('form:index', { version: 1, forms: forms });
+  await L.putDoc('form:index', { version: 1, forms: listWith(ix) });
 }
 // ---------- opening and creating forms ----------
 async function fillOpen() {

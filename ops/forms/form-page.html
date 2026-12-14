@@ -90,8 +90,9 @@ async function uploadPhotos(input) {
   return Object.assign({}, input, { values, rows });
 }
 async function showPhoto(id) {
-  const stream = DEF.stream + ':photo'; say('info', 'Loading the photo...'); try { await Promise.race([L.pull(stream), new Promise(ok => setTimeout(ok, 6000))]); } catch (_) { }
-  const e = (await L.entries(stream)).find(x => x.id === id); say('', ''); if (!e || !e.data) { say('err', 'That photo is not on this PC yet. Check the connection and try again.'); return; }
+  const stream = DEF.stream + ':photo'; say('info', 'Loading the photo...'); let e = null;
+  try { e = L.getEntry ? await Promise.race([L.getEntry(stream, id), new Promise(ok => setTimeout(ok, 8000))]) : null; } catch (_) { }   // only this one photo is fetched, not the stream
+  if (!e) e = (await L.entries(stream)).find(x => x.id === id); say('', ''); if (!e || !e.data) { say('err', 'That photo is not on this PC yet. Check the connection and try again.'); return; }
   const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:70;display:flex;align-items:center;justify-content:center;padding:12px'; ov.innerHTML = '<img src="' + esc(e.data) + '" style="max-width:100%;max-height:100%;border-radius:8px;background:#fff">'; ov.onclick = () => ov.remove(); document.body.appendChild(ov);
 }
 const entryCell = (f, v) => f.type === 'photo' && v ? '<button class="sm" data-viewphoto="' + esc(v) + '">View</button>' : esc(Array.isArray(v) ? v.join(', ') : v == null ? '' : v);

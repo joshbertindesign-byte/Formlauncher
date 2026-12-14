@@ -20,6 +20,9 @@ function SignIn {
   $j = $r.Content | ConvertFrom-Json; $sess.token = $j.access_token; $sess.exp = (Get-Date).AddSeconds($j.expires_in - 120)
 }
 function Head { if ($sess.exp -lt (Get-Date)) { SignIn }; @{ apikey = $cfg.key; Authorization = "Bearer $($sess.token)" } }
+# The download folder is also where the scanner programs of this install live, and the names come from the service. So a name is accepted only when it is
+# a plain file name of a picture or a CSV: a row named like a program (.ps1, .exe, .cmd ...) or like a Windows device (nul, con ...) is never written.
+function SafeName([string]$n) { ($n -notmatch '[\\/:*?"<>|\x00-\x1f]') -and ($n -match '^[^.\s][^\r\n]{0,180}\.(png|csv|bmp|tif|tiff|jpg|jpeg)$') -and ($n -notmatch '^(con|prn|aux|nul|com\d|lpt\d)(\.|$)') -and ($n -notmatch '[. ]$') }
 function SyncPass {
   $cur = 0; if (Test-Path $stateFile) { try { $cur = [long]((Get-Content $stateFile -Raw | ConvertFrom-Json).seq) } catch { } }
   $got = 0; $bytes = 0; $start = $cur
@@ -27,7 +30,7 @@ function SyncPass {
     $r = Invoke-WebRequest -Uri ($cfg.url + '/rest/v1/scan_files?seq=gt.' + $cur + '&order=seq.asc&limit=100&select=name,path,size,seq') -Headers (Head) -UseBasicParsing -TimeoutSec 40
     $rows = @($js.DeserializeObject($r.Content)); if (-not $rows.Count) { break }
     foreach ($row in $rows) {
-      $name = [string]$row['name']; if ($name -match '[\\/:*?"<>|]' -or $name -eq '' -or $name.StartsWith('.')) { Log "skipped an unsafe file name"; $cur = [long]$row['seq']; continue }   # only plain file names land on this disk
+      $name = [string]$row['name']; if (-not (SafeName $name)) { Log ("skipped a file that is not a scan picture or data file: " + ($name -replace '[^A-Za-z0-9 ._,()-]', '?')); $cur = [long]$row['seq']; (@{ seq = $cur } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $stateFile -Encoding UTF8; continue }
       $dst = Join-Path $Dest $name
       if (-not ((Test-Path -LiteralPath $dst) -and (Get-Item -LiteralPath $dst).Length -eq [long]$row['size'])) {
         $tmp = $dst + '.part'

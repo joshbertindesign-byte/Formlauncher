@@ -115,6 +115,13 @@
       var all = await store.all('entries'); stream = stream || 'shift';
       return all.filter(function (e) { return e.stream === stream; }).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }).map(function (e) { return e.payload; });
     }
+    async function getEntry(stream, id) {   // ONE entry by its id (a photo, say), without downloading the rest of its stream
+      var have = await store.get('entries', id); if (have) return have.payload;
+      var r = await api('entries', 'GET', '/rest/v1/entries?id=eq.' + encodeURIComponent(id) + '&stream=eq.' + encodeURIComponent(stream || 'shift') + '&select=id,at,payload');
+      if (r.status !== 200) { lastError = 'entry not read (' + r.status + ')'; throw new Error(lastError); }
+      var x = (r.json() || [])[0]; if (!x) return null;
+      await store.put('entries', x.id, { id: x.id, stream: stream || 'shift', at: x.at, payload: x.payload }); return x.payload;
+    }
     async function flush() {
       if (flushing) return flushing;
       flushing = (async function () {
@@ -179,6 +186,25 @@
       var r = await api('documents', 'POST', '/rest/v1/documents', { headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { key: k, value: value, updated_by: cfg.email || term } });
       if (r.status < 200 || r.status >= 300) { lastError = 'document write refused (' + r.status + ')'; throw new Error(lastError); }
       await store.put('meta', 'put-' + k, h); await store.put('docs', k, { value: value, updatedAt: null, checkedAt: now() }); await saveMeter(); return { skipped: false };
+    }
+
+    // Write a document ONLY if nobody else has written it since it was read here. okToReplace(value on the server now, or null) decides
+    // whether this write may go ahead at all; the write itself then names the exact version it read, so of two PCs writing at the same
+    // moment the database accepts one and the other is told. Returns { conflict: false } or { conflict: true, value: what is there now }.
+    async function putDocIf(k, value, okToReplace) {
+      var q = '/rest/v1/documents?key=eq.' + encodeURIComponent(k), r = await api('documents', 'GET', q + '&select=value,updated_at');
+      if (r.status !== 200) { lastError = 'document ' + k + ' (' + r.status + ')'; throw new Error(lastError); }
+      var row = (r.json() || [])[0] || null;
+      if (okToReplace && !okToReplace(row ? row.value : null)) return { conflict: true, value: row ? row.value : null };
+      var body = { value: value, updated_by: cfg.email || term }, w;
+      if (row) w = await api('documents', 'PATCH', q + '&updated_at=eq.' + encodeURIComponent(row.updated_at), { headers: { Prefer: 'return=representation' }, body: body });
+      else w = await api('documents', 'POST', '/rest/v1/documents', { headers: { Prefer: 'resolution=ignore-duplicates,return=representation' }, body: Object.assign({ key: k }, body) });
+      if (w.status < 200 || w.status >= 300) { lastError = 'document write refused (' + w.status + ')'; throw new Error(lastError); }
+      if (!(w.json() || []).length) {   // nothing was written: someone else got there between the read and the write
+        var again = await api('documents', 'GET', q + '&select=value'), now2 = (again.status === 200 && (again.json() || [])[0]) || null;
+        return { conflict: true, value: now2 ? now2.value : null };
+      }
+      await store.put('meta', 'put-' + k, hash(JSON.stringify(value))); await store.put('docs', k, { value: value, updatedAt: null, checkedAt: now() }); await saveMeter(); return { conflict: false };
     }
 
     // ----- racks: one row per rack on the server; this PC holds a copy and asks only for rows changed since its last check -----
@@ -264,7 +290,7 @@
     // ----- plain read of rows this device's account may see (no local copy is kept): select('library_changes?select=...&order=at.desc') -----
     async function select(pathAndQuery) { var r = await api('rows', 'GET', '/rest/v1/' + pathAndQuery); if (r.status !== 200) throw new Error('read refused (' + r.status + ')'); return r.json(); }
 
-    return { select: select, addEntry: addEntry, entries: entries, flush: flush, pull: pull, getDoc: getDoc, putDoc: putDoc, pullRacks: pullRacks, getRacks: getRacks, getFeed: getFeed, heartbeat: heartbeat, syncClock: syncClock, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
+    return { select: select, addEntry: addEntry, entries: entries, flush: flush, pull: pull, getEntry: getEntry, getDoc: getDoc, putDoc: putDoc, putDocIf: putDocIf, pullRacks: pullRacks, getRacks: getRacks, getFeed: getFeed, heartbeat: heartbeat, syncClock: syncClock, status: status, meterReport: meterReport, housekeeping: housekeeping, start: start, loadMeter: loadMeter, _store: store };
   }
 
   var api = { create: create, memoryStore: memoryStore, idbStore: idbStore, version: VERSION };

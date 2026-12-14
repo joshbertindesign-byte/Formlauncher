@@ -15,11 +15,15 @@ function fakeServer() {
       if (body.some(r => r.kind === s.badKind)) return R(400, { message: 'bad row' });
       const at = s.now() + String(++s.tick).padStart(3, '0'); for (const r of body) if (!s.entries.some(e => e.id === r.id)) s.entries.push(Object.assign({}, r, { received_at: new Date(Date.now() + s.tick).toISOString() })); return R(201);
     }
+    if (p === '/rest/v1/entries' && m === 'GET' && q.get('id')) { const id = q.get('id').replace('eq.', ''), st1 = q.get('stream').replace('eq.', ''); return R(200, s.entries.filter(e => e.id === id && e.stream === st1).map(e => ({ id: e.id, at: e.at, payload: e.payload }))); }
     if (p === '/rest/v1/entries' && m === 'GET') {
       const st = q.get('stream').replace('eq.', ''), gte = q.get('received_at').replace('gte.', ''), lim = +q.get('limit');
       return R(200, s.entries.filter(e => e.stream === st && e.received_at >= gte).sort((a, b) => a.received_at < b.received_at ? -1 : a.received_at > b.received_at ? 1 : a.id < b.id ? -1 : 1).slice(0, lim).map(e => ({ id: e.id, at: e.at, payload: e.payload, received_at: e.received_at })));
     }
-    if (p === '/rest/v1/documents' && m === 'GET') { const k = q.get('key').replace('eq.', ''), gt = (q.get('updated_at') || '').replace('gt.', ''), d = s.docs[k]; return R(200, d && (!gt || d.updated_at > gt) ? [{ value: d.value, updated_at: d.updated_at }] : []); }
+    if (p === '/rest/v1/documents' && m === 'GET' && q.get('updated_at')) { const k = q.get('key').replace('eq.', ''), gt = (q.get('updated_at') || '').replace('gt.', ''), d = s.docs[k]; return R(200, d && (!gt || d.updated_at > gt) ? [{ value: d.value, updated_at: d.updated_at }] : []); }
+    if (p === '/rest/v1/documents' && m === 'GET' && !q.get('updated_at')) { const k = q.get('key').replace('eq.', ''), d = s.docs[k]; if (s.onDocRead) { const f = s.onDocRead; s.onDocRead = null; f(k); } return R(200, d ? [{ value: d.value, updated_at: d.updated_at }] : []); }
+    if (p === '/rest/v1/documents' && m === 'PATCH') { const k = q.get('key').replace('eq.', ''), eq = q.get('updated_at').replace('eq.', ''), d = s.docs[k]; if (!d || d.updated_at !== eq) return R(200, []); s.docs[k] = { value: body.value, updated_at: new Date(Date.now() + (++s.tick)).toISOString() }; return R(200, [{ key: k }]); }
+    if (p === '/rest/v1/documents' && m === 'POST' && /ignore-duplicates/.test(o.headers.Prefer || '')) { if (s.docs[body.key]) return R(200, []); s.docs[body.key] = { value: body.value, updated_at: new Date(Date.now() + (++s.tick)).toISOString() }; return R(201, [{ key: body.key }]); }
     if (p === '/rest/v1/documents' && m === 'POST') { s.docs[body.key] = { value: body.value, updated_at: new Date(Date.now() + (++s.tick)).toISOString() }; return R(201); }
     if (p === '/rest/v1/racks' && m === 'GET') { const u = q.get('updated_at') || '', ser = q.get('serial'); let rows = Object.values(s.racks); if (u.startsWith('gt.')) rows = rows.filter(r => r.updated_at > u.slice(3)); if (ser) { const ids = ser.slice(4, -1).split(','); rows = rows.filter(r => ids.includes(r.serial)); } rows = rows.sort((a, b) => a.updated_at < b.updated_at ? -1 : 1).slice(0, +(q.get('limit') || 1000)); if (q.get('select') === 'serial,updated_at') rows = rows.map(r => ({ serial: r.serial, updated_at: r.updated_at })); return R(200, rows); }
     if (p === '/rest/v1/heartbeats' && m === 'POST') { s.hb[body.term] = body; return R(201); }
@@ -104,5 +108,22 @@ const dev = (srv, term) => FpData.create({ config: { url: 'https://x.test', key:
   await F.addEntry({ t: 'hourly', n: 3, at: '2026-12-09T11:00:03' }); const f3 = await F.flush(); ok(f3.pending === 1 && srv.entries.length === 3, 'refused entry: a later entry still goes through (server rows=' + srv.entries.length + ')');
   const realNow = Date.now; Date.now = () => realNow() + 11 * 60000; srv.forbidKind = 'none'; const f4 = await F.flush(); Date.now = realNow;
   ok(f4.sent === 1 && f4.pending === 0 && srv.entries.length === 4, 'refused entry: tried again after the rest and sent once the server allows it (sent=' + f4.sent + ', pending=' + f4.pending + ')');
+  // one entry by its id: the photo view must not download the whole stream
+  srv = fakeServer(); const P1 = dev(srv, 'T10'), P2 = dev(srv, 'T11');
+  for (let i = 0; i < 5; i++) await P1.addEntry({ t: 'photo', data: 'pic' + i, at: '2026-12-09T12:00:0' + i }, 'form:x:photo'); await P1.flush();
+  const want = srv.entries[3], callsBefore = srv.calls, got = await P2.getEntry('form:x:photo', want.id);
+  ok(got && got.data === 'pic3', 'one entry: read by its id from the server');
+  ok((await P2.entries('form:x:photo')).length === 1, 'one entry: only that one is now on this PC, not the other four');
+  const c1 = srv.calls; await P2.getEntry('form:x:photo', want.id); ok(srv.calls === c1, 'one entry: the second look uses the copy on this PC (no call)');
+  ok((await P2.getEntry('form:x:photo', 'nope')) === null, 'one entry: an id that does not exist gives nothing');
+  // guarded document write: of two PCs replacing the same version, one wins and the other is told
+  srv = fakeServer(); const G1 = dev(srv, 'P1'), G2 = dev(srv, 'P2'), isRev = n => v => ((v && v.rev) || 0) === n;
+  let gw1 = await G1.putDocIf('form:a', { rev: 1, by: 'P1' }, isRev(0)); ok(gw1.conflict === false && srv.docs['form:a'].value.by === 'P1', 'guarded write: a new document is written');
+  let gw2 = await G2.putDocIf('form:a', { rev: 1, by: 'P2' }, isRev(0)); ok(gw2.conflict === true && gw2.value.by === 'P1' && srv.docs['form:a'].value.by === 'P1', 'guarded write: a second PC that still thinks it is new is refused and shown what is there');
+  gw1 = await G1.putDocIf('form:a', { rev: 2, by: 'P1' }, isRev(1)); ok(gw1.conflict === false && srv.docs['form:a'].value.rev === 2, 'guarded write: the next revision goes through');
+  srv.onDocRead = k => { srv.docs[k] = { value: { rev: 3, by: 'P1' }, updated_at: new Date(Date.now() + 99999).toISOString() }; };   // P1 lands between P2's read and P2's write
+  gw2 = await G2.putDocIf('form:a', { rev: 3, by: 'P2' }, isRev(2)); ok(gw2.conflict === true && srv.docs['form:a'].value.by === 'P1' && gw2.value.by === 'P1', 'guarded write: written by someone else between the read and the write -> refused, theirs is kept');
+  srv = fakeServer(); const G3 = dev(srv, 'P3'), G4 = dev(srv, 'P4'); srv.onDocRead = k => { srv.docs[k] = { value: { rev: 1, by: 'P4' }, updated_at: new Date().toISOString() }; };
+  const gw3 = await G3.putDocIf('form:b', { rev: 1, by: 'P3' }, isRev(0)); ok(gw3.conflict === true && srv.docs['form:b'].value.by === 'P4', 'guarded write: a new document made by someone else in the same moment -> refused, theirs is kept');
   console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERROR ' + e.stack); process.exit(1); });
