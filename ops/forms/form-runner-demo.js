@@ -4,7 +4,7 @@ window.FpDemoLayer = function () {
   var need = function (pri, n, x) { return Object.assign({ line: 'Line 3', priority: pri, number: n, length: '12 ft', colour: 'White', cuts: 1 }, x || {}); };
   var docs = {
     schedule: { needs: [need(1, 'V816'), need(1, 'V819', { cuts: 2 }), need(2, 'V900', { colour: 'Black' }), Object.assign(need(1, 'V816'), { line: 'Line 1' })] },
-    operators: { operators: { 1001: { name: 'Ann Operator', role: 'operator' }, 1002: { name: 'Bo Trainee', role: 'trainee' }, 9: { name: 'Sam Supervisor', role: 'supervisor' } } },
+    operators: { operators: { 1001: { name: 'Ann Operator', role: 'operator', dept: 'Production' }, 1002: { name: 'Bo Trainee', role: 'trainee', dept: 'Production' }, 9: { name: 'Sam Supervisor', role: 'supervisor', dept: 'QC' } } },
     'qc-hold': { racks: [{ serial: '601', number: '10010186', name: 'Sample jamb', length: '192"', colour: 'White', pieces: 140, since: '2026-11-19T09:12:00' }, { serial: '602', number: '10010192', name: 'Sample stile', length: '189"', colour: 'Black', pieces: 442, since: '2026-12-03T10:12:00' }, { serial: '603', number: '10010187', name: 'Sample sill', length: '213"', colour: 'White', pieces: 70, since: '2026-12-10T11:10:00' }] },
     config: { shifts: [{ name: 'Day', start: '06:00', end: '18:00' }, { name: 'Night', start: '18:00', end: '06:00' }], weightLimits: {}, nominals: {} },
     'profile-weights': { plants: { TX: { parts: { V816: { lbft: 0.03, min: 0.027, max: 0.033 }, V819: { lbft: 0.057, min: 0.05, max: 0.063 } } } } }

@@ -29,7 +29,7 @@
 <div id="msg"></div>
 <main id="main"><div class="panel">Opening&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-lease.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="shift-sheet.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-runner.html - draws a staged form definition (see docs/roadmap/staged-forms.md). All rules are in the engine and the adapter; this page only draws and saves.
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -226,7 +226,8 @@ function refresh() {   // updates the Save button, the problems list and the sig
 async function checkSignoff() { const D = state.draft, v = await A.verifySignoff(state, D.sup, D.supin); D.signoff = v.ok ? v.who : null; D.supText = v.text; if ($('supstat')) $('supstat').textContent = v.text; refresh(); }
 
 // ---------- doing things ----------
-function go(line, stageId) { state.line = line; state.screen = 'stage'; state.stageId = stageId; state.draft = newDraft(); say('', ''); draw(); }
+let LEASE = null;   // who holds this page (fp-lease.js)
+function go(line, stageId) { state.line = line; state.screen = 'stage'; state.stageId = stageId; state.draft = newDraft(); const lp = LEASE && LEASE.who(); if (lp && stageId === 'start') state.draft.values = Object.assign(state.draft.values || {}, { badge: A.personOf(lp.id, state) }); say('', ''); draw(); }
 function cover() { state.screen = 'cover'; state.stageId = null; state.draft = newDraft(); draw(); }
 async function save(extra) {
   if (state.busy) return; const st = stageOf(state.stageId); state.draft.touched = true; if (extra) Object.assign(state.draft.claims, extra);
@@ -235,7 +236,7 @@ async function save(extra) {
   try {
     const was = openCase(state.line); if (st.effect === 'open' && was) { say('err', 'A shift is already open on this line. End it first.'); return; }
     const out = S.build(DEF, st, input, helpers());
-    for (const e of out) { e.term = TERM; e.at = e.at || P.isoLocal(new Date()); const o = await L.addEntry(e, DEF.stream); state.entries.push(o); }
+    for (const e of out) { e.term = TERM; e.at = e.at || P.isoLocal(new Date()); if (LEASE) LEASE.stamp(e); const o = await L.addEntry(e, DEF.stream); state.entries.push(o); }
     state.entries = await L.entries(DEF.stream); stamp();
     const msg = { start: 'Shift started.', hourly: 'Hour saved.', changeover: 'Changed over. Partial racks were recorded.', end: 'Shift ended. The parts you counted are offered to the next shift.', claim: 'Recorded.' }[st.id] || 'Saved.';
     say('ok', msg); state.draft = newDraft(); if (st.effect === 'close') { cover(); say('ok', msg); } else if (st.effect === 'open') { state.stageId = 'hourly'; draw(); } else draw();
@@ -318,5 +319,7 @@ setInterval(async () => { if (state.screen !== 'cover' || !L) return; try { stat
   try { const cd = await L.getDoc('form:' + DEF.id); if (cd && cd.fp === 'staged' && cd.stages) DEF = cd; } catch (_) { }   // a published definition in the cloud replaces the shipped one
   await Promise.race([Promise.allSettled([L.pull(DEF.stream), L.pullRacks(), L.getDoc('schedule')]), new Promise(ok => setTimeout(ok, 6000))]);
   await loadAll(); draw();
+  if (!(DEMO && new URLSearchParams(location.search).get('preview') === '1')) LEASE = FpLease.attach({ personOf: raw => A.personOf(raw, state), enabled: () => Object.keys((state.ops || {}).operators || {}).length > 0,
+    onPerson: (p, changed) => { if (changed && state.screen !== 'cover') { state.screen = 'cover'; draw(); } } });   // another person: they start from the list of lines, never inside someone else's half-filled step
 })();
 </script></body></html>

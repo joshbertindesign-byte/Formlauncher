@@ -5,7 +5,7 @@
   "kind": "docs",
   "title": "People",
   "stream": "form:people",
-  "note": "Site setup, People: the badge IDs, names, roles and supervisor PINs. Edits the shared document 'operators'.",
+  "note": "Site setup, People: the badge IDs, names, departments, levels and supervisor PINs. Edits the shared document 'operators'.",
   "stages": [
     {
       "id": "people",
@@ -18,7 +18,7 @@
       "gate": {
         "role": "supervisor"
       },
-      "help": "An ID is what an operator types or scans. Trainees are marked by their ID: their shifts show as trainee shifts. Only supervisors can sign off an out-of-range check, with their ID and PIN. Until a supervisor has a PIN, their ID alone signs off.",
+      "help": "An ID is what a person scans or types to start working on a form; everything they record carries their name and department. Supervisors approve with their ID and PIN. Until a supervisor has a PIN, their ID alone signs off.",
       "saveLabel": "Save people",
       "fields": [
         {
@@ -37,9 +37,22 @@
           "lock": "core"
         },
         {
+          "name": "dept",
+          "type": "choice",
+          "label": "Department",
+          "options": [
+            "Production",
+            "QC",
+            "HR",
+            "Maintenance"
+          ],
+          "lock": "core",
+          "hint": "Recorded with everything this person enters."
+        },
+        {
           "name": "role",
           "type": "choice",
-          "label": "Role",
+          "label": "Level",
           "options": [
             "operator",
             "trainee",
@@ -47,7 +60,8 @@
           ],
           "required": true,
           "lock": "core",
-          "default": "operator"
+          "default": "operator",
+          "hint": "operator = contributor: records data. supervisor = can also approve, with a PIN. trainee = a contributor in training."
         },
         {
           "name": "pin",
@@ -62,5 +76,6 @@
         }
       ]
     }
-  ]
+  ],
+  "ship": 2
 }

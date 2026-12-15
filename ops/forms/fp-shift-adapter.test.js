@@ -41,7 +41,7 @@ function run(stageId, draft) {
     const bad = await A.verifySignoff(state, '9', '1'); assert.ok(!bad.ok);
     const good = await A.verifySignoff(state, '9', '4321'); d.signoff = good.who; x = run('hourly', d); assert.ok(x.r.ok, JSON.stringify(x.r.errors));
     const out = S.build(def, x.st, x.input, helpers()); assert.strictEqual(out.length, 2);
-    assert.deepStrictEqual([out[0].die, out[0].sup, out[0].discrepancy, out[1].sup, out[0].runId], ['A', { id: '9', name: 'Sam' }, ['weight 1 over 0.033'], null, state.entries.find(e => e.t === 'shift-start').runId]);
+    assert.deepStrictEqual([out[0].die, out[0].sup, out[0].discrepancy, out[1].sup, out[0].runId], ['A', { id: '9', name: 'Sam', dept: '' }, ['weight 1 over 0.033'], null, state.entries.find(e => e.t === 'shift-start').runId]);
     save(out);
   });
   await t('hourly: a die with two cuts needs two weights counted, idle dies need no readings', () => {

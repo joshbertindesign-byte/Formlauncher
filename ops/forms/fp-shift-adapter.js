@@ -11,7 +11,7 @@
 
   function personOf(raw, state) {   // a scanned badge types FP + the ID; a typed ID has no prefix
     var s = String(raw == null ? '' : raw).trim(), id = s.replace(/^FP/, ''), o = (state.ops && state.ops.operators || {})[id];
-    return o ? { raw: s, id: id, name: o.name, role: o.role || 'operator', pin: o.pin || null, label: o.name } : { raw: s, id: '', name: null, role: '', pin: null, label: s };
+    return o ? { raw: s, id: id, name: o.name, role: o.role || 'operator', dept: o.dept || '', pin: o.pin || null, label: o.name } : { raw: s, id: '', name: null, role: '', pin: null, label: s };
   }
   async function pinHash(salt, pin) {
     var s = salt + ':' + pin;
@@ -23,10 +23,10 @@
     var sup = personOf(idRaw, state);
     if (!sup.id) return { ok: false, text: idRaw ? 'ID not found' : 'Scan the supervisor badge (or type the ID), then enter the PIN' };
     if (sup.role !== 'supervisor') return { ok: false, text: sup.name + ' is not a supervisor' };
-    if (!sup.pin) return { ok: true, who: { id: sup.id, name: sup.name }, text: sup.name + ' (no PIN set yet: set one under Site setup, People)' };
+    if (!sup.pin) return { ok: true, who: { id: sup.id, name: sup.name, dept: sup.dept || '' }, text: sup.name + ' (no PIN set yet: set one under Site setup, People)' };
     if (!pin) return { ok: false, text: sup.name + ': enter the PIN' };
     var ok = (await pinHash(sup.pin.s, String(pin))) === sup.pin.h;
-    return ok ? { ok: true, who: { id: sup.id, name: sup.name }, text: sup.name + ' ✓' } : { ok: false, text: sup.name + ': wrong PIN' };
+    return ok ? { ok: true, who: { id: sup.id, name: sup.name, dept: sup.dept || '' }, text: sup.name + ' ✓' } : { ok: false, text: sup.name + ': wrong PIN' };
   }
 
   function ordersOf(state) { return P.runsOf(state.needs || [], state.line).map(function (r) { return { pri: r.pri, label: r.pri + ': ' + r.dies.map(function (d) { return d.number; }).join(' + '), dies: r.dies }; }); }
