@@ -11,7 +11,7 @@
   .small{font-size:13px;color:var(--mute)} #msg{flex:none} .st{padding:6px 14px;font-size:15px} .st.err{background:var(--badBg);color:#8c1d18} .st.ok{background:var(--okBg);color:#1e5c2e} .st.info{background:var(--info);color:#1d3f66}
   main{flex:1;min-height:0;overflow:auto;padding:10px 14px} .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px;max-width:1100px}
   h2{font-size:17px;margin:0 0 6px} .grid{display:grid;grid-template-columns:minmax(120px,220px) 1fr;gap:8px 12px;align-items:center} .fld{font-weight:500} .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .seg{display:inline-flex;gap:6px;flex-wrap:wrap} .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-width:1100px} .tile{text-align:left;padding:14px 16px;min-height:78px} .tile b{display:block;font-size:18px}
+  .seg{display:inline-flex;gap:6px;flex-wrap:wrap} .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-width:1100px} .tile{text-align:left;padding:12px 16px;min-height:60px} .tile b{display:block;font-size:18px} h2.grp{margin:14px 0 6px;font-size:14px;color:#5b6570;text-transform:uppercase;letter-spacing:.04em} h2.grp:first-child{margin-top:0}
   table.g{border-collapse:collapse;width:100%} table.g th,table.g td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:middle} table.g th{background:#eef2f7;font-size:13px}
   table.g input,table.g select{min-height:42px;width:100%} .errs{color:#8c1d18;font-size:15px;min-height:20px;margin:6px 0} .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;max-width:1100px}
 </style></head>
@@ -19,7 +19,7 @@
 <header><h1 id="title">Forms</h1><span class="small" id="term"></span><span class="sp"></span><span class="small" id="stat"></span><button id="bHome" style="display:none">&lsaquo; All forms</button></header>
 <div id="msg"></div>
 <main id="main"><div class="panel">Loading&hellip;</div></main>
-<script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
+<script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script><script src="app-layouts.js" onerror="void 0"></script>
 <script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-lease.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="fp-photo.js"></script><script src="fp-entries-view.js"></script>
 <script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="partial-racks.form.js"></script><script src="startup-approvals.form.js"></script><script src="qc-checksheet.form.js"></script><script src="qc-record.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
@@ -32,6 +32,7 @@ const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : 
 const S = window.FpStaged, A = window.FpShiftAdapter, P = window.FpShiftPure, DL = window.FpDocList, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1', PREVIEW = DEMO && Q.get('preview') === '1';
 const FORM_ID = Q.get('form') || '', SHIPPED = window.FP_FORMS || {};
 let DEF = FORM_ID ? SHIPPED[FORM_ID] || null : null;
+const tellShell = () => { try { if (window.parent !== window) window.parent.postMessage({ fpNav: 'forms' }, '*'); } catch (_) { } }; tellShell(); window.addEventListener('load', () => setTimeout(tellShell, 60));   // the app window hides its own "All forms" button on this page
 const TERM = window.FP_DEVICE ? String(window.FP_DEVICE.term) : (DEMO ? 'DEMO' : 'TRK-????');
 const L = DEMO ? (window.FpDemoLayer ? window.FpDemoLayer() : null) : ((window.FP_DEVICE && window.FpData) ? FpData.create({ config: window.FP_DEVICE, streams: [], version: 'form-page' }) : null);
 const state = { ops: { operators: {} }, needs: [], docs: {}, tab: null, rows: {}, unlocked: 0, draft: { values: {}, rows: [{}], step: 0 }, busy: false, entries: [], index: [] };
@@ -62,16 +63,28 @@ const LK = FpLookupUI.create({ reader: RD, scope: () => ({ values: Object.assign
 
 // ---------- the list of forms ----------
 // which kinds of PC a published form is meant for (def.showOn / the index entry): line terminals, planners, the hub. The hub (and host) sees every form; a form with no choice is for everyone. This only decides what is OFFERED.
-const myRoles = () => String((window.FP_DEVICE && window.FP_DEVICE.profile) || '').split('+').map(x => x === 'hosthub' || x === 'host' || x === 'admin' ? 'hub' : x);
-const forMe = f => { const on = f && f.showOn; if (!on || !on.length || DEMO && !window.FP_DEVICE) return true; const r = myRoles(); return r.includes('hub') || on.some(x => r.includes(x)); };
+// The kind of PC this is ("line", "planner", "hub", or several joined by "+"). With sample data: ?as=line shows the list as a line terminal sees it.
+const PROFILE = String((window.FP_DEVICE && window.FP_DEVICE.profile) || (DEMO ? Q.get('as') || 'hub' : ''));
+const myRoles = () => PROFILE.split('+').map(x => x === 'hosthub' || x === 'host' || x === 'admin' ? 'hub' : x);
+const forMe = f => { const on = f && f.showOn; if (!on || !on.length) return true; const r = myRoles(); return r.includes('hub') || on.some(x => r.includes(x)); };
+// the hand-built pages this kind of PC is offered (app-layouts.js, or the newer copy on the service): they are tiles of this ONE list, like the forms
+const GROUPS = ['Forms', 'Reports and screens', 'Setup'];
+function myPages() {
+  const lay = state.layouts || window.FP_LAYOUTS; if (!lay || !lay.pages || !lay.profiles) return [];
+  const ids = []; PROFILE.split('+').forEach(k => ((lay.profiles[k] || {}).pages || []).forEach(id => { if (ids.indexOf(id) < 0) ids.push(id); }));
+  return ids.filter(id => lay.pages[id] && lay.pages[id].group).map(id => lay.pages[id]);
+}
 function homeHtml() {
   const seen = {}, tiles = [];
   const pub = {}; (state.index || []).forEach(f => { pub[f.id] = f; });   // a shipped record form that was published from the editor takes its title and Show on from there
   Object.keys(SHIPPED).filter(id => SHIPPED[id].kind === 'docs' || SHIPPED[id].kind === 'record').forEach(id => { seen[id] = 1; tiles.push(SHIPPED[id].kind === 'record' && pub[id] ? Object.assign({}, SHIPPED[id], { title: pub[id].title, showOn: pub[id].showOn }) : SHIPPED[id]); });
   (state.index || []).forEach(f => { if (!seen[f.id] && !SHIPPED[f.id]) { seen[f.id] = 1; tiles.push(f); } });
-  const kindText = f => f.kind === 'docs' ? 'Site setup' : 'Form';
-  const mine = tiles.filter(forMe); tiles.length = 0; mine.forEach(f => tiles.push(f));
-  return '<div class="tiles">' + tiles.map(f => '<button class="tile" data-open="' + esc(f.id) + '"><b>' + esc(f.title) + '</b><span class="small">' + kindText(f) + '</span></button>').join('') + '<button class="tile" data-href="form-runner.html"><b>Shift sheet</b><span class="small">The shift sheet as a form</span></button></div>' + (tiles.length ? '' : '<div class="panel">No forms have been published yet.</div>');
+  const mine = tiles.filter(forMe), by = {}; GROUPS.forEach(g => { by[g] = []; });
+  const tile = (attr, title) => '<button class="tile" ' + attr + '><b>' + esc(title) + '</b></button>';
+  myPages().forEach(p => { (by[p.group] || by.Forms).push(tile('data-href="' + esc(p.file) + '"', p.title)); });
+  mine.forEach(f => { by[f.kind === 'docs' ? 'Setup' : 'Forms'].push(tile('data-open="' + esc(f.id) + '"', f.title)); });
+  const html = GROUPS.filter(g => by[g].length).map(g => '<h2 class="grp">' + g + '</h2><div class="tiles">' + by[g].join('') + '</div>').join('');
+  return html || '<div class="panel">This PC has no forms to show.</div>';
 }
 
 // ---------- forms made in the editor: one or several screens, optionally a table of rows ----------
@@ -244,7 +257,7 @@ function draw() {
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
   if (b.id === 'bHome') { location.href = 'form-page.html' + (DEMO ? '?demo=1' : ''); return; }
-  if (d.open) { location.href = 'form-page.html?form=' + encodeURIComponent(d.open) + keep(); return; } if (d.href) { location.href = d.href + (DEMO ? '?demo=1' : ''); return; }
+  if (d.open) { location.href = 'form-page.html?form=' + encodeURIComponent(d.open) + keep(); return; } if (d.href) { location.href = d.href + (DEMO ? (d.href.indexOf('?') < 0 ? '?' : '&') + 'demo=1' : ''); return; }
   if (b.id === 'btnSaveBack') return saveRecord(true); if (b.id === 'btnSave') return DEF.kind === 'docs' ? saveList() : saveRecord(); if (b.id === 'btnCsv') return csv();
   if (b.id === 'btnAll') { state.view = 'entries'; state.ev = null; return draw(); } if (b.id === 'btnEvBack') { state.view = null; return draw(); } if (b.id === 'btnEvCsv') return csv(evList());
   if (d.photo) { const f = document.querySelector('[data-photofile="' + d.photo.replace(/"/g, '\\"') + '"]'); if (f) f.click(); return; } if (d.photoclear) { setVal(d.photoclear, null); return draw(); } if (d.viewphoto) return showPhoto(d.viewphoto);
@@ -296,6 +309,7 @@ if (PREVIEW) window.addEventListener('message', async ev => {
   if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, finish the steps, then reload this page.</div>'; return; }
   $('term').textContent = 'This terminal: ' + TERM; window.FpNumpad && FpNumpad.attach({ main: $('main') }); L.start && L.start();
   try { const ix = await L.getDoc('form:index'); state.index = (ix && ix.forms) || []; } catch (_) { }
+  if (!FORM_ID) { try { const cl = await L.getDoc('app-layouts', { maxAgeMs: 3600000 }); if (cl && cl.pages && cl.profiles && (cl.version || 0) >= 2) state.layouts = cl; } catch (_) { } }
   if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) { if (cd.retired && !PREVIEW) state.retired = true; else if (DEF && (DEF.ship || 0) > (cd.ship || 0)) DEF = Object.assign({}, DEF, { title: cd.title || DEF.title }, cd.showOn ? { showOn: cd.showOn } : {}, cd.leaseMinutes ? { leaseMinutes: cd.leaseMinutes } : {}); else DEF = cd; } } catch (_) { } }   // a form that ships with the product and was changed in a later version (its "ship" number went up) wins over an older published copy; the published title and Show on are kept
   if (PREVIEW) { draw(); return; }
   try { await loadShared(); } catch (_) { }

@@ -3,6 +3,7 @@
   "v": 1,
   "id": "people",
   "kind": "docs",
+  "showOn": ["planner", "hub"],
   "title": "People",
   "stream": "form:people",
   "note": "Site setup, People: the badge IDs, names, departments, levels and supervisor PINs. Edits the shared document 'operators'.",

@@ -3,6 +3,7 @@
   "v": 1,
   "id": "site-settings",
   "kind": "docs",
+  "showOn": ["planner", "hub"],
   "title": "Settings",
   "stream": "form:site-settings",
   "note": "Site setup, Settings: lines in use, shifts, nominal weights and weight limits. Edits the shared document 'config'.",
