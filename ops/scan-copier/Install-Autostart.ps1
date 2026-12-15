@@ -4,7 +4,7 @@
 #   .\Install-Autostart.ps1 -Status    show the tasks and the last guard log lines (read-only)
 #   .\Install-Autostart.ps1 -Remove    remove the two tasks (the copier itself is not touched)
 # It creates two tasks for this user only (no administrator rights, no new account, no password):
-#   "FP Scan Copier - at sign-in"  : 45 seconds after this user signs in: start the copier if it is not running, open the status window.
+#   "FP Scan Copier - at sign-in"  : 45 seconds after this user signs in: start the copier if it is not running (no window).
 #   "FP Scan Copier - watchdog"    : every 5 minutes: start the copier if it is not running (covers a crash or someone ending it).
 # The tasks run only while this user is signed in. After a power cut the PC must sign this user in again (automatic sign-in
 # is a Windows / IT setting, not set up by this script).
