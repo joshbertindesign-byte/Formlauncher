@@ -344,7 +344,8 @@ function trace(mk, t, pxLoops, SPECS) {
   if (!all.length) return null;
   var abs = all.map(Math.abs).sort(function (a, b) { return a - b; }), wi = 0; all.forEach(function (v, i) { if (Math.abs(v) > Math.abs(all[wi])) wi = i; });
   var dims = readDims(SPECS, t.part, scan), dn = readDims(SPECS, t.part, nominal);
-  if (dims) dims.forEach(function (x, k) { var g = dn[k]; if ((x.status === 'in' || x.status === 'out' || x.status === 'nolimit') && (!g || g.actual == null || Math.abs(g.actual - g.nominal) > 0.003)) { x.status = 'unread'; x.why = 'reader does not reproduce the nominal on the drawing'; } });
+  // lib: this item cannot be read on the part's OWN drawing, so no scan of this profile will ever read it (a gap in the library, not in the part).
+  if (dims) dims.forEach(function (x, k) { var g = dn[k]; if (!g || g.actual == null || Math.abs(g.actual - g.nominal) > 0.003) { x.lib = 1; if (x.status === 'in' || x.status === 'out' || x.status === 'nolimit') { x.status = 'unread'; x.why = 'reader does not reproduce the nominal on the drawing'; } } });
   return { part: t.part, mirrored: !!t.mir, silhouette: +t.iou.toFixed(3), walls: +t.wall.toFixed(3), pxPerIn: +t.s.toFixed(1), drawnFound: +drawnFound.toFixed(3), scanExplained: +scanExplained.toFixed(3), agree: +Math.min(drawnFound, scanExplained).toFixed(3),
     meanAbs: r4(abs.reduce(function (a, b) { return a + b; }, 0) / abs.length), p95Abs: r4(abs[Math.floor(abs.length * .95)]), maxAbs: r4(abs[abs.length - 1]), worst: { at: pts[wi].map(r4), dev: all[wi] },
     areaScan: r4(matArea(scan)), areaDrawn: r4(matArea(nominal)), spots: spots,
@@ -368,11 +369,14 @@ function run(G, W, H, opt, LIB, SPECS, progress) {
       return { status: best.agree < 0.85 ? 'unknown' : rivals.length ? 'confirm' : 'ok', candidates: [best].concat(rivals), scale: free ? 'fitted' : 'known', tried: id.tried }; };
     var r = one(!known);
     if (known && (!r || r.status === 'unknown')) { var r2 = one(true); if (r2 && (!r || r2.candidates[0].agree > r.candidates[0].agree)) r = r2; }
-    if (!r) return null; r.box = [mk.bx, mk.by, mk.bw, mk.bh]; r.i = i; return r; }).filter(Boolean);
+    if (!r) return null;
+    // An unsure match gets NO in/out verdicts: under 85% agreement the drawing is not laid on the part well enough for a reading to mean anything.
+    if (r.status === 'unknown') r.candidates.forEach(function (c) { (c.dims || []).forEach(function (x) { if (x.status === 'in' || x.status === 'out' || x.status === 'nolimit') { x.status = 'unread'; x.why = 'the part was not identified with confidence'; delete x.actual; } }); });
+    r.box = [mk.bx, mk.by, mk.bw, mk.bh]; r.i = i; return r; }).filter(Boolean);
   profiles.forEach(function (p, i) { p.n = i + 1; });
   return { sheet: { w: W, h: H }, profiles: profiles, info: cl.info, regions: lb.blobs.length, specks: lb.blobs.length - parts.length, library: lib.length, dpi: known ? opt.dpi : null, clean: C };
 }
-root.MultiscanEngine = { run: run, clean: clean, version: '0.1' };
+root.MultiscanEngine = { run: run, clean: clean, readDims: readDims, version: '0.1' };
 })(typeof self !== 'undefined' ? self : globalThis);
 if (typeof module !== 'undefined') module.exports = globalThis.MultiscanEngine;
 </script>
@@ -441,7 +445,7 @@ function drawSheet(){var c=$('sheet'),box=$('sheetBox'),sm=stage>=5,h=box.client
 function buildList(){var L=$('list');L.innerHTML='';if(stage<3){L.innerHTML='<div class="card" style="cursor:default;justify-content:center;color:#666;border-style:dashed">Samples appear here once the scan is separated</div>';return}
  if(stage>=5){var hd=document.createElement('div');hd.className='phd';hd.innerHTML='Parts on this scan<span>'+verdictHead()+'</span>';L.appendChild(hd);var gr=document.createElement('div');gr.className='pgrid';L.appendChild(gr);P.forEach(function(p,i){var st=statusOf(p),b=document.createElement('button');var vd=verdict(p);b.className='pbtn'+(i===sel?' sel':'')+' v'+vd.v;b.title='Sample '+p.n+': '+nm(p)+(st==='cf'?' (to confirm)':'')+' · '+vd.word+', '+vd.why;b.innerHTML=p.n+(st==='cf'?'<i>?</i>':st==='un'?'<i>&times;</i>':'');b.onclick=function(){sel=i;drawAll()};gr.appendChild(b)});var q=P[sel],sq=statusOf(q),nt=document.createElement('div');nt.className='pnote';nt.innerHTML='<b>'+q.n+' &middot; '+nm(q)+'</b>'+(sq==='cf'?'part to confirm':sq==='un'?'not identified':'identified')+'<br>'+P.length+' sample'+(P.length>1?'s':'')+' on the glass';L.appendChild(nt);return}
  P.forEach(function(p,i){var c0=cand(p),b=document.createElement('button');b.className='card'+(i===sel?' sel':'');
-  var info=stage<4?'<div class="nm">Sample '+p.n+'</div><div class="sub">'+(p.box[2]/c0.pxPerIn).toFixed(1)+' x '+(p.box[3]/c0.pxPerIn).toFixed(1)+' in on the glass</div>'
+  var info=stage<4?'<div class="nm">Sample '+p.n+'</div><div class="sub">'+(p.box[2]/c0.pxPerIn/(DATA.viewScale||1)).toFixed(1)+' x '+(p.box[3]/c0.pxPerIn/(DATA.viewScale||1)).toFixed(1)+' in on the glass</div>'
    :'<div class="nm">'+nm(p)+(statusOf(p)==='un'?' <span style="color:#666;font-weight:400;font-size:13px">closest: '+c0.part+'</span>':'')+(statusOf(p)==='cf'?' <span style="color:#666;font-weight:400">or '+p.candidates[p.pick?0:1].part+'</span>':'')+'</div>'+chip(p)+(stage>=5?'<div class="sub">'+pct(c0.agree)+' agrees'+dimSum(c0)+'</div>':'');
   b.innerHTML='<span class="num">'+p.n+'</span><canvas></canvas><span>'+info+'</span>';b.onclick=function(){sel=i;drawAll()};L.appendChild(b);thumb(b.querySelector('canvas'),c0)})}
 function dimCount(c0){var d=c0.dims||[],n=function(k){return d.filter(function(x){return x.status===k}).length};return{all:d.length,inn:n('in'),out:n('out'),un:d.length-n('in')-n('out')}}
@@ -562,10 +566,18 @@ function readDpi(blob){return blob.slice(0,262144).arrayBuffer().then(function(a
   else if(b[0]===0xFF&&b[1]===0xD8){p=2;while(p+4<=b.length&&b[p]===0xFF){var mk=b[p+1],ln=v.getUint16(p+2);if(mk===0xE0&&p+14<=b.length&&b[p+4]===0x4A&&b[p+5]===0x46){var u=b[p+11],xd=v.getUint16(p+12);d=u===1?xd:u===2?xd*2.54:0;break}if(mk===0xDA)break;p+=2+ln}}
   d=Math.round(d);return d>=150&&d<=1200?d:0}).catch(function(){return 0})}
 function processImage(blob,name,dpi,how,scanner){loadLib().then(function(){processImage0(blob,name,dpi,how,scanner)})}
+var MAXPX=4e7;
+// Bring a result from the compared picture's dots to the kept picture's dots (k = kept / compared). Everything in inches is untouched.
+function toView(r,k,vw,vh){r.sheet={w:vw,h:vh};r.viewScale=k;r.profiles.forEach(function(p){p.box=p.box.map(function(v){return Math.round(v*k)});p.candidates.forEach(function(c){c.scanPx=c.scanPx.map(function(l){return l.map(function(q){return[+(q[0]*k).toFixed(1),+(q[1]*k).toFixed(1)]})});c.pose.s*=k;c.pose.tx*=k;c.pose.ty*=k})})}
 function processImage0(blob,name,dpi,how,scanner){busy('Reading the picture',name);
- createImageBitmap(blob).then(function(bm){var W=bm.width,H=bm.height,f=Math.min(1,2600/Math.max(W,H));W=Math.round(W*f);H=Math.round(H*f);var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,W,H);
+ createImageBitmap(blob).then(function(bm){
+  // The comparison runs on the picture AS SCANNED (f = 1 up to MAXPX dots, about a letter page at 600 dpi). Only the two pictures kept for the screen and the saved record are reduced (vw x vh, 2600 on the long side); the results are brought to that size in onWorker (toView).
+  var W=bm.width,H=bm.height,fv=Math.min(1,2600/Math.max(W,H)),vw=Math.round(W*fv),vh=Math.round(H*fv),f=Math.min(1,Math.sqrt(MAXPX/(W*H)));W=Math.round(W*f);H=Math.round(H*f);
+  var cv=document.createElement('canvas');cv.width=vw;cv.height=vh;cv.getContext('2d').drawImage(bm,0,0,vw,vh);
+  var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,W,H);
   var d=g.getImageData(0,0,W,H).data,G=new Uint8Array(W*H);for(var i=0;i<W*H;i++)G[i]=d[i*4+1];
-  var nw=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));job={id:++jobSeq,name:name,dpi:dpi?dpi*f:0,dpi0:dpi,how:how,scanner:scanner,before:c.toDataURL('image/jpeg',0.85),t0:Date.now(),nw:nw,got:[],prog:{}};
+  var nw=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1,Math.floor(MAXPX/(W*H))));   // each worker holds the whole picture: fewer of them for a big one
+  job={id:++jobSeq,name:name,dpi:dpi?dpi*f:0,dpi0:dpi,how:how,scanner:scanner,before:cv.toDataURL('image/jpeg',0.85),vw:vw,vh:vh,t0:Date.now(),nw:nw,got:[],prog:{}};c.width=c.height=1;
   busy('Cleaning the picture',name);getWorkers(nw).forEach(function(w,k){var b=k<nw-1?G.buffer.slice(0):G.buffer;w.postMessage({type:'run',id:job.id,G:b,W:W,H:H,dpi:job.dpi,slice:[k,nw]},[b])})}).catch(function(e){job=null;msg('This picture could not be read',name+': '+(e.message||e))})}
 function onWorker(e){var m=e.data;if(!job||m.id!==job.id)return;
  if(m.type==='progress'){if(m.phase==='clean')busy('Cleaning the picture',job.name);else if(m.phase==='separate')busy('Separating samples from dust',job.name);else{job.prog[m.sample]=m.done/m.total;var sum=0;Object.keys(job.prog).forEach(function(k){sum+=job.prog[k]});busy('Identifying '+m.of+' sample'+(m.of>1?'s':''),'Comparing with the drawn profiles in the library',sum/m.of)}return}
@@ -573,9 +585,11 @@ function onWorker(e){var m=e.data;if(!job||m.id!==job.id)return;
  job.got.push(m);if(job.got.length<job.nw)return;
  var j=job,r=j.got[0].result;job=null;r.profiles=[].concat.apply([],j.got.map(function(q){return q.result.profiles})).sort(function(a,b){return a.i-b.i});r.profiles.forEach(function(p,i){p.n=i+1});m=j.got[0];
  if(!r.profiles.length){msg('No samples found in this scan',r.specks+' small bright specks were ignored. Check that the samples are on the glass and the picture shows light material on a dark background.');return}
- var C=new Uint8Array(m.clean),c=document.createElement('canvas');c.width=r.sheet.w;c.height=r.sheet.h;var g=c.getContext('2d'),im=g.createImageData(c.width,c.height),q=im.data;for(var i=0;i<C.length;i++){q[i*4]=q[i*4+1]=q[i*4+2]=C[i];q[i*4+3]=255}g.putImageData(im,0,0);
+ var C=new Uint8Array(m.clean),aw=r.sheet.w,ah=r.sheet.h,c=document.createElement('canvas');c.width=j.vw;c.height=j.vh;var g=c.getContext('2d'),im=g.createImageData(c.width,c.height),q=im.data;
+ for(var y=0,i=0;y<j.vh;y++){var sy=Math.min(ah-1,Math.floor((y+.5)*ah/j.vh))*aw;for(var x=0;x<j.vw;x++,i++){q[i*4]=q[i*4+1]=q[i*4+2]=C[sy+Math.min(aw-1,Math.floor((x+.5)*aw/j.vw))];q[i*4+3]=255}}g.putImageData(im,0,0);
+ toView(r,j.vw/aw,j.vw,j.vh);
  var when=new Date(),n=r.profiles.length,note=(j.how==='scanner'?'Scanned at '+j.dpi0+' dpi on '+j.scanner+'.':'Opened from the file '+j.name+'. '+(j.dpi0?'Resolution '+j.dpi0+' dpi was read from the file.':'The file carries no usable resolution, so the scale is fitted to each drawing.'))+' '+n+' sample'+(n>1?'s':'')+' found, processed in '+((Date.now()-j.t0)/1000).toFixed(0)+' s.';
- var sc={label:j.name,note:note,specks:r.specks,info:r.info,library:r.library,dpi:r.dpi,live:true,when:when.toISOString(),data:{sheet:r.sheet,profiles:r.profiles},before:j.before,after:c.toDataURL('image/jpeg',0.85)};
+ var sc={label:j.name,note:note,specks:r.specks,info:r.info,library:r.library,dpi:r.dpi,live:true,when:when.toISOString(),data:{sheet:r.sheet,profiles:r.profiles,viewScale:r.viewScale},before:j.before,after:c.toDataURL('image/jpeg',0.85)};
  initScan(sc);SCANS.push(sc);fillScans();busyOff();$('hist').style.display='none';setScan(SCANS.length-1);mode='end';setStage(5);saveResult(sc);nextFile()}
 function saveResult(sc){if(!SERVED)return;var out={file:sc.label,when:sc.when,dpi:sc.dpi,library:sc.library,libraryFile:LIBS.label,cleaning:sc.info,specks:sc.specks,samples:sc.data.profiles.map(function(p){var c0=cand(p);return{n:p.n,status:p.confirmed?'confirmed by operator':p.status,part:statusOf(p)==='un'?null:c0.part,closest:c0.part,alternatives:p.candidates.map(function(x){return{part:x.part,agree:x.agree}}),scale:p.scale,pxPerIn:c0.pxPerIn,agree:c0.agree,meanAbs:c0.meanAbs,maxAbs:c0.maxAbs,dims:(c0.dims||[]).map(function(d){return{id:d.id,nominal:d.nominal,lo:d.lo,hi:d.hi,actual:d.actual==null?null:d.actual,status:d.status}})}})};
  api('/api/result?name='+encodeURIComponent(sc.label.replace(/\.[a-z]+$/i,'').replace(/[^\w\-. ]/g,'_').slice(0,70)),{method:'POST',body:JSON.stringify(out,null,1)}).catch(function(){})}
@@ -1151,7 +1165,7 @@ function printReport() {
     + '<div class="rp-ttl"><div><h1>' + esc(statusOf(p) === 'un' ? 'Unknown part (closest drawing ' + c0.part + ')' : c0.part) + '</h1><div>Sample ' + p.n + ' of ' + P.length + ' on scan ' + esc(S.label) + (p.confirmed ? ' · part confirmed by operator' : statusOf(p) === 'cf' ? ' · part not yet confirmed' : '') + '</div></div><div class="rp-v ' + v.v + '"><b>' + v.word + '</b><span>' + esc(v.why) + '</span></div></div>'
     + '<div class="rp-kv">' + kv('Scanned', whenTxt(S.when)) + kv('Operator', r.operator) + kv('Line', r.line) + kv('Shift', r.shift) + kv('Work order', r.wo) + kv('Scale', c0.pxPerIn.toFixed(1) + ' px/in, ' + (p.scale === 'known' ? 'scan resolution' : 'fitted to drawing')) + '</div>'
     + '<img src="' + reportPicture(c0) + '">'
-    + '<div class="rp-kv">' + kv('Outline agrees with drawing', pct(c0.agree)) + kv('Average difference', c0.meanAbs.toFixed(3) + ' in') + kv('Largest difference (circled)', c0.maxAbs.toFixed(3) + ' in') + kv('Dimensions in / out / not read', dc.inn + ' / ' + dc.out + ' / ' + dc.un) + kv('Dark spots on the cut face, left out', c0.spots == null ? '' : String(c0.spots)) + kv('Thinnest wall measured', w && w.thin ? w.thin[4].toFixed(3) + ' in' : '') + kv('Largest thinning against drawing', w && w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '') + '</div>'
+    + '<div class="rp-kv">' + kv('Outline agrees with drawing', pct(c0.agree)) + kv('Average difference', c0.meanAbs.toFixed(3) + ' in') + kv('Largest difference (circled)', c0.maxAbs.toFixed(3) + ' in') + kv('Dimensions in / out / not read', dc.inn + ' / ' + dc.out + ' / ' + dc.un) + kv('Sheet items the library can read for this profile', (c0.dims || []).length ? (c0.dims.length - c0.dims.filter(function (d) { return d.lib; }).length) + ' of ' + c0.dims.length : '') + kv('Dark spots on the cut face, left out', c0.spots == null ? '' : String(c0.spots)) + kv('Thinnest wall measured', w && w.thin ? w.thin[4].toFixed(3) + ' in' : '') + kv('Largest thinning against drawing', w && w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '') + '</div>'
     + (dims.length ? '<div class="rp-tb">' + tbl(dims.slice(0, half), 0) + (half < dims.length ? tbl(dims.slice(half), half) : '') + '</div>' : '<p>No spec sheet has been read in for this part.</p>')
     + '<p class="rp-note">Grey: the sample as scanned. Green line: the drawing. ' + esc($('fNote').textContent) + '</p>'
     + '<div class="rp-sign"><div>Inspected by<i></i></div><div>Date<i></i></div><div>Approved by<i></i></div><div>Date<i></i></div></div>';
