@@ -137,5 +137,6 @@ t('a table can be set to start with a row for each item of one of its look-ups',
 t('updateForm: earlier date and time can be allowed and taken away again', () => {
   const d0 = O.newRecordForm('bd', 'Back date'), a = O.updateForm(d0, { backdate: true }).def; assert.strictEqual(a.backdate, true);
   assert.ok(!('backdate' in O.updateForm(a, { backdate: false }).def)); assert.ok(!('backdate' in O.updateForm(d0, { title: 'X' }).def));
+  assert.strictEqual(O.updateForm(d0, { leaseMinutes: '10' }).def.leaseMinutes, 10); assert.ok(!('leaseMinutes' in O.updateForm(O.updateForm(d0, { leaseMinutes: 10 }).def, { leaseMinutes: '' }).def)); assert.ok(O.updateForm(d0, { leaseMinutes: 0 }).error); assert.ok(O.updateForm(d0, { leaseMinutes: 'x' }).error);
 });
 console.log(n + ' passed');

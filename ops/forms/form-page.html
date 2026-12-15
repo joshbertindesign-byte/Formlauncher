@@ -296,12 +296,12 @@ if (PREVIEW) window.addEventListener('message', async ev => {
   if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, finish the steps, then reload this page.</div>'; return; }
   $('term').textContent = 'This terminal: ' + TERM; window.FpNumpad && FpNumpad.attach({ main: $('main') }); L.start && L.start();
   try { const ix = await L.getDoc('form:index'); state.index = (ix && ix.forms) || []; } catch (_) { }
-  if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) { if (cd.retired && !PREVIEW) state.retired = true; else if (DEF && (DEF.ship || 0) > (cd.ship || 0)) DEF = Object.assign({}, DEF, { title: cd.title || DEF.title }, cd.showOn ? { showOn: cd.showOn } : {}); else DEF = cd; } } catch (_) { } }   // a form that ships with the product and was changed in a later version (its "ship" number went up) wins over an older published copy; the published title and Show on are kept
+  if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) { if (cd.retired && !PREVIEW) state.retired = true; else if (DEF && (DEF.ship || 0) > (cd.ship || 0)) DEF = Object.assign({}, DEF, { title: cd.title || DEF.title }, cd.showOn ? { showOn: cd.showOn } : {}, cd.leaseMinutes ? { leaseMinutes: cd.leaseMinutes } : {}); else DEF = cd; } } catch (_) { } }   // a form that ships with the product and was changed in a later version (its "ship" number went up) wins over an older published copy; the published title and Show on are kept
   if (PREVIEW) { draw(); return; }
   try { await loadShared(); } catch (_) { }
   if (DEF && DEF.kind === 'docs') { for (const s of DEF.stages) if (s.doc) await loadDoc(s.doc); openStage(DEF.stages[0].id); }
   else if (DEF) { await Promise.race([L.pull(DEF.stream), new Promise(ok => setTimeout(ok, 5000))]).catch(() => { }); state.entries = await L.entries(DEF.stream); }
-  LEASE = FpLease.attach({ personOf: raw => A.personOf(raw, state), enabled: () => !!DEF && DEF.kind === 'record' && Object.keys((state.ops || {}).operators || {}).length > 0,
+  LEASE = FpLease.attach({ idleMs: DEF && DEF.leaseMinutes ? DEF.leaseMinutes * 60000 : 0, personOf: raw => A.personOf(raw, state), enabled: () => !!DEF && DEF.kind === 'record' && Object.keys((state.ops || {}).operators || {}).length > 0,
     onPerson: (p, changed) => { if (changed) { state.draft = newDraft(); draw(); prefillRows(); } else if (!state.draft.values.who) { state.draft.values.who = newDraft().values.who; draw(); } } });   // another person never inherits a half-filled form
   if (DEF && DEF.kind === 'record') state.draft = newDraft();
   draw(); prefillRows(); if (!DEF && Q.get('saved') === '1') say('ok', 'Saved.');

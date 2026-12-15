@@ -319,7 +319,7 @@ setInterval(async () => { if (state.screen !== 'cover' || !L) return; try { stat
   try { const cd = await L.getDoc('form:' + DEF.id); if (cd && cd.fp === 'staged' && cd.stages) DEF = cd; } catch (_) { }   // a published definition in the cloud replaces the shipped one
   await Promise.race([Promise.allSettled([L.pull(DEF.stream), L.pullRacks(), L.getDoc('schedule')]), new Promise(ok => setTimeout(ok, 6000))]);
   await loadAll(); draw();
-  if (!(DEMO && new URLSearchParams(location.search).get('preview') === '1')) LEASE = FpLease.attach({ personOf: raw => A.personOf(raw, state), enabled: () => Object.keys((state.ops || {}).operators || {}).length > 0,
+  if (!(DEMO && new URLSearchParams(location.search).get('preview') === '1')) LEASE = FpLease.attach({ idleMs: DEF.leaseMinutes ? DEF.leaseMinutes * 60000 : 0, personOf: raw => A.personOf(raw, state), enabled: () => Object.keys((state.ops || {}).operators || {}).length > 0,
     onPerson: (p, changed) => { if (changed && state.screen !== 'cover') { state.screen = 'cover'; draw(); } } });   // another person: they start from the list of lines, never inside someone else's half-filled step
 })();
 </script></body></html>

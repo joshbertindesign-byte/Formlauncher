@@ -154,6 +154,8 @@
     var d = clone(def); if ('title' in patch && patch.title) d.title = patch.title;
     if ('showOn' in patch) { var v = patch.showOn || []; if (!Array.isArray(v) || v.some(function (x) { return SHOW_ON.indexOf(x) < 0; })) return { error: 'Show on: line, planner or hub.' }; if (v.length && v.length < SHOW_ON.length) d.showOn = SHOW_ON.filter(function (x) { return v.indexOf(x) >= 0; }); else delete d.showOn; }
     if ('backdate' in patch) { if (patch.backdate) d.backdate = true; else delete d.backdate; }
+    if ('leaseMinutes' in patch) {   // how long a badge-in holds this form with no touch (fp-lease.js); empty = the usual 3 minutes
+      var lm = patch.leaseMinutes; if (lm === '' || lm == null) delete d.leaseMinutes; else if (!/^\d+$/.test(String(lm).trim()) || +lm < 1 || +lm > 60) return { error: 'Badge-in: 1 to 60 minutes, or leave it empty for 3.' }; else d.leaseMinutes = +lm; }
     return { def: d };
   }
 
