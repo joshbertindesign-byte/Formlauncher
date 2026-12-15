@@ -126,7 +126,7 @@ main{position:relative}#start{position:absolute;inset:0;background:var(--surface
 // Ported from tools/multiscan clean.js, split.js and build-data.js; see tools/multiscan/README.md for the method.
 (function (root) {
 'use strict';
-var T = 128, NEAR = 0.03, KEEP = 12;
+var T = 128, NEAR = 0.03, KEEP = 12, SPOT = 0.003;   // SPOT: largest area (square inches) of a dark spot on the cut face that trace() leaves out
 
 // ---------- 1. clean (fixed procedure, every number from the picture itself) ----------
 function clean(G, W, H) {
@@ -333,9 +333,9 @@ function trace(mk, t, pxLoops, SPECS) {
     loops.forEach(function (l) { l.in = l.in.map(function (q) { return [ca * (q[0] - mp[0]) - sa * (q[1] - mp[1]) + mq[0], sa * (q[0] - mp[0]) + ca * (q[1] - mp[1]) + mq[1]]; }); });
     if (Math.abs(a) < 2e-6 && Math.hypot(mq[0] - mp[0], mq[1] - mp[1]) < 2e-6) break; }
   // Dark spots on the cut face (dirt, a pen mark, a shadow) trace as small closed loops. The drawing says where the part is solid: a loop lying wholly in drawn
-  // material, with no drawn edge inside it, is a spot on the face and not a chamber (a chamber, even an oversize one, has its drawn edge inside it). Never the largest loop.
+  // material, with no drawn edge inside it, is a spot on the face and not a chamber (a chamber, even an oversize one, has its drawn edge inside it). Never the largest loop. And only a SMALL one (SPOT, about 1/16 in across): a real hole the drawing does not show at all must stay and count against the match.
   var nv = [], big = 0, spots = 0; nominal.forEach(function (l) { l.forEach(function (p) { nv.push(p); }); }); loops.forEach(function (l, i) { if (Math.abs(area(l.in)) > Math.abs(area(loops[big].in))) big = i; });
-  loops = loops.filter(function (l, i) { if (i === big || !l.in.every(function (p) { return inside(p, nominal); }) || nv.some(function (v) { return inside(v, [l.in]); })) return true; spots++; return false; });
+  loops = loops.filter(function (l, i) { if (i === big || Math.abs(area(l.in)) > SPOT || !l.in.every(function (p) { return inside(p, nominal); }) || nv.some(function (v) { return inside(v, [l.in]); })) return true; spots++; return false; });
   var scan = loops.map(function (l) { return l.in; }), sseg = segsOf(scan);
   var dev = scan.map(function (l) { return l.map(function (p) { var n = nearest(p, nseg); return r4(inside(p, nominal) ? -n.d : n.d); }); });
   var cover = function (A, B) { var tot = 0, ok = 0; A.forEach(function (sg) { var a = sg[0], b = sg[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.01)); for (var i = 0; i < n; i++) { var u = (i + .5) / n; tot += L / n; if (nearest([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], B).d <= NEAR) ok += L / n; } }); return tot ? ok / tot : 0; };
