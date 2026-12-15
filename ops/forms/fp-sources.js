@@ -105,7 +105,7 @@
   function lastChecks(entries) {
     var by = {}; (entries || []).slice().sort(function (a, b) { return String(a.at || '') < String(b.at || '') ? -1 : 1; }).forEach(function (e) {
       var x = e.x || {}, k = x.rack == null ? '' : String(x.rack).trim(); if (!k) return; var c = by[k] || (by[k] = { notes: '' });
-      c.at = e.at || ''; c.by = e.operatorName || e.operatorId || ''; c.still = x.still === 'No' || x.still === false ? false : true; if (x.notes != null && String(x.notes).trim()) c.notes = String(x.notes).trim();
+      c.at = e.at || ''; c.by = e.operatorName || e.operatorId || ''; c.still = x.still === 'No' || x.still === 'Remove from list' || x.still === false ? false : true; if (x.notes != null && String(x.notes).trim()) c.notes = String(x.notes).trim();
     });
     return by;
   }

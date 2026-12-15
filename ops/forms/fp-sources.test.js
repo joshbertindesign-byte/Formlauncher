@@ -82,6 +82,9 @@ const R = S.create(L, { sources: { qc: { type: 'entries', stream: 'form:qc', ent
     r = await R.rows('partials'); assert.deepStrictEqual([r.rows[0].notes, r.rows[0].confirmedBy, r.rows[0].pieces], ['by dock 2', 'Ann', 40]);
     streams['form:partial-racks'].push({ t: 'partial-racks', at: '2026-12-14T08:00:00', operatorName: 'Ann', x: { rack: 's1-p-b', still: 'No', notes: 'scrapped' } });
     assert.strictEqual((await R.rows('partials')).rows.length, 0);
+    streams['form:partial-racks'].pop(); assert.strictEqual((await R.rows('partials')).rows.length, 1);
+    streams['form:partial-racks'].push({ t: 'partial-racks', at: '2026-12-14T09:00:00', operatorName: 'Ann', x: { rack: 's1-p-b', still: 'Remove from list', why: 'scrapped' } });
+    assert.strictEqual((await R.rows('partials')).rows.length, 0, 'Remove from list takes it off');
   });
   console.log(n + ' passed');
 })();

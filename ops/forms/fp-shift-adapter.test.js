@@ -69,6 +69,7 @@ function run(stageId, draft) {
     const open = P.openPartials(state.entries); assert.ok(open.some(p => p.pieces === 25 && !p.waiting), JSON.stringify(open)); assert.ok(open.some(p => p.pieces === 40 && p.waiting));
     const d2 = { values: { crew: 'Night', pri: 1, badge: A.personOf('1001', state), cal: 'No' }, carry: {} }; let y = run('start', d2);
     const pi = y.ctx.plan.find(p => p.partial); assert.ok(pi && pi.pieces === 25 && pi.fits, JSON.stringify(y.ctx.plan)); assert.ok(!y.ctx.carry.some(c => c.partial), 'not adopted unless the operator says so');
+    state.partialGone = {}; state.partialGone[pi.partial] = 1; assert.ok(!run('start', d2).ctx.plan.some(p => p.partial), 'removed in the Partial racks check: not offered'); state.partialGone = {};
     d2.carry[pi.key] = 'adopt'; y = run('start', d2); const out = S.build(def, y.st, y.input, helpers()), st = out.find(e => e.t === 'shift-start');
     assert.ok(st.carry.some(c => c.partial === pi.partial && c.use === 'adopt' && c.pieces === 25 && c.die === pi.die), JSON.stringify(st.carry)); save(out);
     const after = P.openPartials(state.entries); assert.ok(!after.some(p => p.id === pi.partial), 'adopted: gone from the list'); assert.ok(after.some(p => p.pieces === 40 && !p.waiting), 'the 40 that did not fit are now an open partial');

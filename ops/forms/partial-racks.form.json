@@ -53,11 +53,29 @@
      },
      {
       "name": "still",
-      "type": "yesno",
-      "label": "Still there",
+      "type": "choice",
+      "label": "What now",
       "custom": true,
       "required": true,
-      "hint": "No = it is gone (scrapped or used up): it leaves the list."
+      "options": [
+       "Still there",
+       "Remove from list"
+      ],
+      "hint": "Remove from list = it is gone (scrapped or used up). It leaves this list and is no longer offered at a shift start."
+     },
+     {
+      "name": "why",
+      "type": "text",
+      "label": "Why removed",
+      "custom": true,
+      "when": {
+       "field": "still",
+       "eq": "Remove from list"
+      },
+      "requiredWhen": {
+       "field": "still",
+       "eq": "Remove from list"
+      }
      },
      {
       "name": "notes",
@@ -78,5 +96,6 @@
     }
    ]
   }
- ]
+ ],
+ "ship": 2
 }

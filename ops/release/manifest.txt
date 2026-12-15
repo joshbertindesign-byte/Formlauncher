@@ -83,6 +83,9 @@ ops/forms/fp-entries-view.js|pages/fp-entries-view.js
 ops/forms/people.form.js|pages/people.form.js
 ops/forms/site-settings.form.js|pages/site-settings.form.js
 ops/forms/partial-racks.form.js|pages/partial-racks.form.js
+ops/forms/startup-approvals.form.js|pages/startup-approvals.form.js
+ops/forms/qc-checksheet.form.js|pages/qc-checksheet.form.js
+ops/forms/qc-record.form.js|pages/qc-record.form.js
 ops/forms/form-runner-demo.js|pages/form-runner-demo.js
 ops/multiscan/Multiscan-Server.ps1|multiscan/Multiscan-Server.ps1
 ops/multiscan/ScanWatch.cmd|multiscan/ScanWatch.cmd

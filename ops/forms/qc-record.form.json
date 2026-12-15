@@ -1,0 +1,157 @@
+{
+ "fp": "staged",
+ "v": 1,
+ "ship": 1,
+ "id": "qc-record",
+ "kind": "record",
+ "title": "Quality Control Record",
+ "stream": "form:qc-record",
+ "backdate": true,
+ "stages": [
+  {
+   "id": "main",
+   "title": "Quality Control Record",
+   "needs": "any",
+   "effect": "keep",
+   "saveLabel": "Save",
+   "fields": [
+    {
+     "name": "who",
+     "type": "person",
+     "label": "QC tech (your ID)",
+     "required": true,
+     "lock": "tunable",
+     "hint": "Scan your badge or type your ID"
+    },
+    {
+     "name": "shift",
+     "label": "Shift",
+     "custom": true,
+     "type": "choice",
+     "options": [
+      "Day",
+      "Night"
+     ],
+     "required": true
+    },
+    {
+     "name": "profile",
+     "label": "Profile",
+     "custom": true,
+     "type": "lookup",
+     "source": "parts",
+     "show": [
+      "part"
+     ],
+     "free": true,
+     "required": true,
+     "hint": "Pick the part or type it"
+    },
+    {
+     "name": "colour",
+     "label": "Colour",
+     "custom": true,
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "heat",
+     "label": "Heat test",
+     "custom": true,
+     "type": "choice",
+     "options": [
+      "Pass",
+      "Fail"
+     ]
+    },
+    {
+     "name": "impact",
+     "label": "Impact test",
+     "custom": true,
+     "type": "choice",
+     "options": [
+      "Pass",
+      "Fail"
+     ]
+    },
+    {
+     "name": "shrink",
+     "label": "Shrinkage %",
+     "custom": true,
+     "type": "number",
+     "max": 2.4,
+     "grade": true,
+     "hint": "2.4 or less passes"
+    },
+    {
+     "name": "wf",
+     "label": "Weight per foot",
+     "custom": true,
+     "type": "number",
+     "unit": "lb/ft"
+    },
+    {
+     "name": "L",
+     "label": "L*",
+     "custom": true,
+     "type": "number"
+    },
+    {
+     "name": "a",
+     "label": "a*",
+     "custom": true,
+     "type": "number"
+    },
+    {
+     "name": "b",
+     "label": "b*",
+     "custom": true,
+     "type": "number"
+    },
+    {
+     "name": "gloss",
+     "label": "Gloss",
+     "custom": true,
+     "type": "number"
+    },
+    {
+     "name": "colourResult",
+     "label": "Colour test result",
+     "custom": true,
+     "type": "choice",
+     "options": [
+      "Pass",
+      "Warn",
+      "Fail"
+     ]
+    },
+    {
+     "name": "inspection",
+     "label": "Inspection",
+     "custom": true,
+     "type": "choice",
+     "options": [
+      "Pass",
+      "Fail"
+     ]
+    },
+    {
+     "name": "notes",
+     "label": "Notes",
+     "custom": true,
+     "type": "text"
+    }
+   ],
+   "saves": [
+    {
+     "t": "qc-record",
+     "primary": true,
+     "map": {
+      "operatorId": "values.who.id",
+      "operatorName": "values.who.name"
+     }
+    }
+   ]
+  }
+ ]
+}

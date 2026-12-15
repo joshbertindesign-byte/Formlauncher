@@ -21,7 +21,7 @@
 <main id="main"><div class="panel">Loading&hellip;</div></main>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
 <script src="fp-shift-pure.js"></script><script src="fp-staged.js"></script><script src="fp-shift-adapter.js"></script><script src="fp-doclist.js"></script><script src="fp-numpad.js"></script><script src="fp-sources.js"></script><script src="fp-lookup-ui.js"></script><script src="fp-form-live.js"></script><script src="fp-photo.js"></script><script src="fp-entries-view.js"></script>
-<script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="partial-racks.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="partial-racks.form.js"></script><script src="startup-approvals.form.js"></script><script src="qc-checksheet.form.js"></script><script src="qc-record.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-page.html - the page that opens every form that is not the Shift sheet:
 //   no ?form=  -> the list of forms (the shipped ones + the ones published from the editor, document 'form:index')
@@ -295,7 +295,7 @@ if (PREVIEW) window.addEventListener('message', async ev => {
   if (!L) { $('main').innerHTML = '<div class="panel"><b>This PC is not set up yet.</b> Run Setup.ps1, finish the steps, then reload this page.</div>'; return; }
   $('term').textContent = 'This terminal: ' + TERM; window.FpNumpad && FpNumpad.attach({ main: $('main') }); L.start && L.start();
   try { const ix = await L.getDoc('form:index'); state.index = (ix && ix.forms) || []; } catch (_) { }
-  if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) { if (cd.retired && !PREVIEW) state.retired = true; else DEF = cd; } } catch (_) { } }
+  if (FORM_ID) { try { const cd = await L.getDoc('form:' + FORM_ID); if (cd && cd.fp === 'staged' && cd.stages) { if (cd.retired && !PREVIEW) state.retired = true; else if (DEF && (DEF.ship || 0) > (cd.ship || 0)) DEF = Object.assign({}, DEF, { title: cd.title || DEF.title }, cd.showOn ? { showOn: cd.showOn } : {}); else DEF = cd; } } catch (_) { } }   // a form that ships with the product and was changed in a later version (its "ship" number went up) wins over an older published copy; the published title and Show on are kept
   if (PREVIEW) { draw(); return; }
   try { await loadShared(); } catch (_) { }
   if (DEF && DEF.kind === 'docs') { for (const s of DEF.stages) if (s.doc) await loadDoc(s.doc); openStage(DEF.stages[0].id); }

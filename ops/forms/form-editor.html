@@ -34,7 +34,7 @@
 <div id="ret"><div class="box"><h2 style="margin-top:0" id="retTitle">Retire this form?</h2><p id="retText"></p><div class="row"><button id="retGo" class="primary">Retire</button><button id="retNo">Cancel</button></div></div></div>
 <div id="pub"><div class="box"><h2 style="margin-top:0">Publish this form?</h2><p id="pubText"></p><div class="row"><button id="pubGo" class="primary">Publish</button><button id="pubNo">Cancel</button></div></div></div>
 <script src="../config/device-config.js" onerror="void 0"></script><script src="fp-data.js" onerror="void 0"></script>
-<script src="fp-shift-pure.js"></script><script src="fp-sources.js"></script><script src="fp-staged.js"></script><script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="partial-racks.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
+<script src="fp-shift-pure.js"></script><script src="fp-sources.js"></script><script src="fp-staged.js"></script><script src="fp-form-ops.js"></script><script src="shift-sheet.form.js"></script><script src="people.form.js"></script><script src="site-settings.form.js"></script><script src="partial-racks.form.js"></script><script src="startup-approvals.form.js"></script><script src="qc-checksheet.form.js"></script><script src="qc-record.form.js"></script><script src="form-runner-demo.js" onerror="void 0"></script>
 <script>
 // form-editor.html - the planner's and admin's editor for staged forms (see docs/roadmap/staged-forms.md).
 // It edits a definition, never code: fields the reports depend on are locked (label and hint only); fields the author adds are free.
@@ -367,7 +367,8 @@ $('fImport').addEventListener('change', async e => {
   let draft = null; try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (_) { }
   await fillOpen();
   if (!BASE && !S.published && !(draft && draft.fp === 'staged')) { document.querySelector('main').innerHTML = '<div class="col">No form named "' + esc(FORM_ID) + '". Pick one from the list at the top, or make a new one.</div>'; return; }
-  S.def = JSON.parse(JSON.stringify(S.published || BASE || draft)); S.sel = { stage: S.def.stages[0].id };
+  const shipNewer = BASE && S.published && (BASE.ship || 0) > (S.published.ship || 0);   // the product brought a newer version of this shipped form than the published copy: start from it, keep the published title and Show on
+  S.def = JSON.parse(JSON.stringify(shipNewer ? Object.assign({}, BASE, { title: S.published.title || BASE.title }, S.published.showOn ? { showOn: S.published.showOn } : {}, S.published.rev ? { rev: S.published.rev } : {}) : S.published || BASE || draft)); S.sel = { stage: S.def.stages[0].id };
   if (draft && draft.fp === 'staged' && JSON.stringify(draft) !== JSON.stringify(S.def)) { S.def = draft; say('info', Q.get('new') === '1' ? 'New form. Change the questions, then Preview and Publish.' : 'Your unpublished changes from last time were kept. "Back to published" drops them.'); }
   else if (Q.get('new') === '1') say('info', 'New form. Change the questions, then Preview and Publish.');
   afterChange(true);

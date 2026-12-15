@@ -51,7 +51,7 @@
       var carry = [], orphans = [];
       plan.forEach(function (p) { var use = p.fits && (choice[p.key] || 'adopt') === 'adopt' ? 'adopt' : 'orphan'; carry.push({ key: p.key, die: p.die, pieces: p.pieces, use: use }); if (use === 'orphan') orphans.push({ key: p.key, number: p.number, length: p.length, colour: p.colour, pieces: p.pieces, why: p.fits ? 'operator did not take the parts left by the last shift' : 'the order changed' }); });
       // open partial racks of exactly a part of this order: adopted only when the operator says so; one left alone stays an open partial
-      var pp = P.partialPlan(P.openPartials(state.entries || []), dies);
+      var gone = state.partialGone || {}, pp = P.partialPlan(P.openPartials(state.entries || []).filter(function (p) { return !gone[p.id]; }), dies);   // gone: removed from the list in the Partial racks check
       pp.forEach(function (p) { if (choice[p.key] === 'adopt') carry.push({ key: p.dieKey, die: p.die, pieces: p.pieces, use: 'adopt', partial: p.partial }); });
       plan = plan.concat(pp);
       c.caseId = draft.caseId || (state.term + '-' + Date.now().toString(36));

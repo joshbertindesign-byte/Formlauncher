@@ -51,6 +51,7 @@ async function loadAll() {
   const o = await L.getDoc('operators'), c = await L.getDoc('config'); state.ops = o && o.operators ? o : { operators: {} };
   state.cfg = c && c.shifts ? Object.assign({ weightLimits: {}, nominals: {} }, c) : { shifts: P.DEFAULT_SHIFTS, weightLimits: {}, nominals: {} };
   state.raw = await L.getDoc('profile-weights'); state.cust = await L.getDoc('profile-customers'); state.entries = await L.entries(DEF.stream);
+  try { if (L.pull) await Promise.race([L.pull('form:partial-racks'), new Promise(ok => setTimeout(ok, 4000))]); const ch = FpSources.lastChecks((await L.entries('form:partial-racks')) || []); state.partialGone = {}; Object.keys(ch).forEach(k => { if (ch[k].still === false) state.partialGone[k] = 1; }); } catch (_) { }   // partial racks removed from the list in the Partial racks check are not offered at a shift start
   const al = state.cfg.activeLines, all = Array.from(new Set(state.needs.map(n => n.line).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   state.lines = Array.isArray(al) ? all.filter(l => al.includes(l)) : all;
   if (!state.lines.includes(state.line)) state.line = state.lines[0] || '';
