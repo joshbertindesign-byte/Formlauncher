@@ -5,7 +5,7 @@
 // (the wizard does it), and ship the file. The service can also hold a document named 'app-layouts' (same shape as
 // FP_LAYOUTS below); when it exists and is reachable it replaces this default, so layouts can change without a new download.
 // The hub is the control point of the platform: it is offered EVERY page (reports first). The host runs in the background and has no forms. 'hosthub' is the older name for hub + host.
-// 0.1.63 (owner, 14 Dec 2026): the hand-built Shift sheet is retired from every menu; 'shift-form' (the form-engine Shift sheet, editable in the form editor) is THE Shift sheet. shift-sheet.html still ships because Site setup is its ?mode=setup.
+// 0.1.63 (owner, 14 Dec 2026): the hand-built Shift sheet is retired from every menu; 'shift-form' (the form-engine Shift sheet, editable in the form editor) is THE Shift sheet. 0.1.84 (15 Dec 2026): Site setup opens the People page of the Forms page (it has Department and Level; Settings is one tap away under All forms); the old shift-sheet.html?mode=setup is no longer on any menu.
 // KEEP COMMENTS OUT OF THE OBJECT BELOW: Setup reads it with a plain JSON reader.
 // A PC with several roles (profile "line+planner") is offered every page of each of its roles, once each; the menu button lists them all.
 // NOTE: this only decides what is OFFERED. What an account may actually read or change is decided by the service's rules.
@@ -19,7 +19,7 @@ window.FP_LAYOUTS = {
     'schedule': { title: 'Weekly Schedule', file: 'screen.html?page=schedule' },
     'needs': { title: 'Needs form', file: 'enter-needs.html' },
     'profile-settings': { title: 'Profile settings', file: 'profile-settings.html' },
-    'site-setup': { title: 'Site setup (people, shifts, lines)', file: 'shift-sheet.html?mode=setup' },
+    'site-setup': { title: 'People and site setup', file: 'form-page.html?form=people' },
     'badge-cards': { title: 'Badge cards', file: 'operator-tags.html' },
     'report': { title: 'Production report', file: 'production-report.html' }
   },
