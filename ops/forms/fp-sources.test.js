@@ -68,15 +68,10 @@ const R = S.create(L, { sources: { qc: { type: 'entries', stream: 'form:qc', ent
     const src = S.entriesSourceOf({ id: 'qc', title: 'QC', stream: 'form:qc', stages: [{ fields: [{ name: 'who', type: 'person' }, { name: 'result', type: 'choice', custom: true, label: 'Result' }], saves: [{ t: 'qc' }] }] }, { key: 'serial' });
     assert.strictEqual(src.stream, 'form:qc'); assert.strictEqual(src.entryKind, 'qc'); assert.ok(src.fields.some(f => f.name === 'result')); assert.strictEqual(S.catalogue({ qc: src }).length, 9);
   });
-  await t('hold list: rows from the host document, each with its last confirmation and its last note that says something', async () => {
-    let r = await R.rows('hold'); assert.ok(/not arrived/.test(r.error), 'no document yet is an error, never an empty list: ' + r.error);
+  await t('hold list: plain rows from the host document, for any form that needs them; it has no check form', async () => {
+    assert.deepStrictEqual((await R.rows('hold')).rows, [], 'no document yet: no rows');
     docs['qc-hold'] = { racks: [{ serial: '900', number: 'V816', name: 'Jamb', colour: 'White', pieces: 140, since: '2026-11-03T10:00:00' }, { serial: '901', number: 'V819', name: 'Sill', colour: 'Black', pieces: 60, since: '2026-12-01T10:00:00' }] };
-    streams['form:qc-hold'] = [{ t: 'qc-hold', at: '2026-12-10T08:00:00', operatorName: 'Ann', x: { rack: '900', still: 'Yes', notes: 'bow, waiting on customer' } }, { t: 'qc-hold', at: '2026-12-12T08:00:00', operatorName: 'Bo', x: { rack: '900', still: 'Yes' } }];
-    r = await R.rows('hold'); assert.strictEqual(r.error, null); assert.strictEqual(r.rows.length, 2);
-    assert.deepStrictEqual([r.rows[0]._key, r.rows[0].confirmed, r.rows[0].confirmedBy, r.rows[0].notes], ['900', '2026-12-12T08:00:00', 'Bo', 'bow, waiting on customer']);
-    assert.deepStrictEqual([r.rows[1].confirmed, r.rows[1].notes], ['', '']);
-    streams['form:qc-hold'].push({ t: 'qc-hold', at: '2026-12-13T08:00:00', operatorName: 'Bo', x: { rack: '901', still: 'No' } });
-    assert.strictEqual((await R.rows('hold')).rows.length, 2, 'the ERP decides what is on hold: a "No" does not remove a rack from this list');
+    const r = await R.rows('hold'); assert.strictEqual(r.error, null); assert.strictEqual(r.rows.length, 2); assert.strictEqual(r.rows[0]._key, '900'); assert.strictEqual(r.rows[0].confirmed, undefined);
   });
   await t('partial racks: open ones from the Shift sheet; one checked "No" (gone) leaves the list', async () => {
     streams.shift = [{ t: 'partial', id: 's1-p-a', line: 'Line 3', number: 'V816', length: '12 ft', colour: 'White', pieces: 25, why: 'changeover', at: '2026-12-11T10:00:00' },

@@ -332,6 +332,10 @@ function trace(mk, t, pxLoops, SPECS) {
     var a = Math.atan2(sxy, sxx), ca = Math.cos(a), sa = Math.sin(a);
     loops.forEach(function (l) { l.in = l.in.map(function (q) { return [ca * (q[0] - mp[0]) - sa * (q[1] - mp[1]) + mq[0], sa * (q[0] - mp[0]) + ca * (q[1] - mp[1]) + mq[1]]; }); });
     if (Math.abs(a) < 2e-6 && Math.hypot(mq[0] - mp[0], mq[1] - mp[1]) < 2e-6) break; }
+  // Dark spots on the cut face (dirt, a pen mark, a shadow) trace as small closed loops. The drawing says where the part is solid: a loop lying wholly in drawn
+  // material, with no drawn edge inside it, is a spot on the face and not a chamber (a chamber, even an oversize one, has its drawn edge inside it). Never the largest loop.
+  var nv = [], big = 0, spots = 0; nominal.forEach(function (l) { l.forEach(function (p) { nv.push(p); }); }); loops.forEach(function (l, i) { if (Math.abs(area(l.in)) > Math.abs(area(loops[big].in))) big = i; });
+  loops = loops.filter(function (l, i) { if (i === big || !l.in.every(function (p) { return inside(p, nominal); }) || nv.some(function (v) { return inside(v, [l.in]); })) return true; spots++; return false; });
   var scan = loops.map(function (l) { return l.in; }), sseg = segsOf(scan);
   var dev = scan.map(function (l) { return l.map(function (p) { var n = nearest(p, nseg); return r4(inside(p, nominal) ? -n.d : n.d); }); });
   var cover = function (A, B) { var tot = 0, ok = 0; A.forEach(function (sg) { var a = sg[0], b = sg[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.01)); for (var i = 0; i < n; i++) { var u = (i + .5) / n; tot += L / n; if (nearest([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], B).d <= NEAR) ok += L / n; } }); return tot ? ok / tot : 0; };
@@ -343,7 +347,7 @@ function trace(mk, t, pxLoops, SPECS) {
   if (dims) dims.forEach(function (x, k) { var g = dn[k]; if ((x.status === 'in' || x.status === 'out' || x.status === 'nolimit') && (!g || g.actual == null || Math.abs(g.actual - g.nominal) > 0.003)) { x.status = 'unread'; x.why = 'reader does not reproduce the nominal on the drawing'; } });
   return { part: t.part, mirrored: !!t.mir, silhouette: +t.iou.toFixed(3), walls: +t.wall.toFixed(3), pxPerIn: +t.s.toFixed(1), drawnFound: +drawnFound.toFixed(3), scanExplained: +scanExplained.toFixed(3), agree: +Math.min(drawnFound, scanExplained).toFixed(3),
     meanAbs: r4(abs.reduce(function (a, b) { return a + b; }, 0) / abs.length), p95Abs: r4(abs[Math.floor(abs.length * .95)]), maxAbs: r4(abs[abs.length - 1]), worst: { at: pts[wi].map(r4), dev: all[wi] },
-    areaScan: r4(matArea(scan)), areaDrawn: r4(matArea(nominal)),
+    areaScan: r4(matArea(scan)), areaDrawn: r4(matArea(nominal)), spots: spots,
     nominal: nominal.map(function (l) { return l.map(function (p) { return p.map(r4); }); }), scan: scan.map(function (l) { return l.map(function (p) { return p.map(r4); }); }), scanPx: loops.map(function (l) { return l.px.map(function (p) { return [+p[0].toFixed(1), +p[1].toFixed(1)]; }); }), dev: dev,
     pose: { th: t.th, s: t.s, tx: t.tx + bx, ty: t.ty + by, mir: t.mir }, dims: dims };
 }
@@ -408,7 +412,7 @@ onmessage = function (e) {
 };
 </script>
 <script>
-var TOKEN=/*TOKEN*/"",EMB={"modified":"2026-12-14 07:30","outlines":{},"specs":{}};
+var TOKEN=/*TOKEN*/"",EMB={"modified":"2026-12-15 12:11","outlines":{},"specs":{}};
 var SCANS=[],NOSC={label:'',note:'',specks:0,info:{},library:0,data:{sheet:{w:10,h:10},profiles:[]}},scanI=0,DATA=NOSC.data,wipe=1,wipeT=null;
 var P=DATA.profiles,S=NOSC,stage=5,sel=0,mode='end',hotDim=-1,dimHot=[],EX=1,dmOn=true,pxOn=true,yaw=-0.6,pitch=0.35,LIM=0.015,LEN=2.5,hot=[],timer=null;
 function initScan(sc){sc.data.profiles.forEach(function(p){p.pick=0;p.confirmed=false});sc.imgA=new Image();sc.imgB=new Image();sc.imgA.onload=sc.imgB.onload=function(){drawAll()};sc.imgA.src=sc.before;sc.imgB.src=sc.after}SCANS.forEach(initScan);
@@ -1147,7 +1151,7 @@ function printReport() {
     + '<div class="rp-ttl"><div><h1>' + esc(statusOf(p) === 'un' ? 'Unknown part (closest drawing ' + c0.part + ')' : c0.part) + '</h1><div>Sample ' + p.n + ' of ' + P.length + ' on scan ' + esc(S.label) + (p.confirmed ? ' · part confirmed by operator' : statusOf(p) === 'cf' ? ' · part not yet confirmed' : '') + '</div></div><div class="rp-v ' + v.v + '"><b>' + v.word + '</b><span>' + esc(v.why) + '</span></div></div>'
     + '<div class="rp-kv">' + kv('Scanned', whenTxt(S.when)) + kv('Operator', r.operator) + kv('Line', r.line) + kv('Shift', r.shift) + kv('Work order', r.wo) + kv('Scale', c0.pxPerIn.toFixed(1) + ' px/in, ' + (p.scale === 'known' ? 'scan resolution' : 'fitted to drawing')) + '</div>'
     + '<img src="' + reportPicture(c0) + '">'
-    + '<div class="rp-kv">' + kv('Outline agrees with drawing', pct(c0.agree)) + kv('Average difference', c0.meanAbs.toFixed(3) + ' in') + kv('Largest difference (circled)', c0.maxAbs.toFixed(3) + ' in') + kv('Dimensions in / out / not read', dc.inn + ' / ' + dc.out + ' / ' + dc.un) + kv('Thinnest wall measured', w && w.thin ? w.thin[4].toFixed(3) + ' in' : '') + kv('Largest thinning against drawing', w && w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '') + '</div>'
+    + '<div class="rp-kv">' + kv('Outline agrees with drawing', pct(c0.agree)) + kv('Average difference', c0.meanAbs.toFixed(3) + ' in') + kv('Largest difference (circled)', c0.maxAbs.toFixed(3) + ' in') + kv('Dimensions in / out / not read', dc.inn + ' / ' + dc.out + ' / ' + dc.un) + kv('Dark spots on the cut face, left out', c0.spots == null ? '' : String(c0.spots)) + kv('Thinnest wall measured', w && w.thin ? w.thin[4].toFixed(3) + ' in' : '') + kv('Largest thinning against drawing', w && w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '') + '</div>'
     + (dims.length ? '<div class="rp-tb">' + tbl(dims.slice(0, half), 0) + (half < dims.length ? tbl(dims.slice(half), half) : '') + '</div>' : '<p>No spec sheet has been read in for this part.</p>')
     + '<p class="rp-note">Grey: the sample as scanned. Green line: the drawing. ' + esc($('fNote').textContent) + '</p>'
     + '<div class="rp-sign"><div>Inspected by<i></i></div><div>Date<i></i></div><div>Approved by<i></i></div><div>Date<i></i></div></div>';
