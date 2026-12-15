@@ -466,7 +466,7 @@ function drawDetail(){var p=P[sel],c0=cand(p),story=$('story');
  var isDim=mode==='dim',dc=dimCount(c0);
  if(isDim){$('t1').textContent=dc.inn;$('k1').textContent='spec items inside limits';$('t2').textContent=dc.out;$('k2').textContent='outside limits';$('t3').textContent=dc.un;$('k3').textContent='not read'}
  else{$('t1').textContent=pct(c0.agree);$('k1').textContent='of the outline agrees with the drawing';$('t2').textContent=c0.meanAbs.toFixed(3)+' in';$('k2').textContent='average difference';$('t3').textContent=c0.maxAbs.toFixed(3)+' in';$('k3').textContent='largest difference (circled)'}
- $('legend').style.display=isDim?'none':'grid';$('legend2').style.display=isDim?'block':'none';$('legend2').textContent='Illustrative readings: the picture scale was fitted to the drawing and one pixel is '+(1/c0.pxPerIn).toFixed(4)+' in. Labels are the scanner\u2019s dimension names where the limits match, otherwise the item number on the QC sheet.';
+ $('legend').style.display=isDim?'none':'grid';$('legend2').style.display=isDim?'block':'none';$('legend2').textContent='Illustrative readings: the picture scale was fitted to the drawing and one pixel is '+(1/c0.pxPerIn).toFixed(4)+' in. Labels are the item numbers on the QC sheet.';
  $('cv').style.width=isDim?'53%':'100%';$('dimList').style.display=isDim?'flex':'none';if(isDim){drawDims(p,c0);return}
  if(!c0._sh){var tot=0,ex=0,mi=0;c0.scan.forEach(function(l,li){for(var j=0;j<l.length;j++){var n=(j+1)%l.length,L=Math.hypot(l[n][0]-l[j][0],l[n][1]-l[j][1]),d=(c0.dev[li][j]+c0.dev[li][n])/2;tot+=L;if(d>TOL)ex+=L;else if(d<-TOL)mi+=L}});c0._sh=[1-(ex+mi)/tot,ex/tot,mi/tot]}
  var sh=c0._sh,pc=function(v){return Math.round(v*100)+'%'},e2=mode==='end',sw=document.querySelectorAll('#legend .sw'),sc=e2?['#a3c9b1','#d9dde0','#1d4a33']:['#9aa1a8','#b4483f','#3f6f9e'];sw[0].style.background=sc[0];sw[1].style.background=sc[1];sw[2].style.background=sc[2];$('lgM').textContent=(e2?'sample under the drawing ':'matches the drawing ')+pc(sh[0]);$('lgE').textContent=(e2?'sample outside it: extra ':'extra ')+pc(sh[1]);$('lgX').textContent=(e2?'drawing with no sample: missing ':'missing ')+pc(sh[2]);$('px').disabled=!e2;$('pxL').style.opacity=e2?1:0.4;
@@ -732,19 +732,10 @@ function loadFeed() {
     FEED.worker.postMessage({ token: TOKEN, base: location.origin });
   }).catch(function () { FEED.state = 'error'; showFeed(); });
 }
-// a Multiscan spec item and a scanner tool are taken as the same dimension only when their limits are equal and
-// no other item or tool of that part has those limits
-function mapDims(dims, fp) {
-  var m = { byTool: {}, byDim: {} }; if (!fp) return m;
-  var tools = Object.keys(fp.tools).filter(function (t) { return fp.tools[t].lim; }), same = function (d, l) { return d.lo != null && Math.abs(d.lo - l.lo) < 0.0015 && Math.abs(d.hi - l.hi) < 0.0015; };
-  tools.forEach(function (t) {
-    var l = fp.tools[t].lim, ds = []; dims.forEach(function (d, i) { if (same(d, l)) ds.push(i); });
-    if (ds.length !== 1) return;
-    if (tools.filter(function (u) { return same(dims[ds[0]], fp.tools[u].lim); }).length !== 1) return;
-    m.byTool[t] = ds[0]; m.byDim[ds[0]] = t;
-  });
-  return m;
-}
+// 15 Dec 2026 (owner: "remove it, we'll have to rebuild dimension names from the QC sheets"): a sheet item is NO LONGER matched to one of the old scanner's
+// dimensions (it used to be, when their limits were equal). Our items are named by their item number on the QC sheet everywhere: on the picture, in the tables,
+// and in the readings this page writes to its own feed folder. Record: master\00-MAP\DECISION-RECORD-legacy-scanner.md. Names from the QC sheets are still to be built.
+function mapDims(dims, fp) { return { byTool: {}, byDim: {} }; }
 function natTool(a, b) { var g = function (s) { return /^dim/i.test(s) ? 0 : /^wall/i.test(s) ? 1 : 2; }, d = g(a) - g(b); return d || a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }); }
 // drift notes for one part: per line, as ScanQC's Drift watch does, for the lines that ran in the part's last 36 h
 function driftNotes(fp) {
