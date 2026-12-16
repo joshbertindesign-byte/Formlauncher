@@ -194,6 +194,18 @@ function label(C, W, H) {
     blobs.push({ id: id, n: n, x0: x0, y0: y0, x1: x1, y1: y1 }); }
   return { lab: lab, blobs: blobs };
 }
+// A piece that is not joined to its part (owner, 16 Dec 2026: an inner web "separated at both its ends ... a real fault in the part") is a separate object in the
+// picture. It used to be thrown away as too small to be a sample, so the part was compared as if the web did not exist and nobody was told. Now: an object that
+// has the same larger object on all four sides of it (left, right, above, below) and is under a twentieth of its size is part of it. It keeps the larger one's
+// label, so it is traced and compared with the rest, and it is listed in det so the result can say "piece not joined".
+function adopt(lb, W, H, ppi) { var lab = lb.lab, bl = lb.blobs, min = 0.001 * ppi * ppi;
+  bl.slice().sort(function (a, b) { return a.n - b.n; }).forEach(function (b) { if (b.n < min || b.gone) return; var cx = (b.x0 + b.x1) >> 1, cy = (b.y0 + b.y1) >> 1, host = null;
+    bl.forEach(function (a) { if (a === b || a.gone || b.n > 0.05 * a.n || a.x0 > b.x0 || a.x1 < b.x1 || a.y0 > b.y0 || a.y1 < b.y1 || (host && host.n <= a.n)) return; var x, y, ok = 0;
+      for (x = b.x0 - 1; x >= a.x0; x--) if (lab[cy * W + x] === a.id) { ok++; break; } for (x = b.x1 + 1; x <= a.x1; x++) if (lab[cy * W + x] === a.id) { ok++; break; }
+      for (y = b.y0 - 1; y >= a.y0; y--) if (lab[y * W + cx] === a.id) { ok++; break; } for (y = b.y1 + 1; y <= a.y1; y++) if (lab[y * W + cx] === a.id) { ok++; break; }
+      if (ok === 4) host = a; });
+    if (!host) return; for (var y2 = b.y0; y2 <= b.y1; y2++) for (var x2 = b.x0; x2 <= b.x1; x2++) if (lab[y2 * W + x2] === b.id) lab[y2 * W + x2] = host.id;
+    host.n += b.n; (host.det = host.det || []).push({ box: [b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1], sqIn: +(b.n / ppi / ppi).toFixed(4) }); if (b.det) host.det = host.det.concat(b.det); b.gone = 1; b.n = 0; }); }
 function masks(b, lab, W, H) { // raw material mask + hole-filled silhouette inside a padded box
   var pad = 6, bx = Math.max(0, b.x0 - pad), by = Math.max(0, b.y0 - pad), bw = Math.min(W, b.x1 + pad + 1) - bx, bh = Math.min(H, b.y1 + pad + 1) - by, m = new Uint8Array(bw * bh), x, y, i;
   for (y = 0; y < bh; y++) for (x = 0; x < bw; x++) if (lab[(by + y) * W + bx + x] === b.id) m[y * bw + x] = 1;
@@ -293,17 +305,42 @@ function dpIdx(pts, tol) { var keep = new Uint8Array(pts.length); keep[0] = keep
 function segsOf(loops) { var s = []; loops.forEach(function (l) { for (var i = 0; i < l.length; i++) s.push([l[i], l[(i + 1) % l.length]]); }); return s; }
 function nearest(p, segs) { var bd = Infinity, bq = null; for (var i = 0; i < segs.length; i++) { var a = segs[i][0], b = segs[i][1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, u = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u; var qx = a[0] + u * dx, qy = a[1] + u * dy, d = Math.hypot(p[0] - qx, p[1] - qy); if (d < bd) { bd = d; bq = [qx, qy]; } } return { d: bd, q: bq }; }
 function inside(p, loops) { var n = 0; loops.forEach(function (l) { for (var i = 0, j = l.length - 1; i < l.length; j = i++) { var a = l[i], b = l[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) n++; } }); return n & 1; }
-function matArea(L) { var s = L.map(function (l) { return Math.abs(area(l)); }).sort(function (a, b) { return b - a; }); return s.length ? s[0] - s.slice(1).reduce(function (a, b) { return a + b; }, 0) : 0; }
+// material area: a loop nested an even number of times adds (the outside edge, or an island such as a web that is not joined), an odd number takes away (a chamber)
+function matArea(L) { var t = 0; L.forEach(function (l, i) { var d = 0; L.forEach(function (o, j) { if (j !== i && inside(l[0], [o])) d++; }); t += (d & 1 ? -1 : 1) * Math.abs(area(l)); }); return t; }
 function r4(v) { return +v.toFixed(4); }
 
 // ---------- 6. simplified dimension reader ----------
 var D8 = [function (x, y) { return [x, y]; }, function (x, y) { return [-x, y]; }, function (x, y) { return [x, -y]; }, function (x, y) { return [-x, -y]; }, function (x, y) { return [y, x]; }, function (x, y) { return [-y, x]; }, function (x, y) { return [y, -x]; }, function (x, y) { return [-y, -x]; }], D8INV = [0, 1, 2, 3, 4, 6, 5, 7];
+// ---- walls. Owner, 16 Dec 2026: "a profile is a series of distinct walls and bridges, and what's important for checking a measurement between two is: where is
+// the wall and bridge really, and that requires us to ID it as the wall/bridge or grouping, independent of its thickness."
+// wallPts: every 0.01 in along every edge, the point straight across the material on the opposite face of the same wall (at most 0.15 in away, faces within
+// about 25 degrees of parallel). Each entry: p (this face), q (opposite face), c (centre of the wall there), n (unit vector p to q), t (thickness).
+function wallPts(loops) { var segs = segsOf(loops), out = [];
+  for (var si = 0; si < segs.length; si++) { var a = segs[si][0], b = segs[si][1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue; var tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L, cnt = Math.max(1, Math.round(L / 0.01)), nx = -ty, ny = tx, side = 0;
+    for (var k = 0; k < cnt; k++) { var u = (k + .5) / cnt, px = a[0] + (b[0] - a[0]) * u, py = a[1] + (b[1] - a[1]) * u;
+      if (!side) { side = inside([px + nx * 0.003, py + ny * 0.003], loops) ? 1 : inside([px - nx * 0.003, py - ny * 0.003], loops) ? -1 : 0; if (!side) break; if (side < 0) { nx = -nx; ny = -ny; } }
+      var bd = 0.15; for (var j = 0; j < segs.length; j++) { if (j === si) continue; var q = segs[j][0], r = segs[j][1], ex = r[0] - q[0], ey = r[1] - q[1], den = nx * ey - ny * ex; if (Math.abs(den) < 1e-12) continue;
+        var wx = q[0] - px, wy = q[1] - py, d = (wx * ey - wy * ex) / den; if (d <= 0.005 || d >= bd) continue; var v = (wx * ny - wy * nx) / den; if (v < 0 || v > 1) continue; if (Math.abs(ex * tx + ey * ty) < 0.9 * Math.hypot(ex, ey)) continue; bd = d; }
+      if (bd < 0.15) out.push({ p: [px, py], q: [px + nx * bd, py + ny * bd], c: [px + nx * bd / 2, py + ny * bd / 2], n: [nx, ny], t: bd }); } }
+  return out; }
+// matchWalls: which drawn wall each scanned wall point belongs to, by where the wall's CENTRE runs, never by its thickness. First the plain cases (centre within
+// 0.05 in of a drawn centre line and about parallel to it). Then the scanned wall points still unclaimed go to a drawn wall point that nothing claimed, up to
+// 0.10 in away and up to about 45 degrees off: a web that has shifted or leans. Sets .r (index into RW, or -1) on every scan point.
+function matchWalls(SW, RW) { var claimed = new Uint8Array(RW.length), G = {}, key = function (x, y) { return Math.floor(x / 0.1) + ',' + Math.floor(y / 0.1); }, i;
+  for (i = 0; i < RW.length; i++) { var k = key(RW[i].c[0], RW[i].c[1]); (G[k] || (G[k] = [])).push(i); }
+  var near = function (s, lim, par, free) { var gx = Math.floor(s.c[0] / 0.1), gy = Math.floor(s.c[1] / 0.1), bd = lim, b = -1; for (var x = gx - 1; x <= gx + 1; x++) for (var y = gy - 1; y <= gy + 1; y++) { var l = G[x + ',' + y]; if (!l) continue;
+      for (var z = 0; z < l.length; z++) { var d = RW[l[z]]; if (free && claimed[l[z]]) continue; var dd = Math.hypot(s.c[0] - d.c[0], s.c[1] - d.c[1]); if (dd < bd && Math.abs(s.n[0] * d.n[0] + s.n[1] * d.n[1]) > par) { bd = dd; b = l[z]; } } } return b; };
+  for (i = 0; i < SW.length; i++) { SW[i].r = near(SW[i], 0.05, 0.9, false); if (SW[i].r >= 0) claimed[SW[i].r] = 1; }
+  // a drawn wall point counts as claimed when its neighbours along the wall are (the scan's points are not spaced like the drawing's)
+  var wide = new Uint8Array(RW.length); for (i = 0; i < RW.length; i++) if (claimed[i]) wide[i] = 1; else for (var z2 = Math.max(0, i - 3); z2 <= Math.min(RW.length - 1, i + 3); z2++) if (claimed[z2] && Math.hypot(RW[z2].c[0] - RW[i].c[0], RW[z2].c[1] - RW[i].c[1]) < 0.04) { wide[i] = 1; break; }
+  claimed = wide; for (i = 0; i < SW.length; i++) if (SW[i].r < 0) SW[i].r = near(SW[i], 0.10, 0.7, true); }
 // ref = the DRAWN loops when 'loops' is a scan (left out when the drawing itself is read). Where several parallel faces lie near an item's end, the drawing says which
 // face the sheet means and how far along it reaches; the scan is then read on that stretch only. (Before 16 Dec 2026 the middle value over ALL faces near the end was
 // taken, which read 100 items wrongly even on their own drawing.)
 function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (!sp || !sp.registration || !sp.items) return null;
   var sampler = function (loops) { var samples = []; loops.forEach(function (l) { for (var i = 0; i < l.length; i++) { var a = l[i], b = l[(i + 1) % l.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue; var n = Math.max(1, Math.round(L / 0.004)); for (var k = 0; k < n; k++) { var u = (k + .5) / n; samples.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, (b[0] - a[0]) / L, (b[1] - a[1]) / L]); } } }); return samples; };
-  var samples = sampler(loops), refS = ref ? sampler(ref) : samples, out = [];
+  var samples = sampler(loops), refS = ref ? sampler(ref) : samples, out = [], RW = null, SW = null, byR = null;
+  var wallsReady = function () { if (RW) return; RW = wallPts(ref || loops); SW = ref ? wallPts(loops) : RW; if (ref) matchWalls(SW, RW); else SW.forEach(function (w, i) { w.r = i; }); byR = {}; SW.forEach(function (w) { if (w.r >= 0) (byR[w.r] || (byR[w.r] = [])).push(w); }); };
   // the faces among [level, across] pairs: runs of levels with no step over 0.0015 in; the run of 3+ samples nearest to 'want' is returned as [level, across from, across to]
   var faceNear = function (v, want) { v.sort(function (x, y) { return x[0] - y[0]; }); var best = null, st = 0, z, k; for (z = 1; z <= v.length; z++) if (z === v.length || v[z][0] - v[z - 1][0] > 0.0015) { if (z - st >= 3) { var md = v[(st + z) >> 1][0]; if (!best || Math.abs(md - want) < Math.abs(best[0] - want)) { var a0 = Infinity, a1 = -Infinity; for (k = st; k < z; k++) { if (v[k][1] < a0) a0 = v[k][1]; if (v[k][1] > a1) a1 = v[k][1]; } best = [md, a0, a1]; } } st = z; } return best; };
   sp.items.forEach(function (it) {
@@ -315,15 +352,27 @@ function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (
     var toOut = function (p) { return Di((p[0] - reg.tx) / s, (p[1] - reg.ty) / s); }, qa = toOut(it.p13), qb = toOut(it.p14), mo = Di(m[0], m[1]);
     var ca = lev(qa), cb = lev(qb), tol = Math.min(0.035, 0.45 * Math.abs(cb - ca));
     var onFace = function (S, a0, a1) { var v = [], i, sm; for (i = 0; i < S.length; i++) { sm = S[i]; var d = D(sm[2], sm[3]); if (Math.abs(d[0] * m[0] + d[1] * m[1]) > 0.42) continue; var l = lev(sm); if (Math.abs(l - c0) > tol) continue; var a = acr(sm); if (a < a0 || a > a1) continue; v.push([l, a]); } return v; }, c0;
-    var end = function (c, sup, q) { var i, sm; c0 = c;
-      if (sup && sup.kind === 'face' && sup.across) { var fr = faceNear(onFace(refS, sup.across[0] - 0.02, sup.across[1] + 0.02), c);   // the face the sheet means, on the drawing
+    var how = [], end = function (c, sup, q) { var i, sm, frK = null; c0 = c;
+      if (sup && sup.kind === 'face' && sup.across) { fr = faceNear(onFace(refS, sup.across[0] - 0.02, sup.across[1] + 0.02), c);   // the face the sheet means, on the drawing
         var v = fr ? onFace(samples, fr[1] - 0.01, fr[2] + 0.01) : onFace(samples, sup.across[0] - 0.02, sup.across[1] + 0.02), f = faceNear(v, fr ? fr[0] : c);
-        if (f) return f[0]; if (v.length >= 3) return v[v.length >> 1][0]; }
-      var bd = 0.05, bl = null; for (i = 0; i < samples.length; i++) { sm = samples[i]; var dd = Math.hypot(sm[0] - q[0], sm[1] - q[1]); if (dd < bd && Math.abs(lev(sm) - c) <= tol) { bd = dd; bl = lev(sm); } } return bl; };
+        if (f) { how.push('edge'); return f[0]; } if (v.length >= 3) { how.push('edge'); return v[v.length >> 1][0]; }
+        frK = fr;
+      }
+      var bd = 0.05, bl = null; for (i = 0; i < samples.length; i++) { sm = samples[i]; var dd = Math.hypot(sm[0] - q[0], sm[1] - q[1]); if (dd < bd && Math.abs(lev(sm) - c) <= tol) { bd = dd; bl = lev(sm); } } if (bl != null || !frK) return bl; var fr = frK;
+      // Nothing where the drawing puts this face. If it is the face of a WALL, find that same wall on the scan by its centre line, wherever it really sits
+      // (a web that has shifted or leans), and read its face on the same side. Tried 16 Dec 2026 as the FIRST method and withdrawn: at a small notch in a
+      // wall face it read the wall and not the notch. So it is the fallback until hand measurements say otherwise.
+      if (fr) { wallsReady(); var lv = [], z, w, g; for (z = 0; z < RW.length; z++) { w = RW[z]; var dn = D(w.n[0], w.n[1]), al = dn[0] * m[0] + dn[1] * m[1]; if (Math.abs(al) < 0.9) continue;
+          var onP = Math.abs(lev(w.p) - fr[0]) <= 0.002 && acr(w.p) >= fr[1] - 0.005 && acr(w.p) <= fr[2] + 0.005, onQ = !onP && Math.abs(lev(w.q) - fr[0]) <= 0.002 && acr(w.q) >= fr[1] - 0.005 && acr(w.q) <= fr[2] + 0.005; if (!onP && !onQ) continue;
+          var up = onP ? al > 0 : al < 0, l2 = byR[z]; if (!l2) continue;   // up: the material lies at higher levels than the face
+          for (g = 0; g < l2.length; g++) { var l0 = lev(l2[g].p), l1 = lev(l2[g].q); lv.push(up ? Math.min(l0, l1) : Math.max(l0, l1)); } }
+        if (lv.length >= 5) { lv.sort(function (x, y) { return x - y; }); how.push('wall'); return lv[lv.length >> 1]; } }
+      return null; };
     var la = end(ca, it.level.a, qa), lb = end(cb, it.level.b, qb);
     base.a = qa.map(r4); base.b = [r4(qa[0] + mo[0] * (cb - ca)), r4(qa[1] + mo[1] * (cb - ca))]; base.ref = qb.map(r4);
     if (la == null || lb == null) { base.status = 'unread'; out.push(base); return; }
-    base.actual = r4(Math.abs(lb - la));
+    base.at = [[r4(qa[0] + mo[0] * (la - ca)), r4(qa[1] + mo[1] * (la - ca))], [r4(qa[0] + mo[0] * (lb - ca)), r4(qa[1] + mo[1] * (lb - ca))]];   // where the two ends were actually found
+    base.actual = r4(Math.abs(lb - la)); base.how = how.join('+');
     base.status = base.lo == null ? 'nolimit' : Math.round(base.actual * 1000) >= Math.round(base.lo * 1000) && Math.round(base.actual * 1000) <= Math.round(base.hi * 1000) ? 'in' : 'out'; out.push(base); });
   return out; }
 
@@ -365,7 +414,7 @@ function trace(mk, t, pxLoops, SPECS) {
 function run(G, W, H, opt, LIB, SPECS, progress) {
   opt = opt || {}; progress = progress || function () {};
   progress({ phase: 'clean' }); var cl = clean(G, W, H), C = cl.C;
-  progress({ phase: 'separate' }); var lb = label(C, W, H), lab = lb.lab, known = opt.dpi > 0, ppi = known ? opt.dpi : W / 8.5;
+  progress({ phase: 'separate' }); var lb = label(C, W, H), lab = lb.lab, known = opt.dpi > 0, ppi = known ? opt.dpi : W / 8.5; adopt(lb, W, H, ppi);
   var parts = lb.blobs.filter(function (b) { return b.n >= 0.02 * ppi * ppi; }), lib = prepLib(LIB);
   var sl = opt.slice, profiles = parts.map(function (b, i) { if (sl && i % sl[1] !== sl[0]) return null;   // one of several workers sharing the samples
     var mk = masks(b, lab, W, H), px = null;
@@ -379,7 +428,7 @@ function run(G, W, H, opt, LIB, SPECS, progress) {
     if (!r) return null;
     // An unsure match gets NO in/out verdicts: under 85% agreement the drawing is not laid on the part well enough for a reading to mean anything.
     if (r.status === 'unknown') r.candidates.forEach(function (c) { (c.dims || []).forEach(function (x) { if (x.status === 'in' || x.status === 'out' || x.status === 'nolimit') { x.status = 'unread'; x.why = 'the part was not identified with confidence'; delete x.actual; } }); });
-    r.box = [mk.bx, mk.by, mk.bw, mk.bh]; r.i = i; return r; }).filter(Boolean);
+    r.box = [mk.bx, mk.by, mk.bw, mk.bh]; r.i = i; if (b.det) r.detached = b.det; return r; }).filter(Boolean);
   profiles.forEach(function (p, i) { p.n = i + 1; });
   return { sheet: { w: W, h: H }, profiles: profiles, info: cl.info, regions: lb.blobs.length, specks: lb.blobs.length - parts.length, library: lib.length, dpi: known ? opt.dpi : null, clean: C };
 }
@@ -1163,7 +1212,7 @@ function printReport() {
     + '<div class="rp-ttl"><div><h1>' + esc(statusOf(p) === 'un' ? 'Unknown part (closest drawing ' + c0.part + ')' : c0.part) + '</h1><div>Sample ' + p.n + ' of ' + P.length + ' on scan ' + esc(S.label) + (p.confirmed ? ' · part confirmed by operator' : statusOf(p) === 'cf' ? ' · part not yet confirmed' : '') + '</div></div><div class="rp-v ' + v.v + '"><b>' + v.word + '</b><span>' + esc(v.why) + '</span></div></div>'
     + '<div class="rp-kv">' + kv('Scanned', whenTxt(S.when)) + kv('Operator', r.operator) + kv('Line', r.line) + kv('Shift', r.shift) + kv('Work order', r.wo) + kv('Scale', c0.pxPerIn.toFixed(1) + ' px/in, ' + (p.scale === 'known' ? 'scan resolution' : 'fitted to drawing')) + '</div>'
     + '<img src="' + reportPicture(c0) + '">'
-    + '<div class="rp-kv">' + kv('Outline agrees with drawing', pct(c0.agree)) + kv('Average difference', c0.meanAbs.toFixed(3) + ' in') + kv('Largest difference (circled)', c0.maxAbs.toFixed(3) + ' in') + kv('Dimensions in / out / not read', dc.inn + ' / ' + dc.out + ' / ' + dc.un) + kv('Sheet items the library can read for this profile', (c0.dims || []).length ? (c0.dims.length - c0.dims.filter(function (d) { return d.lib; }).length) + ' of ' + c0.dims.length : '') + kv('Dark spots on the cut face, left out', c0.spots == null ? '' : String(c0.spots)) + kv('Thinnest wall measured', w && w.thin ? w.thin[4].toFixed(3) + ' in' : '') + kv('Largest thinning against drawing', w && w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '') + '</div>'
+    + '<div class="rp-kv">' + kv('Outline agrees with drawing', pct(c0.agree)) + (p.detached && p.detached.length ? kv('PIECES NOT JOINED to the rest of the part', p.detached.length + ' (' + p.detached.map(function (d) { return d.sqIn.toFixed(3) + ' sq in'; }).join(', ') + '): look at the picture') : '') + kv('Average difference', c0.meanAbs.toFixed(3) + ' in') + kv('Largest difference (circled)', c0.maxAbs.toFixed(3) + ' in') + kv('Dimensions in / out / not read', dc.inn + ' / ' + dc.out + ' / ' + dc.un) + kv('Sheet items the library can read for this profile', (c0.dims || []).length ? (c0.dims.length - c0.dims.filter(function (d) { return d.lib; }).length) + ' of ' + c0.dims.length : '') + kv('Dark spots on the cut face, left out', c0.spots == null ? '' : String(c0.spots)) + kv('Thinnest wall measured', w && w.thin ? w.thin[4].toFixed(3) + ' in' : '') + kv('Largest thinning against drawing', w && w.minD ? sg(w.minD[4] - w.minD[5]) + ' in' : '') + '</div>'
     + (dims.length ? '<div class="rp-tb">' + tbl(dims.slice(0, half), 0) + (half < dims.length ? tbl(dims.slice(half), half) : '') + '</div>' : '<p>No spec sheet has been read in for this part.</p>')
     + '<p class="rp-note">Grey: the sample as scanned. Green line: the drawing. ' + esc($('fNote').textContent) + '</p>'
     + '<div class="rp-sign"><div>Inspected by<i></i></div><div>Date<i></i></div><div>Approved by<i></i></div><div>Date<i></i></div></div>';
