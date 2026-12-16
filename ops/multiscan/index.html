@@ -298,9 +298,14 @@ function r4(v) { return +v.toFixed(4); }
 
 // ---------- 6. simplified dimension reader ----------
 var D8 = [function (x, y) { return [x, y]; }, function (x, y) { return [-x, y]; }, function (x, y) { return [x, -y]; }, function (x, y) { return [-x, -y]; }, function (x, y) { return [y, x]; }, function (x, y) { return [-y, x]; }, function (x, y) { return [y, -x]; }, function (x, y) { return [-y, -x]; }], D8INV = [0, 1, 2, 3, 4, 6, 5, 7];
-function readDims(SPECS, part, loops) { var sp = SPECS && SPECS[part]; if (!sp || !sp.registration || !sp.items) return null;
-  var samples = []; loops.forEach(function (l) { for (var i = 0; i < l.length; i++) { var a = l[i], b = l[(i + 1) % l.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue; var n = Math.max(1, Math.round(L / 0.004)); for (var k = 0; k < n; k++) { var u = (k + .5) / n; samples.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, (b[0] - a[0]) / L, (b[1] - a[1]) / L]); } } });
-  var out = [];
+// ref = the DRAWN loops when 'loops' is a scan (left out when the drawing itself is read). Where several parallel faces lie near an item's end, the drawing says which
+// face the sheet means and how far along it reaches; the scan is then read on that stretch only. (Before 16 Dec 2026 the middle value over ALL faces near the end was
+// taken, which read 100 items wrongly even on their own drawing.)
+function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (!sp || !sp.registration || !sp.items) return null;
+  var sampler = function (loops) { var samples = []; loops.forEach(function (l) { for (var i = 0; i < l.length; i++) { var a = l[i], b = l[(i + 1) % l.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue; var n = Math.max(1, Math.round(L / 0.004)); for (var k = 0; k < n; k++) { var u = (k + .5) / n; samples.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, (b[0] - a[0]) / L, (b[1] - a[1]) / L]); } } }); return samples; };
+  var samples = sampler(loops), refS = ref ? sampler(ref) : samples, out = [];
+  // the faces among [level, across] pairs: runs of levels with no step over 0.0015 in; the run of 3+ samples nearest to 'want' is returned as [level, across from, across to]
+  var faceNear = function (v, want) { v.sort(function (x, y) { return x[0] - y[0]; }); var best = null, st = 0, z, k; for (z = 1; z <= v.length; z++) if (z === v.length || v[z][0] - v[z - 1][0] > 0.0015) { if (z - st >= 3) { var md = v[(st + z) >> 1][0]; if (!best || Math.abs(md - want) < Math.abs(best[0] - want)) { var a0 = Infinity, a1 = -Infinity; for (k = st; k < z; k++) { if (v[k][1] < a0) a0 = v[k][1]; if (v[k][1] > a1) a1 = v[k][1]; } best = [md, a0, a1]; } } st = z; } return best; };
   sp.items.forEach(function (it) {
     var base = { id: String(it.item), nominal: r4(+it.nominal), lo: it.printed && it.printed.lo != null ? +it.printed.lo : null, hi: it.printed && it.printed.hi != null ? +it.printed.hi : null, tier: it.tier };
     var key = Object.keys(sp.registration).find(function (k) { return Math.abs(+k / it.sheet_scale - 1) < 0.01; }), reg = key && sp.registration[key];
@@ -309,9 +314,11 @@ function readDims(SPECS, part, loops) { var sp = SPECS && SPECS[part]; if (!sp |
     var lev = function (q) { var d = D(q[0], q[1]); return m[0] * (d[0] + off[0]) + m[1] * (d[1] + off[1]); }, acr = function (q) { var d = D(q[0], q[1]); return nS[0] * (d[0] + off[0]) + nS[1] * (d[1] + off[1]); };
     var toOut = function (p) { return Di((p[0] - reg.tx) / s, (p[1] - reg.ty) / s); }, qa = toOut(it.p13), qb = toOut(it.p14), mo = Di(m[0], m[1]);
     var ca = lev(qa), cb = lev(qb), tol = Math.min(0.035, 0.45 * Math.abs(cb - ca));
-    var end = function (c, sup, q) { var v = [], i, sm;
-      if (sup && sup.kind === 'face' && sup.across) for (i = 0; i < samples.length; i++) { sm = samples[i]; var d = D(sm[2], sm[3]); if (Math.abs(d[0] * m[0] + d[1] * m[1]) > 0.42) continue; var l = lev(sm); if (Math.abs(l - c) > tol) continue; var a = acr(sm); if (a < sup.across[0] - 0.02 || a > sup.across[1] + 0.02) continue; v.push(l); }
-      if (v.length >= 3) { v.sort(function (x, y) { return x - y; }); return v[v.length >> 1]; }
+    var onFace = function (S, a0, a1) { var v = [], i, sm; for (i = 0; i < S.length; i++) { sm = S[i]; var d = D(sm[2], sm[3]); if (Math.abs(d[0] * m[0] + d[1] * m[1]) > 0.42) continue; var l = lev(sm); if (Math.abs(l - c0) > tol) continue; var a = acr(sm); if (a < a0 || a > a1) continue; v.push([l, a]); } return v; }, c0;
+    var end = function (c, sup, q) { var i, sm; c0 = c;
+      if (sup && sup.kind === 'face' && sup.across) { var fr = faceNear(onFace(refS, sup.across[0] - 0.02, sup.across[1] + 0.02), c);   // the face the sheet means, on the drawing
+        var v = fr ? onFace(samples, fr[1] - 0.01, fr[2] + 0.01) : onFace(samples, sup.across[0] - 0.02, sup.across[1] + 0.02), f = faceNear(v, fr ? fr[0] : c);
+        if (f) return f[0]; if (v.length >= 3) return v[v.length >> 1][0]; }
       var bd = 0.05, bl = null; for (i = 0; i < samples.length; i++) { sm = samples[i]; var dd = Math.hypot(sm[0] - q[0], sm[1] - q[1]); if (dd < bd && Math.abs(lev(sm) - c) <= tol) { bd = dd; bl = lev(sm); } } return bl; };
     var la = end(ca, it.level.a, qa), lb = end(cb, it.level.b, qb);
     base.a = qa.map(r4); base.b = [r4(qa[0] + mo[0] * (cb - ca)), r4(qa[1] + mo[1] * (cb - ca))]; base.ref = qb.map(r4);
@@ -343,7 +350,7 @@ function trace(mk, t, pxLoops, SPECS) {
   scan.forEach(function (l, li) { l.forEach(function (p, i) { if (Math.abs(dev[li][i]) <= 0.06) { all.push(dev[li][i]); pts.push(p); } }); });
   if (!all.length) return null;
   var abs = all.map(Math.abs).sort(function (a, b) { return a - b; }), wi = 0; all.forEach(function (v, i) { if (Math.abs(v) > Math.abs(all[wi])) wi = i; });
-  var dims = readDims(SPECS, t.part, scan), dn = readDims(SPECS, t.part, nominal);
+  var dims = readDims(SPECS, t.part, scan, nominal), dn = readDims(SPECS, t.part, nominal);
   // lib: this item cannot be read on the part's OWN drawing, so no scan of this profile will ever read it (a gap in the library, not in the part).
   if (dims) dims.forEach(function (x, k) { var g = dn[k]; if (!g || g.actual == null || Math.abs(g.actual - g.nominal) > 0.003) { x.lib = 1; if (x.status === 'in' || x.status === 'out' || x.status === 'nolimit') { x.status = 'unread'; x.why = 'reader does not reproduce the nominal on the drawing'; } } });
   return { part: t.part, mirrored: !!t.mir, silhouette: +t.iou.toFixed(3), walls: +t.wall.toFixed(3), pxPerIn: +t.s.toFixed(1), drawnFound: +drawnFound.toFixed(3), scanExplained: +scanExplained.toFixed(3), agree: +Math.min(drawnFound, scanExplained).toFixed(3),
