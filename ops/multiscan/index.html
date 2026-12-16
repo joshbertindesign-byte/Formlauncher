@@ -346,14 +346,33 @@ function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (
   sp.items.forEach(function (it) {
     var base = { id: String(it.item), nominal: r4(+it.nominal), lo: it.printed && it.printed.lo != null ? +it.printed.lo : null, hi: it.printed && it.printed.hi != null ? +it.printed.hi : null, tier: it.tier };
     var key = Object.keys(sp.registration).find(function (k) { return Math.abs(+k / it.sheet_scale - 1) < 0.01; }), reg = key && sp.registration[key];
+    // A WALL item (owner, 16 Dec 2026: judge a wall on its "thinnest and thickest"): the two sheet points span one wall. That wall is found on the drawing (the run of
+    // wall points joined to the spot, about the same thickness and direction, so it stops where the wall meets another), then every scanned wall point matched to it
+    // gives a thickness. Thinnest and thickest leave out the most extreme 5% at each end as scan noise (one dot is 0.0017 in at 600 dpi). In limits only if both are.
+    if (it.type === 'wall') { if (!reg || !it.p13 || !it.p14) { base.status = 'unplaced'; out.push(base); return; }
+      var wD = D8[D8INV[reg.dihedral]], wo = function (p) { return wD((p[0] - reg.tx) / reg.scale, (p[1] - reg.ty) / reg.scale); }, wa = wo(it.p13), wb = wo(it.p14), wc = [(wa[0] + wb[0]) / 2, (wa[1] + wb[1]) / 2];
+      wallsReady(); var z0 = -1, zd = 0.03, zi; for (zi = 0; zi < RW.length; zi++) { var dd0 = Math.hypot(RW[zi].c[0] - wc[0], RW[zi].c[1] - wc[1]); if (dd0 < zd) { zd = dd0; z0 = zi; } }
+      base.a = wa.map(r4); base.b = wb.map(r4); if (z0 < 0) { base.status = 'unread'; base.why = 'no wall on the drawing at the marked spot'; out.push(base); return; }
+      var inW = new Uint8Array(RW.length), st = [z0], t0 = RW[z0].t, cur; inW[z0] = 1;
+      while (st.length) { cur = RW[st.pop()]; for (zi = 0; zi < RW.length; zi++) { if (inW[zi]) continue; var w2 = RW[zi]; if (Math.hypot(w2.c[0] - cur.c[0], w2.c[1] - cur.c[1]) > 0.02 || Math.abs(w2.n[0] * cur.n[0] + w2.n[1] * cur.n[1]) < 0.94 || Math.abs(w2.t - t0) > 0.3 * t0) continue; inW[zi] = 1; st.push(zi); } }
+      var ts = [], tw = []; for (zi = 0; zi < RW.length; zi++) if (inW[zi] && byR[zi]) byR[zi].forEach(function (w) { ts.push(w.t); tw.push(w); });
+      if (ts.length < 10) { base.status = 'unread'; base.why = 'the wall was not found on the scan'; out.push(base); return; }
+      var ord = ts.map(function (v, k) { return k; }).sort(function (x, y) { return ts[x] - ts[y]; }), kl = ord[Math.floor(0.05 * ts.length)], kh = ord[Math.ceil(0.95 * ts.length) - 1];
+      base.min = r4(ts[kl]); base.max = r4(ts[kh]); base.mid = r4(ts[ord[ts.length >> 1]]); base.points = ts.length; base.how = 'wall run';
+      base.at = [tw[kl].p.map(r4), tw[kl].q.map(r4)]; base.atMax = [tw[kh].p.map(r4), tw[kh].q.map(r4)];
+      var th = function (v) { return Math.round(v * 1000); }, lowOut = base.lo != null && th(base.min) < th(base.lo), highOut = base.hi != null && th(base.max) > th(base.hi);
+      base.actual = highOut && (!lowOut || base.max - base.hi >= base.lo - base.min) ? base.max : lowOut ? base.min : (base.hi != null && base.hi - base.max < base.min - base.lo ? base.max : base.min);   // the figure nearest to, or furthest past, a limit
+      base.status = base.lo == null ? 'nolimit' : lowOut || highOut ? 'out' : 'in'; out.push(base); return; }
     if (!reg || !it.measure_dir || !it.p13 || !it.p14 || !it.level) { base.status = 'unplaced'; out.push(base); return; }
     var D = D8[reg.dihedral], Di = D8[D8INV[reg.dihedral]], s = reg.scale, m = it.measure_dir, nS = [-m[1], m[0]], off = [reg.tx / s, reg.ty / s];
     var lev = function (q) { var d = D(q[0], q[1]); return m[0] * (d[0] + off[0]) + m[1] * (d[1] + off[1]); }, acr = function (q) { var d = D(q[0], q[1]); return nS[0] * (d[0] + off[0]) + nS[1] * (d[1] + off[1]); };
     var toOut = function (p) { return Di((p[0] - reg.tx) / s, (p[1] - reg.ty) / s); }, qa = toOut(it.p13), qb = toOut(it.p14), mo = Di(m[0], m[1]);
     var ca = lev(qa), cb = lev(qb), tol = Math.min(0.035, 0.45 * Math.abs(cb - ca));
     var onFace = function (S, a0, a1) { var v = [], i, sm; for (i = 0; i < S.length; i++) { sm = S[i]; var d = D(sm[2], sm[3]); if (Math.abs(d[0] * m[0] + d[1] * m[1]) > 0.42) continue; var l = lev(sm); if (Math.abs(l - c0) > tol) continue; var a = acr(sm); if (a < a0 || a > a1) continue; v.push([l, a]); } return v; }, c0;
-    var how = [], end = function (c, sup, q) { var i, sm, frK = null; c0 = c;
-      if (sup && sup.kind === 'face' && sup.across) { fr = faceNear(onFace(refS, sup.across[0] - 0.02, sup.across[1] + 0.02), c);   // the face the sheet means, on the drawing
+    // faces: for each end read on a face, the stretch of the DRAWN face the sheet item ends on (two points in the outline's frame), so a person can see what was measured to
+    var faces = [], fromSheet = function (l, a) { var x = m[0] * l + nS[0] * a - off[0], y = m[1] * l + nS[1] * a - off[1], o = Di(x, y); return [r4(o[0]), r4(o[1])]; };
+    var how = [], end = function (c, sup, q) { var i, sm, frK = null; c0 = c; faces.push(null);
+      if (sup && sup.kind === 'face' && sup.across) { fr = faceNear(onFace(refS, sup.across[0] - 0.02, sup.across[1] + 0.02), c); if (fr) faces[faces.length - 1] = [fromSheet(fr[0], fr[1]), fromSheet(fr[0], fr[2])];   // the face the sheet means, on the drawing
         var v = fr ? onFace(samples, fr[1] - 0.01, fr[2] + 0.01) : onFace(samples, sup.across[0] - 0.02, sup.across[1] + 0.02), f = faceNear(v, fr ? fr[0] : c);
         if (f) { how.push('edge'); return f[0]; } if (v.length >= 3) { how.push('edge'); return v[v.length >> 1][0]; }
         frK = fr;
@@ -371,7 +390,7 @@ function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (
     var la = end(ca, it.level.a, qa), lb = end(cb, it.level.b, qb);
     base.a = qa.map(r4); base.b = [r4(qa[0] + mo[0] * (cb - ca)), r4(qa[1] + mo[1] * (cb - ca))]; base.ref = qb.map(r4);
     if (la == null || lb == null) { base.status = 'unread'; out.push(base); return; }
-    base.at = [[r4(qa[0] + mo[0] * (la - ca)), r4(qa[1] + mo[1] * (la - ca))], [r4(qa[0] + mo[0] * (lb - ca)), r4(qa[1] + mo[1] * (lb - ca))]];   // where the two ends were actually found
+    base.faces = faces; base.at = [[r4(qa[0] + mo[0] * (la - ca)), r4(qa[1] + mo[1] * (la - ca))], [r4(qa[0] + mo[0] * (lb - ca)), r4(qa[1] + mo[1] * (lb - ca))]];   // where the two ends were actually found
     base.actual = r4(Math.abs(lb - la)); base.how = how.join('+');
     base.status = base.lo == null ? 'nolimit' : Math.round(base.actual * 1000) >= Math.round(base.lo * 1000) && Math.round(base.actual * 1000) <= Math.round(base.hi * 1000) ? 'in' : 'out'; out.push(base); });
   return out; }
