@@ -345,16 +345,25 @@ function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (
   var faceNear = function (v, want) { v.sort(function (x, y) { return x[0] - y[0]; }); var best = null, st = 0, z, k; for (z = 1; z <= v.length; z++) if (z === v.length || v[z][0] - v[z - 1][0] > 0.0015) { if (z - st >= 3) { var md = v[(st + z) >> 1][0]; if (!best || Math.abs(md - want) < Math.abs(best[0] - want)) { var a0 = Infinity, a1 = -Infinity; for (k = st; k < z; k++) { if (v[k][1] < a0) a0 = v[k][1]; if (v[k][1] > a1) a1 = v[k][1]; } best = [md, a0, a1]; } } st = z; } return best; };
   sp.items.forEach(function (it) {
     var base = { id: String(it.item), nominal: r4(+it.nominal), lo: it.printed && it.printed.lo != null ? +it.printed.lo : null, hi: it.printed && it.printed.hi != null ? +it.printed.hi : null, tier: it.tier };
-    var key = Object.keys(sp.registration).find(function (k) { return Math.abs(+k / it.sheet_scale - 1) < 0.01; }), reg = key && sp.registration[key];
+    var key = Object.keys(sp.registration).find(function (k) { return Math.abs(+k / it.sheet_scale - 1) < 0.01; }), reg = it.reg || (key && sp.registration[key]);   // it.reg: a detail view's own placing on the outline (a sheet can hold several views at one scale)
     // A WALL item (owner, 16 Dec 2026: judge a wall on its "thinnest and thickest"): the two sheet points span one wall. That wall is found on the drawing (the run of
     // wall points joined to the spot, about the same thickness and direction, so it stops where the wall meets another), then every scanned wall point matched to it
     // gives a thickness. Thinnest and thickest leave out the most extreme 5% at each end as scan noise (one dot is 0.0017 in at 600 dpi). In limits only if both are.
-    if (it.type === 'wall') { if (!reg || !it.p13 || !it.p14) { base.status = 'unplaced'; out.push(base); return; }
+    if (it.type === 'wall') { var inW, zi;
+      // A wall CLASS (owner, 16 Dec 2026: "The hatching style by legend decides what walls bear these thicknesses"): it.pattern is 'single' (one-way hatch), 'cross'
+      // (two-way hatch) or 'none' (no hatch); sp.hatch holds the sheet's hatch lines. Every drawn wall point carrying that pattern, whose drawn thickness fits the class, is in.
+      if (it.pattern) { var hreg = sp.hatch && sp.registration[Object.keys(sp.registration).find(function (k) { return Math.abs(+k / (sp.hatch.scale || 1) - 1) < 0.01; })];
+        if (!hreg) { base.status = 'unplaced'; out.push(base); return; } wallsReady();
+        if (!sp.hatch._o) { var hD = D8[D8INV[hreg.dihedral]]; sp.hatch._o = sp.hatch.lines.map(function (l) { var p = hD((l[0] - hreg.tx) / hreg.scale, (l[1] - hreg.ty) / hreg.scale), q = hD((l[2] - hreg.tx) / hreg.scale, (l[3] - hreg.ty) / hreg.scale); return [p[0], p[1], q[0], q[1], (q[0] - p[0]) * (q[1] - p[1]) > 0 ? 1 : 2]; }); }
+        var HL = sp.hatch._o, hatchAt = function (c0) { var f = 0, i; for (i = 0; i < HL.length; i++) { var l = HL[i], ex = l[2] - l[0], ey = l[3] - l[1], L2 = ex * ex + ey * ey, u = L2 ? Math.max(0, Math.min(1, ((c0[0] - l[0]) * ex + (c0[1] - l[1]) * ey) / L2)) : 0; if (Math.hypot(c0[0] - l[0] - u * ex, c0[1] - l[1] - u * ey) < 0.03) f |= l[4]; } return f === 3 ? 'cross' : f ? 'single' : 'none'; };
+        inW = new Uint8Array(RW.length); var nIn = 0; for (zi = 0; zi < RW.length; zi++) { var wz = RW[zi]; if (base.lo != null && (wz.t < base.lo - 0.004 || wz.t > base.hi + 0.004)) continue; if (hatchAt(wz.c) === it.pattern) { inW[zi] = 1; nIn++; } }
+        base.drawn = nIn; if (!nIn) { base.status = 'unread'; base.why = 'no wall with this hatching on the drawing'; out.push(base); return; }
+      } else { if (!reg || !it.p13 || !it.p14) { base.status = 'unplaced'; out.push(base); return; }
       var wD = D8[D8INV[reg.dihedral]], wo = function (p) { return wD((p[0] - reg.tx) / reg.scale, (p[1] - reg.ty) / reg.scale); }, wa = wo(it.p13), wb = wo(it.p14), wc = [(wa[0] + wb[0]) / 2, (wa[1] + wb[1]) / 2];
-      wallsReady(); var z0 = -1, zd = 0.03, zi; for (zi = 0; zi < RW.length; zi++) { var dd0 = Math.hypot(RW[zi].c[0] - wc[0], RW[zi].c[1] - wc[1]); if (dd0 < zd) { zd = dd0; z0 = zi; } }
+      wallsReady(); var z0 = -1, zd = 0.03; for (zi = 0; zi < RW.length; zi++) { var dd0 = Math.hypot(RW[zi].c[0] - wc[0], RW[zi].c[1] - wc[1]); if (dd0 < zd) { zd = dd0; z0 = zi; } }
       base.a = wa.map(r4); base.b = wb.map(r4); if (z0 < 0) { base.status = 'unread'; base.why = 'no wall on the drawing at the marked spot'; out.push(base); return; }
-      var inW = new Uint8Array(RW.length), st = [z0], t0 = RW[z0].t, cur; inW[z0] = 1;
-      while (st.length) { cur = RW[st.pop()]; for (zi = 0; zi < RW.length; zi++) { if (inW[zi]) continue; var w2 = RW[zi]; if (Math.hypot(w2.c[0] - cur.c[0], w2.c[1] - cur.c[1]) > 0.02 || Math.abs(w2.n[0] * cur.n[0] + w2.n[1] * cur.n[1]) < 0.94 || Math.abs(w2.t - t0) > 0.3 * t0) continue; inW[zi] = 1; st.push(zi); } }
+      var st = [z0], t0 = RW[z0].t, cur; inW = new Uint8Array(RW.length); inW[z0] = 1;
+      while (st.length) { cur = RW[st.pop()]; for (zi = 0; zi < RW.length; zi++) { if (inW[zi]) continue; var w2 = RW[zi]; if (Math.hypot(w2.c[0] - cur.c[0], w2.c[1] - cur.c[1]) > 0.02 || Math.abs(w2.n[0] * cur.n[0] + w2.n[1] * cur.n[1]) < 0.94 || Math.abs(w2.t - t0) > 0.3 * t0) continue; inW[zi] = 1; st.push(zi); } } }
       var ts = [], tw = []; for (zi = 0; zi < RW.length; zi++) if (inW[zi] && byR[zi]) byR[zi].forEach(function (w) { ts.push(w.t); tw.push(w); });
       if (ts.length < 10) { base.status = 'unread'; base.why = 'the wall was not found on the scan'; out.push(base); return; }
       var ord = ts.map(function (v, k) { return k; }).sort(function (x, y) { return ts[x] - ts[y]; }), kl = ord[Math.floor(0.05 * ts.length)], kh = ord[Math.ceil(0.95 * ts.length) - 1];
@@ -451,7 +460,7 @@ function run(G, W, H, opt, LIB, SPECS, progress) {
   profiles.forEach(function (p, i) { p.n = i + 1; });
   return { sheet: { w: W, h: H }, profiles: profiles, info: cl.info, regions: lb.blobs.length, specks: lb.blobs.length - parts.length, library: lib.length, dpi: known ? opt.dpi : null, clean: C };
 }
-root.MultiscanEngine = { run: run, clean: clean, readDims: readDims, version: '0.1' };
+root.MultiscanEngine = { run: run, clean: clean, readDims: readDims, wallPts: wallPts, version: '0.1' };
 })(typeof self !== 'undefined' ? self : globalThis);
 if (typeof module !== 'undefined') module.exports = globalThis.MultiscanEngine;
 </script>
