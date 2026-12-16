@@ -404,6 +404,25 @@ function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (
     base.status = base.lo == null ? 'nolimit' : Math.round(base.actual * 1000) >= Math.round(base.lo * 1000) && Math.round(base.actual * 1000) <= Math.round(base.hi * 1000) ? 'in' : 'out'; out.push(base); });
   return out; }
 
+// Burrs (owner, 16 Dec 2026: "Anything that spikes out at a very high angle and comes immediately back is almost certainly a burr", cutting debris on the cut face).
+// A burr here: a stretch of the traced edge that leaves the edge and returns within BURR_BASE of where it left, with the edge running on in the SAME direction after
+// it as before it (so a corner of the part is never a burr), standing 0.003 to BURR_HIGH in. off the line and at least 0.3 of its base, with MATERIAL inside it (a
+// spike of material; a notch INTO the material is never touched). The stretch is replaced by the straight line across its base, before anything is measured.
+// Returns the tip of every burr removed (outline frame), so they can be counted and shown, never hidden.
+var BURR_BASE = 0.015, BURR_HIGH = 0.06;
+function deburr(loops) { var all = loops.map(function (l) { return l.in; }), tips = [];
+  loops.forEach(function (l) { var P = l.in, n = P.length, gone = new Uint8Array(n), i = 0, n0 = tips.length, D = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }; if (n < 12) return;
+    var far = function (j, st) { for (var m = 1; m < 80 && m < n; m++) { var r = P[((j + st * m) % n + n) % n]; if (D(P[j], r) >= 0.03) return r; } return null; };
+    while (i < n) { var a = P[i], len = 0, best = 0, tip = null, k, bk = far(i, -1);
+      if (bk) for (k = 1; k <= 60 && k < n - 3; k++) { var j = (i + k) % n, q = P[j]; len += D(P[(i + k - 1) % n], q); if (len > 0.2) break; if (k < 2) continue; var ch = D(a, q); if (ch > BURR_BASE || ch < 1e-6 || len < 1.12 * ch || len < 0.008) continue;
+        var h = 0, hp = null, cx = 0, cy = 0, m, ex = (q[0] - a[0]) / ch, ey = (q[1] - a[1]) / ch; for (m = 1; m < k; m++) { var r = P[(i + m) % n], d = Math.abs((r[0] - a[0]) * ey - (r[1] - a[1]) * ex); if (d > h) { h = d; hp = r; } cx += r[0] / (k - 1); cy += r[1] / (k - 1); }
+        if (h < 0.003 || h > BURR_HIGH || h < 0.3 * ch) continue; var fw = far(j, 1); if (!fw) continue;
+        var b1 = [a[0] - bk[0], a[1] - bk[1]], f1 = [fw[0] - q[0], fw[1] - q[1]], lb = Math.hypot(b1[0], b1[1]), lf = Math.hypot(f1[0], f1[1]);
+        if ((b1[0] * f1[0] + b1[1] * f1[1]) / (lb * lf) < 0.85 || (b1[0] * ex + b1[1] * ey) / lb < 0.6 || (f1[0] * ex + f1[1] * ey) / lf < 0.6) continue;   // the edge must carry straight on: not a corner
+        if (!inside([(cx + (a[0] + q[0]) / 2) / 2, (cy + (a[1] + q[1]) / 2) / 2], all)) continue; best = k; tip = hp; }
+      if (best) { for (k = 1; k < best; k++) gone[(i + k) % n] = 1; tips.push(tip); i += best; } else i++; }
+    if (tips.length > n0) { l.in = P.filter(function (_, j) { return !gone[j]; }); l.px = l.px.filter(function (_, j) { return !gone[j]; }); } });
+  return tips; }
 function trace(mk, t, pxLoops, SPECS) {
   var nominal = t.P.all, nseg = segsOf(nominal), bx = mk.bx, by = mk.by, c = Math.cos(t.th), s = Math.sin(t.th);
   var toIn = function (p) { var X = (p[0] - t.tx - bx) / t.s, Y = (p[1] - t.ty - by) / t.s, u = c * X + s * Y, v = -s * X + c * Y; if (t.mir) u = -u; return [u, v]; };
@@ -420,6 +439,7 @@ function trace(mk, t, pxLoops, SPECS) {
   // material, with no drawn edge inside it, is a spot on the face and not a chamber (a chamber, even an oversize one, has its drawn edge inside it). Never the largest loop. And only a SMALL one (SPOT, about 1/16 in across): a real hole the drawing does not show at all must stay and count against the match.
   var nv = [], big = 0, spots = 0; nominal.forEach(function (l) { l.forEach(function (p) { nv.push(p); }); }); loops.forEach(function (l, i) { if (Math.abs(area(l.in)) > Math.abs(area(loops[big].in))) big = i; });
   loops = loops.filter(function (l, i) { if (i === big || Math.abs(area(l.in)) > SPOT || !l.in.every(function (p) { return inside(p, nominal); }) || nv.some(function (v) { return inside(v, [l.in]); })) return true; spots++; return false; });
+  var burrs = deburr(loops);
   var scan = loops.map(function (l) { return l.in; }), sseg = segsOf(scan);
   var dev = scan.map(function (l) { return l.map(function (p) { var n = nearest(p, nseg); return r4(inside(p, nominal) ? -n.d : n.d); }); });
   var cover = function (A, B) { var tot = 0, ok = 0; A.forEach(function (sg) { var a = sg[0], b = sg[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.01)); for (var i = 0; i < n; i++) { var u = (i + .5) / n; tot += L / n; if (nearest([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], B).d <= NEAR) ok += L / n; } }); return tot ? ok / tot : 0; };
@@ -432,7 +452,7 @@ function trace(mk, t, pxLoops, SPECS) {
   if (dims) dims.forEach(function (x, k) { var g = dn[k]; if (!g || g.actual == null || Math.abs(g.actual - g.nominal) > 0.003) { x.lib = 1; if (x.status === 'in' || x.status === 'out' || x.status === 'nolimit') { x.status = 'unread'; x.why = 'reader does not reproduce the nominal on the drawing'; } } });
   return { part: t.part, mirrored: !!t.mir, silhouette: +t.iou.toFixed(3), walls: +t.wall.toFixed(3), pxPerIn: +t.s.toFixed(1), drawnFound: +drawnFound.toFixed(3), scanExplained: +scanExplained.toFixed(3), agree: +Math.min(drawnFound, scanExplained).toFixed(3),
     meanAbs: r4(abs.reduce(function (a, b) { return a + b; }, 0) / abs.length), p95Abs: r4(abs[Math.floor(abs.length * .95)]), maxAbs: r4(abs[abs.length - 1]), worst: { at: pts[wi].map(r4), dev: all[wi] },
-    areaScan: r4(matArea(scan)), areaDrawn: r4(matArea(nominal)), spots: spots,
+    areaScan: r4(matArea(scan)), areaDrawn: r4(matArea(nominal)), spots: spots, burrs: burrs.map(function (p) { return p.map(r4); }),
     nominal: nominal.map(function (l) { return l.map(function (p) { return p.map(r4); }); }), scan: scan.map(function (l) { return l.map(function (p) { return p.map(r4); }); }), scanPx: loops.map(function (l) { return l.px.map(function (p) { return [+p[0].toFixed(1), +p[1].toFixed(1)]; }); }), dev: dev,
     pose: { th: t.th, s: t.s, tx: t.tx + bx, ty: t.ty + by, mir: t.mir }, dims: dims };
 }
@@ -561,7 +581,7 @@ function drawDetail(){var p=P[sel],c0=cand(p),story=$('story');
   else{g.beginPath();SC.forEach(function(l){l.forEach(function(q,j){j?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q))});g.closePath()});g.fillStyle='#d9dde0';g.fill('evenodd')}
   g.beginPath();c0.nominal.forEach(function(l){l.forEach(function(q,j){j?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q))});g.closePath()});g.fillStyle='rgba(40,200,110,0.30)';g.fill('evenodd');
   SC.forEach(function(l,li){for(var j=0;j<l.length;j++)hot.push([X(l[j]),Y(l[j]),c0.dev[li][j]])});
-  var wq=exWorst(c0,SC),wx=X(wq),wy=Y(wq);if(dmOn)dimMarks(g,c0,X,Y,true);[['#0b0e11',7.5],['#ffffff',3.5]].forEach(function(st){g.strokeStyle=st[0];g.lineWidth=st[1];g.lineCap='butt';g.beginPath();g.arc(wx,wy,15,0,6.2832);[[1,0],[-1,0],[0,1],[0,-1]].forEach(function(u){g.moveTo(wx+u[0]*15,wy+u[1]*15);g.lineTo(wx+u[0]*25,wy+u[1]*25)});g.stroke()});callout(g,c0,X(wq),Y(wq),f);drawMeasure(g,c0,X,Y,f);g.font='12px Segoe UI';g.textAlign='left';g.textBaseline='alphabetic';var zt=ZM.k>1.01?'Zoom '+ZM.k.toFixed(1)+'\u00d7 \u00b7 drag to move \u00b7 double-click to reset':'Scroll to zoom';g.fillStyle='rgba(18,22,26,0.85)';g.fillRect(0,0,g.measureText(zt).width+12,20);g.fillStyle='#97a3ae';g.fillText(zt,6,14);if(EX>1){g.fillStyle='#666';g.font='12px Segoe UI';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Differences drawn '+EX+'\u00d7 larger than real',6,14)}return}
+  var wq=exWorst(c0,SC),wx=X(wq),wy=Y(wq);if(dmOn){dimMarks(g,c0,X,Y,true);wallMarks(g,c0,X,Y,true)}[['#0b0e11',7.5],['#ffffff',3.5]].forEach(function(st){g.strokeStyle=st[0];g.lineWidth=st[1];g.lineCap='butt';g.beginPath();g.arc(wx,wy,15,0,6.2832);[[1,0],[-1,0],[0,1],[0,-1]].forEach(function(u){g.moveTo(wx+u[0]*15,wy+u[1]*15);g.lineTo(wx+u[0]*25,wy+u[1]*25)});g.stroke()});callout(g,c0,X(wq),Y(wq),f);drawMeasure(g,c0,X,Y,f);g.font='12px Segoe UI';g.textAlign='left';g.textBaseline='alphabetic';var zt=ZM.k>1.01?'Zoom '+ZM.k.toFixed(1)+'\u00d7 \u00b7 drag to move \u00b7 double-click to reset':'Scroll to zoom';g.fillStyle='rgba(18,22,26,0.85)';g.fillRect(0,0,g.measureText(zt).width+12,20);g.fillStyle='#97a3ae';g.fillText(zt,6,14);if(EX>1){g.fillStyle='#666';g.font='12px Segoe UI';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Differences drawn '+EX+'\u00d7 larger than real',6,14)}return}
  g.fillStyle='#12161a';g.fillRect(0,0,f.w,f.h);var kk=Math.min(f.w,f.h)/(Math.max(b.w,b.h,LEN)*1.45),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
  function pr(x,y,z){x-=b.cx;y-=b.cy;z-=LEN/2;var x1=cy*x+sy*z,z1=-sy*x+cy*z;return[f.w/2+x1*kk,f.h/2-(cp*y-sp*z1)*kk,sp*y+cp*z1]}
  var fz=pr(b.cx,b.cy,LEN)[2]>pr(b.cx,b.cy,0)[2]?LEN:0,bz=LEN-fz;
@@ -577,13 +597,21 @@ function drawDims(p,c0){var d=c0.dims||[],L=$('dimList');
  d.forEach(function(x,i){var cls=x.status==='in'?'in':x.status==='out'?'out':'un',g='<span class="g"></span>',av='&ndash;',st=x.status==='unplaced'?'not placed':x.status==='nolimit'?'no limits':'not read';
   if(x.actual!=null&&x.lo!=null){var w=(x.hi-x.lo)||0.001,pos=Math.max(0,Math.min(1,(x.actual-(x.lo-w/2))/(2*w)));g='<span class="g"><i></i><u style="left:'+(25+50*(x.nominal-x.lo)/w).toFixed(1)+'%"></u>'+(cls==='un'?'':'<b style="left:'+(pos*100).toFixed(1)+'%"></b>')+'</span>'}
   if(cls!=='un'){av=x.actual.toFixed(3);st=cls==='in'?'&#10003; in':'&#10007; out '+((x.actual>x.hi?'+':'-')+Math.abs(x.actual>x.hi?x.actual-x.hi:x.lo-x.actual).toFixed(3))}
+  // a wall item is judged on its thinnest and thickest (owner, 16 Dec 2026): both are shown, each with its own mark on the gauge, and the verdict says which one is past its limit
+  if(cls!=='un'&&x.min!=null&&x.max!=null){var R3=function(v){return Math.round(v*1000)},lo_=x.lo!=null&&R3(x.min)<R3(x.lo),hi_=x.hi!=null&&R3(x.max)>R3(x.hi);av='<span style="display:inline-block;line-height:1.05;font-size:10px">'+x.min.toFixed(3)+'<br>'+x.max.toFixed(3)+'</span>';
+   if(x.lo!=null){var gp=function(v){return (Math.max(0,Math.min(1,(v-(x.lo-w/2))/(2*w)))*100).toFixed(1)};g='<span class="g"><i></i><u style="left:'+(25+50*(x.nominal-x.lo)/w).toFixed(1)+'%"></u><b style="left:'+gp(x.min)+'%"></b><b style="left:'+gp(x.max)+'%"></b></span>'}
+   st=cls==='in'?'&#10003; in':'&#10007; '+(lo_&&hi_?'thin+thick':lo_?'thin -'+(x.lo-x.min).toFixed(3):'thick +'+(x.max-x.hi).toFixed(3))}
   h+='<div class="drow '+cls+(i===hotDim?' hot':'')+'" data-i="'+i+'"><span class="bid">'+x.id+'</span>'+g+'<span class="lim">'+(x.lo!=null?x.lo.toFixed(3)+'&ndash;'+x.hi.toFixed(3):'')+'</span><span class="av">'+av+'</span><span class="st">'+st+'</span></div>'});
  if(!d.length)h='<div style="color:#666;padding:20px 8px">No spec sheet has been read in for this part yet.</div>';
  L.innerHTML=h;Array.prototype.forEach.call(L.querySelectorAll('.drow'),function(r){r.onmouseenter=function(){hotDim=+r.getAttribute('data-i');paintDims(c0);Array.prototype.forEach.call(L.querySelectorAll('.drow'),function(o){o.className=o.className.replace(' hot','')+(o===r?' hot':'')})};r.onmouseleave=function(){hotDim=-1;r.className=r.className.replace(' hot','');paintDims(c0)}});
  paintDims(c0)}
 function paintDims(c0){var f=fit($('cv')),g=f.g,b=bbOf(c0),k=Math.min(f.w/b.w,f.h/b.h)*0.8,X=function(q){return f.w/2+(q[0]-b.cx)*k},Y=function(q){return f.h/2-(q[1]-b.cy)*k};hot=[];dimHot=[];
  drawGrid(g,f,k,b.cx,b.cy,b.cx-b.w/2,b.cy-b.h/2,true);g.beginPath();c0.scan.forEach(function(l){l.forEach(function(q,j){j?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q))});g.closePath()});g.fillStyle='#c9ced2';g.fill('evenodd');
- dimMarks(g,c0,X,Y,true)}
+ dimMarks(g,c0,X,Y,true);wallMarks(g,c0,X,Y,true)}
+function wallMarks(g,c0,X,Y,dk){g.save();(c0.dims||[]).forEach(function(x,i){if(!x.at||!x.atMax)return;var on=i===hotDim,R3=function(v){return Math.round(v*1000)};
+  [[x.at,x.min,'thin',x.lo!=null&&R3(x.min)<R3(x.lo)],[x.atMax,x.max,'thick',x.hi!=null&&R3(x.max)>R3(x.hi)]].forEach(function(m){var ax=X(m[0][0]),ay=Y(m[0][0]),bx=X(m[0][1]),by=Y(m[0][1]),cx=(ax+bx)/2,cy=(ay+by)/2,colr=m[3]?(dk?'#e8766b':'#b4483f'):(dk?'#eef1f3':'#4d7c5a');
+   g.globalAlpha=hotDim<0||on?1:0.25;g.setLineDash([]);g.strokeStyle=colr;g.lineWidth=on?3:2;g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();g.beginPath();g.arc(cx,cy,on?9:7,0,6.2832);g.stroke();
+   var t=x.id+' '+m[2]+(on||m[3]?' '+m[1].toFixed(3):'');g.font='600 10px Consolas,monospace';var tw=g.measureText(t).width+8;g.fillStyle=m[3]?'#b4483f':'#ffffff';g.fillRect(cx+11,cy-8,tw,15);g.lineWidth=1.2;g.strokeRect(cx+11,cy-8,tw,15);g.fillStyle=m[3]?'#ffffff':'#222';g.textAlign='left';g.textBaseline='middle';g.fillText(t,cx+15,cy);g.globalAlpha=1})});g.restore()}
 function dimMarks(g,c0,X,Y,dk){dimHot=[];var placed=[],d=c0.dims||[],order=d.map(function(_,i){return i}).filter(function(i){return d[i].a});order.sort(function(i,j){return (i===hotDim)-(j===hotDim)||(d[i].status==='out')-(d[j].status==='out')});
  order.forEach(function(i){var x=d[i],on=i===hotDim,colr=x.status==='in'?(dk?'#eef1f3':'#4d7c5a'):x.status==='out'?(dk?'#e8766b':'#b4483f'):'#8a8a8a',ax=X(x.a),ay=Y(x.a),bx=X(x.b),by=Y(x.b),L=Math.hypot(bx-ax,by-ay)||1,ux=(bx-ax)/L,uy=(by-ay)/L,nx=-uy,ny=ux;
   g.globalAlpha=hotDim<0||on?1:0.25;g.strokeStyle=colr;g.lineWidth=on?3:x.status==='out'?2.2:1.6;g.setLineDash(x.status==='in'||x.status==='out'?[]:[4,3]);
