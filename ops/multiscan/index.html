@@ -409,8 +409,10 @@ function readDims(SPECS, part, loops, ref) { var sp = SPECS && SPECS[part]; if (
 // it as before it (so a corner of the part is never a burr), standing 0.003 to BURR_HIGH in. off the line and at least 0.3 of its base, with MATERIAL inside it (a
 // spike of material; a notch INTO the material is never touched). The stretch is replaced by the straight line across its base, before anything is measured.
 // Returns the tip of every burr removed (outline frame), so they can be counted and shown, never hidden.
-var BURR_BASE = 0.015, BURR_LOW = 0.003, BURR_HIGH = 0.06, KEEP_RAW = false;   // BURR_BASE: the widest base cut off; the owner sets it with the burr cutter slider (review/burr.html)
-function deburr(loops, base, low) { if (base == null) base = BURR_BASE; if (low == null) low = BURR_LOW; if (!(base > 0)) return []; var all = loops.map(function (l) { return l.in; }), tips = [];
+var BURR_BASE = 0.04, BURR_LOW = 0.001, BURR_HIGH = 0.06, KEEP_RAW = false;   // the owner's setting of 18 Dec 2026 ("maximimum settings work best"), made with the burr cutter sliders (review/burr.html)
+// THE DRAWING DECIDES what is a real feature: with the drawn outline given (nseg), a spike is cut only where the drawing has no such feature, that is when its tip
+// stands further off the drawn outline than the middle of its base does, by at least half its height. A small real lip or barb is therefore never cut.
+function deburr(loops, base, low, nseg) { if (base == null) base = BURR_BASE; if (low == null) low = BURR_LOW; if (!(base > 0)) return []; var all = loops.map(function (l) { return l.in; }), tips = [];
   loops.forEach(function (l) { var P = l.in, n = P.length, gone = new Uint8Array(n), i = 0, n0 = tips.length, D = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }; if (n < 12) return;
     var far = function (j, st) { for (var m = 1; m < 80 && m < n; m++) { var r = P[((j + st * m) % n + n) % n]; if (D(P[j], r) >= 0.03) return r; } return null; };
     while (i < n) { var a = P[i], len = 0, best = 0, tip = null, k, bk = far(i, -1);
@@ -419,7 +421,8 @@ function deburr(loops, base, low) { if (base == null) base = BURR_BASE; if (low 
         if (h < low || h > BURR_HIGH || h < 0.3 * ch) continue; var fw = far(j, 1); if (!fw) continue;
         var b1 = [a[0] - bk[0], a[1] - bk[1]], f1 = [fw[0] - q[0], fw[1] - q[1]], lb = Math.hypot(b1[0], b1[1]), lf = Math.hypot(f1[0], f1[1]);
         if ((b1[0] * f1[0] + b1[1] * f1[1]) / (lb * lf) < 0.85 || (b1[0] * ex + b1[1] * ey) / lb < 0.6 || (f1[0] * ex + f1[1] * ey) / lf < 0.6) continue;   // the edge must carry straight on: not a corner
-        if (!inside([(cx + (a[0] + q[0]) / 2) / 2, (cy + (a[1] + q[1]) / 2) / 2], all)) continue; best = k; tip = hp; }
+        if (!inside([(cx + (a[0] + q[0]) / 2) / 2, (cy + (a[1] + q[1]) / 2) / 2], all)) continue;
+        if (nseg && nearest(hp, nseg).d - nearest([(a[0] + q[0]) / 2, (a[1] + q[1]) / 2], nseg).d < 0.5 * h) continue; best = k; tip = hp; }
       if (best) { for (k = 1; k < best; k++) gone[(i + k) % n] = 1; tips.push(tip); i += best; } else i++; }
     if (tips.length > n0) { l.in = P.filter(function (_, j) { return !gone[j]; }); l.px = l.px.filter(function (_, j) { return !gone[j]; }); } });
   return tips; }
@@ -439,7 +442,7 @@ function trace(mk, t, pxLoops, SPECS) {
   // material, with no drawn edge inside it, is a spot on the face and not a chamber (a chamber, even an oversize one, has its drawn edge inside it). Never the largest loop. And only a SMALL one (SPOT, about 1/16 in across): a real hole the drawing does not show at all must stay and count against the match.
   var nv = [], big = 0, spots = 0; nominal.forEach(function (l) { l.forEach(function (p) { nv.push(p); }); }); loops.forEach(function (l, i) { if (Math.abs(area(l.in)) > Math.abs(area(loops[big].in))) big = i; });
   loops = loops.filter(function (l, i) { if (i === big || Math.abs(area(l.in)) > SPOT || !l.in.every(function (p) { return inside(p, nominal); }) || nv.some(function (v) { return inside(v, [l.in]); })) return true; spots++; return false; });
-  var rawScan = KEEP_RAW ? loops.map(function (l) { return l.in.map(function (p) { return p.map(r4); }); }) : null, burrs = deburr(loops);
+  var rawScan = KEEP_RAW ? loops.map(function (l) { return l.in.map(function (p) { return p.map(r4); }); }) : null, burrs = deburr(loops, null, null, nseg);
   var scan = loops.map(function (l) { return l.in; }), sseg = segsOf(scan);
   var dev = scan.map(function (l) { return l.map(function (p) { var n = nearest(p, nseg); return r4(inside(p, nominal) ? -n.d : n.d); }); });
   var cover = function (A, B) { var tot = 0, ok = 0; A.forEach(function (sg) { var a = sg[0], b = sg[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.01)); for (var i = 0; i < n; i++) { var u = (i + .5) / n; tot += L / n; if (nearest([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], B).d <= NEAR) ok += L / n; } }); return tot ? ok / tot : 0; };
@@ -481,7 +484,7 @@ function run(G, W, H, opt, LIB, SPECS, progress) {
   return { sheet: { w: W, h: H }, profiles: profiles, info: cl.info, regions: lb.blobs.length, specks: lb.blobs.length - parts.length, library: lib.length, dpi: known ? opt.dpi : null, clean: C };
 }
 root.MultiscanEngine = { run: run, clean: clean, readDims: readDims, wallPts: wallPts, burrBase: BURR_BASE, burrLow: BURR_LOW, keepRaw: function (v) { KEEP_RAW = !!v; },
-  deburr: function (loops, base, low) { var L = loops.map(function (l) { return { in: l, px: l }; }), tips = deburr(L, base, low); return { loops: L.map(function (l) { return l.in; }), tips: tips }; }, version: '0.1' };
+  deburr: function (loops, base, low, nominal) { var L = loops.map(function (l) { return { in: l, px: l }; }), tips = deburr(L, base, low, nominal ? segsOf(nominal) : null); return { loops: L.map(function (l) { return l.in; }), tips: tips }; }, version: '0.1' };
 })(typeof self !== 'undefined' ? self : globalThis);
 if (typeof module !== 'undefined') module.exports = globalThis.MultiscanEngine;
 </script>
