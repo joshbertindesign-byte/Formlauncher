@@ -165,7 +165,7 @@
       else row[f.name] = f.count ? (Array.isArray(v) ? v.slice() : Array(+resolve(f.count, scope) || 1).fill('')) : (v == null ? '' : v);
     }); return row;
   }
-  function customOf(fields) { return (fields || []).filter(function (f) { return f.custom && f.type !== 'note'; }); }
+  function customOf(fields) { return (fields || []).filter(function (f) { return f.custom && f.type !== 'note' && f.type !== 'group'; }); }
   // one custom field's value into the entry's "x": numbers as numbers; a person as their name; a looked-up record as its KEY
   // (never a copy of the record), plus the few columns the author asked to keep (f.keep) as <name>_<column> so a report still reads after the data changes
   function putX(x, f, v) {

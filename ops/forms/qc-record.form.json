@@ -16,12 +16,19 @@
    "saveLabel": "Save",
    "fields": [
     {
+     "name": "box_who",
+     "type": "group",
+     "label": "Who and what",
+     "custom": true
+    },
+    {
      "name": "who",
      "type": "person",
      "label": "QC tech (your ID)",
      "required": true,
      "lock": "tunable",
-     "hint": "Scan your badge or type your ID"
+     "hint": "Scan your badge or type your ID",
+     "w": 3
     },
     {
      "name": "shift",
@@ -32,7 +39,8 @@
       "Day",
       "Night"
      ],
-     "required": true
+     "required": true,
+     "w": 3
     },
     {
      "name": "profile",
@@ -45,14 +53,22 @@
      ],
      "free": true,
      "required": true,
-     "hint": "Pick the part or type it"
+     "hint": "Pick the part or type it",
+     "w": 3
     },
     {
      "name": "colour",
      "label": "Colour",
      "custom": true,
      "type": "text",
-     "required": true
+     "required": true,
+     "w": 3
+    },
+    {
+     "name": "box_tests",
+     "type": "group",
+     "label": "Tests",
+     "custom": true
     },
     {
      "name": "heat",
@@ -62,7 +78,9 @@
      "options": [
       "Pass",
       "Fail"
-     ]
+     ],
+     "w": 3,
+     "big": true
     },
     {
      "name": "impact",
@@ -72,47 +90,9 @@
      "options": [
       "Pass",
       "Fail"
-     ]
-    },
-    {
-     "name": "shrink",
-     "label": "Shrinkage %",
-     "custom": true,
-     "type": "number",
-     "max": 2.4,
-     "grade": true,
-     "hint": "2.4 or less passes"
-    },
-    {
-     "name": "wf",
-     "label": "Weight per foot",
-     "custom": true,
-     "type": "number",
-     "unit": "lb/ft"
-    },
-    {
-     "name": "L",
-     "label": "L*",
-     "custom": true,
-     "type": "number"
-    },
-    {
-     "name": "a",
-     "label": "a*",
-     "custom": true,
-     "type": "number"
-    },
-    {
-     "name": "b",
-     "label": "b*",
-     "custom": true,
-     "type": "number"
-    },
-    {
-     "name": "gloss",
-     "label": "Gloss",
-     "custom": true,
-     "type": "number"
+     ],
+     "w": 3,
+     "big": true
     },
     {
      "name": "colourResult",
@@ -123,7 +103,9 @@
       "Pass",
       "Warn",
       "Fail"
-     ]
+     ],
+     "w": 3,
+     "big": true
     },
     {
      "name": "inspection",
@@ -133,13 +115,80 @@
      "options": [
       "Pass",
       "Fail"
-     ]
+     ],
+     "w": 3,
+     "big": true
+    },
+    {
+     "name": "box_meas",
+     "type": "group",
+     "label": "Measurements",
+     "custom": true
+    },
+    {
+     "name": "shrink",
+     "label": "Shrinkage %",
+     "custom": true,
+     "type": "number",
+     "max": 2.4,
+     "grade": true,
+     "hint": "2.4 or less passes",
+     "w": 2,
+     "big": true
+    },
+    {
+     "name": "wf",
+     "label": "Weight per foot",
+     "custom": true,
+     "type": "number",
+     "unit": "lb/ft",
+     "w": 2,
+     "big": true
+    },
+    {
+     "name": "L",
+     "label": "L*",
+     "custom": true,
+     "type": "number",
+     "w": 2,
+     "big": true
+    },
+    {
+     "name": "a",
+     "label": "a*",
+     "custom": true,
+     "type": "number",
+     "w": 2,
+     "big": true
+    },
+    {
+     "name": "b",
+     "label": "b*",
+     "custom": true,
+     "type": "number",
+     "w": 2,
+     "big": true
+    },
+    {
+     "name": "gloss",
+     "label": "Gloss",
+     "custom": true,
+     "type": "number",
+     "w": 2,
+     "big": true
+    },
+    {
+     "name": "box_notes",
+     "type": "group",
+     "label": "",
+     "custom": true
     },
     {
      "name": "notes",
      "label": "Notes",
      "custom": true,
-     "type": "text"
+     "type": "text",
+     "w": 12
     }
    ],
    "saves": [
@@ -151,7 +200,8 @@
       "operatorName": "values.who.name"
      }
     }
-   ]
+   ],
+   "layout": true
   }
  ]
 }

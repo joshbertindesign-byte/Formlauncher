@@ -204,7 +204,7 @@
   }
   function entriesSourceOf(formDef, opts) {
     opts = opts || {}; var st = (formDef.stages || [])[0] || {}, fields = [T('operatorName', 'Saved by')], keyName = opts.key || '';
-    (formDef.stages || []).forEach(function (s) { (s.fields || []).forEach(function (f) { if (f.custom && f.type !== 'note' && !fields.some(function (g) { return g.name === f.name; })) fields.push(T(f.name, f.label || f.name, f.type)); }); });
+    (formDef.stages || []).forEach(function (s) { (s.fields || []).forEach(function (f) { if (f.custom && f.type !== 'note' && f.type !== 'group' && !fields.some(function (g) { return g.name === f.name; })) fields.push(T(f.name, f.label || f.name, f.type)); }); });
     return { type: 'entries', label: 'Entries of "' + (formDef.title || formDef.id) + '"', stream: formDef.stream, entryKind: opts.entryKind || (((st.saves || [])[0] || {}).t) || undefined, key: keyName ? [keyName] : [], latest: opts.latest !== false, fields: fields, title: keyName ? [keyName] : ['_at'], search: keyName ? [keyName] : [] };
   }
   var api = { create: create, catalogue: catalogue, entriesSourceOf: entriesSourceOf, test: test, matches: matches, resolveWhere: resolveWhere, sortRows: sortRows, OPS: OPS, OP_TEXT: OP_TEXT, BUILTIN: BUILTIN, keyOfRow: keyOfRow, lastChecks: lastChecks };

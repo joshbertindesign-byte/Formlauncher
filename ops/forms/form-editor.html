@@ -28,7 +28,7 @@
   <div class="col" id="cProps"></div>
 </main>
 <div id="probs"></div>
-<div id="pv"><div id="pvbar"><b>Preview</b> <span class="small">(sample data; nothing is saved)</span><span id="pvstages" class="row"></span><span class="sp" style="flex:1"></span><button id="pv1" class="small">1366 &times; 768</button><button id="pv2" class="small">1920 &times; 1080</button><button id="pvClose">Close</button></div><div id="pvbox"><iframe id="pvf" title="Preview"></iframe></div></div>
+<div id="pv"><div id="pvbar"><b>Preview</b> <span class="small">(sample data; nothing is saved)</span><span id="pvstages" class="row"></span><span class="sp" style="flex:1"></span><b id="pvfit" style="margin-right:8px"></b><button id="pv1" class="small">1366 &times; 768</button><button id="pv2" class="small">1920 &times; 1080</button><button id="pvClose">Close</button></div><div id="pvbox"><iframe id="pvf" title="Preview"></iframe></div></div>
 <div id="newf" style="position:fixed;inset:0;background:#0009;display:none;z-index:46;align-items:center;justify-content:center"><div class="box" style="background:var(--card);border-radius:12px;padding:16px 20px;max-width:520px"><h2 style="margin-top:0">New form</h2><p class="small">A one-screen form. People fill it in on a terminal, and each Save is stored as one entry. You choose the questions next.</p><div class="row"><input id="nfTitle" placeholder="Name of the form, for example Pre-start check" style="width:360px"></div><div class="small" id="nfMsg" style="color:#8c1d18;min-height:18px"></div><div class="row"><button id="nfGo" class="primary">Create</button><button id="nfNo">Cancel</button></div></div></div>
 <div id="hist"><div class="box"><h2 style="margin-top:0">Earlier versions</h2><div id="histList"></div><div class="row" style="margin-top:8px"><button id="histNo">Close</button></div></div></div>
 <div id="ret"><div class="box"><h2 style="margin-top:0" id="retTitle">Retire this form?</h2><p id="retText"></p><div class="row"><button id="retGo" class="primary">Retire</button><button id="retNo">Cancel</button></div></div></div>
@@ -68,13 +68,13 @@ function drawStages() {
   $('cStages').innerHTML = '<h2>Stages</h2><div class="small" style="margin-bottom:6px">One form, several screens. Pick one to edit it.</div>' + S.def.stages.map(s => '<button class="stg ' + (selStage().id === s.id ? 'on' : '') + '" data-stage="' + esc(s.id) + '">' + esc(s.title) + '<div class="small">' + ((s.fields || []).length + ((s.repeat && s.repeat.fields) || []).length + ((s.rows && s.rows.fields) || []).length) + ' fields' + (s.rows ? ' + table' : '') + '</div></button>').join('') +
     (S.def.kind === 'record' ? '<div class="row" style="margin-top:8px"><button id="bAddStage">+ Add a screen</button>' + (selStage().custom ? '<button class="small" data-stmv="-1" title="Move up">&uarr;</button><button class="small" data-stmv="1" title="Move down">&darr;</button><button class="small" id="bDelStage">Remove</button>' : '') + '</div><div class="small" style="margin-top:4px">Each screen is a step. The operator goes through them in order and saves once at the end.</div>' : '');
 }
-function fieldRow(g, f) {
+function fieldRow(g, f, inBox) {
   const lock = O.lockOf(f), on = S.sel && S.sel.group === g && S.sel.name === f.name && S.sel.stage === selStage().id;
-  return '<div class="frow ' + (on ? 'on' : '') + '" data-pick="' + g + '|' + esc(f.name) + '"><span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span><span class="lbl">' + esc(f.label || (f.type === 'note' ? f.text : f.name)) + (f.required ? ' *' : '') + '</span><span class="chip">' + esc(typeName(f.type)) + '</span>' +
+  return '<div class="frow ' + (on ? 'on' : '') + '" data-pick="' + g + '|' + esc(f.name) + '" style="' + (f.type === 'group' ? 'background:#eef2f7;font-weight:600' : inBox ? 'margin-left:18px' : '') + '"><span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span><span class="lbl">' + esc(f.label || (f.type === 'note' ? f.text : f.name)) + (f.required ? ' *' : '') + '</span><span class="chip">' + esc(typeName(f.type)) + '</span>' +
     '<button class="small" data-mv="' + g + '|' + esc(f.name) + '|-1" title="Move up">&uarr;</button><button class="small" data-mv="' + g + '|' + esc(f.name) + '|1" title="Move down">&darr;</button>' + (f.custom ? '<button class="small" data-del="' + g + '|' + esc(f.name) + '" title="Remove">&times;</button>' : '') + '</div>';
 }
 const typeName = t => (O.FIELD_TYPES.find(x => x.type === t) || { label: t === 'status' ? 'Buttons' : t === 'hour' ? 'Hour' : t }).label;
-function addBar(g) { if (selStage().kind === 'list') return ''; return '<div class="row" style="margin:4px 0 8px"><select id="add-' + g + '">' + O.FIELD_TYPES.filter(t => !(g === 'repeat' && (t.type === 'calc' || t.type === 'photo')) && !(t.type === 'photo' && S.def.kind !== 'record')).map(t => '<option value="' + t.type + '">' + esc(t.label) + '</option>').join('') + '</select><button data-add="' + g + '">+ Add a field</button></div>'; }
+function addBar(g) { if (selStage().kind === 'list') return ''; return '<div class="row" style="margin:4px 0 8px"><select id="add-' + g + '">' + O.FIELD_TYPES.filter(t => !(g === 'repeat' && (t.type === 'calc' || t.type === 'photo')) && !(t.type === 'photo' && S.def.kind !== 'record') && !(t.type === 'group' && g !== 'fields')).map(t => '<option value="' + t.type + '">' + esc(t.label) + '</option>').join('') + '</select><button data-add="' + g + '">+ Add a field</button></div>'; }
 function tableBlock(st) {
   if (S.def.kind !== 'record') return '';
   if (!st.rows) return (S.def.stages.some(x => x.rows) ? '<div class="small" style="margin-top:10px">Another screen already has the table of rows (a form can have one).</div>' : '<div style="margin-top:10px"><button id="bAddTable">+ Add a table of rows to this screen</button><div class="small">For answers that repeat, such as several racks or readings in one visit. Each row is saved as its own entry.</div></div>');
@@ -84,11 +84,15 @@ function tableBlock(st) {
 }
 function drawFields() {
   const st = selStage();
-  $('cFields').innerHTML = '<h2>' + esc(st.title) + '</h2><div class="grid" style="margin-bottom:8px"><label for="stTitle">Screen title</label><input id="stTitle" value="' + esc(st.title) + '">' + (st.saveLabel !== undefined || (st.saves || []).length && st.id !== 'claim' ? '<label for="stSave">Save button</label><input id="stSave" value="' + esc(st.saveLabel || '') + '">' : '') + '</div>' +
-    '<h2>' + (st.repeat ? 'Once for the screen' : 'Fields') + '</h2>' + ((st.fields || []).map(f => fieldRow('fields', f)).join('') || '<div class="small">No fields.</div>') + addBar('fields') +
+  $('cFields').innerHTML = '<h2>' + esc(st.title) + '</h2><div class="grid" style="margin-bottom:8px"><label for="stTitle">Screen title</label><input id="stTitle" value="' + esc(st.title) + '">' + (st.saveLabel !== undefined || (st.saves || []).length && st.id !== 'claim' ? '<label for="stSave">Save button</label><input id="stSave" value="' + esc(st.saveLabel || '') + '">' : '') + (S.def.kind === 'record' ? '<label for="stLay">Layout</label><span><input type="checkbox" id="stLay"' + (st.layout ? ' checked' : '') + ' style="min-height:20px"> <span class="small">Lay this screen out: blocks side by side with a width each, boxes, large touch buttons. Unticked: the plain list.</span></span>' : '') + '</div>' +
+    '<h2>' + (st.repeat ? 'Once for the screen' : 'Fields') + '</h2>' + (((box => (st.fields || []).map(f => { if (f.type === 'group') box = true; return fieldRow('fields', f, box); }))(false)).join('') || '<div class="small">No fields.</div>') + addBar('fields') +
     (st.repeat ? '<h2>For each die</h2><div class="small" style="margin-bottom:4px">Asked again for every die on the run.</div>' + (st.repeat.fields || []).map(f => fieldRow('repeat', f)).join('') + addBar('repeat') : '') +
     tableBlock(st) +
     ((st.blocks || []).length ? '<div class="small" style="margin-top:8px">Also on this screen (built in, not editable): ' + esc((st.blocks || []).map(b => ({ 'dies-of-run': 'the dies', 'carry-over': 'parts left by the last shift', 'racks-feed': 'racks made', 'hour-grid': 'the hour grid', 'hour-picker': 'hour picker', 'unclaimed-racks': 'rack claims' }[b] || b)).join(', ')) + '.</div>' : '');
+}
+function layProps(f, st) {
+  if (!st.layout || S.sel.group !== 'fields') return '';
+  return '<label for="pW">Width</label><span><select id="pW" data-p="w" data-num="1"><option value="">Automatic</option>' + [[2, 'One sixth'], [3, 'One quarter'], [4, 'One third'], [6, 'Half'], [8, 'Two thirds'], [9, 'Three quarters'], [12, 'Full width']].map(o => '<option value="' + o[0] + '"' + (f.w === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select><div class="small">' + (f.type === 'group' ? 'How much of the screen this box takes. Fields inside it take their width from the box.' : 'How much of the screen (or of its box) this block takes. Blocks fill a row from the left, then start the next row.') + '</div></span>' + (f.type === 'group' ? '' : '<label for="pBig">Large</label><span><input type="checkbox" id="pBig" data-p="big"' + (f.big ? ' checked' : '') + ' style="min-height:20px"> <span class="small">Big buttons and figures, for touch</span></span>');
 }
 function drawProps() {
   const st = selStage(), c = $('cProps');
@@ -98,7 +102,8 @@ function drawProps() {
   let h = '<h2>' + esc(f.label || f.name) + ' <span class="chip ' + lock + '">' + (lock === 'core' ? 'fixed' : lock === 'tunable' ? 'adjustable' : 'yours') + '</span></h2>';
   if (lock === 'core') h += '<div class="small" style="margin-bottom:6px">The reports depend on this field, so only its label and hint can change.</div>'; else if (lock === 'tunable') h += '<div class="small" style="margin-bottom:6px">The reports read this field. You can change how it is asked, not what it is.</div>';
   h += '<div class="grid">';
-  if (f.type === 'note') h += '<label for="pText">Text</label><textarea id="pText" data-p="text" rows="4"' + dis('text') + '>' + esc(f.text || '') + '</textarea>';
+  if (f.type === 'note') h += '<label for="pText">Text</label><textarea id="pText" data-p="text" rows="4"' + dis('text') + '>' + esc(f.text || '') + '</textarea>' + layProps(f, st);
+  else if (f.type === 'group') h += '<label for="pLabel">Title</label><span><input id="pLabel" data-p="label" value="' + esc(f.label || '') + '"><div class="small">A box holds the fields listed below it, up to the next box. ' + (st.layout ? '' : 'It only shows when Layout is ticked for this screen.') + '</div></span>' + layProps(f, st);
   else {
     h += '<label for="pLabel">Label</label><input id="pLabel" data-p="label" value="' + esc(f.label || '') + '">' + '<label for="pHint">Hint</label><input id="pHint" data-p="hint" value="' + esc(f.hint || '') + '" placeholder="Shown under the box">' +
       (f.type === 'scan' || f.type === 'text' && lock === 'custom' ? '<label for="pPat">Expected format</label><span><input id="pPat" data-p="pattern" value="' + esc(f.pattern || '') + '" placeholder="e.g. [0-9]{6}" style="width:180px"><input id="pPatH" data-p="patternHint" value="' + esc(f.patternHint || '') + '" placeholder="Message if wrong" style="width:100%;margin-top:4px"><div class="small">Optional. A pattern the whole answer must match, for example [0-9]{6} for six digits.</div></span>' : '') + (f.type === 'photo' ? '<label for="pKB">Size limit (KB)</label><span><input id="pKB" data-p="maxKB" data-num="1" value="' + esc(f.maxKB == null ? '' : f.maxKB) + '" placeholder="40" style="width:80px"><div class="small">Photos are shrunk to fit. Bigger photos use more of the data allowance; 40 is plenty for a record.</div></span>' : '') +
@@ -107,7 +112,8 @@ function drawProps() {
     if ((f.type === 'choice' || f.type === 'multi') && !f.optionsFrom && lock === 'custom') h += '<label for="pOpts">Options</label><textarea id="pOpts" data-p="options" rows="5" placeholder="One per line">' + esc((f.options || []).join('\n')) + '</textarea>';
     if (f.type === 'calc') h += calcProps(f, poolOf(st, S.sel.group));
     if (f.type === 'lookup') h += lookupProps(f, st);
-    if (lock === 'custom' && f.type !== 'note') h += ruleProps(f, poolOf(st, S.sel.group));
+    h += layProps(f, st);
+    if (lock === 'custom' && f.type !== 'note' && f.type !== 'group') h += ruleProps(f, poolOf(st, S.sel.group));
     if (lock === 'custom') h += '<label for="pKey">Key</label><span><input id="pKey" data-p="name" value="' + esc(f.name) + '"' + (S.published ? ' disabled' : '') + ' style="width:150px"><div class="small">' + (S.published ? 'The name of this answer in the saved data. It cannot change once the form is published.' : 'The name of this answer in the saved data. Choose it before you publish.') + '</div></span>';
     if (lock === 'custom') h += '<label for="pType">Kind</label><select id="pType" data-p="type">' + O.FIELD_TYPES.filter(t => !t.preset).map(t => '<option value="' + t.type + '"' + (f.type === t.type ? ' selected' : '') + '>' + esc(t.label) + '</option>').join('') + '</select>';
   }
@@ -117,7 +123,7 @@ function drawProps() {
 const TESTS = [['eq', 'is'], ['ne', 'is not'], ['in', 'is one of'], ['notIn', 'is none of'], ['gt', 'is above'], ['gte', 'is at least'], ['lt', 'is below'], ['lte', 'is at most'], ['contains', 'contains'], ['filled', 'is filled in'], ['blank', 'is empty']];
 const testOf = c => (TESTS.find(t => t[0] in c) || ['eq'])[0];
 function ruleRows(key, conds, self, arr) {
-  const others = (arr || []).filter(x => x.name !== self.name && x.type !== 'note' && !(x.type === 'calc' && x.name === self.name));
+  const others = (arr || []).filter(x => x.name !== self.name && x.type !== 'note' && x.type !== 'group' && !(x.type === 'calc' && x.name === self.name));
   return (conds || []).map((c, i) => {
     const t = testOf(c), tf = (arr || []).find(x => x.name === c.field), opts = tf ? (tf.options || (tf.type === 'yesno' ? ['Yes', 'No'] : null)) : null, val = t === 'in' || t === 'notIn' ? (c[t] || []).join(', ') : (t in c ? c[t] : ''), needsV = t !== 'filled' && t !== 'blank';
     return '<div class="row" style="margin-bottom:4px" data-rr="' + key + '|' + i + '"><select data-rl="field">' + others.map(x => '<option value="' + esc(x.name) + '"' + (x.name === c.field ? ' selected' : '') + '>' + esc(x.label || x.name) + '</option>').join('') + (others.some(x => x.name === c.field) ? '' : '<option selected>' + esc(c.field) + '</option>') + '</select>' +
@@ -155,7 +161,7 @@ function lookupProps(f, st) {
   h += '<label>Operator picks</label><span class="small">a record by its key (' + esc(ds.key.join(' + ') || 'none') + '). Only the key is saved, so the details are never typed twice.</span>';
   h += '<label>Show details</label><span class="row" style="flex-wrap:wrap;gap:4px 12px">' + fl.map(x => '<label class="small" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-lkp="show" value="' + esc(x.name) + '"' + ((f.show || []).includes(x.name) ? ' checked' : '') + ' style="min-height:18px"> ' + esc(x.label) + '</label>').join('') + '</span>';
   h += '<label>Also keep a copy of</label><span><span class="row" style="flex-wrap:wrap;gap:4px 12px">' + fl.map(x => '<label class="small" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-lkp="keep" value="' + esc(x.name) + '"' + ((f.keep || []).includes(x.name) ? ' checked' : '') + ' style="min-height:18px"> ' + esc(x.label) + '</label>').join('') + '</span><div class="small">Optional. A frozen copy on the entry, for reports that must keep what it looked like at that moment.</div></span>';
-  const others = O.headFields(S.def, st).filter(x => x.name !== f.name && x.type !== 'note');
+  const others = O.headFields(S.def, st).filter(x => x.name !== f.name && x.type !== 'note' && x.type !== 'group');
   h += '<label>Only offer records where</label><span>' + ((f.where || []).map((c, i) => {
     const ref = typeof c.v === 'string' && c.v.charAt(0) === '$' ? c.v.slice(1).split('.')[1] : '', needsV = !['empty', 'notempty', 'yes', 'no'].includes(c.op || 'eq');
     return '<div class="row" style="margin-bottom:4px" data-w="' + i + '"><select data-lkw="f">' + fl.map(x => '<option value="' + esc(x.name) + '"' + (x.name === c.f ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + (fl.some(x => x.name === c.f) ? '' : '<option selected>' + esc(c.f) + '</option>') + '</select>' +
@@ -214,7 +220,7 @@ document.addEventListener('click', ev => {
   if (d.add) { const g = d.add, type = $('add-' + g).value, r = O.addField(S.def, selStage().id, g, type); if (commit(r)) { S.sel = { stage: selStage().id, group: g, name: r.name }; afterChange(true); } return; }
   if (d.ruleadd || d.ruledel != null || d.filladd || d.filldel != null) {
     const st = selStage(), arr = garr(st, S.sel.group) || [], f = arr.find(x => x.name === S.sel.name); if (!f) return; let patch;
-    if (d.ruleadd) { const cur = [].concat(f[d.ruleadd] || []), first = poolOf(st, S.sel.group).find(x => x.name !== f.name && x.type !== 'note'); if (!first) { say('err', 'Add another question first: a rule needs one to look at.'); return; } patch = { [d.ruleadd]: cur.concat([{ field: first.name, eq: first.options ? first.options[0] : '' }]) }; }
+    if (d.ruleadd) { const cur = [].concat(f[d.ruleadd] || []), first = poolOf(st, S.sel.group).find(x => x.name !== f.name && x.type !== 'note' && x.type !== 'group'); if (!first) { say('err', 'Add another question first: a rule needs one to look at.'); return; } patch = { [d.ruleadd]: cur.concat([{ field: first.name, eq: first.options ? first.options[0] : '' }]) }; }
     else if (d.ruledel != null) { const [k, i] = d.ruledel.split('|'), cur = [].concat(f[k] || []); cur.splice(+i, 1); patch = { [k]: cur }; }
     else if (d.filladd) { const ds = O.describeSource(S.def, f.source), tg = (S.sel.group === 'rows' ? (st.rows && st.rows.fields || []) : O.headFields(S.def, st)).find(x => x.custom && x.name !== f.name && ['text', 'number', 'choice', 'longtext'].includes(x.type)); if (!ds || !tg) return; patch = { fill: (f.fill || []).concat([{ from: (ds.fields[0] || {}).name, to: tg.name }]) }; }
     else { const cur = (f.fill || []).slice(); cur.splice(+d.filldel, 1); patch = { fill: cur }; }
@@ -233,6 +239,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   const e = ev.target, st = selStage();
   if (e.id === 'ftitle') { if (commit(O.updateForm(S.def, { title: e.value }), 'ftitle')) { chrome(); drawProbs(); } return; }
+  if (e.id === 'stLay') { if (commit(O.updateStage(S.def, st.id, { layout: e.checked }), 'lay')) { drawFields(); drawProps(); drawProbs(); chrome(); } return; }
   if (e.id === 'stTitle' || e.id === 'stSave') { const k = e.id === 'stTitle' ? 'title' : 'saveLabel'; if (commit(O.updateStage(S.def, st.id, { [k]: e.value }), e.id)) { drawStages(); $('cFields').querySelector('h2').textContent = selStage().title; drawProbs(); chrome(); if ($('pv').classList.contains('on')) postPreview(); } return; }
   const p = e.dataset.p; if (!p || !S.sel || !S.sel.name) return; let v = e.type === 'checkbox' ? e.checked : e.value;
   if (p === 'options') v = e.value.split('\n').map(x => x.trim()).filter(x => x !== '' || false); if (e.dataset.num) v = v.trim() === '' ? '' : (isNaN(+v) ? v : +v);
@@ -274,7 +281,8 @@ document.addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase()
 // ---------- preview: the real runner, with sample data, fed the working definition ----------
 function openPreview() { $('pv').classList.add('on'); S.pvStage = S.pvStage || selStage().id; $('pvstages').innerHTML = S.def.stages.map(s => '<button class="small" data-pv-stage="' + esc(s.id) + '">' + esc(s.title) + '</button>').join(''); if (!$('pvf').src) $('pvf').src = (S.def.kind === 'record' || S.def.kind === 'docs' ? 'form-page.html' : 'form-runner.html') + '?demo=1&preview=1'; fitPreview(); [300, 1200, 2500].forEach(t => setTimeout(postPreview, t)); }
 function fitPreview() { const f = $('pvf'), b = $('pvbox'), [w, h] = S.pvSize, k = Math.min((b.clientWidth - 16) / w, (b.clientHeight - 16) / h, 1); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')'; f.style.marginRight = (w * k - w) + 'px'; f.style.marginBottom = (h * k - h) + 'px'; }
-function postPreview() { try { $('pvf').contentWindow.postMessage({ type: 'fp-form-preview', def: S.def, stage: S.pvStage || selStage().id }, '*'); } catch (_) { } }
+addEventListener('message', ev => { const m = ev.data; if (!m || m.type !== 'fp-form-fit') return; const st = (S.def.stages || []).find(x => x.id === (S.pvStage || selStage().id)), e = $('pvfit'); if (!st || !st.layout) { e.textContent = ''; return; } e.textContent = m.over > 0 ? 'Does not fit this screen: ' + m.over + ' px too tall, it will scroll' : 'Fits this screen'; e.style.color = m.over > 0 ? '#8c1d18' : '#1f7a3d'; });
+function postPreview() { $('pvfit').textContent = ''; try { $('pvf').contentWindow.postMessage({ type: 'fp-form-preview', def: S.def, stage: S.pvStage || selStage().id }, '*'); } catch (_) { } }
 window.addEventListener('resize', () => { if ($('pv').classList.contains('on')) fitPreview(); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-pv-stage]'); if (b) { S.pvStage = b.dataset.pvStage; postPreview(); } });
 

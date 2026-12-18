@@ -22,10 +22,11 @@
     { type: 'lookup', label: 'Look up existing data', hint: 'Pick a rack, part, person or earlier entry; only its key is saved' },
     { type: 'scan', label: 'Scan a code', hint: 'A barcode scanner types it in; the format can be checked' },
     { type: 'photo', label: 'Photo', hint: 'Take a picture (kept small; one entry per photo)' },
-    { type: 'note', label: 'Fixed text', hint: 'An instruction shown on the form; nothing is saved' }
+    { type: 'note', label: 'Fixed text', hint: 'An instruction shown on the form; nothing is saved' },
+    { type: 'group', label: 'Box (group)', hint: 'A titled box on a laid-out screen: the fields below it sit inside, up to the next box; nothing is saved' }
   ];
   var KNOWN = FIELD_TYPES.filter(function (t) { return !t.preset; }).map(function (t) { return t.type; }).concat(['status', 'hour', 'pin']);
-  var KEYS = { core: ['label', 'hint'], tunable: ['label', 'hint', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'required', 'min', 'max', 'grade', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free', 'fill', 'formula', 'decimals', 'when', 'requiredWhen', 'pattern', 'patternHint', 'maxKB'] };
+  var KEYS = { core: ['label', 'hint', 'w', 'big'], tunable: ['label', 'hint', 'w', 'big', 'required', 'min', 'max', 'step', 'unit'], custom: ['label', 'hint', 'w', 'big', 'required', 'min', 'max', 'grade', 'step', 'unit', 'options', 'type', 'text', 'name', 'source', 'where', 'show', 'keep', 'free', 'fill', 'formula', 'decimals', 'when', 'requiredWhen', 'pattern', 'patternHint', 'maxKB'] };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function groupOf(stage, g) { return g === 'repeat' ? (stage.repeat && stage.repeat.fields) : g === 'rows' ? (stage.rows && stage.rows.fields) : stage.fields; }
   // every field of a one-submission form (all screens, and the table's), so names stay unique and rules can look across screens
@@ -46,7 +47,7 @@
     var arr = ensureArr(st, g); if (!arr) return { error: 'This stage has no repeating part.' };
     if (st.effect === 'close' && false) return { error: '' };
     var used = {}; allFields(d).forEach(function (f) { used[f.name] = 1; });
-    var n = 1; while (used['x_' + type + '_' + n]) n++; var name = 'x_' + type + '_' + n, label = { text: 'New text', longtext: 'New notes', number: 'New number', choice: preset ? 'Result' : 'New choice', yesno: 'New yes/no', multi: 'New choices', calc: 'Calculated', date: 'New date', time: 'New time', person: 'Who', lookup: 'Rack', scan: 'Scanned code', photo: 'Photo', note: 'Note' }[type];
+    var n = 1; while (used['x_' + type + '_' + n]) n++; var name = 'x_' + type + '_' + n, label = { text: 'New text', longtext: 'New notes', number: 'New number', choice: preset ? 'Result' : 'New choice', yesno: 'New yes/no', multi: 'New choices', calc: 'Calculated', date: 'New date', time: 'New time', person: 'Who', lookup: 'Rack', scan: 'Scanned code', photo: 'Photo', note: 'Note', group: 'New box' }[type];
     var f = { name: name, type: type, label: label, custom: true };
     if (type === 'choice') f.options = preset ? ['Pass', 'Fail'] : ['Option 1', 'Option 2'];
     if (type === 'multi') f.options = ['Option 1', 'Option 2', 'Option 3'];
@@ -74,6 +75,7 @@
       var taken = allFields(d).some(function (f) { return f !== L.f && f.name === nm; });
       if (taken) return { error: 'Another field already uses that key.' };
     }
+    if ('w' in patch && patch.w !== '' && patch.w != null && !(patch.w >= 1 && patch.w <= 12 && patch.w === Math.floor(patch.w))) return { error: 'A width is 1 to 12 twelfths of the screen.' };
     if ('type' in patch && (KNOWN.indexOf(patch.type) < 0 || patch.type === 'status' || patch.type === 'hour' || patch.type === 'pin')) return { error: 'That kind of field is not available.' };
     Object.keys(patch).forEach(function (k) { var v = patch[k]; if (v === '' || v === null || v === undefined || v === false || (Array.isArray(v) && !v.length && k !== 'options')) delete L.f[k]; else L.f[k] = v; });
     if ('source' in patch && L.f.type === 'lookup') { delete L.f.where; delete L.f.keep; var ds = describeSource(d, L.f.source); L.f.show = ds ? (ds.title || []).slice() : []; }
@@ -147,6 +149,7 @@
   }
   function updateStage(def, stageId, patch) {
     var d = clone(def), st = d.stages.filter(function (s) { return s.id === stageId; })[0]; if (!st) return { error: 'No such stage.' };
+    if ('layout' in patch) { if (patch.layout) st.layout = true; else delete st.layout; }
     ['title', 'saveLabel'].forEach(function (k) { if (k in patch) { if (patch[k] === '' && k === 'title') return; if (patch[k] === '') delete st[k]; else st[k] = patch[k]; } }); return { def: d };
   }
   var SHOW_ON = ['line', 'planner', 'hub'];
@@ -189,8 +192,9 @@
         var f = p[1], fw = w + ', field "' + (f.label || f.name) + '"';
         if (!f.name || names[f.name]) err(fw, 'Field names must be unique within a stage.'); names[f.name] = 1;
         if (KNOWN.indexOf(f.type) < 0) err(fw, 'Unknown kind of field: ' + f.type + '.');
-        if (f.type !== 'note' && !String(f.label || '').trim()) err(fw, 'The field needs a label.');
+        if (f.type !== 'note' && f.type !== 'group' && !String(f.label || '').trim()) err(fw, 'The field needs a label.');
         if (f.type === 'note' && !String(f.text || '').trim()) err(fw, 'The fixed text is empty.');
+        if (f.type === 'group' && p[0] !== 'fields') err(fw, 'A box can only sit among the fields of a screen, not in a table.');
         if (p[0] === 'rows' && !f.custom) err(fw, 'Table fields must be your own fields.');
         if (f.type === 'lookup') lintLookup(def, st, f, fw, err, warn, p[0]);
         if (f.type === 'multi') { var mo = f.options || []; if (mo.length < 2) err(fw, 'A list of choices needs at least two options.'); if (mo.some(function (x) { return !String(x).trim(); })) err(fw, 'An option is empty.'); if (new Set(mo).size !== mo.length) err(fw, 'Two options are the same.'); }
